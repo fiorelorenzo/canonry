@@ -45,6 +45,8 @@ import {
 	ProposalHasDiffError,
 	UndoNotPossibleError,
 	ProposalStaleError,
+	ProposalChangedError,
+	cardVersion,
 	applyDraft,
 	draftBase,
 	deletedMentionMatch,
@@ -149,14 +151,20 @@ export async function acceptAnyProposalForUniverse(
 	/** For the mentions of a deleted entry (LOR-1319): which of the two changes; for a link,
 	 * whether the GM keeps it (LOR-1895); for a new entry, what the GM says it is the same as
 	 * (LOR-2002). */
-	choice: Pick<AcceptProposalInput, 'removeSentences' | 'onlyYou'> & { sameAsId?: string } = {}
+	choice: Pick<AcceptProposalInput, 'removeSentences' | 'onlyYou' | 'seenVersion'> & {
+		sameAsId?: string;
+	} = {}
 ): Promise<ProposalRow> {
 	const row = await getProposal(db, universeId, proposalId);
 	if (!row) throw new ProposalNotFoundError(proposalId);
 	// A vocabulary proposal has one accept whatever wrote it: an import's question, or a
 	// predicate a GM wrote on the relations page (LOR-1231), which has no import job at all.
 	if (isRelationTypeProposalKind(row.kind)) {
-		const accepted = await acceptRelationTypeProposal(db, { proposalId, decidedBy: userId });
+		const accepted = await acceptRelationTypeProposal(db, {
+			proposalId,
+			decidedBy: userId,
+			...(choice.seenVersion === undefined ? {} : { seenVersion: choice.seenVersion })
+		});
 		return accepted.proposal;
 	}
 	const plan = row.planId ? await getProposalPlan(db, universeId, row.planId) : null;
@@ -625,8 +633,14 @@ function relationVocabFor(
 export function movedOnRefusal(
 	err: unknown,
 	locale: Locale
-): { error: string; movedOn?: { currentText: string }; changedSince?: true } | null {
+): {
+	error: string;
+	movedOn?: { currentText: string };
+	changedSince?: true;
+	cardChanged?: true;
+} | null {
 	const t = messages(locale).proposals.errors;
+	if (err instanceof ProposalChangedError) return { error: t.cardChanged, cardChanged: true };
 	if (err instanceof ProposalStaleError) {
 		return { error: t.entryMovedOn, movedOn: { currentText: err.currentText } };
 	}
@@ -700,6 +714,8 @@ export interface DiffCandidate {
 	rank: number;
 	rationale: string;
 	rejectReason: string | null;
+	/** `cardVersion` of what is shown, which an accept sends back (LOR-2006). */
+	version: number;
 	credits: number;
 	targetName: string | null;
 	targetType: EntityKindKey | null;
@@ -881,6 +897,7 @@ export function enrichCandidate(candidate: ProposalCandidate): DiffCandidate {
 		rank: p.rank,
 		rationale: p.rationale,
 		rejectReason: p.rejectReason,
+		version: cardVersion(p.evidence),
 		credits: p.credits,
 		targetName: candidate.targetEntity?.name ?? candidate.targetPendingName ?? patchName(p.patch),
 		targetType: candidate.targetEntity?.type ?? patchType(p.patch),

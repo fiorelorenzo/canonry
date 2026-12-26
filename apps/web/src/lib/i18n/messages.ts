@@ -1633,6 +1633,8 @@ export interface Messages {
 			 * "rejected": the GM decided the entry, not the relation, and the badge has to
 			 * say which of the two happened. */
 			supersededEndpoint: string;
+			/** LOR-2006: an import withdrew its own update, the page no longer saying it. */
+			supersededSource: string;
 			/** LOR-2002: "is this new entry one you already have?" */
 			sameAs: {
 				question: string;
@@ -1799,6 +1801,8 @@ export interface Messages {
 			sameAsNotOffered: string;
 			/** LOR-1689: an accept or an undo refused because the entry has moved on. */
 			entryMovedOn: string;
+			/** LOR-2006: an import changed the card while it was on screen. */
+			cardChanged: string;
 			undoChangedSince: string;
 			/** The label was taken between the proposal and its accept. */
 			predicateLabelTaken: string;

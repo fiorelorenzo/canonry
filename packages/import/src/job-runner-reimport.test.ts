@@ -9,7 +9,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { MockLanguageModelV4 } from 'ai/test';
 import { strToU8, zipSync } from 'fflate';
-import { and, closeDb, eq, sql, type Db } from '@canonry/db';
+import { and, closeDb, eq, acceptProposal, rejectProposal, sql, type Db } from '@canonry/db';
 import {
 	entity,
 	entitySourceRef,
@@ -21,7 +21,7 @@ import {
 	user,
 	SHIPPED_ENTITY_KIND_ID
 } from '@canonry/db/schema';
-import type { Embedder } from '@canonry/copilot';
+import { importRationaleOf, type Embedder } from '@canonry/copilot';
 import { openTestDb, TEST_CONCURRENCY_LIMIT } from './test-db.js';
 import { GatewayDriver, type ImportModel } from './gateway-driver.js';
 import { loadBuiltinPlaybook } from './playbook.js';
@@ -37,6 +37,8 @@ interface Page {
 	path: string;
 	text: string;
 	entries: { name: string; summary: string; type?: string; aliases?: string[] }[];
+	/** Ties between the entries, by their place in `entries`. */
+	ties?: { from: number; to: number; label: string }[];
 	/** The model fails on this page. */
 	fails?: true;
 }
@@ -56,6 +58,18 @@ function scripted(pages: Page[]) {
 				sourceRef: { documentId: `doc-${at + 1}` },
 				evidenceSpan: { start: 0, end: 20 },
 				images: []
+			}
+		})),
+		...(page.ties ?? []).map((tie) => ({
+			name: 'relation_propose',
+			input: {
+				fromLocalId: `e${tie.from}`,
+				toLocalId: `e${tie.to}`,
+				label: tie.label,
+				inverseLabel: `has ${tie.label}`,
+				cardinality: 'many_to_many',
+				sourceRef: { documentId: `doc-${at + 1}` },
+				evidenceSpan: { start: 0, end: 20 }
 			}
 		})),
 		{ name: 'job_finish', input: { outcome: 'completed', summary: '' } }
@@ -135,7 +149,9 @@ describe('LOR-2004: a later export of the same world', () => {
 		at: { universeId: string; userId: string },
 		playbookId: 'obsidian' | 'world-anvil',
 		pages: Page[],
-		accept = true
+		accept = true,
+		/** Awaited between reading the world and writing what was read of it. */
+		beforeWrite?: () => Promise<void>
 	) {
 		const playbook = await loadBuiltinPlaybook(playbookId);
 		const reader = ArchiveSourceReader.open(
@@ -179,8 +195,13 @@ describe('LOR-2004: a later export of the same world', () => {
 			sources: reader,
 			images: new InMemoryImageStore(),
 			budget: { maxCredits: 1000 },
-			similarity: () => 0.1,
 			thresholds: EMBEDDING_MATCH_THRESHOLDS,
+			similarity: beforeWrite
+				? async () => {
+						await beforeWrite();
+						return 0.1;
+					}
+				: () => 0.1,
 			embedRelationLabel: embed,
 			timeoutMs: 60_000
 		});
@@ -501,8 +522,13 @@ describe('LOR-2004: a later export of the same world', () => {
 				],
 				false
 			);
+		const setOutcome = (id: string, outcome: 'pending' | 'superseded') =>
+			db.update(proposalTable).set({ outcome }).where(eq(proposalTable.id, id));
 		const waiting = await later('An inn by the harbour with a new slate roof, kept by Sennah.');
+		// Out of the way, or the next export would bring it up to date instead of filing its own.
+		await setOutcome(waiting.proposals[0]!.id, 'superseded');
 		const elsewhere = await later('An inn by the harbour with a new green door, kept by Sennah.');
+		await setOutcome(waiting.proposals[0]!.id, 'pending');
 		await db
 			.update(importJob)
 			.set({ sourceType: 'generic' })
@@ -629,5 +655,262 @@ describe('LOR-2004: a later export of the same world', () => {
 			.filter((row) => row.kind === 'create')
 			.map((row) => (row.patch as { name: string }).name);
 		expect(creates.sort()).toEqual(['Hilda Lane', 'The Gilded Rat', 'The Old Wharf']);
+	});
+
+	/** Every card of the world, of whatever job, oldest first. */
+	const cardsOf = async (universeId: string) =>
+		db
+			.select()
+			.from(proposalTable)
+			.where(eq(proposalTable.universeId, universeId))
+			.orderBy(proposalTable.createdAt, proposalTable.rank);
+
+	const named = (cards: { patch: unknown }[]) =>
+		cards.map((row) => (row.patch as { name?: string }).name);
+
+	const md = (path: string, text: string, entries: Page['entries'], ties?: Page['ties']) => ({
+		path,
+		text,
+		entries,
+		...(ties ? { ties } : {})
+	});
+
+	const scardo = md('Vito Scardo.md', 'Vito Scardo is a smuggler of the harbour.', [
+		{ name: 'Vito Scardo', type: 'character', summary: 'A smuggler of the harbour.' }
+	]);
+	const orsola = md('Dama Orsola.md', 'Dama Orsola lends money in the harbour.', [
+		{ name: 'Dama Orsola', type: 'character', summary: 'She lends money in the harbour.' }
+	]);
+	const session = md(
+		'Session 3.md',
+		'Vito Scardo owes Dama Orsola forty crowns.',
+		[
+			{ name: 'Vito Scardo', type: 'character', summary: 'He owes forty crowns.' },
+			{ name: 'Dama Orsola', type: 'character', summary: 'She is owed forty crowns.' }
+		],
+		[{ from: 0, to: 1, label: 'ally of' }]
+	);
+
+	describe('cards left undecided (LOR-2006)', () => {
+		it('files nothing over an unchanged export, and no twin of a card for a changed page', async () => {
+			const at = await world();
+			await importExport(at, 'obsidian', [scardo, orsola, session], false);
+			const first = await cardsOf(at.universeId);
+			expect(named(first.filter((row) => row.kind === 'create')).sort()).toEqual([
+				'Dama Orsola',
+				'Vito Scardo'
+			]);
+
+			await importExport(at, 'obsidian', [scardo, orsola, session], false);
+			expect(await cardsOf(at.universeId)).toEqual(first);
+
+			const later = { ...session, text: `${session.text} He swears to pay at midwinter.` };
+			const { proposals } = await importExport(at, 'obsidian', [later], false);
+			expect(proposals).toEqual([]);
+			const after = await cardsOf(at.universeId);
+			expect(after.map((row) => [row.id, row.kind, row.outcome])).toEqual(
+				first.map((row) => [row.id, row.kind, row.outcome])
+			);
+		});
+
+		it('brings the card of a changed page up to date and says so', async () => {
+			const at = await world();
+			await importExport(at, 'obsidian', [scardo], false);
+			const [before] = await cardsOf(at.universeId);
+
+			const changed = {
+				...scardo,
+				text: 'Vito Scardo is a smuggler who now runs the customs house.',
+				entries: [
+					{ name: 'Vito Scardo', type: 'character', summary: 'He now runs the customs house.' }
+				]
+			};
+			const { proposals } = await importExport(at, 'obsidian', [changed], false);
+			expect(proposals).toEqual([]);
+
+			const cards = await cardsOf(at.universeId);
+			expect(cards).toMatchObject([{ id: before!.id, outcome: 'pending' }]);
+			expect((cards[0]!.patch as { body: string }).body).toBe('He now runs the customs house.');
+			expect((cards[0]!.evidence as { contentHash: string }).contentHash).not.toBe(
+				(before!.evidence as { contentHash: string }).contentHash
+			);
+			expect(importRationaleOf(cards[0]!.evidence, 'en')).toContain(
+				'A later import updated this card'
+			);
+			expect(importRationaleOf(cards[0]!.evidence, 'it')).toContain(
+				'Un’importazione successiva ha aggiornato questa scheda'
+			);
+		});
+
+		it('leaves a card the GM turned down turned down', async () => {
+			const at = await world();
+			await importExport(at, 'obsidian', [scardo, orsola], false);
+			const cards = await cardsOf(at.universeId);
+			const turned = cards.find((row) => (row.patch as { name: string }).name === 'Vito Scardo')!;
+			await rejectProposal(db, { universeId: at.universeId, proposalId: turned.id });
+
+			await importExport(
+				at,
+				'obsidian',
+				[{ ...scardo, text: `${scardo.text} He limps.` }, session],
+				false
+			);
+			const after = await cardsOf(at.universeId);
+			expect(
+				after.filter((row) => (row.patch as { name?: string }).name === 'Vito Scardo')
+			).toMatchObject([{ id: turned.id, outcome: 'rejected' }]);
+			// The tie to it has no end to stand on.
+			expect(after.filter((row) => row.kind.startsWith('relation'))).toEqual([]);
+		});
+
+		it('files one card when two imports of a world read the same entry at once', async () => {
+			const at = await world();
+			// An entry to score against, so that both can be held after their reads.
+			await importExport(at, 'obsidian', [orsola]);
+			// Both have read the world's cards before either writes one.
+			let reading = 2;
+			let release!: () => void;
+			const both = new Promise<void>((resolve) => (release = resolve));
+			const meet = async () => {
+				if (--reading === 0) release();
+				await both;
+			};
+			await Promise.all([
+				importExport(at, 'obsidian', [scardo], false, meet),
+				importExport(
+					at,
+					'obsidian',
+					[{ ...scardo, path: 'People/Scardo.md', text: 'Vito Scardo smuggles in the harbour.' }],
+					false,
+					meet
+				)
+			]);
+			expect(named(await cardsOf(at.universeId))).toEqual(['Dama Orsola', 'Vito Scardo']);
+		});
+
+		it('adds to a waiting card what another page says on a later import', async () => {
+			const at = await world();
+			await importExport(at, 'obsidian', [scardo], false);
+			const [before] = await cardsOf(at.universeId);
+			const rumour = md('Rumours.md', 'Vito Scardo now runs the customs house.', [
+				{ name: 'Vito Scardo', type: 'character', summary: 'He now runs the customs house.' }
+			]);
+			await importExport(at, 'obsidian', [rumour], false);
+
+			const cards = await cardsOf(at.universeId);
+			expect(cards).toMatchObject([{ id: before!.id, evidence: { refreshed: true, version: 1 } }]);
+			expect((cards[0]!.patch as { body: string }).body).toBe(
+				'A smuggler of the harbour.\n\nHe now runs the customs house.'
+			);
+		});
+
+		it('keeps a turned down tie turned down once its entries are accepted', async () => {
+			const at = await world();
+			await importExport(at, 'obsidian', [session], false);
+			const cards = await cardsOf(at.universeId);
+			const tie = cards.find((row) => row.kind === 'relation')!;
+			await rejectProposal(db, { universeId: at.universeId, proposalId: tie.id });
+			for (const card of cards.filter((row) => row.kind === 'create')) {
+				await acceptProposal(db, { proposalId: card.id });
+			}
+
+			await importExport(at, 'obsidian', [{ ...session, text: `${session.text} Unpaid.` }], false);
+			expect((await cardsOf(at.universeId)).filter((row) => row.kind === 'relation')).toMatchObject(
+				[{ id: tie.id, outcome: 'rejected' }]
+			);
+		});
+
+		it('proposes a different thing of a turned down name: another kind, or another export', async () => {
+			const at = await world();
+			await importExport(at, 'obsidian', [scardo], false);
+			const [turned] = await cardsOf(at.universeId);
+			await rejectProposal(db, { universeId: at.universeId, proposalId: turned!.id });
+			const again = md('Gossip.md', 'Vito Scardo sails at night.', [
+				{ name: 'Vito Scardo', type: 'character', summary: 'He sails at night.' }
+			]);
+			expect((await importExport(at, 'obsidian', [again], false)).proposals).toEqual([]);
+			const bishop: Page = {
+				path: 'json/vito.json',
+				text: article('v1', 'Vito Scardo', 'A bishop of the north.'),
+				entries: [{ name: 'Vito Scardo', type: 'character', summary: 'A bishop.' }]
+			};
+			expect((await importExport(at, 'world-anvil', [bishop], false)).proposals).toHaveLength(1);
+
+			const other = await world();
+			await importExport(other, 'obsidian', [scardo], false);
+			const [card] = await cardsOf(other.universeId);
+			await rejectProposal(db, { universeId: other.universeId, proposalId: card!.id });
+			const inn = md('Inns.md', 'Vito Scardo is the name of an inn.', [
+				{ name: 'Vito Scardo', type: 'place', summary: 'An inn.' }
+			]);
+			expect((await importExport(other, 'obsidian', [inn], false)).proposals).toHaveLength(1);
+		});
+
+		it('states a tie once, and keeps a turned down one turned down', async () => {
+			const at = await world();
+			await importExport(at, 'obsidian', [scardo, orsola]);
+			await importExport(at, 'obsidian', [session], false);
+			const isTie = (row: { kind: string }) => row.kind.startsWith('relation');
+			const ties = (await cardsOf(at.universeId)).filter(isTie);
+			expect(ties.map((row) => row.kind)).toEqual(['relation']);
+
+			const again = { ...session, text: `${session.text} Still unpaid.` };
+			await importExport(at, 'obsidian', [again], false);
+			expect((await cardsOf(at.universeId)).filter(isTie).map((row) => row.id)).toEqual([
+				ties[0]!.id
+			]);
+
+			await rejectProposal(db, { universeId: at.universeId, proposalId: ties[0]!.id });
+			await importExport(
+				at,
+				'obsidian',
+				[{ ...session, text: `${session.text} Forgiven, says nobody.` }],
+				false
+			);
+			expect((await cardsOf(at.universeId)).filter(isTie)).toMatchObject([
+				{ id: ties[0]!.id, outcome: 'rejected' }
+			]);
+		});
+
+		it('asks once about a predicate the world does not have, over two imports', async () => {
+			const at = await world();
+			await importExport(at, 'obsidian', [scardo, orsola]);
+			const owes = { ...session, ties: [{ from: 0, to: 1, label: 'owes money to' }] };
+			await importExport(at, 'obsidian', [owes], false);
+			await importExport(at, 'obsidian', [{ ...owes, text: `${owes.text} Still.` }], false);
+			const questions = (await cardsOf(at.universeId)).filter(
+				(row) => row.kind === 'relation_type_new'
+			);
+			expect(questions).toMatchObject([{ patch: { relations: [expect.anything()] } }]);
+
+			await rejectProposal(db, { universeId: at.universeId, proposalId: questions[0]!.id });
+			await importExport(at, 'obsidian', [{ ...owes, text: `${owes.text} Again.` }], false);
+			expect(
+				(await cardsOf(at.universeId)).filter((row) => row.kind === 'relation_type_new')
+			).toMatchObject([{ id: questions[0]!.id, outcome: 'rejected' }]);
+		});
+
+		it('rewrites the undecided update of a changed page, and withdraws one it no longer says', async () => {
+			const at = await world();
+			await importExport(at, 'obsidian', [scardo]);
+			const page = (summary: string) => ({
+				...scardo,
+				text: `Vito Scardo. ${summary}`,
+				entries: [{ name: 'Vito Scardo', type: 'character', summary }]
+			});
+			const updates = async () =>
+				(await cardsOf(at.universeId)).filter((row) => row.kind === 'update');
+
+			await importExport(at, 'obsidian', [page('A smuggler who limps.')], false);
+			const [first] = await updates();
+			await importExport(at, 'obsidian', [page('A smuggler who is blind.')], false);
+			expect(await updates()).toMatchObject([
+				{ id: first!.id, outcome: 'pending', patch: { after: 'A smuggler who is blind.' } }
+			]);
+
+			// Back to what the entry says.
+			await importExport(at, 'obsidian', [page('A smuggler of the harbour.')], false);
+			expect(await updates()).toMatchObject([{ id: first!.id, outcome: 'superseded' }]);
+		});
 	});
 });

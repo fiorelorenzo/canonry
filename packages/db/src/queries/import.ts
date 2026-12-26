@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 // SPEC.md §4.6, §6.4, §6.7, issues #26, #27, #29, #30, #36. The database side of the
 // import job lifecycle: the queue and concurrency admission, checkpoint persistence,
 // exactly-once settlement, per-user quota reads, and the entity_source_ref bookkeeping
@@ -24,7 +25,15 @@ import {
 	sql,
 	type SQL
 } from 'drizzle-orm';
-import { aliasKey, aliasTexts, normalizeRelationLabel, splitSecretBlocks } from '@canonry/lang';
+import {
+	aliasKey,
+	aliasTexts,
+	normalizeRelationLabel,
+	splitSecretBlocks,
+	sentenceKey,
+	sentenceSpans,
+	stripSecretsForPlayers
+} from '@canonry/lang';
 import type { Db } from '../client.js';
 import { entity } from '../schema/entity.js';
 import { entityKind } from '../schema/entity-kind.js';
@@ -55,7 +64,9 @@ import {
 	readEntityCreatePatch,
 	reconcileRelationEndpoints,
 	recordProposalDiff,
+	cardVersion,
 	ProposalAlreadyDecidedError,
+	ProposalChangedError,
 	ProposalNotFoundError,
 	shiftPlanEstimate,
 	type AcceptProposalInput,
@@ -858,8 +869,8 @@ export async function candidateEntitiesForMatching(
 // ---------------------------------------------------------------------------
 
 /** The semantic step's *other* candidate pool (SPEC.md §6.4 step 2, extended by issue
- * #160): still-pending `create`/`draft_entity` proposals of one type from this same import
- * job, read back out of their patch since `proposal` itself carries no `entity.type`
+ * #160): still-pending `create`/`draft_entity` proposals of one type that imports of this world left
+ * undecided, the running job's and earlier ones' (LOR-2006), read back out of their patch since `proposal` itself carries no `entity.type`
  * column. A row that does not parse as a create patch (should not happen - job-runner.ts
  * always writes one before the next document can see it, but a bad row should never take
  * an otherwise healthy import down) is skipped rather than thrown on.
@@ -887,33 +898,36 @@ export async function candidateEntitiesForMatching(
  * in). Oldest-first keeps those and gives the pool one composition for the whole job, so a
  * fold decision does not depend on which document asked. Newest-first would evict an
  * anchor halfway through and turn one entity into a second create and then a third. */
-export async function pendingEntityProposalsForJob(
+export async function pendingImportCards(
 	db: Db,
-	importJobId: string,
+	universeId: string,
 	type: EntityKindKey,
-	limit = 200
+	limit = 200,
+	/** The running job, whose own cards a long queue of earlier ones never pushes out. */
+	jobId?: string
 ): Promise<MatchCandidatePool> {
-	// A proposed `place` sees a pending `tavern` of the same job, as it sees a committed one:
-	// the pool is the kind and every kind below it (LOR-1230).
-	const [plan] = await db
-		.select({ universeId: proposalPlan.universeId })
-		.from(proposalPlan)
-		.where(eq(proposalPlan.importJobId, importJobId))
-		.limit(1);
-	const kinds = plan ? (await entityKindIndexForUniverse(db, plan.universeId)).subtree(type) : [];
+	// A proposed `place` sees a pending `tavern`, as it sees a committed one: the pool is the kind
+	// and every kind below it (LOR-1230).
+	const kinds = (await entityKindIndexForUniverse(db, universeId)).subtree(type);
 	const rows = await db
 		.select({ id: proposal.id, patch: proposal.patch, evidence: proposal.evidence })
 		.from(proposal)
-		.innerJoin(proposalPlan, eq(proposalPlan.id, proposal.planId))
+		.leftJoin(proposalPlan, eq(proposalPlan.id, proposal.planId))
 		.where(
 			and(
-				eq(proposalPlan.importJobId, importJobId),
+				eq(proposal.universeId, universeId),
+				eq(proposal.trigger, 'import'),
 				eq(proposal.outcome, 'pending'),
 				inArray(proposal.kind, ['create', 'draft_entity']),
 				inArray(sql`${proposal.patch}->>'type'`, kinds.length > 0 ? kinds : [type])
 			)
 		)
-		.orderBy(proposal.createdAt, proposal.rank, sql`${proposal.patch}->>'slug'`)
+		.orderBy(
+			...(jobId ? [sql`${proposalPlan.importJobId} = ${jobId} desc nulls last`] : []),
+			proposal.createdAt,
+			proposal.rank,
+			sql`${proposal.patch}->>'slug'`
+		)
 		.limit(limit + 1);
 
 	const candidates: MatchCandidateRow[] = [];
@@ -1066,64 +1080,290 @@ function rawAliasesOf(patch: unknown): unknown[] {
 	return Array.isArray(aliases) ? aliases : [];
 }
 
-/** The same question as `entitiesByIdentity`, asked of this job's own still-pending
- * `create`/`draft_entity` proposals (issues #479, #627): which of them already claim a slug
- * or a case-folded name the caller is about to propose.
+/** A card an import of this world filed for a new entry and the GM has not accepted: still
+ * waiting, or turned down (LOR-2006). */
+export interface ImportCard {
+	id: string;
+	outcome: 'pending' | 'rejected';
+	name: string;
+	slug: string;
+	type: EntityKindKey;
+	aliases: string[];
+	importJobId: string | null;
+	/** What the import that filed it calls its source: a file is one only within it. */
+	sourceSystem: string | null;
+	/** The file it was proposed from, and the key re-imports know that file by. */
+	path: string | null;
+	key: string | null;
+	/** The entry is the one its file is about. */
+	ownsFile: boolean;
+	/** Of the file as it was read for this card. */
+	contentHash: string | null;
+}
+
+/**
+ * The same question as `entitiesByIdentity`, asked of the cards imports of this world filed
+ * (issues #479, #627, LOR-2006): which of them claim a slug or a case-folded name the caller is
+ * about to propose, or were proposed from one of the files it is reading.
  *
- * **This replaces reading a capped page of the job's pending creates and filtering it in
- * TypeScript.** The identity guard is exact equality on a slug or a folded name, so a pool
- * cut short by a `LIMIT` is pure loss with no ordering that can rescue it: the one row that
- * mattered is either in the page or the collision goes unseen, and what it costs is #479's
- * defect back again, a second `create` on a slug `entity_universe_slug_key` will refuse.
- * Asked as a lookup instead, the result is bounded by how many names one document proposes
- * rather than by a cap, so it is complete, and it puts both halves of the identity pool on
- * the same footing: the committed half was always keyed this way.
- *
- * The slug returned is the patch's own, not `slugify(name)` recomputed: the accept will
- * write that string, so it is the one the constraint will see.
- *
- * Type-blind, and unordered on purpose: a complete answer to an equality test has nothing
- * to order. Aliases are not matched here either, for the reason `entitiesByIdentity`
- * gives. */
-export async function pendingEntityProposalsByIdentity(
-	db: Db,
-	importJobId: string,
-	slugs: string[],
-	names: string[]
-): Promise<(EntityIdentityRow & { path: string | null })[]> {
-	const wantedSlugs = [...new Set(slugs.filter((s) => s.length > 0))];
-	const wantedNames = [
-		...new Set(names.map((n) => n.trim().toLowerCase()).filter((n) => n.length > 0))
+ * A lookup and not a capped page filtered in TypeScript: exact equality cut short by a `LIMIT`
+ * is pure loss with no ordering that can rescue it. The slug returned is the patch's own, not
+ * `slugify(name)` recomputed: the accept will write that string. Type-blind, because the
+ * constraint is; aliases are not matched, for the reason `entitiesByIdentity` gives.
+ */
+export async function importCards(
+	db: Queryable,
+	universeId: string,
+	wanted: { slugs: string[]; names: string[]; keys?: string[] }
+): Promise<ImportCard[]> {
+	const slugs = [...new Set(wanted.slugs.filter((s) => s.length > 0))];
+	const names = [
+		...new Set(wanted.names.map((n) => n.trim().toLowerCase()).filter((n) => n.length > 0))
 	];
-	if (wantedSlugs.length === 0 && wantedNames.length === 0) return [];
-	const identityClauses = [];
-	if (wantedSlugs.length > 0)
-		identityClauses.push(inArray(sql`${proposal.patch}->>'slug'`, wantedSlugs));
-	if (wantedNames.length > 0)
-		identityClauses.push(inArray(sql`lower(${proposal.patch}->>'name')`, wantedNames));
+	const keys = [...new Set(wanted.keys ?? [])];
+	const key = sql<
+		string | null
+	>`coalesce(${proposal.evidence}->'sourceRef'->>'externalId', ${proposal.evidence}->'sourceRef'->>'path')`;
+	const clauses = [
+		...(slugs.length > 0 ? [inArray(sql`${proposal.patch}->>'slug'`, slugs)] : []),
+		...(names.length > 0 ? [inArray(sql`lower(${proposal.patch}->>'name')`, names)] : []),
+		...(keys.length > 0 ? [inArray(key, keys)] : [])
+	];
+	if (clauses.length === 0) return [];
 	const rows = await db
 		.select({
 			id: proposal.id,
+			outcome: sql<ImportCard['outcome']>`${proposal.outcome}`,
 			name: sql<string>`${proposal.patch}->>'name'`,
 			slug: sql<string>`${proposal.patch}->>'slug'`,
 			type: sql<EntityKindKey>`${proposal.patch}->>'type'`,
-			/** The file the create was proposed from. */
-			path: sql<string | null>`${proposal.evidence}->'sourceRef'->>'path'`
+			aliases: sql<
+				Parameters<typeof aliasTexts>[0]
+			>`coalesce(${proposal.patch}->'aliases', '[]'::jsonb)`,
+			importJobId: proposalPlan.importJobId,
+			sourceSystem: importJob.sourceType,
+			path: sql<string | null>`${proposal.evidence}->'sourceRef'->>'path'`,
+			key,
+			ownsFile: sql<boolean>`coalesce(${proposal.evidence}->'sourceRef'->>'ownsFile' = 'true', false)`,
+			contentHash: sql<string | null>`${proposal.evidence}->>'contentHash'`
 		})
 		.from(proposal)
-		.innerJoin(proposalPlan, eq(proposalPlan.id, proposal.planId))
+		.leftJoin(proposalPlan, eq(proposalPlan.id, proposal.planId))
+		.leftJoin(importJob, eq(importJob.id, proposalPlan.importJobId))
 		.where(
 			and(
-				eq(proposalPlan.importJobId, importJobId),
-				eq(proposal.outcome, 'pending'),
+				eq(proposal.universeId, universeId),
+				eq(proposal.trigger, 'import'),
+				inArray(proposal.outcome, ['pending', 'rejected']),
 				inArray(proposal.kind, ['create', 'draft_entity']),
-				or(...identityClauses)
+				or(...clauses)
 			)
 		);
 	// A patch with no name is a row `recordProposalDiff` has not reached yet, which is not
 	// an identity anybody can collide with.
-	return rows.filter((row) => row.name !== null && row.slug !== null);
+	return rows
+		.filter((row) => row.name !== null && row.slug !== null)
+		.map((row) => ({ ...row, aliases: aliasTexts(row.aliases) }));
 }
+
+/** `body` without the open sentences `next` now holds only where players do not read. */
+function withoutNowHidden(body: string, next: string): string {
+	const hidden = new Set(
+		sentenceSpans(next)
+			.filter((span) => span.block !== 'body')
+			.map((span) => sentenceKey(span.text))
+	);
+	return sentenceSpans(body)
+		.filter((span) => span.block === 'body' && hidden.has(sentenceKey(span.text)))
+		.reduceRight((text, span) => text.slice(0, span.start) + text.slice(span.end), body)
+		.trim();
+}
+
+export interface RefreshImportCardInput {
+	proposalId: string;
+	/** What the card's own page says of it now. */
+	patch: {
+		type: EntityKindKey;
+		name: string;
+		slug: string;
+		aliases: unknown[];
+		body: string;
+		language?: unknown;
+		visibility?: 'gm_only';
+	};
+	evidence: Record<string, unknown>;
+	/** The page is the card's entry's own, so a new name of the entry there is a rename. */
+	ownsEntry: boolean;
+	/** Whether the page now says this name only where players do not read. */
+	hides: (name: string) => boolean;
+}
+
+/**
+ * LOR-2006: brings an undecided card up to date with the page it was made from, which changed.
+ * What other pages added after the page's own text stays; the card says it was updated, when it
+ * says something else than before. False when the card has been decided meanwhile.
+ */
+export async function refreshImportCard(db: Db, input: RefreshImportCardInput): Promise<boolean> {
+	return db.transaction(async (tx) => {
+		const [existing] = await tx
+			.select()
+			.from(proposal)
+			.where(eq(proposal.id, input.proposalId))
+			.for('update')
+			.limit(1);
+		if (!existing || existing.outcome !== 'pending') return false;
+		const patch = readEntityCreatePatch(existing.patch);
+		const before = existing.evidence as Record<string, unknown>;
+		const own = typeof before.ownText === 'string' ? before.ownText : null;
+		// What the card holds beyond its own page's words: notes and sentences of other pages.
+		// Without a record of those words nothing is taken out, and the page's are added.
+		const added =
+			own !== null && patch.body.startsWith(own) ? patch.body.slice(own.length).trim() : null;
+		const body =
+			added !== null
+				? [input.patch.body, added].filter(Boolean).join('\n\n')
+				: patch.body.includes(input.patch.body)
+					? patch.body
+					: [withoutNowHidden(patch.body, input.patch.body), input.patch.body]
+							.filter(Boolean)
+							.join('\n\n');
+		// Text kept that players may not read keeps the card the GM's alone.
+		const gmOnly =
+			input.patch.visibility === 'gm_only' ||
+			(patch.visibility === 'gm_only' && stripSecretsForPlayers(added ?? patch.body).trim() !== '');
+		const textOf = (alias: unknown) =>
+			typeof alias === 'string' ? alias : (alias as { text: string }).text;
+		const oldAliases = rawAliasesOf(existing.patch);
+		const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+		// A name the card already knew it by is no rename.
+		const renamed =
+			input.ownsEntry &&
+			!sameName(input.patch.name, patch.name) &&
+			!oldAliases.some((alias) => sameName(textOf(alias), input.patch.name));
+		const name = renamed ? input.patch.name : patch.name;
+		const names: unknown[] = [];
+		const known = new Set([name.toLowerCase()]);
+		for (const alias of [
+			...oldAliases,
+			...input.patch.aliases,
+			renamed ? patch.name : input.patch.name
+		]) {
+			const text = textOf(alias);
+			if (known.has(text.toLowerCase()) || (!gmOnly && input.hides(text))) continue;
+			known.add(text.toLowerCase());
+			names.push(alias);
+		}
+		const changed =
+			input.patch.type !== patch.type ||
+			body !== patch.body ||
+			name !== patch.name ||
+			!isDeepStrictEqual(names, oldAliases) ||
+			gmOnly !== (patch.visibility === 'gm_only');
+		const { visibility: _, ...rest } = existing.patch as Record<string, unknown>;
+		const { ownText, ...evidence } = input.evidence;
+		const hiddenAliases = [
+			...((before.hiddenAliases as string[] | undefined) ?? []),
+			...((input.evidence.hiddenAliases as string[] | undefined) ?? [])
+		];
+		await tx
+			.update(proposal)
+			.set({
+				patch: {
+					...rest,
+					...input.patch,
+					name,
+					slug: renamed ? input.patch.slug : patch.slug,
+					aliases: names,
+					body,
+					...(gmOnly ? { visibility: 'gm_only' } : { visibility: undefined })
+				},
+				evidence: {
+					...evidence,
+					...(added === null ? {} : { ownText }),
+					// Why it was filed, and what it asks, stay.
+					reason: before.reason,
+					ambiguousCandidateIds: before.ambiguousCandidateIds,
+					foldedSources: before.foldedSources,
+					...(hiddenAliases.length > 0 ? { hiddenAliases } : {}),
+					...(changed || before.refreshed ? { refreshed: true } : {}),
+					version: cardVersion(before) + (changed ? 1 : 0)
+				}
+			})
+			.where(eq(proposal.id, existing.id));
+		return true;
+	});
+}
+
+/** LOR-2006: the undecided update an earlier import filed of this entry from this file. */
+export async function pendingImportUpdate(
+	db: Db,
+	input: { universeId: string; entityId: string; sourceSystem: string; key: string; jobId: string }
+): Promise<ProposalRow | null> {
+	const [row] = await db
+		.select({ proposal })
+		.from(proposal)
+		.innerJoin(proposalPlan, eq(proposalPlan.id, proposal.planId))
+		.innerJoin(importJob, eq(importJob.id, proposalPlan.importJobId))
+		.where(
+			and(
+				eq(proposal.universeId, input.universeId),
+				eq(proposal.trigger, 'import'),
+				eq(proposal.kind, 'update'),
+				eq(importJob.sourceType, input.sourceSystem),
+				eq(proposal.outcome, 'pending'),
+				eq(proposal.targetEntityId, input.entityId),
+				ne(proposalPlan.importJobId, input.jobId),
+				sql`coalesce(${proposal.evidence}->'sourceRef'->>'externalId', ${proposal.evidence}->'sourceRef'->>'path') = ${input.key}`
+			)
+		)
+		.orderBy(desc(proposal.createdAt))
+		.limit(1);
+	return row?.proposal ?? null;
+}
+
+/** LOR-2006: rewrites an undecided update with what its page says now, or withdraws it (no
+ * `next`) when the page says nothing the entry does not. False when it was decided meanwhile. */
+export async function refreshImportUpdate(
+	db: Db,
+	proposalId: string,
+	next: { patch: unknown; evidence: Record<string, unknown>; rationale: string } | null
+): Promise<boolean> {
+	return db.transaction(async (tx) => {
+		const [existing] = await tx
+			.select()
+			.from(proposal)
+			.where(eq(proposal.id, proposalId))
+			.for('update')
+			.limit(1);
+		if (!existing || existing.outcome !== 'pending') return false;
+		if (!next) {
+			await tx
+				.update(proposal)
+				.set({ outcome: 'superseded', rejectReason: SOURCE_CHANGED, decidedAt: new Date() })
+				.where(eq(proposal.id, proposalId));
+			if (existing.planId) await shiftPlanEstimate(tx, existing.planId, -1);
+			return true;
+		}
+		const before = existing.evidence as { refreshed?: boolean };
+		const changed = !isDeepStrictEqual(existing.patch, next.patch);
+		await tx
+			.update(proposal)
+			.set({
+				patch: next.patch,
+				rationale: next.rationale,
+				evidence: {
+					...next.evidence,
+					...(changed || before.refreshed ? { refreshed: true } : {}),
+					version: cardVersion(before) + (changed ? 1 : 0)
+				}
+			})
+			.where(eq(proposal.id, proposalId));
+		return true;
+	});
+}
+
+/** The `reject_reason` of an update withdrawn because its page no longer says it. */
+export const SOURCE_CHANGED = 'source_changed';
 
 export interface EntityUpdateTargetRow {
 	id: string;
@@ -1256,8 +1496,15 @@ export interface FoldEntitySightingInput {
 	documentId: string;
 	sourceRef: { documentId: string; path: string; externalId?: string; ownsFile?: boolean };
 	contentHash: string;
+	/** What the folding file's import calls its source, which may not be the card's. */
+	sourceSystem?: string;
 	/** Those of `names` that only passages players never see state. */
 	hiddenNames?: string[];
+	/** What this page says of the entry, when it says more than its name (LOR-2006). Onto a card
+	 * an earlier job filed it is added, since that page is not read again. */
+	later?: { body: string; hidden: string; gmOnly: boolean };
+	/** The running job: a card another job filed says it was updated when this changes it. */
+	jobId?: string;
 }
 
 /** One folded-in document's own provenance, as recorded on a `create`/`draft_entity`
@@ -1268,7 +1515,12 @@ interface FoldedSourceRef {
 	documentId: string;
 	sourceRef: { documentId: string; path: string; externalId?: string; ownsFile?: boolean };
 	contentHash: string;
+	sourceSystem?: string;
 }
+
+/** The key re-imports know a folded file by. */
+const sourceKeyOf = (source: FoldedSourceRef) =>
+	source.sourceRef.externalId ?? source.sourceRef.path;
 
 function readFoldedSources(evidence: unknown): FoldedSourceRef[] {
 	if (typeof evidence !== 'object' || evidence === null) return [];
@@ -1294,9 +1546,11 @@ function readFoldedSources(evidence: unknown): FoldedSourceRef[] {
 					path: sourceRefRecord.path,
 					...(typeof sourceRefRecord.externalId === 'string'
 						? { externalId: sourceRefRecord.externalId }
-						: {})
+						: {}),
+					...(sourceRefRecord.ownsFile === true ? { ownsFile: true } : {})
 				},
-				contentHash: record.contentHash
+				contentHash: record.contentHash,
+				...(typeof record.sourceSystem === 'string' ? { sourceSystem: record.sourceSystem } : {})
 			});
 		}
 	}
@@ -1310,7 +1564,7 @@ function readFoldedSources(evidence: unknown): FoldedSourceRef[] {
  * outcome, not a failure of the fold itself.
  *
  * issue #178: also records the folding document's own sourceRef/contentHash onto the
- * proposal's evidence (`foldedSources`), keyed by `documentId` so a document that folds
+ * proposal's evidence (`foldedSources`), one per file, so a document that folds
  * more than once (a crash-resumed run reprocessing it) does not pile up duplicate
  * entries. Without this, `acceptImportProposal` only ever learns about the *first*
  * document's path - `evidence.sourceRef` never moves off it - so every other document
@@ -1319,16 +1573,16 @@ function readFoldedSources(evidence: unknown): FoldedSourceRef[] {
 export async function foldEntitySightingIntoPendingProposal(
 	db: Db,
 	input: FoldEntitySightingInput
-): Promise<void> {
-	await db.transaction(async (tx) => {
+): Promise<boolean> {
+	return db.transaction(async (tx) => {
 		const [existing] = await tx
 			.select()
 			.from(proposal)
 			.where(eq(proposal.id, input.proposalId))
 			.for('update')
 			.limit(1);
-		if (!existing || existing.outcome !== 'pending') return;
-		if (existing.kind !== 'create' && existing.kind !== 'draft_entity') return;
+		if (!existing || existing.outcome !== 'pending') return false;
+		if (existing.kind !== 'create' && existing.kind !== 'draft_entity') return false;
 
 		const patch = readEntityCreatePatch(existing.patch);
 		const currentAliases = new Set(patch.aliases.map((alias) => alias.text));
@@ -1337,7 +1591,20 @@ export async function foldEntitySightingIntoPendingProposal(
 		);
 
 		const foldedSources = readFoldedSources(existing.evidence);
-		const alreadyRecorded = foldedSources.some((source) => source.documentId === input.documentId);
+		const folding: FoldedSourceRef = {
+			documentId: input.documentId,
+			sourceRef: input.sourceRef,
+			contentHash: input.contentHash,
+			...(input.sourceSystem ? { sourceSystem: input.sourceSystem } : {})
+		};
+		// By file and not by document id: two jobs number their documents alike.
+		const alreadyRecorded = foldedSources.some(
+			(source) =>
+				sourceKeyOf(source) === sourceKeyOf(folding) && source.contentHash === input.contentHash
+		);
+		const otherSources = foldedSources.filter(
+			(source) => sourceKeyOf(source) !== sourceKeyOf(folding)
+		);
 		const evidenceBase =
 			typeof existing.evidence === 'object' && existing.evidence !== null
 				? (existing.evidence as Record<string, unknown>)
@@ -1360,7 +1627,23 @@ export async function foldEntitySightingIntoPendingProposal(
 		const own: FoldEntitySightingInput['own'] = open
 			? { type: open.type, body: `${open.body}\n\n${patch.body}`, evidence: open.evidence }
 			: replacing && { ...replacing, body: [replacing.body, ...kept].join('\n\n') };
-		const added = [shown && !open ? shown.body : null, input.note].filter(
+		const [plan] =
+			input.jobId && existing.planId
+				? await tx
+						.select({ jobId: proposalPlan.importJobId })
+						.from(proposalPlan)
+						.where(eq(proposalPlan.id, existing.planId))
+						.limit(1)
+				: [];
+		const fromLater = plan !== undefined && plan.jobId !== input.jobId;
+		// What players may not read does not go open onto a card they would.
+		const later =
+			input.later && fromLater && !own
+				? input.later.gmOnly && patch.visibility !== 'gm_only'
+					? input.later.hidden
+					: input.later.body
+				: null;
+		const added = [...new Set([shown && !open ? shown.body : null, input.note, later])].filter(
 			(text): text is string => typeof text === 'string' && !patch.body.includes(text)
 		);
 		const newlyHidden = additions.filter((name) => input.hiddenNames?.includes(name));
@@ -1371,7 +1654,7 @@ export async function foldEntitySightingIntoPendingProposal(
 		];
 		const hidden = marked.length > 0 ? { hiddenAliases: marked } : {};
 		const noted = added.length > 0 ? [patch.body, ...added].filter(Boolean).join('\n\n') : null;
-		if (additions.length === 0 && alreadyRecorded && !own && !noted) return;
+		if (additions.length === 0 && alreadyRecorded && !own && !noted) return true;
 
 		const names = [...rawAliasesOf(existing.patch), ...additions];
 		const aliased = open
@@ -1381,17 +1664,13 @@ export async function foldEntitySightingIntoPendingProposal(
 			: additions.length > 0
 				? names
 				: undefined;
-		const sources = alreadyRecorded
-			? foldedSources
-			: [
-					...foldedSources,
-					{
-						documentId: input.documentId,
-						sourceRef: input.sourceRef,
-						contentHash: input.contentHash
-					}
-				];
+		const sources = alreadyRecorded ? foldedSources : [...otherSources, folding];
 
+		const rewritten = own !== undefined || aliased !== undefined || noted !== null;
+		const marks = {
+			...(fromLater && (own || noted) ? { refreshed: true } : {}),
+			version: cardVersion(evidenceBase) + (rewritten ? 1 : 0)
+		};
 		await tx
 			.update(proposal)
 			.set(
@@ -1407,12 +1686,15 @@ export async function foldEntitySightingIntoPendingProposal(
 							},
 							evidence: {
 								...(own.evidence as Record<string, unknown>),
+								// The page's own words, apart from what the card holds beside them.
+								ownText: (open ?? replacing)!.body,
+								...marks,
 								// What the card says of it, now of the entry's own file.
 								reason: evidenceBase.reason,
 								...hidden,
 								// The file that first named it keeps its own source record.
 								foldedSources: [
-									...foldedSources.filter((source) => source.documentId !== input.documentId),
+									...otherSources,
 									{
 										documentId: first.documentId!,
 										sourceRef: first.sourceRef!,
@@ -1431,11 +1713,12 @@ export async function foldEntitySightingIntoPendingProposal(
 										}
 									: existing.patch,
 							evidence: alreadyRecorded
-								? { ...evidenceBase, ...hidden }
-								: { ...evidenceBase, ...hidden, foldedSources: sources }
+								? { ...evidenceBase, ...hidden, ...marks }
+								: { ...evidenceBase, ...hidden, ...marks, foldedSources: sources }
 						}
 			)
 			.where(eq(proposal.id, existing.id));
+		return true;
 	});
 }
 
@@ -1950,6 +2233,9 @@ export async function acceptSameAs(
 	const option = (await sameAsOptions(db, row)).find((one) => one.id === input.sameAsId);
 	if (!option) throw new SameAsNotOfferedError(row.id, input.sameAsId);
 	if (option.entityId) return acceptImportProposal(db, { ...input, onto: option.entityId });
+	if (input.seenVersion !== undefined && cardVersion(row.evidence) !== input.seenVersion) {
+		throw new ProposalChangedError(row.id);
+	}
 
 	return db.transaction(async (handle) => {
 		const tx = handle as unknown as Db;
@@ -1978,6 +2264,7 @@ export async function acceptSameAs(
 				documentId: source.documentId,
 				sourceRef: source.sourceRef,
 				contentHash: source.contentHash,
+				...(source.sourceSystem ? { sourceSystem: source.sourceSystem } : {}),
 				...(at === 0 && patch.body ? { note: patch.body } : {})
 			});
 		}
@@ -2051,6 +2338,7 @@ export async function acceptImportProposal(
 		proposalId: input.proposalId,
 		decidedBy: input.decidedBy ?? null,
 		...(input.onlyYou === undefined ? {} : { onlyYou: input.onlyYou }),
+		...(input.seenVersion === undefined ? {} : { seenVersion: input.seenVersion }),
 		...(input.onto === undefined ? {} : { onto: input.onto })
 	});
 	if (!accepted.appliedRevisionId) return accepted;
@@ -2084,7 +2372,7 @@ export async function acceptImportProposal(
 		readFoldedSources(accepted.evidence).map((source) =>
 			recordEntitySourceRef(db, {
 				entityId: rev.entityId,
-				sourceSystem: input.sourceSystem,
+				sourceSystem: source.sourceSystem ?? input.sourceSystem,
 				externalId: source.sourceRef.externalId ?? source.sourceRef.path,
 				sourceUrl: null,
 				contentHash: source.contentHash,
@@ -2234,8 +2522,9 @@ export function tieKeys(
 	);
 }
 
-/** Every tie the canon, or one of this job's relation proposals, already states between these
- * entries and pending entries, by `tieKeys`. The value is the pending proposal a further
+/** Every tie the canon, a relation proposal of this job, or one an earlier import left undecided
+ * or saw turned down (LOR-2006) already states between these entries and pending entries, by
+ * `tieKeys`. The value is the pending proposal a further
  * sighting adds its evidence to, or null where there is none left to add to. */
 export async function statedTies(
 	db: Queryable,
@@ -2270,14 +2559,28 @@ export async function statedTies(
 			for (const key of tieKeys(row, [row.from], [row.to])) stated.set(key, null);
 		}
 	}
+	// A tie turned down while its ends were cards names the cards still, not the entries they
+	// have become since.
+	const cardsOfEntries =
+		entityIds.length === 0
+			? []
+			: await db
+					.select({ proposalId: revision.proposalId, entityId: revision.entityId })
+					.from(revision)
+					.where(inArray(revision.entityId, entityIds));
+	// A revision written by hand has no card behind it.
+	const made = new Map(
+		cardsOfEntries.flatMap((row) => (row.proposalId ? [[row.proposalId, row.entityId]] : []))
+	);
+	const cardIds = [...proposalIds, ...made.keys()];
 	const touches = [
 		...(entityIds.length > 0
 			? [inArray(proposal.targetEntityId, entityIds), inArray(proposal.relatedEntityId, entityIds)]
 			: []),
-		...(proposalIds.length > 0
+		...(cardIds.length > 0
 			? [
-					inArray(proposal.targetEntityProposalId, proposalIds),
-					inArray(proposal.relatedEntityProposalId, proposalIds)
+					inArray(proposal.targetEntityProposalId, cardIds),
+					inArray(proposal.relatedEntityProposalId, cardIds)
 				]
 			: [])
 	];
@@ -2297,13 +2600,25 @@ export async function statedTies(
 		.innerJoin(relationType, eq(relationType.id, proposal.relationTypeId))
 		.where(
 			and(
-				eq(proposalPlan.importJobId, input.importJobId),
+				eq(proposal.universeId, input.universeId),
+				or(
+					eq(proposalPlan.importJobId, input.importJobId),
+					and(
+						eq(proposal.trigger, 'import'),
+						// An accepted one is in canon, where it may since have ended.
+						inArray(proposal.outcome, ['pending', 'rejected'])
+					)
+				),
 				eq(proposal.kind, 'relation'),
 				or(...touches)
 			)
 		);
 	for (const row of proposed) {
-		const keys = tieKeys(row, [row.fromEntity, row.fromProposal], [row.toEntity, row.toProposal]);
+		const keys = tieKeys(
+			row,
+			[row.fromEntity, row.fromProposal, row.fromProposal && made.get(row.fromProposal)],
+			[row.toEntity, row.toProposal, row.toProposal && made.get(row.toProposal)]
+		);
 		for (const key of keys) stated.set(key, row.outcome === 'pending' ? row.proposalId : null);
 	}
 	return stated;
@@ -2474,34 +2789,112 @@ function vocabSummaryFor(resolution: RelationTypeVocabResolutionInput): string {
 export interface PendingRelationTypeProposalMatch {
 	id: string;
 	patch: RelationTypeVocabPatch;
+	importJobId: string | null;
 }
 
-/** Finds this job's own still-pending vocabulary proposal asking the same question
- * (same kind and dedup key), so a later document's sighting folds into it instead of
- * asking again - the "ask once, not per relation" shape (issue #190, D6's shape
- * applied to relation vocabulary). Scoped to importJobId, never across jobs: two
- * different imports asking the same question get their own proposals, since accepting
- * one has no bearing on whether the other job's GM has seen it yet. */
-export async function pendingRelationTypeProposalForJob(
+/** Finds the still-pending vocabulary proposal an import of this world filed with the same
+ * question (same kind and dedup key), so a later sighting, of this job or a later one
+ * (LOR-2006), folds into it instead of asking again - the "ask once, not per relation" shape
+ * (issue #190, D6's shape applied to relation vocabulary). */
+export async function pendingRelationTypeProposal(
 	db: Db,
-	importJobId: string,
+	universeId: string,
 	kind: RelationTypeVocabPatch['kind'],
 	dedupKey: string
 ): Promise<PendingRelationTypeProposalMatch | null> {
 	const [row] = await db
-		.select({ id: proposal.id, patch: proposal.patch })
+		.select({ id: proposal.id, patch: proposal.patch, jobId: proposalPlan.importJobId })
 		.from(proposal)
-		.innerJoin(proposalPlan, eq(proposal.planId, proposalPlan.id))
+		.leftJoin(proposalPlan, eq(proposalPlan.id, proposal.planId))
 		.where(
 			and(
-				eq(proposalPlan.importJobId, importJobId),
+				eq(proposal.universeId, universeId),
+				eq(proposal.trigger, 'import'),
 				eq(proposal.kind, kind),
 				eq(proposal.outcome, 'pending'),
 				sql`${proposal.patch} ->> 'dedupKey' = ${dedupKey}`
 			)
 		)
+		.orderBy(proposal.createdAt)
 		.limit(1);
-	return row ? { id: row.id, patch: row.patch as RelationTypeVocabPatch } : null;
+	return row
+		? { id: row.id, patch: row.patch as RelationTypeVocabPatch, importJobId: row.jobId }
+		: null;
+}
+
+/** Whether two waiting relations join the same two entries, a card accepted since being the
+ * entry it made (`made`). */
+function sameEnds(
+	a: RelationTypeWaitingRelation,
+	b: RelationTypeWaitingRelation,
+	made: Map<string | null, string>
+): boolean {
+	const end = (entityId: string | null, proposalId: string | null | undefined) =>
+		entityId ?? made.get(proposalId ?? null) ?? proposalId;
+	return (
+		end(a.fromEntityId, a.fromProposalId) === end(b.fromEntityId, b.fromProposalId) &&
+		end(a.toEntityId, a.toProposalId) === end(b.toEntityId, b.toProposalId)
+	);
+}
+
+/** Whether one of `asked` already waits, or waited, on the two entries of `relation`. */
+async function alreadyWaiting(
+	db: Db,
+	asked: RelationTypeWaitingRelation[],
+	relation: RelationTypeWaitingRelation
+): Promise<boolean> {
+	const cards = [...asked, relation]
+		.flatMap((one) => [one.fromProposalId, one.toProposalId])
+		.filter((id): id is string => typeof id === 'string');
+	const made = new Map(
+		cards.length === 0
+			? []
+			: (
+					await db
+						.select({ proposalId: revision.proposalId, entityId: revision.entityId })
+						.from(revision)
+						.where(inArray(revision.proposalId, cards))
+				).map((row) => [row.proposalId, row.entityId])
+	);
+	return asked.some((one) => sameEnds(one, relation, made));
+}
+
+/** Whether the GM has turned down this question about these two entries, asked from either end. */
+async function turnedDown(
+	db: Db,
+	universeId: string,
+	resolution: RelationTypeVocabResolutionInput,
+	dedupKey: string,
+	relation: RelationTypeWaitingRelation
+): Promise<boolean> {
+	const reverseKey =
+		resolution.kind === 'relation_type_new'
+			? normalizeRelationLabel(resolution.inverseLabel)
+			: dedupKey;
+	const rows = await db
+		.select({ patch: proposal.patch })
+		.from(proposal)
+		.where(
+			and(
+				eq(proposal.universeId, universeId),
+				eq(proposal.trigger, 'import'),
+				eq(proposal.kind, resolution.kind),
+				eq(proposal.outcome, 'rejected'),
+				inArray(sql`${proposal.patch} ->> 'dedupKey'`, [dedupKey, reverseKey])
+			)
+		);
+	const patches = rows.map((row) => row.patch as RelationTypeVocabPatch);
+	const asked = (key: string) =>
+		patches.filter((patch) => patch.dedupKey === key).flatMap((patch) => patch.relations);
+	if (await alreadyWaiting(db, asked(dedupKey), relation)) return true;
+	if (reverseKey === dedupKey) return false;
+	return alreadyWaiting(db, asked(reverseKey), {
+		...relation,
+		fromEntityId: relation.toEntityId,
+		fromProposalId: relation.toProposalId ?? null,
+		toEntityId: relation.fromEntityId,
+		toProposalId: relation.fromProposalId ?? null
+	});
 }
 
 /** Appends a repeat sighting to an already-pending vocabulary proposal rather than
@@ -2528,7 +2921,7 @@ export async function foldRelationIntoPendingRelationTypeProposal(
 ): Promise<void> {
 	await db.transaction(async (tx) => {
 		const [row] = await tx
-			.select({ patch: proposal.patch })
+			.select({ patch: proposal.patch, evidence: proposal.evidence })
 			.from(proposal)
 			.where(eq(proposal.id, proposalId))
 			.for('update')
@@ -2555,7 +2948,16 @@ export async function foldRelationIntoPendingRelationTypeProposal(
 				: { ...patch, relations };
 		await tx
 			.update(proposal)
-			.set({ patch: nextPatch, rank: relations.length })
+			.set({
+				patch: nextPatch,
+				rank: relations.length,
+				// More waits on it, and more kinds may be admitted: an accept of it as it was is
+				// refused (LOR-2006).
+				evidence: {
+					...(row.evidence as Record<string, unknown>),
+					version: cardVersion(row.evidence) + 1
+				}
+			})
 			.where(eq(proposal.id, proposalId));
 	});
 }
@@ -2574,12 +2976,13 @@ export interface ProposeRelationTypeVocabularyInput {
 }
 
 export interface ProposeRelationTypeVocabularyResult {
-	proposalId: string;
+	/** Null when the GM had turned this question down for these two entries. */
+	proposalId: string | null;
 	created: boolean;
 }
 
 /** The single entry point job-runner.ts calls for every relation whose
- * resolveRelationType outcome was not 'existing': folds into this job's own
+ * resolveRelationType outcome was not 'existing': folds into the world's
  * still-pending vocabulary proposal for the same question if one exists, otherwise
  * creates it fresh. */
 export async function proposeRelationTypeVocabulary(
@@ -2587,9 +2990,12 @@ export async function proposeRelationTypeVocabulary(
 	input: ProposeRelationTypeVocabularyInput
 ): Promise<ProposeRelationTypeVocabularyResult> {
 	const dedupKey = dedupKeyFor(input.resolution);
-	const existing = await pendingRelationTypeProposalForJob(
+	if (await turnedDown(db, input.universeId, input.resolution, dedupKey, input.relation)) {
+		return { proposalId: null, created: false };
+	}
+	const existing = await pendingRelationTypeProposal(
 		db,
-		input.importJobId,
+		input.universeId,
 		input.resolution.kind,
 		dedupKey
 	);
@@ -2598,14 +3004,21 @@ export async function proposeRelationTypeVocabulary(
 			? { fromType: input.resolution.fromType, toType: input.resolution.toType }
 			: undefined;
 	if (existing) {
+		// What an earlier import already has waiting on this question is not added again (LOR-2006).
+		if (
+			existing.importJobId !== input.importJobId &&
+			(await alreadyWaiting(db, existing.patch.relations, input.relation))
+		) {
+			return { proposalId: existing.id, created: false };
+		}
 		await foldRelationIntoPendingRelationTypeProposal(db, existing.id, input.relation, newPair);
 		return { proposalId: existing.id, created: false };
 	}
 	// The same pair of words asked from the other end is the same question.
 	if (input.resolution.kind === 'relation_type_new') {
-		const reverse = await pendingRelationTypeProposalForJob(
+		const reverse = await pendingRelationTypeProposal(
 			db,
-			input.importJobId,
+			input.universeId,
 			'relation_type_new',
 			normalizeRelationLabel(input.resolution.inverseLabel)
 		);
@@ -2614,18 +3027,22 @@ export async function proposeRelationTypeVocabulary(
 			normalizeRelationLabel(reverse.patch.inverseLabel) === dedupKey
 		) {
 			const { fromEntityId, fromProposalId, toEntityId, toProposalId } = input.relation;
-			await foldRelationIntoPendingRelationTypeProposal(
-				db,
-				reverse.id,
-				{
-					...input.relation,
-					fromEntityId: toEntityId,
-					fromProposalId: toProposalId ?? null,
-					toEntityId: fromEntityId,
-					toProposalId: fromProposalId ?? null
-				},
-				{ fromType: input.resolution.toType, toType: input.resolution.fromType }
-			);
+			const turned = {
+				...input.relation,
+				fromEntityId: toEntityId,
+				fromProposalId: toProposalId ?? null,
+				toEntityId: fromEntityId,
+				toProposalId: fromProposalId ?? null
+			};
+			if (
+				reverse.importJobId === input.importJobId ||
+				!(await alreadyWaiting(db, reverse.patch.relations, turned))
+			) {
+				await foldRelationIntoPendingRelationTypeProposal(db, reverse.id, turned, {
+					fromType: input.resolution.toType,
+					toType: input.resolution.fromType
+				});
+			}
 			return { proposalId: reverse.id, created: false };
 		}
 	}
@@ -2668,6 +3085,8 @@ export async function proposeRelationTypeVocabulary(
 
 export interface AcceptRelationTypeProposalInput {
 	proposalId: string;
+	/** `cardVersion` of the question as the GM was shown it. */
+	seenVersion?: number;
 	decidedBy?: string | null;
 }
 
@@ -2706,6 +3125,9 @@ export async function acceptRelationTypeProposal(
 		}
 		if (existing.outcome !== 'pending') {
 			throw new ProposalAlreadyDecidedError(input.proposalId, existing.outcome);
+		}
+		if (input.seenVersion !== undefined && cardVersion(existing.evidence) !== input.seenVersion) {
+			throw new ProposalChangedError(existing.id);
 		}
 		// LOR-1236: a predicate's inverse is a rule over the claims that already exist.
 		await lockDerivation(tx, existing.universeId);

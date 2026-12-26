@@ -122,7 +122,7 @@
  * entity's *body*, in chunks, under a payload with no entity type; the only caller that
  * schedules that work is a human editor save, so an entity an import created has no vector
  * at all; an entity with an empty body chunks to nothing and has none either; and half the
- * pool during an import job is `pendingEntityProposalsForJob`, rows in `proposal` that are
+ * pool during an import job is `pendingImportCards`, rows in `proposal` that are
  * not entities and were never indexed, which is the half #681 measured doing the narrowing
  * on a real 90-document job. So this arm measures the ceiling on purpose: an exact cosine
  * over every vector, which an ANN index can only lose recall against, over a text no

@@ -143,7 +143,9 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 			removeSentences,
 			...(sameAsId === undefined ? {} : { sameAsId }),
 			// LOR-1895: the card's "Only you", for a proposal that writes a link or a fact.
-			onlyYou: body.onlyYou === true
+			onlyYou: body.onlyYou === true,
+			// LOR-2006: the card the GM was shown; one an import has changed since is not accepted.
+			seenVersion: typeof body.version === 'number' ? body.version : 0
 		});
 		// Issue #703: keep the index in step with a body this accept just rewrote. Index
 		// engine only, so an accepted AI write still never triggers propagation.
@@ -223,7 +225,10 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 	} catch (err) {
 		const refusal = movedOnRefusal(err, locals.locale);
 		if (refusal) {
-			return Response.json({ message: refusal.error, movedOn: refusal.movedOn }, { status: 409 });
+			return Response.json(
+				{ message: refusal.error, movedOn: refusal.movedOn, cardChanged: refusal.cardChanged },
+				{ status: 409 }
+			);
 		}
 		if (err instanceof RelationTypeNotAdmittedError) {
 			return notAdmittedRefusal(conn, universeId, locals.locale, err);

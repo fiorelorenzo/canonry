@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { eq, inArray } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { stripSecretsForPlayers } from '@canonry/lang';
 import {
 	acceptImportProposal,
 	acceptProposal,
@@ -18,8 +19,8 @@ import {
 	foldEntitySightingIntoPendingProposal,
 	getProposal,
 	missingEntitySourceRefsForJob,
-	pendingEntityProposalsByIdentity,
-	pendingEntityProposalsForJob,
+	importCards,
+	pendingImportCards,
 	recordProposalDiff,
 	type Db,
 	findEntityBySourceRef,
@@ -27,12 +28,18 @@ import {
 	ImportJobNotFoundError,
 	importQuotaForUser,
 	importUsageForUser,
+	refreshImportCard,
+	ProposalChangedError,
+	acceptRelationTypeProposal,
+	proposeRelationTypeVocabulary,
+	rejectProposal,
 	queuePositionFor,
 	recordEntitySourceRef,
 	settleImportJob,
 	syncMissingEntitySourceRefs,
 	updateImportJobCheckpoint
 } from '../src/index.js';
+import { proposal } from '../src/schema/proposal.js';
 import { entity } from '../src/schema/entity.js';
 import { entitySourceRef, importJob } from '../src/schema/source.js';
 import { userBilling } from '../src/schema/billing.js';
@@ -755,7 +762,7 @@ describe('import job lifecycle and matching queries (issues #26, #27, #30, #36)'
 		});
 	});
 
-	describe('pendingEntityProposalsForJob / foldEntitySightingIntoPendingProposal (issue #160, #178)', () => {
+	describe('pendingImportCards / foldEntitySightingIntoPendingProposal (issue #160, #178)', () => {
 		async function pendingCreateCandidate(
 			jobId: string,
 			universeId: string,
@@ -882,15 +889,17 @@ describe('import job lifecycle and matching queries (issues #26, #27, #30, #36)'
 			expect(card.body).toBe('Her own file.\n\n:::gmnote\nShe poisons wells.\n:::');
 		});
 
-		it("only returns this job's own pending create proposals of the requested type", async () => {
+		it("returns the pending creates of the world's imports of the requested type, earlier jobs' included", async () => {
 			const { universe: u, job } = await jobFixture();
 			const { job: otherJob } = await jobFixture();
 
 			const character = await pendingCreateCandidate(job.id, u.id, 'character', 'Aldric Vane');
 			await pendingCreateCandidate(job.id, u.id, 'place', 'Port Verity');
 			await pendingCreateCandidate(otherJob.id, u.id, 'character', 'Mira Sable');
+			const { universe: elsewhere, job: theirs } = await jobFixture();
+			await pendingCreateCandidate(theirs.id, elsewhere.id, 'character', 'Wren Calder');
 
-			const { candidates } = await pendingEntityProposalsForJob(db, job.id, 'character');
+			const { candidates } = await pendingImportCards(db, u.id, 'character');
 			// `type` and `bodyLead` are issue #310: the matcher embeds them as context, and they come
 			// off the patch rather than off the caller's filter argument so a row reports what it
 			// actually says.
@@ -903,7 +912,8 @@ describe('import job lifecycle and matching queries (issues #26, #27, #30, #36)'
 					bodyLead: 'x',
 					gmOnly: false,
 					hiddenAliases: []
-				}
+				},
+				expect.objectContaining({ name: 'Mira Sable' })
 			]);
 		});
 
@@ -917,7 +927,7 @@ describe('import job lifecycle and matching queries (issues #26, #27, #30, #36)'
 			await createEntity(db, { universeId: u.id, type: 'place', name: 'Cairnmouth' });
 			await createEntity(db, { universeId: u.id, type: 'character', name: 'Mira Sable' });
 
-			const pending = await pendingEntityProposalsForJob(db, job.id, 'place');
+			const pending = await pendingImportCards(db, u.id, 'place');
 			expect(pending.candidates.map((c) => c.id).sort()).toEqual(
 				[pendingTavern.id, pendingPlace.id].sort()
 			);
@@ -927,7 +937,7 @@ describe('import job lifecycle and matching queries (issues #26, #27, #30, #36)'
 				['The Salted Anchor', 'tavern']
 			]);
 
-			const taverns = await pendingEntityProposalsForJob(db, job.id, 'tavern');
+			const taverns = await pendingImportCards(db, u.id, 'tavern');
 			expect(taverns.candidates.map((c) => c.id)).toEqual([pendingTavern.id]);
 			expect(
 				(await candidateEntitiesForMatching(db, u.id, 'tavern')).candidates.map((c) => c.name)
@@ -940,7 +950,7 @@ describe('import job lifecycle and matching queries (issues #26, #27, #30, #36)'
 
 			await acceptProposal(db, { proposalId: character.id });
 
-			const { candidates } = await pendingEntityProposalsForJob(db, job.id, 'character');
+			const { candidates } = await pendingImportCards(db, u.id, 'character');
 			expect(candidates).toEqual([]);
 		});
 
@@ -955,12 +965,12 @@ describe('import job lifecycle and matching queries (issues #26, #27, #30, #36)'
 				await pendingCreateCandidate(job.id, u.id, 'place', `Place ${i}`);
 			}
 
-			const pool = await pendingEntityProposalsForJob(db, job.id, 'character', 4);
+			const pool = await pendingImportCards(db, u.id, 'character', 4);
 			expect(pool.candidates).toHaveLength(4);
 			expect(pool.candidates.every((c) => c.type === 'character')).toBe(true);
 			expect(pool.truncated).toBe(true);
 
-			const whole = await pendingEntityProposalsForJob(db, job.id, 'character', 200);
+			const whole = await pendingImportCards(db, u.id, 'character', 200);
 			expect(whole.candidates).toHaveLength(6);
 			expect(whole.truncated).toBe(false);
 		});
@@ -1001,7 +1011,7 @@ describe('import job lifecycle and matching queries (issues #26, #27, #30, #36)'
 				});
 			}
 
-			const pool = await pendingEntityProposalsForJob(db, job.id, 'character', 3);
+			const pool = await pendingImportCards(db, u.id, 'character', 3);
 			expect(pool.candidates.map((c) => c.name)).toEqual(['Rank 0', 'Rank 1', 'Rank 2']);
 
 			// A fold rewrites the proposal's patch, which relocates the row. Measured on a
@@ -1014,7 +1024,7 @@ describe('import job lifecycle and matching queries (issues #26, #27, #30, #36)'
 				sourceRef: { documentId: 'doc-2', path: 'notes/second.md' },
 				contentHash: 'hash-doc-2'
 			});
-			const after = await pendingEntityProposalsForJob(db, job.id, 'character', 3);
+			const after = await pendingImportCards(db, u.id, 'character', 3);
 			expect(after.candidates.map((c) => c.id)).toEqual(pool.candidates.map((c) => c.id));
 		});
 
@@ -1101,7 +1111,7 @@ describe('import job lifecycle and matching queries (issues #26, #27, #30, #36)'
 		});
 	});
 
-	describe('pendingEntityProposalsByIdentity (issues #479, #627)', () => {
+	describe('importCards (issues #479, #627)', () => {
 		async function pendingCreate(
 			jobId: string,
 			universeId: string,
@@ -1140,8 +1150,8 @@ describe('import job lifecycle and matching queries (issues #26, #27, #30, #36)'
 			// TypeScript would have to be paging deep enough to reach it.
 			const cairnmouth = await pendingCreate(job.id, u.id, 'place', 'Cairnmouth', 'cairnmouth');
 
-			const found = await pendingEntityProposalsByIdentity(db, job.id, ['cairnmouth'], []);
-			expect(found).toEqual([
+			const found = await importCards(db, u.id, { slugs: ['cairnmouth'], names: [] });
+			expect(found).toMatchObject([
 				{ id: cairnmouth.id, name: 'Cairnmouth', slug: 'cairnmouth', type: 'place', path: null }
 			]);
 		});
@@ -1151,7 +1161,7 @@ describe('import job lifecycle and matching queries (issues #26, #27, #30, #36)'
 			const place = await pendingCreate(job.id, u.id, 'place', 'Saltmere', 'saltmere');
 			// A later document proposes the same name as a faction. The slug is the same string,
 			// and the constraint takes no notice of the type.
-			const found = await pendingEntityProposalsByIdentity(db, job.id, ['saltmere'], []);
+			const found = await importCards(db, u.id, { slugs: ['saltmere'], names: [] });
 			expect(found.map((row) => [row.id, row.type])).toEqual([[place.id, 'place']]);
 		});
 
@@ -1160,17 +1170,17 @@ describe('import job lifecycle and matching queries (issues #26, #27, #30, #36)'
 			// A hand-written slug that `slugify(name)` would not produce, which is the case the
 			// name half of the lookup exists for.
 			const row = await pendingCreate(job.id, u.id, 'place', 'Cairnmouth', 'cairnmouth-the-town');
-			expect(await pendingEntityProposalsByIdentity(db, job.id, ['cairnmouth'], [])).toEqual([]);
-			const byName = await pendingEntityProposalsByIdentity(db, job.id, [], ['CAIRNMOUTH']);
-			expect(byName).toEqual([
+			expect(await importCards(db, u.id, { slugs: ['cairnmouth'], names: [] })).toEqual([]);
+			const byName = await importCards(db, u.id, { slugs: [], names: ['CAIRNMOUTH'] });
+			expect(byName).toMatchObject([
 				{ id: row.id, name: 'Cairnmouth', slug: 'cairnmouth-the-town', type: 'place', path: null }
 			]);
 		});
 
-		it("ignores another job's creates, an already decided one, and a patch with no name yet", async () => {
+		it("ignores another world's creates, an accepted one, and a patch with no name yet", async () => {
 			const { universe: u, job } = await jobFixture();
-			const { job: otherJob } = await jobFixture();
-			await pendingCreate(otherJob.id, u.id, 'place', 'Cairnmouth', 'cairnmouth');
+			const { universe: other, job: otherJob } = await jobFixture();
+			await pendingCreate(otherJob.id, other.id, 'place', 'Cairnmouth', 'cairnmouth');
 			const accepted = await pendingCreate(job.id, u.id, 'place', 'Saltmere', 'saltmere');
 			await acceptProposal(db, { proposalId: accepted.id });
 			// `patch: {}` until recordProposalDiff runs, which is a real window during a job.
@@ -1186,15 +1196,15 @@ describe('import job lifecycle and matching queries (issues #26, #27, #30, #36)'
 				]
 			});
 
-			expect(
-				await pendingEntityProposalsByIdentity(db, job.id, ['cairnmouth', 'saltmere'], [])
-			).toEqual([]);
+			expect(await importCards(db, u.id, { slugs: ['cairnmouth', 'saltmere'], names: [] })).toEqual(
+				[]
+			);
 		});
 
 		it('asks nothing when there is nothing to ask about', async () => {
-			const { job } = await jobFixture();
-			expect(await pendingEntityProposalsByIdentity(db, job.id, [], [])).toEqual([]);
-			expect(await pendingEntityProposalsByIdentity(db, job.id, [''], ['  '])).toEqual([]);
+			const { universe: u } = await jobFixture();
+			expect(await importCards(db, u.id, { slugs: [], names: [] })).toEqual([]);
+			expect(await importCards(db, u.id, { slugs: [''], names: ['  '] })).toEqual([]);
 		});
 	});
 
@@ -1323,6 +1333,251 @@ describe('import job lifecycle and matching queries (issues #26, #27, #30, #36)'
 			sourceType: 'kanka',
 			playbook: 'generic',
 			playbookVersion: 3
+		});
+	});
+});
+
+describe('cards left undecided, changed by a later import (LOR-2006)', () => {
+	let db: Db;
+
+	beforeAll(() => {
+		db = testDb();
+	});
+
+	afterAll(async () => {
+		await closeDb(db);
+	});
+
+	/** A world with one import job's card for a new character. */
+	async function waiting(patch: Record<string, unknown>, evidence: Record<string, unknown> = {}) {
+		const owner = await insertUser(db);
+		const u = await insertHomebrewUniverse(db, { ownerUserId: owner.id });
+		const newJob = () =>
+			createImportJob(db, {
+				universeId: u.id,
+				createdBy: owner.id,
+				sourceType: 'obsidian',
+				playbook: 'obsidian',
+				playbookVersion: 1,
+				artefactPath: unique('artefact'),
+				artefactBytes: 1,
+				artefactSha256: 'a'.repeat(64),
+				documentCount: 1,
+				budgetCredits: 1
+			});
+		const job = await newJob();
+		const file = async (at: string, name: string) => {
+			const { proposals } = await createProposalPlan(db, {
+				universeId: u.id,
+				trigger: 'import',
+				importJobId: at,
+				summary: 'x',
+				candidateCap: 1,
+				estimatedCredits: 0,
+				candidates: [
+					{
+						kind: 'create',
+						targetEntityId: null,
+						rationale: 'r',
+						evidence: {
+							documentId: 'doc-1',
+							sourceRef: { documentId: 'doc-1', path: 'a.md' },
+							contentHash: 'a',
+							...evidence
+						},
+						rank: 0
+					}
+				]
+			});
+			await recordProposalDiff(db, {
+				proposalId: proposals[0]!.id,
+				patch: { type: 'character', name, slug: unique(name.toLowerCase()), ...patch },
+				provider: 'test',
+				modelId: 'test',
+				credits: 0
+			});
+			return proposals[0]!.id;
+		};
+		const id = await file(job.id, 'Aldric Vane');
+		const card = async () => (await db.select().from(proposal).where(eq(proposal.id, id)))[0]!;
+		return { universeId: u.id, job, newJob, id, card, file };
+	}
+
+	const refresh = (
+		id: string,
+		patch: { name?: string; body: string },
+		options: { ownsEntry?: boolean; hides?: string } = {}
+	) =>
+		refreshImportCard(db, {
+			proposalId: id,
+			patch: {
+				type: 'character',
+				name: patch.name ?? 'Aldric Vane',
+				slug: unique('aldric'),
+				aliases: [],
+				body: patch.body
+			},
+			evidence: { contentHash: 'b', ownText: patch.body },
+			ownsEntry: options.ownsEntry ?? false,
+			hides: (name) => name === options.hides
+		});
+
+	it('drops a name the page now keeps from the players', async () => {
+		const w = await waiting({ body: 'Old.', aliases: ['The Eel'] }, { ownText: 'Old.' });
+		await refresh(w.id, { body: 'New.' }, { hides: 'The Eel' });
+		expect((await w.card()).patch).toMatchObject({ body: 'New.', aliases: [] });
+	});
+
+	it('keeps the card’s name when the page calls it by an alias, and both after a rename', async () => {
+		const w = await waiting({ body: 'Old.', aliases: ['Aldric'] }, { ownText: 'Old.' });
+		await refresh(w.id, { name: 'Aldric', body: 'New.' }, { ownsEntry: true });
+		expect((await w.card()).patch).toMatchObject({ name: 'Aldric Vane', aliases: ['Aldric'] });
+		// A page that is not the entry's own renames nothing.
+		await refresh(w.id, { name: 'The Captain', body: 'Newer.' });
+		expect((await w.card()).patch).toMatchObject({ name: 'Aldric Vane' });
+
+		await refresh(w.id, { name: 'Aldric Voss', body: 'Newer.' }, { ownsEntry: true });
+		expect((await w.card()).patch).toMatchObject({
+			name: 'Aldric Voss',
+			aliases: ['Aldric', 'The Captain', 'Aldric Vane']
+		});
+	});
+
+	it('takes nothing out of a card that does not record its page’s own words', async () => {
+		const w = await waiting({ body: 'Old.\n\nAnother page said this.', aliases: [] });
+		await refresh(w.id, { body: 'New.' });
+		await refresh(w.id, { body: 'Newest.' });
+		expect((await w.card()).patch).toMatchObject({
+			body: 'Old.\n\nAnother page said this.\n\nNew.\n\nNewest.'
+		});
+	});
+
+	it('takes out of a kept body what the page now hides, and counts a new kind as a change', async () => {
+		const w = await waiting({
+			body: 'He is a smuggler. He killed the harbour master.',
+			aliases: []
+		});
+		await refresh(w.id, {
+			body: 'He is a smuggler.\n\n:::gmnote\nHe killed the harbour master.\n:::'
+		});
+		const body = ((await w.card()).patch as { body: string }).body;
+		expect(stripSecretsForPlayers(body)).not.toContain('harbour master');
+
+		const same = await waiting({ body: 'Old.', aliases: [] }, { ownText: 'Old.' });
+		await refreshImportCard(db, {
+			proposalId: same.id,
+			patch: { type: 'faction', name: 'Aldric Vane', slug: unique('a'), aliases: [], body: 'Old.' },
+			evidence: { contentHash: 'b', ownText: 'Old.' },
+			ownsEntry: false,
+			hides: () => false
+		});
+		expect((await same.card()).evidence).toMatchObject({ version: 1, refreshed: true });
+	});
+
+	it('refuses an accept of a card changed since it was shown', async () => {
+		const w = await waiting({ body: 'Old.', aliases: [] }, { ownText: 'Old.' });
+		await refresh(w.id, { body: 'New.' });
+		await expect(acceptProposal(db, { proposalId: w.id, seenVersion: 0 })).rejects.toThrow(
+			ProposalChangedError
+		);
+		await expect(acceptProposal(db, { proposalId: w.id, seenVersion: 1 })).resolves.toMatchObject({
+			outcome: 'accepted'
+		});
+	});
+
+	it('says a card was updated when a later job’s page takes it over', async () => {
+		const w = await waiting({ body: 'A mention.', aliases: [] });
+		const later = await w.newJob();
+		await foldEntitySightingIntoPendingProposal(db, {
+			proposalId: w.id,
+			jobId: later.id,
+			names: [],
+			documentId: 'doc-2',
+			sourceRef: { documentId: 'doc-2', path: 'b.md' },
+			contentHash: 'b',
+			own: { type: 'character', body: 'His own file.', evidence: { contentHash: 'b' } }
+		});
+		expect(await w.card()).toMatchObject({
+			patch: { body: 'His own file.' },
+			evidence: { refreshed: true, version: 1, ownText: 'His own file.' }
+		});
+	});
+
+	it('keeps this job’s own cards in the pool, however long the queue before them', async () => {
+		const w = await waiting({ body: 'x', aliases: [] });
+		await w.file(w.job.id, 'Bryn');
+		const mine = await w.newJob();
+		const own = await w.file(mine.id, 'Cass');
+		const pool = await pendingImportCards(db, w.universeId, 'character', 1, mine.id);
+		expect(pool.candidates.map((row) => row.id)).toEqual([own]);
+	});
+
+	it('refuses a predicate question that more now waits on than was shown', async () => {
+		const w = await waiting({ body: 'x', aliases: [] });
+		const other = await w.file(w.job.id, 'Bryn');
+		const ask = (from: string, to: string) =>
+			proposeRelationTypeVocabulary(db, {
+				universeId: w.universeId,
+				importJobId: w.job.id,
+				resolution: {
+					kind: 'relation_type_new',
+					label: 'trains',
+					inverseLabel: 'trained by',
+					cardinality: 'many_to_many',
+					fromType: 'character',
+					toType: 'character',
+					why: 'x'
+				},
+				relation: {
+					fromEntityId: null,
+					fromProposalId: from,
+					toEntityId: null,
+					toProposalId: to,
+					rationale: 'x',
+					evidence: {}
+				},
+				provider: 'test',
+				modelId: 'test'
+			});
+		const first = await ask(w.id, other);
+		await ask(other, w.id);
+		await expect(
+			acceptRelationTypeProposal(db, { proposalId: first.proposalId!, seenVersion: 0 })
+		).rejects.toThrow(ProposalChangedError);
+	});
+
+	it('does not ask a turned down predicate question again from the other end', async () => {
+		const w = await waiting({ body: 'x', aliases: [] });
+		const other = await w.file(w.job.id, 'Bryn');
+		const ask = (label: string, inverseLabel: string, from: string, to: string) =>
+			proposeRelationTypeVocabulary(db, {
+				universeId: w.universeId,
+				importJobId: w.job.id,
+				resolution: {
+					kind: 'relation_type_new',
+					label,
+					inverseLabel,
+					cardinality: 'many_to_many',
+					fromType: 'character',
+					toType: 'character',
+					why: 'x'
+				},
+				relation: {
+					fromEntityId: null,
+					fromProposalId: from,
+					toEntityId: null,
+					toProposalId: to,
+					rationale: 'x',
+					evidence: {}
+				},
+				provider: 'test',
+				modelId: 'test'
+			});
+		const first = await ask('trains', 'trained by', w.id, other);
+		await rejectProposal(db, { universeId: w.universeId, proposalId: first.proposalId! });
+		expect(await ask('trained by', 'trains', other, w.id)).toEqual({
+			proposalId: null,
+			created: false
 		});
 	});
 });

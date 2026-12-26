@@ -1553,6 +1553,7 @@ export const it: Messages = {
 			waitingOnEntries: (names) =>
 				`Accetta prima ${names}, poi questo collegamento potrà essere accettato`,
 			supersededEndpoint: 'Scartato: una voce necessaria a questo collegamento è stata rifiutata',
+			supersededSource: 'Ritirato: la pagina non lo dice più',
 			sameAs: {
 				question: 'È la stessa voce?',
 				source: (path) =>
@@ -1688,6 +1689,8 @@ export const it: Messages = {
 			unknownAction: 'Decisione non riconosciuta.',
 			missingRejectReason: 'Manca il motivo del rifiuto.',
 			notRejected: 'Questa proposta non è stata rifiutata.',
+			cardChanged:
+				'Un’importazione ha cambiato questa scheda dopo che l’hai aperta. Rileggila, poi decidi.',
 			entryMovedOn:
 				'La voce è cambiata dopo questa bozza. Non è stato scritto nulla: guarda cosa dice ora.',
 			undoChangedSince:

@@ -596,8 +596,8 @@ One document.
 		const playbookName = playbookId();
 		const sources = new InMemorySourceReader({
 			files: {
-				'notes/a.md': 'Aldric Voss commands the harbour watch.',
-				'notes/b.md': 'Sera Voss keeps the reach.'
+				'notes/a.md': 'Aldric Harbin commands the harbour watch.',
+				'notes/b.md': 'Sera Harbin keeps the reach.'
 			}
 		});
 
@@ -624,10 +624,10 @@ One document.
 			provider: 'test',
 			modelId: 'test-cheap',
 			doGenerate: [
-				entityStep('a1', 'ea1', 'Aldric Voss', 'doc-a'),
+				entityStep('a1', 'ea1', 'Aldric Harbin', 'doc-a'),
 				finishStep('a2'),
-				entityStep('b1', 'eb1', 'Sera Voss', 'doc-b'),
-				entityStep('b2', 'eb2', 'Sera Voss the Younger', 'doc-b')
+				entityStep('b1', 'eb1', 'Sera Harbin', 'doc-b'),
+				entityStep('b2', 'eb2', 'Sera Harbin the Younger', 'doc-b')
 			]
 		});
 		const params: RunImportJobParams = {
@@ -857,9 +857,9 @@ One document.
 						provider: 'test',
 						modelId: 'test-cheap',
 						doGenerate: [
-							entityStep('a1', 'ea1', 'Aldric Voss', 'doc-a'),
+							entityStep('a1', 'ea1', 'Aldric Wrenfield', 'doc-a'),
 							finishStep('a2'),
-							entityStep('b1', 'eb1', 'Sera Voss', 'doc-b'),
+							entityStep('b1', 'eb1', 'Sera Wrenfield', 'doc-b'),
 							finishStep('b2')
 						]
 					})
@@ -867,8 +867,8 @@ One document.
 			}),
 			sources: new InMemorySourceReader({
 				files: {
-					'notes/a.md': 'Aldric Voss commands the harbour watch.',
-					'notes/b.md': 'Sera Voss keeps the reach.'
+					'notes/a.md': 'Aldric Wrenfield commands the harbour watch.',
+					'notes/b.md': 'Sera Wrenfield keeps the reach.'
 				}
 			})
 		});
@@ -912,7 +912,7 @@ One document.
 		const secondModel = new MockLanguageModelV4({
 			provider: 'test',
 			modelId: 'test-cheap',
-			doGenerate: [entityStep('c1', 'ec1', 'Sera Voss the Younger', 'doc-b'), finishStep('c2')]
+			doGenerate: [entityStep('c1', 'ec1', 'Sera Wrenfield the Younger', 'doc-b'), finishStep('c2')]
 		});
 		const secondRun = await new ImportJobRunner().run({
 			...baseParams,
@@ -924,8 +924,8 @@ One document.
 			}),
 			sources: new InMemorySourceReader({
 				files: {
-					'notes/a.md': 'Aldric Voss commands the harbour watch.',
-					'notes/b.md': 'Sera Voss keeps the reach, and her daughter keeps the ledger.'
+					'notes/a.md': 'Aldric Wrenfield commands the harbour watch.',
+					'notes/b.md': 'Sera Wrenfield keeps the reach, and her daughter keeps the ledger.'
 				}
 			})
 		});
