@@ -25,7 +25,9 @@ export type InlineDecision =
 	| 'readingWrong'
 	| 'drop'
 	/** A passage kept under the secrets is written in the open (LOR-1979). */
-	| 'openKept';
+	| 'openKept'
+	/** A new entry is one the import already knows under another name (LOR-2002). */
+	| 'sameAs';
 
 export class InlineReviewError extends Error {
 	constructor(
@@ -79,13 +81,15 @@ export async function fetchCard(
 	return (await response.json()) as DecisionCardData;
 }
 
+/** Answers with what became of the proposal, where the server says. */
 export async function decideProposal(
 	universeSlug: string,
 	proposalId: string,
 	action: InlineDecision,
-	extra: { reason?: string; claimId?: string; onlyYou?: boolean } = {}
-): Promise<void> {
-	await post(universeSlug, proposalId, action, extra);
+	extra: { reason?: string; claimId?: string; onlyYou?: boolean; sameAsId?: string } = {}
+): Promise<{ outcome?: string }> {
+	const response = await post(universeSlug, proposalId, action, extra);
+	return (await response.json()) as { outcome?: string };
 }
 
 async function post(

@@ -56,6 +56,7 @@ import {
 	recordProposalDiff,
 	ProposalAlreadyDecidedError,
 	ProposalNotFoundError,
+	shiftPlanEstimate,
 	type AcceptProposalInput,
 	type ProposalRow,
 	type Queryable
@@ -723,6 +724,10 @@ export interface MatchCandidateRow {
 	 * Empty for an entity with no body yet, which is a real state: a `draft_entity` proposal
 	 * accepted before anybody wrote its prose. */
 	bodyLead: string;
+	/** Players never see it: an entry, or the card that would make it. */
+	gmOnly: boolean;
+	/** Aliases of a pending card that only passages players never see state. */
+	hiddenAliases: string[];
 }
 
 /** How much of `entity.body` `candidateEntitiesForMatching` reads. Comfortably more than
@@ -827,7 +832,8 @@ export async function candidateEntitiesForMatching(
 			name: entity.name,
 			aliases: entity.aliases,
 			type: entityKind.key,
-			bodyLead: sql<string>`left(${entity.body}, ${BODY_LEAD_CHARS})`
+			bodyLead: sql<string>`left(${entity.body}, ${BODY_LEAD_CHARS})`,
+			gmOnly: sql<boolean>`${entity.visibility} = 'gm_only'`
 		})
 		.from(entity)
 		.innerJoin(entityKind, eq(entityKind.id, entity.kindId))
@@ -835,7 +841,9 @@ export async function candidateEntitiesForMatching(
 		.orderBy(entity.slug)
 		.limit(limit + 1);
 	return {
-		candidates: rows.slice(0, limit).map((row) => ({ ...row, aliases: aliasTexts(row.aliases) })),
+		candidates: rows
+			.slice(0, limit)
+			.map((row) => ({ ...row, aliases: aliasTexts(row.aliases), hiddenAliases: [] })),
 		truncated: rows.length > limit
 	};
 }
@@ -893,7 +901,7 @@ export async function pendingEntityProposalsForJob(
 		.limit(1);
 	const kinds = plan ? (await entityKindIndexForUniverse(db, plan.universeId)).subtree(type) : [];
 	const rows = await db
-		.select({ id: proposal.id, patch: proposal.patch })
+		.select({ id: proposal.id, patch: proposal.patch, evidence: proposal.evidence })
 		.from(proposal)
 		.innerJoin(proposalPlan, eq(proposalPlan.id, proposal.planId))
 		.where(
@@ -920,7 +928,9 @@ export async function pendingEntityProposalsForJob(
 				// committed-canon pool caps in SQL, so a pending create and a real entity give
 				// the matcher the same shape of context. Written by this same job minutes ago,
 				// so it is the proposed summary rather than prose a GM has edited.
-				bodyLead: patch.body.slice(0, BODY_LEAD_CHARS)
+				bodyLead: patch.body.slice(0, BODY_LEAD_CHARS),
+				gmOnly: patch.visibility === 'gm_only',
+				hiddenAliases: (row.evidence as { hiddenAliases?: string[] }).hiddenAliases ?? []
 			});
 		} catch {
 			// patch: {} before recordProposalDiff ran, or a genuinely malformed row - either
@@ -1245,6 +1255,8 @@ export interface FoldEntitySightingInput {
 	documentId: string;
 	sourceRef: { documentId: string; path: string; externalId?: string; ownsFile?: boolean };
 	contentHash: string;
+	/** Those of `names` that only passages players never see state. */
+	hiddenNames?: string[];
 }
 
 /** One folded-in document's own provenance, as recorded on a `create`/`draft_entity`
@@ -1350,6 +1362,13 @@ export async function foldEntitySightingIntoPendingProposal(
 		const added = [shown && !open ? shown.body : null, input.note].filter(
 			(text): text is string => typeof text === 'string' && !patch.body.includes(text)
 		);
+		const newlyHidden = additions.filter((name) => input.hiddenNames?.includes(name));
+		// What the card was told only by hidden passages stays marked, however it is rewritten.
+		const marked = [
+			...((evidenceBase.hiddenAliases as string[] | undefined) ?? []),
+			...newlyHidden
+		];
+		const hidden = marked.length > 0 ? { hiddenAliases: marked } : {};
 		const noted = added.length > 0 ? [patch.body, ...added].filter(Boolean).join('\n\n') : null;
 		if (additions.length === 0 && alreadyRecorded && !own && !noted) return;
 
@@ -1389,6 +1408,7 @@ export async function foldEntitySightingIntoPendingProposal(
 								...(own.evidence as Record<string, unknown>),
 								// What the card says of it, now of the entry's own file.
 								reason: evidenceBase.reason,
+								...hidden,
 								// The file that first named it keeps its own source record.
 								foldedSources: [
 									...foldedSources.filter((source) => source.documentId !== input.documentId),
@@ -1410,8 +1430,8 @@ export async function foldEntitySightingIntoPendingProposal(
 										}
 									: existing.patch,
 							evidence: alreadyRecorded
-								? existing.evidence
-								: { ...evidenceBase, foldedSources: sources }
+								? { ...evidenceBase, ...hidden }
+								: { ...evidenceBase, ...hidden, foldedSources: sources }
 						}
 			)
 			.where(eq(proposal.id, existing.id));
@@ -1692,6 +1712,205 @@ export interface AcceptImportProposalInput extends AcceptProposalInput {
 	importJobId: string;
 }
 
+// ---------------------------------------------------------------------------
+// LOR-2002: "is this the same as X?", asked on the card of a new entry the matcher was not sure
+// of (SPEC.md §6.4: in between, the GM is asked).
+// ---------------------------------------------------------------------------
+
+export interface SameAsOption {
+	/** As the card's evidence names it: an entry, or a card of the same job. */
+	id: string;
+	name: string;
+	text: string;
+	/** The page a card came from; null for an entry of the world. */
+	path: string | null;
+	/** The entry it stands for, or null for a card still pending. */
+	entityId: string | null;
+}
+
+export class SameAsNotOfferedError extends Error {
+	constructor(proposalId: string, sameAsId: string) {
+		super(`proposal "${proposalId}" does not ask whether it is "${sameAsId}"`);
+		this.name = 'SameAsNotOfferedError';
+	}
+}
+
+/** What the GM can answer a pending new entry with, in the order the matcher named them. A
+ * hidden one is never offered an open one, nor the other way round (LOR-1988). */
+export async function sameAsOptions(db: Db, row: ProposalRow): Promise<SameAsOption[]> {
+	if (row.outcome !== 'pending' || (row.kind !== 'create' && row.kind !== 'draft_entity')) {
+		return [];
+	}
+	const asked = (row.evidence as { ambiguousCandidateIds?: unknown } | null)?.ambiguousCandidateIds;
+	// A card another was joined into may have asked about it: it is not asked about itself.
+	const ids = Array.isArray(asked)
+		? [...new Set(asked.filter((id) => typeof id === 'string'))].filter((id) => id !== row.id)
+		: [];
+	if (ids.length === 0) return [];
+	const hidden = readEntityCreatePatch(row.patch).visibility === 'gm_only';
+
+	const cards = await db
+		.select({
+			id: proposal.id,
+			outcome: proposal.outcome,
+			patch: proposal.patch,
+			evidence: proposal.evidence,
+			entityId: revision.entityId
+		})
+		.from(proposal)
+		.leftJoin(revision, eq(revision.id, proposal.appliedRevisionId))
+		.where(
+			and(
+				eq(proposal.universeId, row.universeId),
+				inArray(proposal.id, ids),
+				inArray(proposal.kind, ['create', 'draft_entity'])
+			)
+		);
+	const cardById = new Map(cards.map((card) => [card.id, card]));
+	const entityIds = ids.flatMap((id) => {
+		const card = cardById.get(id);
+		return card ? (card.entityId ? [card.entityId] : []) : [id];
+	});
+	const entries =
+		entityIds.length === 0
+			? []
+			: await db
+					.select({
+						id: entity.id,
+						name: entity.name,
+						body: entity.body,
+						visibility: entity.visibility
+					})
+					.from(entity)
+					.where(and(eq(entity.universeId, row.universeId), inArray(entity.id, entityIds)));
+	const entryById = new Map(entries.map((entry) => [entry.id, entry]));
+
+	return ids.flatMap((id): SameAsOption[] => {
+		const card = cardById.get(id);
+		if (card?.outcome === 'pending') {
+			const patch = readEntityCreatePatch(card.patch);
+			if ((patch.visibility === 'gm_only') !== hidden) return [];
+			const path = (card.evidence as { sourceRef?: { path?: string } } | null)?.sourceRef?.path;
+			return [{ id, name: patch.name, text: patch.body, path: path ?? null, entityId: null }];
+		}
+		const entry = entryById.get(card?.entityId ?? id);
+		if (!entry || (entry.visibility === 'gm_only') !== hidden) return [];
+		return [{ id, name: entry.name, text: entry.body, path: null, entityId: entry.id }];
+	});
+}
+
+/**
+ * The GM's answer "it is the same". For an entry of the world this is an accept that lands on it.
+ * For a card still pending, the two cards become one: nothing reaches canon until that one is
+ * accepted, and every tie waiting on this card waits on the other.
+ */
+export async function acceptSameAs(
+	db: Db,
+	input: AcceptImportProposalInput & { universeId: string; sameAsId: string }
+): Promise<ProposalRow> {
+	const [row] = await db
+		.select()
+		.from(proposal)
+		.where(and(eq(proposal.id, input.proposalId), eq(proposal.universeId, input.universeId)))
+		.limit(1);
+	if (!row) throw new ProposalNotFoundError(input.proposalId);
+	if (row.outcome !== 'pending') throw new ProposalAlreadyDecidedError(row.id, row.outcome);
+	const option = (await sameAsOptions(db, row)).find((one) => one.id === input.sameAsId);
+	if (!option) throw new SameAsNotOfferedError(row.id, input.sameAsId);
+	if (option.entityId) return acceptImportProposal(db, { ...input, onto: option.entityId });
+
+	return db.transaction(async (handle) => {
+		const tx = handle as unknown as Db;
+		const locked = await tx
+			.select()
+			.from(proposal)
+			.where(inArray(proposal.id, [row.id, option.id]))
+			.orderBy(proposal.id)
+			.for('update');
+		for (const one of locked) {
+			if (one.outcome !== 'pending') throw new ProposalAlreadyDecidedError(one.id, one.outcome);
+		}
+		const card = locked.find((one) => one.id === row.id)!;
+		const patch = readEntityCreatePatch(card.patch);
+		const names = [patch.name, ...aliasTexts(patch.aliases)];
+		const own = card.evidence as Partial<FoldedSourceRef>;
+		const sources = [
+			...(own.documentId && own.sourceRef && own.contentHash ? [own as FoldedSourceRef] : []),
+			...readFoldedSources(card.evidence)
+		];
+		for (const [at, source] of sources.entries()) {
+			await foldEntitySightingIntoPendingProposal(tx, {
+				proposalId: option.id,
+				names,
+				hiddenNames: (card.evidence as { hiddenAliases?: string[] }).hiddenAliases ?? [],
+				documentId: source.documentId,
+				sourceRef: source.sourceRef,
+				contentHash: source.contentHash,
+				...(at === 0 && patch.body ? { note: patch.body } : {})
+			});
+		}
+		// Ties waiting on this card, in their own columns or inside a predicate question.
+		await tx
+			.update(proposal)
+			.set({ targetEntityProposalId: option.id })
+			.where(and(eq(proposal.targetEntityProposalId, card.id), eq(proposal.outcome, 'pending')));
+		await tx
+			.update(proposal)
+			.set({ relatedEntityProposalId: option.id })
+			.where(and(eq(proposal.relatedEntityProposalId, card.id), eq(proposal.outcome, 'pending')));
+		await tx
+			.update(proposal)
+			.set({ patch: sql`replace(${proposal.patch}::text, ${card.id}, ${option.id})::jsonb` })
+			.where(
+				and(
+					eq(proposal.universeId, card.universeId),
+					eq(proposal.outcome, 'pending'),
+					sql`${proposal.patch}::text like ${`%${card.id}%`}`
+				)
+			);
+		// A question about this card is now a question about the one that stands.
+		await tx
+			.update(proposal)
+			.set({
+				evidence: sql`jsonb_set(${proposal.evidence}, '{ambiguousCandidateIds}', replace((${proposal.evidence}->'ambiguousCandidateIds')::text, ${card.id}, ${option.id})::jsonb)`
+			})
+			.where(
+				and(
+					eq(proposal.universeId, card.universeId),
+					eq(proposal.outcome, 'pending'),
+					sql`jsonb_exists(${proposal.evidence}->'ambiguousCandidateIds', ${card.id})`
+				)
+			);
+		const decided = {
+			outcome: 'superseded' as const,
+			rejectReason: SAME_AS,
+			decidedAt: new Date(),
+			decidedBy: input.decidedBy ?? null
+		};
+		// A tie between the two is no tie.
+		await tx
+			.update(proposal)
+			.set(decided)
+			.where(
+				and(
+					eq(proposal.outcome, 'pending'),
+					eq(proposal.targetEntityProposalId, option.id),
+					eq(proposal.relatedEntityProposalId, option.id)
+				)
+			);
+		const [updated] = await tx
+			.update(proposal)
+			.set(decided)
+			.where(eq(proposal.id, card.id))
+			.returning();
+		if (card.planId) await shiftPlanEstimate(tx, card.planId, -1);
+		return updated!;
+	});
+}
+
+/** The `reject_reason` of a card folded into the one the GM says it is. */
+export const SAME_AS = 'same_as';
+
 export async function acceptImportProposal(
 	db: Db,
 	input: AcceptImportProposalInput
@@ -1699,7 +1918,8 @@ export async function acceptImportProposal(
 	const accepted = await acceptProposal(db, {
 		proposalId: input.proposalId,
 		decidedBy: input.decidedBy ?? null,
-		...(input.onlyYou === undefined ? {} : { onlyYou: input.onlyYou })
+		...(input.onlyYou === undefined ? {} : { onlyYou: input.onlyYou }),
+		...(input.onto === undefined ? {} : { onto: input.onto })
 	});
 	if (!accepted.appliedRevisionId) return accepted;
 

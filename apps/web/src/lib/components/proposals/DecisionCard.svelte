@@ -157,7 +157,11 @@
 				</ProposalFrame>
 			{:else}
 				<ProposalDiffCard
-					candidate={{ ...card.candidate, outcome: row.outcome }}
+					candidate={{
+						...card.candidate,
+						outcome: row.outcome,
+						rejectReason: row.rejectReason ?? card.candidate.rejectReason
+					}}
 					{universeSlug}
 					showRejectChips={false}
 					keys={decides ? KEYS : undefined}
@@ -169,6 +173,9 @@
 					onRejectReason={(reason) => void decisions.pickReason(reason)}
 					onUndo={decides ? () => void decisions.decide('undo') : undefined}
 					onRemoveSentences={decides ? () => void decisions.decide('removeSentences') : undefined}
+					onSameAs={decides
+						? (sameAsId) => void decisions.decide('sameAs', { sameAsId })
+						: undefined}
 					onWidenAndAccept={decides ? () => void decisions.decide('widenAndAccept') : undefined}
 					onOpenKept={decides ? () => void decisions.openKept(card.candidate.id) : undefined}
 					onlyYou={decisions.onlyYou.has(row.id)}

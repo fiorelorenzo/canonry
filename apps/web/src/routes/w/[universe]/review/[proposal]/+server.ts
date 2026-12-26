@@ -21,6 +21,7 @@ import {
 	RelationTypeLabelConflictError,
 	RelationTypeNotAdmittedError,
 	RelationTypeNotOwnedError,
+	SameAsNotOfferedError,
 	openKeptPassages,
 	universeAccessBySlug,
 	widenRelationType,
@@ -59,7 +60,8 @@ const ACTIONS = [
 	'undo',
 	'readingWrong',
 	'drop',
-	'openKept'
+	'openKept',
+	'sameAs'
 ] as const;
 type Action = (typeof ACTIONS)[number];
 
@@ -136,9 +138,10 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 	const row = asUuid(proposalId) ? await getProposal(conn, universeId, proposalId) : null;
 	if (!row) error(404, t.proposals.errors.proposalNotFound);
 
-	const accept = async (removeSentences = false) => {
+	const accept = async (removeSentences = false, sameAsId?: string) => {
 		const accepted = await acceptAnyProposalForUniverse(conn, universeId, proposalId, userId, {
 			removeSentences,
+			...(sameAsId === undefined ? {} : { sameAsId }),
 			// LOR-1895: the card's "Only you", for a proposal that writes a link or a fact.
 			onlyYou: body.onlyYou === true
 		});
@@ -154,6 +157,11 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 				return await accept();
 			case 'removeSentences':
 				return await accept(true);
+			case 'sameAs': {
+				const sameAsId = asUuid(body.sameAsId);
+				if (!sameAsId) error(400, t.proposals.errors.unknownAction);
+				return await accept(false, sameAsId);
+			}
 			case 'widenAndAccept': {
 				// The widening comes from the admission check, never from the request: the plain
 				// accept is tried first and its refusal says what the GM was shown (guardrail 1).
@@ -238,6 +246,7 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 			error(409, t.proposals.errors.predicateLabelTaken);
 		}
 		if (err instanceof ProposalHasDiffError) error(409, t.entry.review.cannotDrop);
+		if (err instanceof SameAsNotOfferedError) error(409, t.proposals.errors.sameAsNotOffered);
 		if (
 			err instanceof ProposalAlreadyDecidedError ||
 			err instanceof ProposalCannotBeAcceptedError ||

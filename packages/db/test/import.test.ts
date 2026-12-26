@@ -900,7 +900,9 @@ describe('import job lifecycle and matching queries (issues #26, #27, #30, #36)'
 					name: 'Aldric Vane',
 					aliases: [],
 					type: 'character',
-					bodyLead: 'x'
+					bodyLead: 'x',
+					gmOnly: false,
+					hiddenAliases: []
 				}
 			]);
 		});

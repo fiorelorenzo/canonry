@@ -14,6 +14,10 @@
  * read is (model-selector.ts).
  */
 
+import { normalizeForMatching, sameThing } from './same-thing.js';
+
+export { normalizeForMatching };
+
 /**
  * What each side of a comparison carries beyond its name (issue #310).
  *
@@ -59,6 +63,13 @@ export interface MatchContext {
 export interface MatchSubject {
 	name: string;
 	aliases: string[];
+	/** The aliases that may prove identity (LOR-2002): those the page states openly and that are
+	 * no other entry of the same page. */
+	statedAliases?: string[];
+	/** The entry would be the GM's alone. */
+	gmOnly?: boolean;
+	/** The source holds it as an entry of its own, so that another name says nothing (LOR-2002). */
+	distinct?: boolean;
 	/** Absent means "this caller has no context to give", which is a real answer and not a
 	 * defect: the lexical scorer never reads it, and the embedding scorer degrades to what
 	 * it scored before issue #310. */
@@ -67,6 +78,8 @@ export interface MatchSubject {
 
 export interface MatchCandidate extends MatchSubject {
 	id: string;
+	/** A card of this job, not yet an entry of the world. */
+	pending?: boolean;
 }
 
 /**
@@ -91,21 +104,6 @@ export function oneLineSummary(text: string | null | undefined, maxChars = 200):
 	const sentence = /^.*?[.!?](?=\s|$)/.exec(flattened)?.[0]?.trim();
 	const chosen = sentence && sentence.length > 0 ? sentence : flattened;
 	return chosen.length > maxChars ? `${chosen.slice(0, maxChars).trimEnd()}...` : chosen;
-}
-
-/** SPEC.md §6.4: "normalised names and aliases stay in the loop as a cheap pre-filter and
- * as a tie-breaker, never as the decision." Lowercases, strips diacritics and collapses
- * everything that is not a letter or digit to single spaces - enough to see that "Gilded
- * Rat Tavern" and "the Gilded Rat" share tokens, and deliberately not enough to catch a
- * translation ("Il Ratto Dorato" shares none), which is exactly why this is a pre-filter
- * and never the match itself. */
-export function normalizeForMatching(text: string): string {
-	return text
-		.normalize('NFKD')
-		.replace(/\p{Diacritic}/gu, '')
-		.toLowerCase()
-		.replace(/[^\p{L}\p{N}]+/gu, ' ')
-		.trim();
 }
 
 const ROMAN = /^(?=[ivx])(x{0,3})(ix|iv|v?i{0,3})$/;
@@ -359,9 +357,11 @@ export type MatchDecision =
 	 * similarity call. Never a `create`: the caller folds it or drops it. `via: 'alias'`
 	 * (LOR-1232) is a name the entry already goes by in the sighting's language, which is the
 	 * same entry under another of its names: the caller must keep the entry's own name. */
-	| { outcome: 'identity'; candidateId: string; via: 'slug' | 'name' | 'alias' }
+	| { outcome: 'identity'; candidateId: string; via: 'slug' | 'name' | 'alias' | 'same' }
 	| { outcome: 'match'; candidateId: string; similarity: number }
-	| { outcome: 'ask'; candidateIds: string[]; similarity: number }
+	/** `similarity` is null when the names alone raise the question (LOR-2002): the card must not
+	 * say that a score did. */
+	| { outcome: 'ask'; candidateIds: string[]; similarity: number | null }
 	| { outcome: 'new' };
 
 export interface MatchThresholds {
@@ -627,6 +627,13 @@ export async function resolveMatch(input: ResolveMatchInput): Promise<MatchDecis
 		return { outcome: 'new' };
 	}
 
+	// LOR-2002: one thing under two names, settled by the names alone or asked about.
+	const same = sameThing(
+		input.subject,
+		candidates.filter((c) => !differOnlyInNumber(input.subject.name, c.name))
+	);
+	if (same.certain) return { outcome: 'identity', candidateId: same.certain, via: 'same' };
+
 	const limit = input.preFilterLimit ?? DEFAULT_PRE_FILTER_LIMIT;
 	const narrowed = preFilterCandidates(input.subject, candidates, limit);
 	// issue #666: reported from here, the one place that knows the pre-filter ran at all.
@@ -651,14 +658,16 @@ export async function resolveMatch(input: ResolveMatchInput): Promise<MatchDecis
 		return { outcome: 'match', candidateId: best.candidate.id, similarity: best.similarity };
 	}
 	if (best.similarity < input.thresholds.newBelow) {
-		return { outcome: 'new' };
+		return same.likely.length > 0
+			? { outcome: 'ask', candidateIds: same.likely, similarity: null }
+			: { outcome: 'new' };
 	}
 	const inBand = scored.filter(
 		(s) => s.similarity >= input.thresholds.newBelow && s.similarity < input.thresholds.matchAbove
 	);
 	return {
 		outcome: 'ask',
-		candidateIds: inBand.map((s) => s.candidate.id),
+		candidateIds: [...new Set([...same.likely, ...inBand.map((s) => s.candidate.id)])],
 		similarity: best.similarity
 	};
 }

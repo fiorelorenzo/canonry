@@ -1136,6 +1136,8 @@ export interface AcceptProposalInput {
 	removeSentences?: boolean;
 	/** LOR-1895: for a proposal that writes a link or a fact, keep it to the GM. */
 	onlyYou?: boolean;
+	/** LOR-2002: for a new entry, the entry the GM says it is: its names and text land there. */
+	onto?: string;
 }
 
 /** What a proposed claim says about when, as its patch carries it (LOR-1313; `{}` for every
@@ -1371,6 +1373,29 @@ async function acceptProposalTx(db: Db, input: AcceptProposalInput): Promise<Pro
 					return { ...next, language: patch.language };
 				}
 			});
+		} else if (input.onto && (existing.kind === 'create' || existing.kind === 'draft_entity')) {
+			const patch = readEntityCreatePatch(existing.patch);
+			appliedRevisionId = await writeEntityUpdateRevision(tx, {
+				universeId: existing.universeId,
+				entityId: input.onto,
+				proposalId: existing.id,
+				author,
+				resolve: async (current) => ({
+					name: current.name,
+					aliases: mergeAliasTexts(
+						current.aliases,
+						[...current.aliases, { text: patch.name, language: null }, ...patch.aliases],
+						current.name
+					),
+					// What the card said of it is added after what the entry says, never over it.
+					body: current.body.includes(patch.body)
+						? current.body
+						: [current.body, patch.body].filter(Boolean).join('\n\n'),
+					language: patch.language
+				})
+			});
+			standsFor = input.onto;
+			await resolveRelationEndpoints(tx, existing.id, input.onto);
 		} else if (existing.kind === 'create' || existing.kind === 'draft_entity') {
 			const patch = readEntityCreatePatch(existing.patch);
 			const createdLanguage = languageFromAcceptedPatch(

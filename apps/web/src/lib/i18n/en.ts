@@ -1518,6 +1518,13 @@ export const en: Messages = {
 			rejectReasonLabel: (value) => PROPOSAL_REJECT_REASON_LABELS_EN[value] ?? value,
 			waitingOnEntries: (names) => `Accept ${names} first, then this link can be accepted`,
 			supersededEndpoint: 'Dropped: an entry this link needs was rejected',
+			sameAs: {
+				question: 'Is it the same as this?',
+				source: (path) => (path ? `Also in this import, from "${path}"` : 'Already in your world'),
+				same: (name) => `Yes, it is "${name}"`,
+				orNew: 'Accept keeps it as an entry of its own.',
+				joined: 'Joined to the other card'
+			},
 			gmOnly: 'GM only',
 			notAdmittedNotice: (typeLabel, fromLabel, toLabel) =>
 				`This link needs "${typeLabel}" to allow ${fromLabel} to ${toLabel}.`,
@@ -1585,7 +1592,7 @@ export const en: Messages = {
 			sourceUnchecked: 'A quote Canonry cannot check, not a sentence of your canon',
 			reasonImportAmbiguous: (path, count) => {
 				const form = pluralRules('en').select(count);
-				return `ambiguous match in "${path ?? 'the import'}", against ${count} existing ${form === 'one' ? 'entry' : 'entries'}`;
+				return `ambiguous match in "${path ?? 'the import'}", against ${count} ${form === 'one' ? 'entry' : 'entries'}`;
 			},
 			reasonImportMatched: (path) => `matched an existing entry in "${path ?? 'the import'}"`,
 			reasonImportExtracted: (path) => `extracted from "${path ?? 'the import'}"`
@@ -1640,6 +1647,7 @@ export const en: Messages = {
 				'This relation type no longer fits the catalogue (a kind it names has changed). Nothing was added: write it again.',
 			predicateLabelTaken:
 				'The universe got a relation type with that label while this was waiting. Nothing was added: write it again under another label.',
+			sameAsNotOffered: 'This card no longer asks that. Reload to see what it asks now.',
 			predicateInverseGone:
 				'The relation type this one was to be the inverse of has gone or been paired meanwhile. Nothing was added: write it again.'
 		}
