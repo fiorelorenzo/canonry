@@ -90,8 +90,6 @@ export interface SourceReader {
 	documentsFor?(playbookId: string): Promise<JobDocument[]>;
 	/** `printedNotebookCoversManySections` of one entry. */
 	printedOverManySections?(path: string): Promise<boolean>;
-	/** The failure of a reading in another process since this was last asked, if any. */
-	takeFailure?(): Error | undefined;
 }
 
 export class SourceNotFoundError extends Error {

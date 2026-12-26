@@ -407,6 +407,7 @@ describe('issue #479: the seven proposals a four note vault produced against Val
 		expect(admission.admitted).toBe(true);
 
 		const driver = new GatewayDriver({
+			parallel: 1,
 			gateway: IDENTITY_GATEWAY,
 			models: fixedModelSelector(
 				new MockLanguageModelV4({

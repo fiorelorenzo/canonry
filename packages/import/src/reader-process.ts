@@ -364,8 +364,6 @@ export class UploadReader implements SourceReader {
 	private closed = false;
 	/** Set once the process has ended over the upload as a whole: nothing of it can be read. */
 	private broken: unknown;
-	/** The first failure of the reading's process not yet taken (`takeFailure`). */
-	private failure: UploadReaderError | undefined;
 	/** The entries whose reading ended a process. */
 	private readonly refused = new Set<string>();
 	private turn: Promise<unknown> = Promise.resolve();
@@ -444,12 +442,7 @@ export class UploadReader implements SourceReader {
 				throw error;
 			}
 		};
-		const result = this.turn.then(run).catch((error: unknown) => {
-			if (error instanceof UploadReaderError && !(error instanceof UploadReaderClosedError)) {
-				this.failure ??= error;
-			}
-			throw error;
-		});
+		const result = this.turn.then(run);
 		this.turn = result.catch(() => {});
 		return result;
 	}
@@ -484,14 +477,6 @@ export class UploadReader implements SourceReader {
 
 	kanka(): KankaIndex | null {
 		return this.index;
-	}
-
-	/** What went wrong with the reading's process since this was last asked. A reading made
-	 * under the model returns its errors to the model, so this is how they are still known. */
-	takeFailure(): UploadReaderError | undefined {
-		const { failure } = this;
-		this.failure = undefined;
-		return failure;
 	}
 
 	/** Ends the process and gives back its place. Safe to call again. */

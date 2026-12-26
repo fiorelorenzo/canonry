@@ -352,6 +352,7 @@ describe('ImportJobRunner (issues #26, #27, #30, #36)', () => {
 			finishStep('r3')
 		]);
 		const driver1 = new GatewayDriver({
+			parallel: 1,
 			gateway: IDENTITY_GATEWAY,
 			models: fixedModelSelector(model1)
 		});
@@ -407,6 +408,7 @@ describe('ImportJobRunner (issues #26, #27, #30, #36)', () => {
 
 		const model2 = scriptedModel([finishStep('never')]);
 		const driver2 = new GatewayDriver({
+			parallel: 1,
 			gateway: IDENTITY_GATEWAY,
 			models: fixedModelSelector(model2)
 		});
@@ -477,6 +479,7 @@ describe('ImportJobRunner (issues #26, #27, #30, #36)', () => {
 			finishStep('r3')
 		]);
 		const driver = new GatewayDriver({
+			parallel: 1,
 			gateway: IDENTITY_GATEWAY,
 			models: fixedModelSelector(model)
 		});
@@ -541,6 +544,7 @@ describe('ImportJobRunner (issues #26, #27, #30, #36)', () => {
 			finishStep('m3')
 		]);
 		const driver = new GatewayDriver({
+			parallel: 1,
 			gateway: IDENTITY_GATEWAY,
 			models: fixedModelSelector(model)
 		});
@@ -865,6 +869,7 @@ describe('ImportJobRunner (issues #26, #27, #30, #36)', () => {
 			embedRelationLabel: stubEmbedRelationLabel,
 			timeoutMs: 30_000,
 			driver: new GatewayDriver({
+				parallel: 1,
 				gateway: IDENTITY_GATEWAY,
 				models: fixedModelSelector(
 					scriptedModel([entityStep('b1', 'eb', 'Entity B', 'doc-b'), finishStep('b2')])
@@ -952,6 +957,7 @@ describe('ImportJobRunner (issues #26, #27, #30, #36)', () => {
 			embedRelationLabel: stubEmbedRelationLabel,
 			timeoutMs: 30_000,
 			driver: new GatewayDriver({
+				parallel: 1,
 				gateway: IDENTITY_GATEWAY,
 				models: fixedModelSelector(run_.sends ? ownKeyModel(fake, 'test') : fake)
 			})
@@ -1032,6 +1038,7 @@ describe('ImportJobRunner (issues #26, #27, #30, #36)', () => {
 			embedRelationLabel: stubEmbedRelationLabel,
 			timeoutMs: 30_000,
 			driver: new GatewayDriver({
+				parallel: 1,
 				gateway: IDENTITY_GATEWAY,
 				models: fixedModelSelector(ownKeyModel(fake, 'test'))
 			})
@@ -1100,6 +1107,7 @@ describe('ImportJobRunner (issues #26, #27, #30, #36)', () => {
 			embedRelationLabel: stubEmbedRelationLabel,
 			timeoutMs: 30_000,
 			driver: new GatewayDriver({
+				parallel: 1,
 				gateway: IDENTITY_GATEWAY,
 				models: fixedModelSelector(ownKeyModel(fake, 'test'))
 			})
@@ -1160,6 +1168,7 @@ describe('ImportJobRunner (issues #26, #27, #30, #36)', () => {
 
 		const modelA = scriptedModel([entityStep('a1', 'ea', 'Entity A', 'doc-a')]);
 		const driverA = new GatewayDriver({
+			parallel: 1,
 			gateway: IDENTITY_GATEWAY,
 			models: fixedModelSelector(modelA)
 		});
@@ -1212,6 +1221,7 @@ describe('ImportJobRunner (issues #26, #27, #30, #36)', () => {
 			finishStep('b3')
 		]);
 		const driverB = new GatewayDriver({
+			parallel: 1,
 			gateway: IDENTITY_GATEWAY,
 			models: fixedModelSelector(modelB)
 		});
@@ -1275,20 +1285,23 @@ describe('ImportJobRunner (issues #26, #27, #30, #36)', () => {
 		const runner = new ImportJobRunner();
 
 		// Cancel deterministically between steps rather than racing a timer: GatewayDriver
-		// checks the abort signal at the *top* of every step, before resolving a model for
-		// that step, so cancelling while resolving the model for step 2 (source_read
-		// already ran) guarantees step 3 (job_finish) never starts - genuinely mid-document,
-		// not between documents.
+		// sends no call once cancelled, so cancelling while resolving the model for step 3
+		// (the entity is already proposed) guarantees job_finish is never asked: genuinely
+		// mid-document, not between documents.
 		let resolvedSteps = 0;
 		let cancellingDriver: GatewayDriver;
 		const cancellingSelector: ModelSelector = {
 			resolve: async (purpose) => {
 				resolvedSteps += 1;
-				if (resolvedSteps === 2) cancellingDriver.cancel(admission.jobId);
+				if (resolvedSteps === 3) cancellingDriver.cancel(admission.jobId);
 				return fixedModelSelector(model).resolve(purpose);
 			}
 		};
-		cancellingDriver = new GatewayDriver({ gateway: IDENTITY_GATEWAY, models: cancellingSelector });
+		cancellingDriver = new GatewayDriver({
+			parallel: 1,
+			gateway: IDENTITY_GATEWAY,
+			models: cancellingSelector
+		});
 
 		const result = await runner.run({
 			db,
@@ -1377,6 +1390,7 @@ One document.
 			entityStep('s2', 'ed2', 'Entity D2', 'doc-d')
 		]);
 		const driver = new GatewayDriver({
+			parallel: 1,
 			gateway: IDENTITY_GATEWAY,
 			models: fixedModelSelector(model)
 		});
@@ -1471,6 +1485,7 @@ One document.
 			}
 		});
 		const driver = new GatewayDriver({
+			parallel: 1,
 			gateway: IDENTITY_GATEWAY,
 			models: fixedModelSelector(model)
 		});
@@ -1579,6 +1594,7 @@ One document.
 			})
 		});
 		const driver = new GatewayDriver({
+			parallel: 1,
 			gateway: IDENTITY_GATEWAY,
 			models: fixedModelSelector(model)
 		});
@@ -1697,6 +1713,7 @@ One document.
 			}
 		});
 		const driver = new GatewayDriver({
+			parallel: 1,
 			gateway: IDENTITY_GATEWAY,
 			models: fixedModelSelector(model)
 		});
@@ -1848,6 +1865,7 @@ One document.
 			}
 		});
 		const driver = new GatewayDriver({
+			parallel: 1,
 			gateway: IDENTITY_GATEWAY,
 			models: fixedModelSelector(model)
 		});
@@ -1894,7 +1912,10 @@ One document.
 			lossy: { path: 'notes/g.md', count: 1, othersCount: 0 }
 		});
 		// Not remembered as read, so importing it again can recover what was lost.
-		expect(jobRow.checkpoint).toHaveProperty(['documents', 'doc-g'], { status: 'finished' });
+		expect(jobRow.checkpoint).toHaveProperty(['documents', 'doc-g'], {
+			status: 'finished',
+			modelMs: expect.any(Number)
+		});
 	});
 
 	it("carries each document's own detected language into the persisted proposal, and preserves the untranslated proper noun in the Italian summary (issue #126, SPEC.md §17)", async () => {
@@ -1970,6 +1991,7 @@ One document.
 		]);
 
 		const driver = new GatewayDriver({
+			parallel: 1,
 			gateway: IDENTITY_GATEWAY,
 			models: fixedModelSelector(model)
 		});
@@ -2099,6 +2121,7 @@ One document.
 				finishStep('b3')
 			]);
 			const driver = new GatewayDriver({
+				parallel: 1,
 				gateway: IDENTITY_GATEWAY,
 				models: fixedModelSelector(model)
 			});
@@ -2174,6 +2197,7 @@ One document.
 				finishStep('c6')
 			]);
 			const driver = new GatewayDriver({
+				parallel: 1,
 				gateway: IDENTITY_GATEWAY,
 				models: fixedModelSelector(model)
 			});
@@ -2291,6 +2315,7 @@ One document.
 			finishStep('d5')
 		]);
 		const driver = new GatewayDriver({
+			parallel: 1,
 			gateway: IDENTITY_GATEWAY,
 			models: fixedModelSelector(model)
 		});
@@ -2393,6 +2418,7 @@ One document.
 			finishStep('c3')
 		]);
 		const driver = new GatewayDriver({
+			parallel: 1,
 			gateway: IDENTITY_GATEWAY,
 			models: fixedModelSelector(model)
 		});
@@ -2488,6 +2514,7 @@ One document.
 		const result = await new ImportJobRunner().run({
 			db,
 			driver: new GatewayDriver({
+				parallel: 1,
 				gateway: IDENTITY_GATEWAY,
 				models: fixedModelSelector(model)
 			}),
@@ -2607,6 +2634,7 @@ One document.
 				finishStep('m6')
 			]);
 			const driver1 = new GatewayDriver({
+				parallel: 1,
 				gateway: IDENTITY_GATEWAY,
 				models: fixedModelSelector(model1)
 			});
@@ -2635,6 +2663,7 @@ One document.
 			const admission2 = await admitJob(universeId, userId, playbook, 1, '2');
 			const model2 = scriptedModel([finishStep('never')]);
 			const driver2 = new GatewayDriver({
+				parallel: 1,
 				gateway: IDENTITY_GATEWAY,
 				models: fixedModelSelector(model2)
 			});
@@ -2694,6 +2723,7 @@ One document.
 				finishStep('r6')
 			]);
 			const driver1 = new GatewayDriver({
+				parallel: 1,
 				gateway: IDENTITY_GATEWAY,
 				models: fixedModelSelector(model1)
 			});
@@ -2721,6 +2751,7 @@ One document.
 			const admission2 = await admitJob(universeId, userId, playbook, 1, '4');
 			const model2 = scriptedModel([finishStep('never')]);
 			const driver2 = new GatewayDriver({
+				parallel: 1,
 				gateway: IDENTITY_GATEWAY,
 				models: fixedModelSelector(model2)
 			});
@@ -2747,6 +2778,7 @@ One document.
 			const admission3 = await admitJob(universeId, userId, playbook, 2, '5');
 			const model3 = scriptedModel([finishStep('never')]);
 			const driver3 = new GatewayDriver({
+				parallel: 1,
 				gateway: IDENTITY_GATEWAY,
 				models: fixedModelSelector(model3)
 			});
@@ -2797,6 +2829,7 @@ One document.
 				finishStep('c6')
 			]);
 			const driver1 = new GatewayDriver({
+				parallel: 1,
 				gateway: IDENTITY_GATEWAY,
 				models: fixedModelSelector(model1)
 			});
@@ -2831,6 +2864,7 @@ One document.
 				finishStep('never')
 			]);
 			const driver2 = new GatewayDriver({
+				parallel: 1,
 				gateway: IDENTITY_GATEWAY,
 				models: fixedModelSelector(model2)
 			});
@@ -2883,6 +2917,7 @@ One document.
 				finishStep('k6')
 			]);
 			const driver1 = new GatewayDriver({
+				parallel: 1,
 				gateway: IDENTITY_GATEWAY,
 				models: fixedModelSelector(model1)
 			});
@@ -2926,6 +2961,7 @@ One document.
 				}
 			};
 			cancellingDriver = new GatewayDriver({
+				parallel: 1,
 				gateway: IDENTITY_GATEWAY,
 				models: cancellingSelector
 			});
@@ -2978,6 +3014,7 @@ One document.
 				finishStep('f6')
 			]);
 			const driver1 = new GatewayDriver({
+				parallel: 1,
 				gateway: IDENTITY_GATEWAY,
 				models: fixedModelSelector(model1)
 			});
@@ -3014,6 +3051,7 @@ One document.
 				}
 			});
 			const driver2 = new GatewayDriver({
+				parallel: 1,
 				gateway: IDENTITY_GATEWAY,
 				models: fixedModelSelector(throwingModel)
 			});
@@ -3115,7 +3153,11 @@ One document.
 			thresholds: { matchAbove: 0.85, newBelow: 0.5 },
 			embedRelationLabel: stubEmbedRelationLabel,
 			timeoutMs: 30_000,
-			driver: new GatewayDriver({ gateway: IDENTITY_GATEWAY, models: fixedModelSelector(model) })
+			driver: new GatewayDriver({
+				parallel: 1,
+				gateway: IDENTITY_GATEWAY,
+				models: fixedModelSelector(model)
+			})
 		});
 
 		// Two refusals did not stop the document, and the entity it proposed still landed.

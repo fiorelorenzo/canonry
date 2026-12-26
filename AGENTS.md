@@ -85,6 +85,12 @@ exposes `startJob`/`cancel` and nothing outside it knows which driver runs behin
 that interface. `GatewayDriver` is the AI SDK loop; `SpoleDriver` will delegate to
 Spole. No provider or protocol type may leak past that boundary.
 
+`GatewayDriver` reads several documents of a job at once and delivers them one at a time in the
+job's order (`read-ahead.ts`, LOR-1998); only `usage` events arrive early. So a test that scripts
+its model as an array of answers, over more than one document, passes `parallel: 1` or picks the
+answer from the document in the prompt (`read-ahead.test.ts`): with the default the documents
+take each other's lines, and the failure reads as a matching or relation bug in the runner.
+
 **The web app reads an upload in a process of its own, and every bound is still per upload, not
 per file (LOR-1971, LOR-1983).** `openUploadReader` (`packages/import/src/reader-process.ts`)
 starts one process per upload or job (three at most at a time), kills it past 1 GiB of memory or

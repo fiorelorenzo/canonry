@@ -205,6 +205,7 @@ describe('a bilingual archive export (issue #126, SPEC.md §17)', () => {
 		]);
 
 		const driver = new GatewayDriver({
+			parallel: 1,
 			gateway: IDENTITY_GATEWAY,
 			models: fixedModelSelector(model)
 		});

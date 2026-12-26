@@ -125,8 +125,6 @@ describe('reading in a process of its own', () => {
 			const failed = await reader.read('ok.txt').catch((error: unknown) => error);
 			expect(failed).toBeInstanceOf(UploadReaderStartError);
 			expect(uploadRefusalReason(failed)).toBe('unavailable');
-			expect(reader.takeFailure()).toBe(failed);
-			expect(reader.takeFailure()).toBeUndefined();
 
 			// One that starts and cannot open the upload again is ended, and is no refusal either.
 			vi.stubEnv('UPLOAD_READER_ENTRY', fixture('refusing-reader.mjs'));

@@ -171,8 +171,15 @@ export type JobEvent =
 			format: string;
 	  };
 
+/** How many documents of a job are read at once (LOR-1998). */
+export const PARALLEL_DOCUMENTS = 4;
+
 /** A `startJob` return value is a stream, decorated with the id `cancel` addresses -
- * the id is available synchronously, before the first event is awaited. */
+ * the id is available synchronously, before the first event is awaited.
+ *
+ * Documents may be read several at a time, but the stream delivers them one at a time in the
+ * job's order: the events of one document are contiguous. `usage` is the exception, and may
+ * arrive for a document whose other events come later or, after a cancel, never do. */
 export interface JobStream extends AsyncIterable<JobEvent> {
 	readonly jobId: string;
 }
@@ -189,6 +196,11 @@ export interface ImportJob {
 	entityKinds?: readonly ImportEntityKind[];
 	/** The ties the job's universe already names, which the model is asked to reuse. */
 	predicates?: readonly ImportPredicate[];
+	/** The most documents read at once, where fewer than `PARALLEL_DOCUMENTS` may be. */
+	parallel?: number;
+	/** Asked before every model call, since documents are read ahead of what the caller has
+	 * taken from the stream: a caller that no longer wants calls cancels from here. */
+	beforeCall?: () => Promise<void>;
 }
 
 export interface ImportDriver {

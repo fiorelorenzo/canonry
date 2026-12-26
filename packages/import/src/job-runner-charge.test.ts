@@ -201,6 +201,57 @@ describe('what an import costs (LOR-1972)', () => {
 		expect(await holds(userId)).toEqual([]);
 	});
 
+	it('records every call of a job cancelled under a write, and nothing as read', async () => {
+		const userId = await account(10);
+		const { jobId, params } = await job(userId, ['a', 'b']);
+		const driver: ImportDriver = {
+			cancel: () => {},
+			startJob(running) {
+				async function* events(): AsyncGenerator<JobEvent> {
+					const [at, ahead] = running.documents;
+					const call = {
+						jobId: running.id,
+						step: 1,
+						type: 'usage' as const,
+						purpose: 'cheap',
+						provider: 'test-provider',
+						modelId: 'test-model',
+						inputTokens: 10,
+						outputTokens: 1,
+						credits: 0.01,
+						costEur: 0.0001,
+						ownKey: false,
+						latencyMs: 1
+					};
+					yield { ...call, documentId: at!.id };
+					await settleImportJob(db, jobId, {
+						status: 'cancelled',
+						outcomeNote: '',
+						proposalsEmitted: 0
+					});
+					yield {
+						jobId: running.id,
+						step: 1,
+						documentId: at!.id,
+						type: 'progress',
+						status: 'finished',
+						entityCount: 0,
+						relationCount: 0,
+						detail: ''
+					};
+					yield { ...call, documentId: ahead!.id };
+				}
+				return Object.assign(events(), { jobId: running.id });
+			}
+		};
+		await expect(new ImportJobRunner().run({ ...params, driver })).rejects.toThrow();
+
+		const row = await getImportJob(db, jobId);
+		expect(row.spentCredits).toBeCloseTo(0.02, 6);
+		expect(row.checkpoint).toEqual({ documents: {} });
+		expect(await charges(userId)).toEqual([price]);
+	});
+
 	it('charges nothing for a document whose reading failed', async () => {
 		const userId = await account(10);
 		const { params } = await job(userId, ['a']);

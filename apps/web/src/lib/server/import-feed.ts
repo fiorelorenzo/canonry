@@ -83,18 +83,23 @@ export async function importFeed(
 			return null;
 		});
 		const texts = new Map<string, string | null>();
+		let failed = false;
 		for (const row of unread) {
 			const span = spanOf(row.evidence);
 			let text: string | null = null;
 			if (span && reader) {
 				if (!texts.has(span.path)) {
-					const read = await reader.read(span.path).catch(() => null);
+					const read = await reader.read(span.path).catch((error: unknown) => {
+						// The reading's process, not the file: nothing is kept of what follows.
+						failed ||= error instanceof UploadReaderError;
+						return null;
+					});
 					texts.set(span.path, read?.content ?? null);
 				}
 				const source = texts.get(span.path);
 				text = source ? passage(source, span.start, span.end) : null;
 			}
-			if (reader?.takeFailure()) break;
+			if (failed) break;
 			// A passage that is a data file's own syntax says nothing to a reader.
 			const readable = text && !/^\s*[{[<]/.test(text) ? plainPreview(text, QUOTE_LENGTH) : '';
 			quotes.set(row.id, { quote: readable || null, path: span?.path ?? null });

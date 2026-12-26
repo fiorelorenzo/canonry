@@ -438,9 +438,21 @@ of them (35 to 42 sightings in a run) and asks about others (18 to 26 of the cre
 earlier one and are proposed with that question). Folding more would move the embedding match
 band, which is a measurement of its own.
 
-An import reads one document at a time. Reading several ahead would need the budget ceiling, the
-credit hold, cancellation and the record of each call to cope with calls in flight, so it was not
-done.
+An import read one document at a time when this was measured. Since LOR-1998 it reads four
+(`docs/design/DECISIONS.md`, B850 to B855). Measured on 2026-12-26 with the whole export in one
+job, twice, one page at a time against four (first repeat / second):
+
+| Export              | pages | seconds per page, one | four        | entries, one | four     | ties, one | four    | duplicate names, one | four  |
+| ------------------- | ----- | --------------------- | ----------- | ------------ | -------- | --------- | ------- | -------------------- | ----- |
+| World Anvil         | 32    | 22.1 / 20.3           | 6.0 / 6.4   | 32 / 32      | 32 / 32  | 41 / 37   | 37 / 42 | 0 / 0                | 0 / 0 |
+| Obsidian            | 35    | 19.5 / 19.3           | 5.6 / 5.6   | 32 / 32      | 32 / 31  | 53 / 47   | 50 / 53 | 0 / 1                | 0 / 0 |
+| Notebook, a section | 8     | 36.5 / 34.3           | 12.5 / 16.8 | 83 / 82      | 79 / 108 | 50 / 48   | 39 / 64 | 1 / 0                | 0 / 0 |
+
+About 3.5 times sooner on the exports of 30 pages and more, at the same cost per page. The
+notebook's counts move that much between two runs of one arm, as they did when its model was
+chosen. The first page has since been read alone, before the others start: World Anvil measured
+once more that way took 7.6 seconds a page (32 entries, 40 ties, no duplicate name), about 2.8
+times sooner than one at a time. The longer the export, the less the first page weighs.
 
 **Going back is one update**, with the prices, so the cost records stay true:
 

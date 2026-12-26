@@ -45,6 +45,9 @@ import type {
 	JobEvent,
 	JobStream
 } from './driver.js';
+import { PARALLEL_DOCUMENTS } from './driver.js';
+import { readAhead } from './read-ahead.js';
+import { CallGate, isRateLimit } from './call-gate.js';
 import type { LoadedPlaybook, ImportModelPurpose } from './playbook.js';
 import type { SourceReader } from './sources.js';
 import { UploadReaderError } from './reader-process.js';
@@ -107,6 +110,15 @@ export interface BudgetTracker {
 	 * first proposal - spent only while none has been emitted yet, and at most once per
 	 * job, whether or not the step it buys turns out to propose anything. */
 	wouldExceedCeiling(worstCase: number, reserveCredits: number): boolean;
+	/** Sets `worstCase` aside for a call about to be sent, and returns what gives it back; null
+	 * when the job cannot afford the call. With other documents' calls out (LOR-1998) a call
+	 * that would fit without them waits for one to return, so reading several at once refuses
+	 * nothing reading one at a time would have sent. */
+	admit(
+		worstCase: number,
+		reserveCredits: number,
+		signal: AbortSignal
+	): Promise<(() => void) | null>;
 	/** Marks that this job has emitted at least one proposal: the reserve's guarantee is
 	 * met, so `wouldExceedCeiling` stops granting grace for the rest of the run. */
 	markProposed(): void;
@@ -116,7 +128,9 @@ function createBudgetTracker(maxCredits: number): BudgetTracker {
 	let spent = 0;
 	let proposed = false;
 	let reserveUsed = false;
-	return {
+	let setAside = 0;
+	const waiting = new Set<() => void>();
+	const tracker: BudgetTracker = {
 		spend(credits: number): void {
 			spent += credits;
 		},
@@ -134,8 +148,24 @@ function createBudgetTracker(maxCredits: number): BudgetTracker {
 				return false;
 			}
 			return true;
+		},
+		async admit(worstCase, reserveCredits, signal) {
+			while (setAside > 0 && spent + setAside + worstCase > maxCredits && !signal.aborted) {
+				await new Promise<void>((resolve) => {
+					waiting.add(resolve);
+					signal.addEventListener('abort', () => resolve(), { once: true });
+				});
+			}
+			if (!signal.aborted && tracker.wouldExceedCeiling(worstCase, reserveCredits)) return null;
+			setAside += worstCase;
+			return () => {
+				setAside -= worstCase;
+				for (const wake of waiting) wake();
+				waiting.clear();
+			};
 		}
 	};
+	return tracker;
 }
 
 /** No tokenizer dependency in this monorepo - `packages/indexing/src/chunking.ts` uses the
@@ -490,6 +520,8 @@ interface RunDocumentParams {
 	logger: LoopLogger;
 	abortSignal: AbortSignal;
 	budget: BudgetTracker;
+	gate: CallGate;
+	beforeCall: ImportJob['beforeCall'];
 	/** issue #271: absent in production and in every existing test, in which case nothing
 	 * in this file profiles anything. Attached by `packages/bench`'s `loop-cost` runner to
 	 * record what each step's input was built from. */
@@ -740,7 +772,8 @@ async function* runDocument(params: RunDocumentParams): AsyncGenerator<JobEvent>
 				toolTokens,
 				resolved.params
 			);
-			if (params.budget.wouldExceedCeiling(worstCase, reserveCredits)) {
+			const release = await params.budget.admit(worstCase, reserveCredits, params.abortSignal);
+			if (!release) {
 				if (retryCount === 0) {
 					params.logger.log({
 						event: 'budget_ceiling',
@@ -770,17 +803,30 @@ async function* runDocument(params: RunDocumentParams): AsyncGenerator<JobEvent>
 				break;
 			}
 
-			const startedAt = Date.now();
+			// The clock of this step's own call, not of the wait for its turn.
+			let startedAt = Date.now();
+			// A call is out, or was answered: a refusal for coming too fast read nothing.
+			let sent = false;
 			try {
-				outcome = await callStep(
-					languageModel,
-					playbook.systemPrompt,
-					stepMessages,
-					tools,
-					STEP_MAX_OUTPUT_TOKENS,
-					params.abortSignal
-				);
+				outcome = await params.gate.call(async () => {
+					await params.beforeCall?.();
+					params.abortSignal.throwIfAborted();
+					startedAt = Date.now();
+					sent = true;
+					return callStep(
+						languageModel,
+						playbook.systemPrompt,
+						stepMessages,
+						tools,
+						STEP_MAX_OUTPUT_TOKENS,
+						params.abortSignal
+					).catch((error: unknown) => {
+						if (isRateLimit(error)) sent = false;
+						throw error;
+					});
+				}, params.abortSignal);
 			} catch (error) {
+				release();
 				if (params.abortSignal.aborted) {
 					params.logger.log({
 						event: 'job_cancelled',
@@ -794,7 +840,12 @@ async function* runDocument(params: RunDocumentParams): AsyncGenerator<JobEvent>
 						latencyMs: Date.now() - startedAt,
 						errorName: null
 					});
-					yield progressEvent(ctx, step, 'cancelled', 'cancelled mid-step');
+					yield progressEvent(
+						ctx,
+						step,
+						'cancelled',
+						sent ? 'cancelled mid-step' : 'cancelled before this step started'
+					);
 					return;
 				}
 				const errorName = error instanceof Error ? error.name : 'UnknownError';
@@ -862,6 +913,7 @@ async function* runDocument(params: RunDocumentParams): AsyncGenerator<JobEvent>
 				cacheWriteInputTokens: outcome.cacheWriteInputTokens
 			});
 			params.budget.spend(credits);
+			release();
 			if (params.profiler && profile) {
 				params.profiler({
 					...profile,
@@ -1023,6 +1075,31 @@ async function* runDocument(params: RunDocumentParams): AsyncGenerator<JobEvent>
 	);
 }
 
+/** `sources` for one document's reading, keeping the first failure of the reader itself. A
+ * document read with a failed reading is not a finished one, whatever the model did next. */
+function watched(sources: SourceReader): {
+	sources: SourceReader;
+	failure: () => UploadReaderError | undefined;
+} {
+	let failed: UploadReaderError | undefined;
+	const note = <T>(reading: Promise<T>): Promise<T> =>
+		reading.catch((error: unknown) => {
+			if (error instanceof UploadReaderError) failed ??= error;
+			throw error;
+		});
+	return {
+		sources: {
+			list: (path) => note(sources.list(path)),
+			read: (path) => note(sources.read(path)),
+			readBinary: (path) => note(sources.readBinary(path)),
+			renderPage: (path, page) => note(sources.renderPage(path, page)),
+			sniffEntry: (path) => note(sources.sniffEntry(path)),
+			...(sources.kanka ? { kanka: () => sources.kanka!() } : {})
+		},
+		failure: () => failed
+	};
+}
+
 export class GatewayDriver implements ImportDriver {
 	private readonly controllers = new Map<string, AbortController>();
 
@@ -1035,6 +1112,10 @@ export class GatewayDriver implements ImportDriver {
 			 * product; `packages/bench`'s `loop-cost` runner is the one caller that passes
 			 * one, and with it omitted this driver does no profiling work at all. */
 			profiler?: StepProfiler;
+			/** The most documents read at once: `PARALLEL_DOCUMENTS` unless the bench says. */
+			parallel?: number;
+			/** The waits a refused call is sent again after, for a test. */
+			rateLimitWaits?: readonly number[];
 		}
 	) {}
 
@@ -1047,27 +1128,47 @@ export class GatewayDriver implements ImportDriver {
 		const controllers = this.controllers;
 		const profiler = this.deps.profiler;
 
+		const most = this.deps.parallel ?? PARALLEL_DOCUMENTS;
+		const parallel = Math.min(job.parallel ?? most, most);
+		const waits = this.deps.rateLimitWaits;
+
 		async function* run(): AsyncGenerator<JobEvent> {
 			const budget = createBudgetTracker(job.budget.maxCredits);
-			try {
-				for (const document of job.documents) {
-					if (controller.signal.aborted || budget.exceeded()) return;
-					yield* runDocument({
-						jobId: job.id,
-						playbook: job.playbook,
-						document,
-						sources: job.sources,
-						images: job.images,
-						...(job.entityKinds !== undefined ? { entityKinds: job.entityKinds } : {}),
-						...(job.predicates !== undefined ? { predicates: job.predicates } : {}),
-						models,
-						gateway,
-						logger,
-						abortSignal: controller.signal,
-						budget,
-						...(profiler !== undefined ? { profiler } : {})
-					});
+			const gate = new CallGate(parallel, waits);
+			const read = async function* (document: JobDocument): AsyncGenerator<JobEvent> {
+				// A reading of this document that failed, the model was told of and carried on past.
+				const { sources, failure } = watched(job.sources);
+				const events = runDocument({
+					jobId: job.id,
+					playbook: job.playbook,
+					document,
+					sources,
+					images: job.images,
+					...(job.entityKinds !== undefined ? { entityKinds: job.entityKinds } : {}),
+					...(job.predicates !== undefined ? { predicates: job.predicates } : {}),
+					models,
+					gateway,
+					logger,
+					abortSignal: controller.signal,
+					budget,
+					gate,
+					beforeCall: job.beforeCall,
+					...(profiler !== undefined ? { profiler } : {})
+				});
+				for await (const event of events) {
+					const failed = failure();
+					yield failed && event.type === 'progress' && event.status !== 'running'
+						? { ...event, status: 'failed', detail: failed.message }
+						: event;
 				}
+			};
+			try {
+				yield* readAhead(job.documents, read, {
+					parallel,
+					signal: controller.signal,
+					abort: () => controller.abort(),
+					mayStart: () => !budget.exceeded()
+				});
 			} finally {
 				controllers.delete(job.id);
 			}

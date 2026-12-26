@@ -7,10 +7,12 @@
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { zipSync, strToU8 } from 'fflate';
+import { MockLanguageModelV4 } from 'ai/test';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { closeDb, eq, getImportJob, type Db } from '@canonry/db';
 import { proposal as proposalTable, universe, user } from '@canonry/db/schema';
 import type { ImportDriver, JobEvent } from './driver.js';
+import { GatewayDriver } from './gateway-driver.js';
 import { InMemoryImageStore } from './images.js';
 import { admitAndCreateImportJob, ImportJobRunner } from './job-runner.js';
 import { loadBuiltinPlaybook } from './playbook.js';
@@ -82,8 +84,45 @@ describe('a reader that fails during an import (LOR-1983)', () => {
 		};
 	}
 
+	/** A model that asks for a file that ends the reader, is told so, and finishes all the same. */
+	function carriesOn(): ImportDriver {
+		const call = (toolName: string, input: unknown) => ({
+			content: [
+				{
+					type: 'tool-call' as const,
+					toolCallId: toolName,
+					toolName,
+					input: JSON.stringify(input)
+				}
+			],
+			finishReason: { unified: 'tool-calls' as const, raw: undefined },
+			usage: {
+				inputTokens: { total: 10, noCache: 10, cacheRead: undefined, cacheWrite: undefined },
+				outputTokens: { total: 5, text: 5, reasoning: undefined }
+			},
+			warnings: []
+		});
+		const model = new MockLanguageModelV4({
+			doGenerate: [
+				call('source_read', { path: 'crash.md' }),
+				call('job_finish', { outcome: 'completed', summary: '' })
+			]
+		});
+		return new GatewayDriver({
+			gateway: (wrapped) => wrapped,
+			models: {
+				resolve: async () => ({
+					languageModel: model,
+					provider: 'test',
+					modelId: 'test',
+					params: { pricePerInputMTok: 1, pricePerOutputMTok: 2, creditsPerEur: 100 }
+				})
+			}
+		});
+	}
+
 	/** One job over one note, run with a real reader whose process is the faulty one. */
-	async function run(path: string, between: (reader: UploadReader) => Promise<unknown>) {
+	async function run(path: string, driving: (reader: UploadReader) => ImportDriver) {
 		const userId = `i1983-${randomUUID().slice(0, 8)}`;
 		await db
 			.insert(user)
@@ -122,7 +161,7 @@ describe('a reader that fails during an import (LOR-1983)', () => {
 			documents: [{ id: 'doc-1', sourcePath: path }],
 			sources: reader,
 			images: new InMemoryImageStore(),
-			driver: reads(reader, () => between(reader)),
+			driver: driving(reader),
 			similarity: () => 0,
 			thresholds: { matchAbove: 0.85, newBelow: 0.5 },
 			embedRelationLabel: async (texts) => texts.map(() => [0, 0, 0]),
@@ -138,29 +177,30 @@ describe('a reader that fails during an import (LOR-1983)', () => {
 	}
 
 	it('writes no card when the reader exits reading the file again', async () => {
-		const { result, written } = await run('exits-on-third.md', async () => {});
+		const { result, written } = await run('exits-on-third.md', (reader) =>
+			reads(reader, async () => {})
+		);
 
 		await expect(result).rejects.toThrow(UploadReaderCrashedError);
 		expect(await written()).toMatchObject({ cards: 0 });
 	}, 60_000);
 
 	it('writes no card when the reader cannot be started again', async () => {
-		const { result, written } = await run('note.md', async (reader) => {
-			const pid = Number((await reader.read('pid.txt')).content);
-			process.kill(pid, 'SIGKILL');
-			await expect.poll(() => isAlive(pid), { timeout: 5000 }).toBe(false);
-			vi.stubEnv('UPLOAD_READER_ENTRY', fixture('gone.mjs'));
-		});
+		const { result, written } = await run('note.md', (reader) =>
+			reads(reader, async () => {
+				const pid = Number((await reader.read('pid.txt')).content);
+				process.kill(pid, 'SIGKILL');
+				await expect.poll(() => isAlive(pid), { timeout: 5000 }).toBe(false);
+				vi.stubEnv('UPLOAD_READER_ENTRY', fixture('gone.mjs'));
+			})
+		);
 
 		await expect(result).rejects.toThrow(UploadReaderStartError);
 		expect(await written()).toMatchObject({ cards: 0 });
 	}, 60_000);
 
 	it('takes a failure the model was told of for a document not read', async () => {
-		const { result, written } = await run('note.md', (reader) =>
-			// As `source_read` does: the error is the model's to read.
-			reader.read('crash.md').catch(() => {})
-		);
+		const { result, written } = await run('note.md', () => carriesOn());
 
 		expect((await result).documents).toMatchObject([{ status: 'failed', proposalsCreated: 0 }]);
 		const { cards, checkpoint } = await written();
