@@ -47,6 +47,7 @@ import type {
 } from './driver.js';
 import type { LoadedPlaybook, ImportModelPurpose } from './playbook.js';
 import type { SourceReader } from './sources.js';
+import { UploadReaderError } from './reader-process.js';
 import type { ImageStore } from './images.js';
 import { createDocumentRunContext, createImportTools, type DocumentRunContext } from './tools.js';
 import { fileNames, isWhollyHidden, splitHidden, type HiddenPassage } from './hidden.js';
@@ -610,7 +611,9 @@ async function* runDocument(params: RunDocumentParams): AsyncGenerator<JobEvent>
 		if (!isWhollyHidden(sourceText)) {
 			hidden = splitHidden(document.sourcePath, sourceText).hidden;
 		}
-	} catch {
+	} catch (error) {
+		// A reader that failed has not said the document is empty.
+		if (error instanceof UploadReaderError) throw error;
 		documentLanguage = null;
 	}
 	const ctx = createDocumentRunContext(

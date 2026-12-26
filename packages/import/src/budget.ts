@@ -40,6 +40,17 @@ export class UploadBudget {
 	}
 }
 
+let onStep: (() => void) | undefined;
+
+/** Has `listener` told each time a file is done with and another may begin: what the deadline
+ * of the reader's process counts from (`reader-process.ts`). */
+export function reportSteps(listener: () => void): void {
+	onStep = listener;
+}
+
 /** Lets every other request have its turn. One file's reading cannot be interrupted, so this
  * goes between files. */
-export const yieldToOthers = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
+export const yieldToOthers = (): Promise<void> => {
+	onStep?.();
+	return new Promise((resolve) => setImmediate(resolve));
+};

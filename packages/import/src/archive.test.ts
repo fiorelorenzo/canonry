@@ -15,7 +15,7 @@ import {
 	type ArchiveLimits
 } from './archive.js';
 import { SourceNotFoundError } from './sources.js';
-import { ImageDimensionsTooLargeError, ImageTooLargeError } from './media-store.js';
+import { ImageDimensionsTooLargeError, ImageTooLargeError } from './images.js';
 
 const PDF_FIXTURE_ROOT = fileURLToPath(new URL('../test/fixtures/pdf/', import.meta.url));
 const DOCX_FIXTURE_ROOT = fileURLToPath(new URL('../test/fixtures/docx/', import.meta.url));

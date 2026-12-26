@@ -5,7 +5,7 @@
 	"type": "module",
 	"scripts": {
 		"dev": "vite dev",
-		"build": "vite build",
+		"build": "vite build && vite build -c vite.reader.config.ts",
 		"preview": "vite preview",
 		"prepare": "svelte-kit sync || echo ''",
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
@@ -39,6 +39,7 @@
 		"clsx": "^2.1.1",
 		"fflate": "^0.8.4",
 		"markdown-it": "^15.0.3",
+		"pdfjs-dist": "^6.5.438",
 		"tailwind-merge": "^3.7.3",
 		"tailwind-variants": "^4.1.0",
 		"zod": "^4.6.7"

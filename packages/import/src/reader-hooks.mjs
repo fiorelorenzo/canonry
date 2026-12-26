@@ -1,0 +1,13 @@
+// Lets Node run this package's TypeScript as it is, which imports its own files as `.js`.
+import { registerHooks } from 'node:module';
+
+registerHooks({
+	resolve(specifier, context, nextResolve) {
+		try {
+			return nextResolve(specifier, context);
+		} catch (error) {
+			if (!specifier.startsWith('.') || !specifier.endsWith('.js')) throw error;
+			return nextResolve(`${specifier.slice(0, -3)}.ts`, context);
+		}
+	}
+});

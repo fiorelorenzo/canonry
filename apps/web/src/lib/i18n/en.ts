@@ -1870,7 +1870,8 @@ export const en: Messages = {
 						kanka_too_large: `"${fileName}" was refused because its entries hold more text than Canonry reads at once. Unzip the export, zip a few of its folders at a time (characters, locations and so on) and upload each zip. If a single entry is very long, shorten it in Kanka and export again.`,
 						too_many: `"${fileName}" was refused because it holds more files or pages than one import takes. Split the export and upload the parts one at a time.`,
 						unsafe_path: `"${fileName}" was refused because a file inside it has a path that points outside the archive, or is too long. Zip the export again from its own folder.`,
-						damaged: `"${fileName}" could not be read: it is damaged, or it is not the kind of file its name says. Export it again and upload the new copy.`
+						damaged: `"${fileName}" could not be read: it is damaged, or it is not the kind of file its name says. Export it again and upload the new copy.`,
+						unavailable: `"${fileName}" could not be read just now: the server could not start reading it. Try again in a moment.`
 					})[reason],
 				serverBusy: 'The server is busy with other uploads. Try again in a moment.',
 				lostUpload: 'Lost track of the upload — try again.',

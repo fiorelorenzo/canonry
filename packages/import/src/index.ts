@@ -148,6 +148,18 @@ export {
 	type ArchiveLimits
 } from './archive.js';
 
+export {
+	openUploadReader,
+	UploadReaderBusyError,
+	UploadReaderClosedError,
+	UploadReaderCrashedError,
+	UploadReaderError,
+	UploadReaderStartError,
+	UploadTooHeavyError,
+	type UploadReader,
+	type UploadReaderOptions
+} from './reader-process.js';
+
 export { uploadRefusalReason, type UploadRefusalReason } from './refusal.js';
 export { yieldToOthers } from './budget.js';
 export { closedPart, firstElementContent, replaceClosed, replaceElements } from './markup.js';

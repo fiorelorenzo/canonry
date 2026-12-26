@@ -1923,7 +1923,8 @@ export const it: Messages = {
 						kanka_too_large: `"${fileName}" è stato rifiutato perché le sue voci contengono più testo di quanto Canonry legga in una volta. Scompatta l'esportazione, comprimi alcune cartelle alla volta (characters, locations e così via) e carica ogni zip. Se una singola voce è molto lunga, accorciala in Kanka ed esporta di nuovo.`,
 						too_many: `"${fileName}" è stato rifiutato perché contiene più file o pagine di quanti ne accetta un'importazione. Dividi l'esportazione e carica le parti una alla volta.`,
 						unsafe_path: `"${fileName}" è stato rifiutato perché un file al suo interno ha un percorso che esce dall'archivio, o è troppo lungo. Comprimi di nuovo l'esportazione a partire dalla sua cartella.`,
-						damaged: `Impossibile leggere "${fileName}": è danneggiato, oppure non è il tipo di file che il nome indica. Esportalo di nuovo e carica la copia nuova.`
+						damaged: `Impossibile leggere "${fileName}": è danneggiato, oppure non è il tipo di file che il nome indica. Esportalo di nuovo e carica la copia nuova.`,
+						unavailable: `Impossibile leggere "${fileName}" in questo momento: il server non è riuscito ad avviare la lettura. Riprova tra un momento.`
 					})[reason],
 				serverBusy: 'Il server è occupato con altri caricamenti. Riprova tra un momento.',
 				lostUpload: 'Il caricamento si è perso — riprova.',

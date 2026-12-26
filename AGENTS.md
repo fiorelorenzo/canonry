@@ -85,13 +85,24 @@ exposes `startJob`/`cancel` and nothing outside it knows which driver runs behin
 that interface. `GatewayDriver` is the AI SDK loop; `SpoleDriver` will delegate to
 Spole. No provider or protocol type may leak past that boundary.
 
-**Reading an upload runs in the web process, so every bound is per upload, not per file
-(LOR-1971).** An archive holds thousands of files that are each inside a per-file limit, so
-a new format or a costly step spends from the reader's one `UploadBudget`
-(`packages/import/src/budget.ts`), lets others run between files, and gets a case with a time
-limit in `hostile.test.ts`, built as many small files as well as one large one. A pattern that
-ends in `[^>]*>` or a lazy run up to a closing tag is quadratic on unclosed tags: use
-`markup.ts`.
+**The web app reads an upload in a process of its own, and every bound is still per upload, not
+per file (LOR-1971, LOR-1983).** `openUploadReader` (`packages/import/src/reader-process.ts`)
+starts one process per upload or job (three at most at a time), kills it past 1 GiB of memory or
+when one file takes over 60 s, and the caller closes it; the web app never calls
+`ArchiveSourceReader` itself, and a new method that parses bytes is a request of
+`reader-protocol.ts`. A failure of the process is an `UploadReaderError`: nothing catches it as
+if a file had no content, and a new catch around a read rethrows it. A request waits 30 s for a
+reader, so a new one that may be skipped passes `waitMs: 0`. A process and not a worker
+thread, because a worker's `resourceLimits` count the JavaScript heap alone. The bounds give the
+better message and stay: an archive holds thousands of files that are each inside a per-file
+limit, so a new format or a costly step spends from the reader's one `UploadBudget`
+(`packages/import/src/budget.ts`), calls `yieldToOthers` between files (which is also what
+restarts the deadline), and gets a case with a time limit in `hostile.test.ts`, built as many
+small files as well as one large one. A pattern that ends in `[^>]*>` or a lazy run up to a
+closing tag is quadratic on unclosed tags: use `markup.ts`. In the built app the script is
+`apps/web/build/reader/reader-child.js` (`vite.reader.config.ts`, named by `server/index.js`),
+with `pdfjs-dist` left outside it: bundled into the server, pdf.js looks for its worker beside
+the chunk, finds none and reads no PDF, which only the image boot's upload shows.
 
 **Which model runs which purpose is measured, not chosen.** `docs/models.md` records the
 decision for `cheap`, `premium`, `multimodal` and `embedding`, with the numbers behind each

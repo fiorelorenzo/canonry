@@ -40,6 +40,10 @@ import { testDatabaseUrl } from '../../test-database-url.ts';
 
 const held = vi.hoisted(() => ({ db: undefined as unknown, root: '' }));
 
+/** A run reads its upload in a process it starts first, which takes a while on a busy box. */
+const READING = { timeout: 15_000 };
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
+
 vi.mock('#lib/server/db.ts', () => ({ db: () => held.db }));
 vi.mock('#lib/server/runtime-env.ts', () => ({
 	env: {
@@ -111,7 +115,7 @@ afterEach(async () => {
 	// Ended jobs free places, which would start whatever is left: nothing is left queued first.
 	await db.update(importJob).set({ status: 'failed' }).where(eq(importJob.status, 'queued'));
 	await Promise.all([...runs.values()].map((run) => run.end()));
-	await vi.waitFor(() => expect(runningImports().jobIds).toEqual([]));
+	await vi.waitFor(() => expect(runningImports().jobIds).toEqual([]), READING);
 	await db.delete(importJob);
 	vi.restoreAllMocks();
 });
@@ -162,7 +166,10 @@ async function queued(
 
 const status = async (job: ImportJobRow) => (await getImportJob(db, job.id)).status;
 const start = async (...jobs: ImportJobRow[]) =>
-	vi.waitFor(() => expect(started.toSorted()).toEqual(jobs.map((job) => job.id).toSorted()));
+	vi.waitFor(
+		() => expect(started.toSorted()).toEqual(jobs.map((job) => job.id).toSorted()),
+		READING
+	);
 
 /** A `running` job whose process is gone. */
 const orphan = (
@@ -267,9 +274,9 @@ describe('the import queue', () => {
 		const rows = await Promise.all(jobs.map((id) => getImportJob(db, id)));
 		expect(rows.map((row) => row.status)).toEqual(['running', 'running', 'queued']);
 
-		await vi.waitFor(() => expect(started).toHaveLength(2));
+		await vi.waitFor(() => expect(started).toHaveLength(2), READING);
 		await runs.get(jobs[0]!)!.end();
-		await vi.waitFor(() => expect(started).toContain(jobs[2]));
+		await vi.waitFor(() => expect(started).toContain(jobs[2]), READING);
 		expect(runs.get(jobs[2]!)!.params.locale).toBe('it');
 		expect(rows.map((row) => row.reading)).toEqual(['rules', 'rules', 'rules']);
 	});
@@ -288,7 +295,7 @@ describe('a queued job when its turn comes', () => {
 		const job = await queued(await account(false), { reading: 'model' });
 
 		await startQueuedImports(db);
-		await vi.waitFor(async () => expect(await status(job)).toBe('stopped_at_ceiling'));
+		await vi.waitFor(async () => expect(await status(job)).toBe('stopped_at_ceiling'), READING);
 		expect(started).toEqual([]);
 		expect(JSON.parse((await getImportJob(db, job.id)).outcomeNote)).toMatchObject({
 			kind: 'generation_off'

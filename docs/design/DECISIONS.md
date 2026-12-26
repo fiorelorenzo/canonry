@@ -3694,6 +3694,14 @@ Decided by the agent that built LOR-1982 where the card was silent. Not a decisi
 | ---- | ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
 | B804 | How does an import name a tie? (LOR-1982) | **With the world's own predicates**: `relation_propose` lists them, both ways round and with the kinds each admits, and a label of the model's own is for a tie none covers. A mere mention or bare link is not proposed as a tie. | The model reuses the vocabulary; it does not invent a synonym for it. |
 
+## Builder's call (LOR-1983), December 2026, not yet confirmed by Lorenzo
+
+Decided by the agent that built LOR-1983 where the card was silent. Not a decision of Lorenzo's until he says so; moving a row means editing it and saying so on LOR-1983.
+
+| ID   | Question                            | Answer                                                                                                                                                                                                                                                                                                                                                                    | Rule it creates                                                 |
+| ---- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| B830 | Where is an upload read? (LOR-1983) | **In a child process per upload or job**, not a worker thread, ended past 1 GiB of resident memory or when one file takes over 60 s, with the refusal for a file too heavy to read. Three readers at most at a time, running imports included, one per account for its requests and one for its import; a request waits 30 s for one and is then told the server is busy. | No byte of an upload is parsed on the web process's event loop. |
+
 ## Builder's call (LOR-1969), December 2026, not yet confirmed by Lorenzo
 
 Decided by the agent that built LOR-1969 where the card was silent. Not a decision of Lorenzo's until he says so; moving a row means editing it and saying so on LOR-1969.

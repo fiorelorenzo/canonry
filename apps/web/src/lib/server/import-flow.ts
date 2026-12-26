@@ -15,11 +15,12 @@ import { createHash } from 'node:crypto';
 import { eq, type Db } from '@canonry/db';
 import { universe } from '@canonry/db/schema';
 import {
-	ArchiveSourceReader,
 	createImportJobWithinQuota,
-	DEFAULT_ARCHIVE_LIMITS,
 	documentsForPlaybook,
+	openUploadReader,
 	type SourceReader,
+	type UploadReader,
+	UploadReaderBusyError,
 	uploadRefusalReason,
 	type UploadRefusalReason
 } from '@canonry/import';
@@ -48,7 +49,8 @@ import {
 	refuseUnreadableUpload,
 	storeUpload,
 	tempUploadPath,
-	type KnownPlaybookId
+	type KnownPlaybookId,
+	type ReopenedUpload
 } from '#lib/server/onboarding.ts';
 
 /** Why "Start import" cannot be pressed. */
@@ -166,27 +168,63 @@ export async function previewUpload(
 	}
 }
 
+type Refused = Extract<ImportStep, { ok: false }>;
+
+const refusedFile = (locale: Locale, fileName: string, reason: UploadRefusalReason): Refused => ({
+	ok: false,
+	status: 400,
+	error: messages(locale).import.upload.errors.refusedFile(fileName, reason)
+});
+
+/** What `read` returns, or the refusal for a file the reader could not get through. Any
+ * other failure is thrown. */
+async function orRefused<T>(
+	locale: Locale,
+	fileName: string,
+	read: () => Promise<T>
+): Promise<T | Refused> {
+	try {
+		return await read();
+	} catch (err) {
+		if (err instanceof UploadReaderBusyError) return busy(locale);
+		const reason = uploadRefusalReason(err);
+		if (!reason) throw err;
+		return refusedFile(locale, fileName, reason);
+	}
+}
+
 async function readUpload(
 	fileName: string,
 	bytes: Uint8Array,
+	importer: Importer
+): Promise<ImportStep> {
+	let reader: UploadReader;
+	try {
+		// In a process of its own, where the OneNote files an archive holds become pages and
+		// Kanka records are read.
+		reader = await openUploadReader(bytes, fileName, { owner: importer.userId });
+	} catch (err) {
+		if (err instanceof UploadReaderBusyError) return busy(importer.locale);
+		const reason = uploadRefusalReason(err);
+		if (!reason) console.error('reading an upload failed:', err);
+		return refusedFile(importer.locale, fileName, reason ?? 'damaged');
+	}
+	try {
+		return await orRefused(importer.locale, fileName, () =>
+			previewUploaded(fileName, bytes, reader, importer)
+		);
+	} finally {
+		reader.close();
+	}
+}
+
+async function previewUploaded(
+	fileName: string,
+	bytes: Uint8Array,
+	reader: UploadReader,
 	{ userId, locale, generation }: Importer
 ): Promise<ImportStep> {
 	const t = messages(locale).import.upload.errors;
-	const refused = (reason: UploadRefusalReason): ImportStep => ({
-		ok: false,
-		status: 400,
-		error: t.refusedFile(fileName, reason)
-	});
-	let reader: ArchiveSourceReader;
-	try {
-		reader = ArchiveSourceReader.openUpload(bytes, fileName, DEFAULT_ARCHIVE_LIMITS);
-		// The OneNote files an archive holds become pages here, and Kanka records are read.
-		await reader.prepare();
-	} catch (err) {
-		const reason = uploadRefusalReason(err);
-		if (!reason) console.error('reading an upload failed:', err);
-		return refused(reason ?? 'damaged');
-	}
 	// #591: refused before anything is stored, so no path leads from this upload to a job.
 	const refusal = await refuseUnreadableUpload(reader);
 	if (refusal) {
@@ -239,8 +277,8 @@ export async function previewAgain(form: FormData, importer: Importer): Promise<
 	}
 }
 
-const busy = (locale: Locale) => ({
-	ok: false as const,
+const busy = (locale: Locale): Refused => ({
+	ok: false,
 	status: 429,
 	error: messages(locale).import.upload.errors.serverBusy
 });
@@ -249,21 +287,31 @@ async function showAgain(
 	stored: ReturnType<typeof storedUpload>,
 	{ userId, locale, generation }: Importer
 ): Promise<ImportStep> {
-	const upload = stored && (await openStoredUpload(stored.tempId, userId));
-	if (!stored || !upload) {
-		return { ok: false, status: 400, error: messages(locale).import.upload.errors.lostUpload };
-	}
-	return {
-		ok: true,
-		preview: await preview({
-			...stored,
-			confident: true,
-			detail: null,
-			notices: [],
-			reader: upload.reader,
-			generation
-		})
+	const lost = {
+		ok: false as const,
+		status: 400,
+		error: messages(locale).import.upload.errors.lostUpload
 	};
+	if (!stored) return lost;
+	return orRefused(locale, stored.fileName, async () => {
+		const upload = await openStoredUpload(stored.tempId, userId);
+		if (!upload) return lost;
+		try {
+			return {
+				ok: true as const,
+				preview: await preview({
+					...stored,
+					confident: true,
+					detail: null,
+					notices: [],
+					reader: upload.reader,
+					generation
+				})
+			};
+		} finally {
+			upload.reader.close();
+		}
+	});
 }
 
 /** Switches a world's generation on, which the caller has checked the account may do. */
@@ -297,11 +345,30 @@ async function admitAndStart(
 	stored: ReturnType<typeof storedUpload>,
 	input: Importer & { target: () => Promise<ImportTarget> }
 ): Promise<Started> {
+	const lost = {
+		ok: false as const,
+		status: 400,
+		error: messages(input.locale).import.upload.errors.lostUpload
+	};
+	if (!stored) return lost;
+	return orRefused(input.locale, stored.fileName, async () => {
+		const upload = await openStoredUpload(stored.tempId, input.userId);
+		if (!upload) return lost;
+		try {
+			return await admitStored(stored, upload, input);
+		} finally {
+			upload.reader.close();
+		}
+	});
+}
+
+async function admitStored(
+	stored: NonNullable<ReturnType<typeof storedUpload>>,
+	{ bytes, reader }: ReopenedUpload,
+	input: Importer & { target: () => Promise<ImportTarget> }
+): Promise<Started> {
 	const t = messages(input.locale).import.upload.errors;
-	const upload = stored && (await openStoredUpload(stored.tempId, input.userId));
-	if (!stored || !upload) return { ok: false, status: 400, error: t.lostUpload };
 	const { tempId, playbookId } = stored;
-	const { bytes, reader } = upload;
 	const shown = await preview({
 		...stored,
 		confident: true,

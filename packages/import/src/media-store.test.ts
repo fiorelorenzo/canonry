@@ -15,14 +15,13 @@ import { closeDb, eq, sql, type Db } from '@canonry/db';
 import { mediaAsset, universe, user } from '@canonry/db/schema';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ArchiveSourceReader } from './archive.js';
+import { ImageDecodeError, MediaAssetImageStore } from './media-store.js';
 import {
 	DEFAULT_MEDIA_STORE_LIMITS,
-	ImageDecodeError,
 	ImageDimensionsTooLargeError,
 	ImageTooLargeError,
-	MediaAssetImageStore
-} from './media-store.js';
-import { UnsupportedImageFormatError } from './images.js';
+	UnsupportedImageFormatError
+} from './images.js';
 import { openTestDb } from './test-db.js';
 
 const FIXTURE_ROOT = fileURLToPath(new URL('../test/fixtures/media/', import.meta.url));
