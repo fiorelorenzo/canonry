@@ -168,6 +168,16 @@ export async function putArtifact(
 	}
 }
 
+/** Makes an artifact written earlier the newest of its slot again, and current. */
+export async function restoreArtifact(db: Db, artifactId: string): Promise<WarmArtifactRow> {
+	const [row] = await db
+		.update(warmArtifact)
+		.set({ stale: false, createdAt: sql`now()` })
+		.where(eq(warmArtifact.id, artifactId))
+		.returning();
+	return row!;
+}
+
 /** Lazy invalidation's write half (SPEC §8.1): flips `stale` without touching payload or
  * fingerprint, and without regenerating anything. A no-op if it is already stale, so
  * repeated freshness checks against the same drifted artifact do not keep writing. */
@@ -176,24 +186,6 @@ export async function markStale(db: Db, artifactId: string): Promise<void> {
 		.update(warmArtifact)
 		.set({ stale: true })
 		.where(and(eq(warmArtifact.id, artifactId), eq(warmArtifact.stale, false)));
-}
-
-/** SPEC §14's warm hit rate is consumed-over-generated; this is the "consumed" half. */
-export async function recordConsumption(db: Db, artifactId: string): Promise<void> {
-	await db
-		.update(warmArtifact)
-		.set({ consumedCount: sql`${warmArtifact.consumedCount} + 1`, lastConsumedAt: new Date() })
-		.where(eq(warmArtifact.id, artifactId));
-}
-
-/** Trigger 5 (nightly): what is currently marked stale for a universe, oldest first so a
- * budget-limited run clears the longest-waiting drift before the most recent. */
-export async function staleArtifacts(db: Db, universeId: string): Promise<WarmArtifactRow[]> {
-	return db
-		.select()
-		.from(warmArtifact)
-		.where(and(eq(warmArtifact.universeId, universeId), eq(warmArtifact.stale, true)))
-		.orderBy(asc(warmArtifact.createdAt));
 }
 
 // ---------------------------------------------------------------------------------------
@@ -437,27 +429,4 @@ export async function pinnedNeighbors(
 					}
 				: null
 	}));
-}
-
-// ---------------------------------------------------------------------------------------
-// Trigger 5 (nightly): which universes were active recently
-// ---------------------------------------------------------------------------------------
-
-/** "Nightly, only universes active in the last N days" (SPEC §8.1). Active means a canon
- * edit or a played session in the window - a universe that only had its price catalogue
- * read does not count. Two narrow scans unioned rather than one join, because a universe
- * can qualify by either signal alone. */
-export async function activeUniverseIds(db: Db, sinceDays: number): Promise<string[]> {
-	// Interpolated as an ISO string rather than a bare Date: `db.execute`'s raw sql tag
-	// does not run the same value serialization the query builder applies to a typed
-	// timestamp column, and postgres.js parses an ISO 8601 string into timestamptz fine.
-	const cutoff = new Date(Date.now() - sinceDays * 24 * 60 * 60 * 1000).toISOString();
-	const rows = await db.execute<{ universe_id: string }>(sql`
-		select distinct universe_id from (
-			select universe_id from ${revision} where created_at >= ${cutoff}::timestamptz
-			union
-			select universe_id from ${sessionContext} where started_at >= ${cutoff}::timestamptz
-		) as active
-	`);
-	return rows.map((row) => row.universe_id);
 }

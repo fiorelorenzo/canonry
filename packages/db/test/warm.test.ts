@@ -1,7 +1,6 @@
 import { and, eq, isNull } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
-	activeUniverseIds,
 	closeDb,
 	declareSessionContext,
 	SessionContextEntityError,
@@ -13,9 +12,7 @@ import {
 	markStale,
 	pinnedNeighbors,
 	putArtifact,
-	recordConsumption,
-	runningSessionContext,
-	staleArtifacts
+	runningSessionContext
 } from '../src/index.js';
 import { entity } from '../src/schema/entity.js';
 import { claim } from '../src/schema/claim.js';
@@ -100,7 +97,7 @@ describe('warm queries', () => {
 		});
 	});
 
-	describe('findByFingerprint, latestArtifact, putArtifact, markStale, recordConsumption', () => {
+	describe('findByFingerprint, latestArtifact, putArtifact, markStale', () => {
 		it('findByFingerprint is an exact match on kind + subject + fingerprint', async () => {
 			const u = await insertHomebrewUniverse(db);
 			const place = await insertEntity(u.id, 'place');
@@ -180,26 +177,6 @@ describe('warm queries', () => {
 			expect(still?.stale).toBe(true);
 		});
 
-		it('recordConsumption increments the counter and stamps lastConsumedAt', async () => {
-			const u = await insertHomebrewUniverse(db);
-			const place = await insertEntity(u.id, 'place');
-			const saved = await putArtifact(db, {
-				universeId: u.id,
-				kind: 'brief',
-				subjectEntityId: place.id,
-				payload: {},
-				fingerprint: 'fp-1',
-				credits: 1
-			});
-			expect(saved.consumedCount).toBe(0);
-
-			await recordConsumption(db, saved.id);
-			await recordConsumption(db, saved.id);
-			const [after] = await db.select().from(warmArtifact).where(eq(warmArtifact.id, saved.id));
-			expect(after?.consumedCount).toBe(2);
-			expect(after?.lastConsumedAt).not.toBeNull();
-		});
-
 		it('putArtifact reuses the existing row on a unique-index race for a non-null subject', async () => {
 			const u = await insertHomebrewUniverse(db);
 			const place = await insertEntity(u.id, 'place');
@@ -217,33 +194,6 @@ describe('warm queries', () => {
 			const second = await putArtifact(db, { ...input, payload: { text: 'second' } });
 			expect(second.id).toBe(first.id);
 			expect(second.payload).toEqual({ text: 'first' });
-		});
-
-		it('staleArtifacts lists only stale rows for a universe, oldest first', async () => {
-			const u = await insertHomebrewUniverse(db);
-			const placeA = await insertEntity(u.id, 'place');
-			const placeB = await insertEntity(u.id, 'place');
-			const fresh = await putArtifact(db, {
-				universeId: u.id,
-				kind: 'brief',
-				subjectEntityId: placeA.id,
-				payload: {},
-				fingerprint: 'fp-fresh',
-				credits: 1
-			});
-			const stale = await putArtifact(db, {
-				universeId: u.id,
-				kind: 'brief',
-				subjectEntityId: placeB.id,
-				payload: {},
-				fingerprint: 'fp-stale',
-				credits: 1
-			});
-			await markStale(db, stale.id);
-
-			const rows = await staleArtifacts(db, u.id);
-			expect(rows.map((r) => r.id)).toEqual([stale.id]);
-			expect(rows.map((r) => r.id)).not.toContain(fresh.id);
 		});
 	});
 
@@ -345,30 +295,6 @@ describe('warm queries', () => {
 
 			const ring1 = await pinnedNeighbors(db, place.id, { hops: 1 });
 			expect(ring1.map((n) => n.entity.id)).toEqual([watch.id]);
-		});
-	});
-
-	describe('activeUniverseIds', () => {
-		it('includes a universe with a recent revision or a recent session_context, excludes an old one', async () => {
-			const active = await insertHomebrewUniverse(db);
-			const activePlace = await insertEntity(active.id, 'place');
-			await insertRevision(active.id, activePlace.id);
-
-			const dormant = await insertHomebrewUniverse(db);
-			const dormantPlace = await insertEntity(dormant.id, 'place');
-			const oldDate = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
-			await db.insert(revision).values({
-				universeId: dormant.id,
-				entityId: dormantPlace.id,
-				authorKind: 'human',
-				name: 'r',
-				body: 'old',
-				createdAt: oldDate
-			});
-
-			const ids = await activeUniverseIds(db, 30);
-			expect(ids).toContain(active.id);
-			expect(ids).not.toContain(dormant.id);
 		});
 	});
 });

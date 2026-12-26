@@ -27,3 +27,11 @@ export {
 } from './canon-save.js';
 
 export { DurableJobPoller, type DurableQueueHandlers, type DurableQueueOptions } from './queue.js';
+
+export {
+	createPreparationRunner,
+	requestPreparation,
+	runPreparationJob,
+	type PreparationRunnerOptions
+} from './preparation.js';
+export { startPreparationWorker } from './preparation-worker.js';

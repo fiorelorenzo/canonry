@@ -17,12 +17,15 @@
 	let {
 		draft,
 		scaffold,
+		quote,
 		universeSlug,
 		locale
 	}: {
 		draft: NonNullable<ProposalSummary['draft']>;
 		/** No model ran: an empty card from a template. */
 		scaffold: boolean;
+		/** A character drafted ahead stands on a sentence of the place's entry, not only its name. */
+		quote?: string;
 		universeSlug: string;
 		locale: Locale;
 	} = $props();
@@ -35,7 +38,11 @@
 	<h3 class="font-display text-title break-words text-ink">{draft.name}</h3>
 	<p class="font-serif text-prose whitespace-pre-line text-ink">{draft.body}</p>
 	<EvidenceQuote>
-		{scaffold ? t.scaffoldFrom(draft.place) : t.draftedFrom(draft.place)}
+		{#if quote}
+			{t.preparedFrom(draft.place, quote)}
+		{:else}
+			{scaffold ? t.scaffoldFrom(draft.place) : t.draftedFrom(draft.place)}
+		{/if}
 	</EvidenceQuote>
 	<Button variant="secondary" class="h-11" href={resolve(`w/${universeSlug}/proposals`)}>
 		{t.decideLater}

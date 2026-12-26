@@ -20,7 +20,14 @@ export interface TableStreamHandle {
 	log: TableStreamMessage[];
 }
 
-const EVENT_TYPES = ['context', 'quick-action', 'proposal', 'reveal', 'session-ended'] as const;
+const EVENT_TYPES = [
+	'context',
+	'quick-action',
+	'proposal',
+	'reveal',
+	'session-ended',
+	'prepared'
+] as const;
 
 export function connectTableStream(
 	universeSlug: string,

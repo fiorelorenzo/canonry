@@ -410,19 +410,34 @@ export {
 	latestArtifacts,
 	putArtifact,
 	markStale,
-	recordConsumption,
-	staleArtifacts,
+	restoreArtifact,
 	declareSessionContext,
 	SessionContextEntityError,
 	runningSessionContext,
 	endSessionContext,
 	pinnedNeighbors,
-	activeUniverseIds,
 	type WarmArtifactRow,
 	type SessionContextRow,
 	type DeclareSessionContextInput,
 	type PinnedNeighbor
 } from './queries/warm.js';
+export {
+	claimPreparation,
+	enqueuePreparation,
+	finishPreparation,
+	lastPlayedPlace,
+	markShown,
+	preparationEnabled,
+	preparationResting,
+	preparationSpend,
+	PREPARATION_PLAYED_WITHIN_DAYS,
+	scheduleNightPreparation,
+	setPreparationEnabled,
+	usedBriefSubjects,
+	waitingPreparedDraft,
+	type PreparationReason,
+	type WarmJobRow
+} from './queries/preparation.js';
 export {
 	offScreenClaimIds,
 	offScreenEntries,

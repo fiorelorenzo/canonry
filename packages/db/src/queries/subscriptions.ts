@@ -203,6 +203,7 @@ async function applyInvoicePaid(
 				subscriptionCredits: plan.subscriptionCreditsPerPeriod,
 				warmBudgetCredits: plan.warmBudgetCreditsPerPeriod,
 				warmBudgetSpent: 0,
+				warmResetAt: new Date(),
 				updatedAt: new Date()
 			})
 			.where(eq(userBilling.userId, event.userId))

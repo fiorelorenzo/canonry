@@ -385,6 +385,19 @@ export interface Messages {
 			description: string;
 			signInPrompt: string;
 			signInLink: string;
+			/** LOR-2014: what is prepared ahead of play, its switch and this month's spend. */
+			preparation: {
+				heading: string;
+				body: string;
+				on: string;
+				off: string;
+				turnOn: string;
+				turnOff: string;
+				spentHeading: string;
+				nothingSpent: string;
+				deletedWorld: string;
+				credits: (count: number) => string;
+			};
 			checkoutCancelled: string;
 			currentPlan: (planName: string) => string;
 			renews: (date: string) => string;
@@ -2148,6 +2161,7 @@ export interface Messages {
 		brief: {
 			missing: string;
 			mayBeOutdated: string;
+			prepared: string;
 		};
 
 		who: {
@@ -2266,6 +2280,11 @@ export interface Messages {
 			scaffold: string;
 			/** What a draft was made from: the place's name, none of its text. */
 			draftedFrom: (place: string) => string;
+			preparedFrom: (place: string, quote: string) => string;
+			characterReady: string;
+			showCharacter: string;
+			hideCharacter: string;
+			characterFailed: string;
 			scaffoldFrom: (place: string) => string;
 			decideLater: string;
 		};
@@ -2318,8 +2337,6 @@ export interface Messages {
 			npcDraftedRationale: (placeName: string) => string;
 			npcScaffoldRationale: (placeName: string, unavailableReason: string) => string;
 			createLocationRationale: (placeName: string) => string;
-			warmBudgetUnavailable: string;
-			warmStatusNoProposal: (status: string) => string;
 		};
 	};
 

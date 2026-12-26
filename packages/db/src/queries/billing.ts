@@ -34,19 +34,46 @@ export interface Balance {
 	warmBudgetRemaining: number;
 	plan: string;
 	periodEnd: Date | null;
+	/** LOR-2014: the account's switch for preparing material ahead of play. */
+	prepareEnabled: boolean;
+}
+
+/** A free account is never renewed, so its monthly preparation line starts again with the
+ * calendar month (UTC). A paid one starts again when its subscription renews. */
+function warmLineElapsed(row: typeof userBilling.$inferSelect, now = new Date()): boolean {
+	return (
+		row.plan === 'free' &&
+		row.warmResetAt.getTime() < Date.UTC(now.getUTCFullYear(), now.getUTCMonth())
+	);
+}
+
+/** The locked row with its preparation line started again, when a new month has begun. */
+async function openWarmLine(
+	tx: Queryable,
+	locked: typeof userBilling.$inferSelect
+): Promise<typeof userBilling.$inferSelect> {
+	if (!warmLineElapsed(locked)) return locked;
+	const [updated] = await tx
+		.update(userBilling)
+		.set({ warmBudgetSpent: 0, warmResetAt: new Date() })
+		.where(eq(userBilling.userId, locked.userId))
+		.returning();
+	return updated!;
 }
 
 export function toBalance(row: typeof userBilling.$inferSelect): Balance {
+	const warmBudgetSpent = warmLineElapsed(row) ? 0 : row.warmBudgetSpent;
 	return {
 		userId: row.userId,
 		subscriptionCredits: row.subscriptionCredits,
 		purchasedCredits: row.purchasedCredits,
 		totalCredits: row.subscriptionCredits + row.purchasedCredits,
 		warmBudgetCredits: row.warmBudgetCredits,
-		warmBudgetSpent: row.warmBudgetSpent,
-		warmBudgetRemaining: row.warmBudgetCredits - row.warmBudgetSpent,
+		warmBudgetSpent,
+		warmBudgetRemaining: row.warmBudgetCredits - warmBudgetSpent,
 		plan: row.plan,
-		periodEnd: row.periodEnd
+		periodEnd: row.periodEnd,
+		prepareEnabled: row.prepareEnabled
 	};
 }
 
@@ -293,7 +320,7 @@ export async function holdWarmCredits(
 	allows: (line: { total: number; remaining: number }) => boolean
 ): Promise<string | null> {
 	return db.transaction(async (tx) => {
-		const locked = await loadOrCreateBillingRow(tx, input.userId, true);
+		const locked = await openWarmLine(tx, await loadOrCreateBillingRow(tx, input.userId, true));
 		await tx
 			.delete(creditHold)
 			.where(and(eq(creditHold.userId, input.userId), lt(creditHold.expiresAt, new Date())));
@@ -588,7 +615,7 @@ export async function spendWarmBudget(db: Db, input: WarmSpendInput): Promise<Ba
 			return toBalance(await loadOrCreateBillingRow(tx, input.userId, false));
 		}
 
-		const locked = await loadOrCreateBillingRow(tx, input.userId, true);
+		const locked = await openWarmLine(tx, await loadOrCreateBillingRow(tx, input.userId, true));
 
 		const remaining = locked.warmBudgetCredits - locked.warmBudgetSpent;
 		if (remaining < input.credits) {

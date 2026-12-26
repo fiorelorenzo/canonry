@@ -9,6 +9,7 @@ import { offScreenClaimIds, SessionContextEntityError, sessionOrdinalOf } from '
 import { declareContextAndPin } from '@canonry/warm';
 import { error } from '@sveltejs/kit';
 import { db } from '#lib/server/db.ts';
+import { requestPreparation } from '#lib/server/jobs/index.ts';
 import { publishTableEvent } from '#lib/server/table-stream.ts';
 import { requireTableAccess } from '../_server/guard.js';
 import { pinCardsFor } from '../_server/pin-cards.js';
@@ -78,6 +79,14 @@ export const POST: RequestHandler = async (event) => {
 	};
 
 	publishTableEvent(access.universe.id, 'context', payload);
+	if (context.placeEntityId && access.universe.aiEnabled) {
+		void requestPreparation(conn, {
+			universeId: access.universe.id,
+			reason: 'declare',
+			entityId: context.placeEntityId,
+			locale: event.locals.locale
+		});
+	}
 
 	return Response.json(payload);
 };

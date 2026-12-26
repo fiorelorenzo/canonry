@@ -250,6 +250,18 @@ export const it: Messages = {
 				'Quota inclusa con instradamento tra modelli economici e premium. Nessun credito opaco, e nessun piano qui è mai chiamato "illimitato": ogni piano indica un tetto reale.',
 			signInPrompt: 'Accedi per vedere il tuo piano e il saldo.',
 			signInLink: 'Accedi',
+			preparation: {
+				heading: 'Preparazione al tavolo',
+				body: 'Quando dici dove si trova il gruppo, e ogni notte per una settimana dopo che ci avete giocato, Canonry scrive brevi sintesi del luogo e di chi gli sta vicino, e abbozza un personaggio lì. Paga la preparazione al tavolo, mai la quota inclusa, e si ferma quando la sua linea è esaurita.',
+				on: 'La preparazione è attiva.',
+				off: 'La preparazione è spenta. Niente viene scritto prima di giocare.',
+				turnOn: 'Attiva la preparazione',
+				turnOff: 'Spegni la preparazione',
+				spentHeading: 'Speso questo mese',
+				nothingSpent: 'Niente speso questo mese.',
+				deletedWorld: 'Un mondo eliminato',
+				credits: (count) => `${numberFormat('it').format(count)} crediti`
+			},
 			checkoutCancelled: 'Il pagamento è stato annullato - il tuo piano non è cambiato.',
 			currentPlan: (planName) => `Piano attuale: ${planName}`,
 			renews: (date) => `Si rinnova il ${date}`,
@@ -2120,7 +2132,8 @@ export const it: Messages = {
 
 		brief: {
 			missing: 'Ancora nessuna sintesi per questa voce.',
-			mayBeOutdated: 'potrebbe essere superata'
+			mayBeOutdated: 'potrebbe essere superata',
+			prepared: 'Scritto dal Loremaster'
 		},
 
 		who: {
@@ -2241,6 +2254,11 @@ export const it: Messages = {
 			draftedFrom: (place) =>
 				`Scritta a partire dal solo nome ${place}: il Loremaster non ne ha letto il testo.`,
 			scaffoldFrom: (place) => `Compilata dal solo nome ${place}, senza modello.`,
+			characterReady: 'Per questo luogo è pronto un personaggio.',
+			showCharacter: 'Mostra il personaggio',
+			hideCharacter: 'Nascondi il personaggio',
+			characterFailed: 'Non è stato possibile mostrare il personaggio.',
+			preparedFrom: (place, quote) => `Scritta a partire dalla voce ${place}: «${quote}»`,
 			decideLater: 'Decidila nella coda'
 		},
 
@@ -2294,11 +2312,7 @@ export const it: Messages = {
 			npcScaffoldRationale: (placeName, unavailableReason) =>
 				`Proposto tramite "+ PNG qui" mentre ${placeName} era il contesto dichiarato. La scrittura del Loremaster non era disponibile (${unavailableReason}), quindi questo è uno scheletro vuoto da completare invece di un tocco scartato.`,
 			createLocationRationale: (placeName) =>
-				`Creato tramite l\u2019azione rapida del luogo figlio mentre ${placeName} era il contesto dichiarato.`,
-			warmBudgetUnavailable:
-				'la preparazione al tavolo non poteva coprire questa bozza in questo momento',
-			warmStatusNoProposal: (status) =>
-				`lo stato di precalcolo "${status}" non ha prodotto una nuova proposta`
+				`Creato tramite l\u2019azione rapida del luogo figlio mentre ${placeName} era il contesto dichiarato.`
 		}
 	},
 
@@ -3554,7 +3568,7 @@ export const it: Messages = {
 			warmRadius: {
 				heading: 'Raggio di precalcolo',
 				intro: (thresholdPercent) =>
-					`Il tasso di successo a caldo - artefatti consumati sul totale generato - governa automaticamente il raggio di precalcolo: sotto il ${thresholdPercent}% si restringe dall'anello 2 all'anello 1. È la stessa lettura che <code class="text-meta">warmOnConsumption</code> usa per decidere quanto estendersi, non una stima separata.`,
+					`Il tasso di successo a caldo - artefatti consumati sul totale generato - governa automaticamente il raggio di precalcolo: sotto il ${thresholdPercent}% si restringe dall'anello 2 all'anello 1. È la stessa lettura che <code class="text-meta">currentWarmRadius</code> usato dalla preparazione per decidere quanto estendersi, non una stima separata.`,
 				consumed: 'Consumati',
 				generated: 'Generati',
 				hitRate: 'Tasso di successo',

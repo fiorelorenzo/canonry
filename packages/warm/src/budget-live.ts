@@ -10,8 +10,7 @@
  * always draws on its owner's line, separate from that owner's interactive spend; it does
  * not mean each universe carries its own independent pool). Resolving the owner is one
  * indexed lookup on `universe.id`, cheap enough to do per call rather than forcing every
- * caller (in particular `warmNightly`, which spans many universes with different owners
- * in one run) to pre-resolve and thread ownership through.
+ * caller to pre-resolve and thread ownership through.
  */
 import { warmSpendAllowed, warmTierOf, WarmBudgetExhaustedError } from '@canonry/ai';
 import { eq, holdWarmCredits, releaseHold, spendWarmBudget, type Db } from '@canonry/db';

@@ -14,6 +14,7 @@ import {
 	entriesRevealedInPart,
 	eq,
 	latestArtifact,
+	markShown,
 	offScreenClaimIds,
 	offScreenEntries,
 	or,
@@ -23,12 +24,14 @@ import {
 	sql
 } from '@canonry/db';
 import { claim, entity } from '@canonry/db/schema';
+import { requestPreparation } from '#lib/server/jobs/index.ts';
 import { isAmbientPackPayload } from '#lib/server/ambient-pack.js';
 import { db } from '#lib/server/db.ts';
 import { lastTableEventId } from '#lib/server/table-stream.ts';
 import { sceneRef } from '../campaign/_server/campaign.js';
 import { requireTableAccess } from './_server/guard.js';
 import { pinCardsFor, revealedAmong, screenBrief } from './_server/pin-cards.js';
+import { preparedCharacter } from './_server/prepared.js';
 import type { LayoutServerLoad } from './$types';
 
 /** LOR-1795: the place's brief is written from its own text, and its `context_pack` from its
@@ -158,6 +161,30 @@ export const load: LayoutServerLoad = async (event) => {
 			sceneRef(conn, context?.workNodeId ?? null, { openOnly: true })
 		]);
 
+	// LOR-2014: opening the table asks for what is not ready yet; what is on this screen was used.
+	let prepared = null;
+	if (placeId) {
+		if (access.universe.aiEnabled) {
+			void requestPreparation(conn, {
+				universeId: access.universe.id,
+				reason: 'open',
+				entityId: placeId,
+				locale: event.locals.locale
+			});
+		}
+		// Only that one is ready: its words come when the GM asks (`prepared/+server.ts`).
+		prepared = (await preparedCharacter(conn, access.universe.id, placeId))?.proposalId ?? null;
+		// Never awaited and never an error on this screen.
+		void markShown(conn, {
+			universeId: access.universe.id,
+			kind: 'brief',
+			subjectEntityIds: [
+				...(place.brief?.status === 'ready' ? [placeId] : []),
+				...pinCards.filter((pin) => pin.warm.status === 'ready').map((pin) => pin.entityId)
+			]
+		}).catch((error: unknown) => console.error('preparation_mark_failed', error));
+	}
+
 	const placeEntity = placeId ? (places.find((p) => p.id === placeId) ?? null) : null;
 	const sessionEntity = context?.sessionEntityId
 		? (sessions.find((s) => s.id === context.sessionEntityId) ?? null)
@@ -199,6 +226,7 @@ export const load: LayoutServerLoad = async (event) => {
 				}
 			: null,
 		pins: pinCards,
+		preparedCharacterId: prepared,
 		pinnedElapsedMs,
 		placeBrief: place.brief,
 		placeContext: place.context,

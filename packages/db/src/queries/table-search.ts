@@ -81,8 +81,8 @@ export async function searchEntitiesByNameOrAlias(
 		body: string;
 		matched_alias: EntityAlias | null;
 		rank: number;
-		// `db.execute`'s raw sql tag skips the query builder's own type mapping (see
-		// `activeUniverseIds`'s comment in `warm.ts`), so timestamptz comes back as text.
+		// `db.execute`'s raw sql tag skips the query builder's own type mapping, so
+		// timestamptz comes back as text.
 		updated_at: string;
 		only_you: boolean;
 	}>(sql`

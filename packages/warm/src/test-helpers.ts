@@ -60,11 +60,10 @@ export async function createTestEntity(db: Db, input: CreateTestEntityInput): Pr
 }
 
 /** Inserts a revision for an entity, which is what a fingerprint hangs off. Returns the
- * new revision's id. `createdAt` lets a test backdate a revision (e.g. to simulate a
- * universe whose drift is old rather than recent, for warmNightly's activity window). */
+ * new revision's id. */
 export async function createTestRevision(
 	db: Db,
-	input: { universeId: string; entityId: string; body?: string; createdAt?: Date }
+	input: { universeId: string; entityId: string; body?: string }
 ): Promise<string> {
 	const [row] = await db
 		.insert(revision)
@@ -73,8 +72,7 @@ export async function createTestRevision(
 			entityId: input.entityId,
 			authorKind: 'human',
 			name: 'revised',
-			body: input.body ?? unique('body'),
-			...(input.createdAt ? { createdAt: input.createdAt } : {})
+			body: input.body ?? unique('body')
 		})
 		.returning({ id: revision.id });
 	if (!row) throw new Error('createTestRevision: insert returned no row');

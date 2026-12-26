@@ -22,7 +22,13 @@
  */
 
 export type TableStreamEventType =
-	'context' | 'quick-action' | 'proposal' | 'reveal' | 'session-ended';
+	| 'context'
+	| 'quick-action'
+	| 'proposal'
+	| 'reveal'
+	| 'session-ended'
+	/** LOR-2014: material prepared in the background is ready to be drawn. */
+	| 'prepared';
 
 export interface TableStreamEvent {
 	id: number;

@@ -6,7 +6,8 @@
  */
 import { fail, redirect } from '@sveltejs/kit';
 import { ownTextKeysEnabled } from '@canonry/ai';
-import { SUBSCRIPTION_PLANS } from '@canonry/db';
+import { preparationSpend, setPreparationEnabled, SUBSCRIPTION_PLANS } from '@canonry/db';
+import { db } from '#lib/server/db.ts';
 import { billingSummaryFor, startCheckout } from '#lib/server/billing/subscription.ts';
 import { MissingStripeEnvError } from '#lib/server/billing/provider.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -21,11 +22,20 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		plans: SUBSCRIPTION_PLANS,
 		balance: summary.balance,
 		plan: summary.plan,
+		preparationSpend: await preparationSpend(db(), locals.user.id),
 		checkout: url.searchParams.get('checkout')
 	};
 };
 
 export const actions: Actions = {
+	preparation: async ({ request, locals }) => {
+		if (!locals.user) return fail(401, { error: 'Sign in to change this.' });
+		const enabled = (await request.formData()).get('enabled') === 'true';
+		// The page read the balance, so the account's billing row exists.
+		await setPreparationEnabled(db(), locals.user.id, enabled);
+		return {};
+	},
+
 	checkout: async ({ request, locals, url }) => {
 		if (!locals.user) return fail(401, { error: 'Sign in to change plans.' });
 

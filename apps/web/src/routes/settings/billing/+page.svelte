@@ -104,6 +104,42 @@
 		</p>
 	</section>
 
+	<section class="mt-8" aria-labelledby="preparation-heading">
+		<h2 id="preparation-heading" class="font-display text-head text-ink">
+			{t.preparation.heading}
+		</h2>
+		<p class="mt-1 max-w-measure text-body text-ink-2">{t.preparation.body}</p>
+		<form
+			method="POST"
+			action="?/preparation"
+			use:enhance
+			class="mt-3 flex flex-wrap items-center gap-3"
+		>
+			<input type="hidden" name="enabled" value={String(!data.balance.prepareEnabled)} />
+			<p class="text-body text-ink">
+				{data.balance.prepareEnabled ? t.preparation.on : t.preparation.off}
+			</p>
+			<Button type="submit" variant="secondary" class="h-11">
+				{data.balance.prepareEnabled ? t.preparation.turnOff : t.preparation.turnOn}
+			</Button>
+		</form>
+		<h3 class="mt-4 text-body font-semibold text-ink">{t.preparation.spentHeading}</h3>
+		{#if data.preparationSpend.length === 0}
+			<p class="mt-1 text-body text-muted">{t.preparation.nothingSpent}</p>
+		{:else}
+			<ul class="mt-1 max-w-measure">
+				{#each data.preparationSpend as world, index (index)}
+					<li class="flex justify-between gap-4 border-b border-line py-2 text-body text-ink-2">
+						<span class="min-w-0 break-words">
+							{world.universeName ?? t.preparation.deletedWorld}
+						</span>
+						<span class="flex-none tabular-nums">{t.preparation.credits(world.credits)}</span>
+					</li>
+				{/each}
+			</ul>
+		{/if}
+	</section>
+
 	<section class="mt-8">
 		<h2 class="font-display text-head text-ink">{t.plansHeading}</h2>
 		<div class="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-3">
