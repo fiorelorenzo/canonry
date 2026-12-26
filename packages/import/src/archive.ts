@@ -53,7 +53,7 @@ import type {
 	SourceReader,
 	SourceReadResult
 } from './sources.js';
-import { SourceNotFoundError } from './sources.js';
+import { SourceNotFoundError, type SourceId } from './sources.js';
 import {
 	extractPdfText,
 	printedNotebookCoversManySections,
@@ -882,6 +882,7 @@ export class ArchiveSourceReader implements SourceReader {
 				const made = { path, content: page.bytes };
 				this.entries.set(path, made);
 				pages.push(made);
+				if (page.source) this.pageIds.set(path, page.source);
 			}
 		}
 		this.boundMarkup(pages);
@@ -996,6 +997,40 @@ export class ArchiveSourceReader implements SourceReader {
 		await this.unpack();
 		this.folders ??= this.index();
 		return this.folders.get(path.replace(/\/+$/, '')) ?? [];
+	}
+
+	/** OneNote's page ids, by the path each page was expanded to. */
+	private readonly pageIds = new Map<string, SourceId>();
+	private idsRead: Map<string, SourceId> | undefined;
+
+	/** An id two files claim is marked `shared`: both are then known by their paths. */
+	sourceIds(): ReadonlyMap<string, SourceId> {
+		if (this.idsRead) return this.idsRead;
+		const found = [...this.pageIds];
+		for (const entry of this.entries.values()) {
+			// A World Anvil export keeps each article in `json/`, under its own id.
+			if (!/^json\/[^/]+\.json$/i.test(entry.path)) continue;
+			if (entry.content.byteLength > this.limits.maxTextReadBytes) continue;
+			let article: unknown;
+			try {
+				article = JSON.parse(decodeEntryText(entry.content).content);
+			} catch {
+				continue;
+			}
+			if (typeof article !== 'object' || article === null) continue;
+			if (!('id' in article) || !('title' in article)) continue;
+			if (typeof article.id !== 'string' || typeof article.title !== 'string') continue;
+			found.push([entry.path, { id: `article:${article.id}`, name: article.title }]);
+		}
+		const claims = new Map<string, number>();
+		for (const [, { id }] of found) claims.set(id, (claims.get(id) ?? 0) + 1);
+		this.idsRead = new Map(
+			found.map(([path, source]) => [
+				path,
+				claims.get(source.id) === 1 ? source : { ...source, shared: true }
+			])
+		);
+		return this.idsRead;
 	}
 
 	private kankaRead: KankaExport | null | undefined;

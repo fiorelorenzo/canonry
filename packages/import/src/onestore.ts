@@ -556,14 +556,14 @@ export function oneStoreTree(
 
 	const entries: ExpandedEntry[] = [];
 	let cumulative = 0;
-	const push = (path: string, bytes: Uint8Array) => {
+	const push = (path: string, bytes: Uint8Array, source?: ExpandedEntry['source']) => {
 		cumulative += bytes.byteLength;
 		if (cumulative > options.limits.maxTotalBytes) {
 			throw new OneStoreTooLargeError(
 				`expanding this ${options.kind} file produces more than ${options.limits.maxTotalBytes} bytes`
 			);
 		}
-		entries.push({ path, bytes });
+		entries.push({ path, bytes, ...(source ? { source } : {}) });
 	};
 
 	/** Where a page's own `.htm` lives, keyed by the `onenote:` link id and by title, so an
@@ -649,7 +649,11 @@ export function oneStoreTree(
 
 		const title = escapeHtml(page.title || name);
 		const document = `<html>\n<head>\n${HEAD}\n<title>${title}</title>\n</head>\n<body>\n${body}\n</body>\n</html>\n`;
-		push(path, new Uint8Array(Buffer.from(document, 'utf8')));
+		push(
+			path,
+			new Uint8Array(Buffer.from(document, 'utf8')),
+			page.id === '' ? undefined : { id: `page:${page.id}`, name: page.title }
+		);
 	}
 
 	return entries;

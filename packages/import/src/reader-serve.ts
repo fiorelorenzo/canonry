@@ -47,6 +47,7 @@ export function serveReader(open: typeof openArchive = openArchive): void {
 				await reader.prepare();
 				const opened: OpenedUpload = {
 					kanka: reader.kanka()?.documents() ?? null,
+					sourceIds: [...reader.sourceIds()],
 					oneNoteEnvelopes: reader.oneNoteEnvelopes,
 					oneStoreNotebooks: reader.oneStoreNotebooks
 				};

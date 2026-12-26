@@ -599,6 +599,8 @@ function grownLength(text: string, from: string, to: string): number {
 export interface ExpandedEntry {
 	path: string;
 	bytes: Uint8Array;
+	/** The source's own id and title of a page, where it has one (LOR-2004). */
+	source?: { id: string; name: string };
 }
 
 export interface ExpandOneNoteMhtmlOptions {

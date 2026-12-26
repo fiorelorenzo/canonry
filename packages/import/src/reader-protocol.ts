@@ -3,6 +3,7 @@
  * one request at a time, answered once, with a `step` for every file got through on the way.
  */
 import type { KankaDocument } from './kanka.js';
+import type { SourceId } from './sources.js';
 
 export type ReaderRequest =
 	| { op: 'open'; bytes: Uint8Array; fileName: string }
@@ -19,6 +20,7 @@ export type ReaderReply =
 /** What opening an upload finds, all of it known before the first read. */
 export interface OpenedUpload {
 	kanka: KankaDocument[] | null;
+	sourceIds: [path: string, id: SourceId][];
 	oneNoteEnvelopes: number;
 	oneStoreNotebooks: number;
 }

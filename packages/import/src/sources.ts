@@ -82,6 +82,9 @@ export interface SourceReader {
 	/** The upload read as a Kanka export, or null when it is not one. `read` then gives each
 	 * entry's file as what a reader can use, not as its JSON. */
 	kanka?(): KankaIndex | null;
+	/** By path, the id the source itself gives a page, for the formats that carry one (OneNote's
+	 * page, World Anvil's article) and keep it through a rename (LOR-2004). */
+	sourceIds?(): ReadonlyMap<string, SourceId> | null;
 	/** Does the reading that `kanka` would otherwise do all at once, letting others run in
 	 * between. Optional because the in-memory double has nothing worth waiting for. */
 	prepare?(): Promise<void>;
@@ -90,6 +93,23 @@ export interface SourceReader {
 	documentsFor?(playbookId: string): Promise<JobDocument[]>;
 	/** `printedNotebookCoversManySections` of one entry. */
 	printedOverManySections?(path: string): Promise<boolean>;
+}
+
+export interface SourceId {
+	id: string;
+	/** The page's title as the source holds it. */
+	name: string;
+	/** Another file of the export claims the id too, so it names neither. */
+	shared?: true;
+}
+
+/** What a re-import knows a file by (SPEC.md §6.4's external id): the source's own id where the
+ * format carries one, else the file's path. */
+export function sourceKey(sources: SourceReader, path: string): string {
+	const kanka = sources.kanka?.()?.document(path)?.externalId;
+	if (kanka !== undefined) return kanka;
+	const own = sources.sourceIds?.()?.get(path);
+	return own && !own.shared ? own.id : path;
 }
 
 export class SourceNotFoundError extends Error {

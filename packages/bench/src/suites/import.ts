@@ -55,6 +55,7 @@ import {
 	ImportJobRunner,
 	InMemoryImageStore,
 	loadBuiltinPlaybook,
+	sourceKey,
 	type JobDocument,
 	type RunImportJobResult
 } from '@canonry/import';
@@ -62,7 +63,13 @@ import { aliasTexts, entriesNamed, nameKey, stripSecretsForPlayers } from '@cano
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { z } from 'zod';
 import { extractCorpus } from '../corpora.js';
-import { archivePath, buildCorpus, manifestPath, RENDERERS } from '../corpus/build.js';
+import {
+	archivePath,
+	buildCorpus,
+	manifestPath,
+	RENDERERS,
+	type CorpusManifest
+} from '../corpus/build.js';
 import { relationKey, type DocumentExpectation } from '../corpus/types.js';
 import { worldV1, worldV2 } from '../corpus/valdoria-reach.js';
 import { topUpCredits } from '../fixture.js';
@@ -548,7 +555,7 @@ async function runJob(
 
 const evidenceSchema = z.object({
 	documentId: z.string().optional(),
-	sourceRef: z.object({ path: z.string() }).optional(),
+	sourceRef: z.object({ path: z.string(), externalId: z.string().optional() }).optional(),
 	evidenceSpan: z.object({ start: z.number(), end: z.number() }).optional(),
 	contentHash: z.string().optional(),
 	ambiguousCandidateIds: z.array(z.string()).optional()
@@ -610,7 +617,9 @@ async function acceptAll(ctx: BenchContext, one: Export, jobId: string): Promise
 					proposalId: row.id,
 					decidedBy: ctx.userId,
 					sourceSystem: one.playbook,
-					externalId: row.evidence.sourceRef?.path ?? null,
+					// What the product records (`importAcceptFieldsFor`): the source's id where
+					// there is one.
+					externalId: row.evidence.sourceRef?.externalId ?? row.evidence.sourceRef?.path ?? null,
 					sourceUrl: null,
 					contentHash: row.evidence.contentHash ?? '',
 					importJobId: jobId
@@ -678,8 +687,8 @@ async function spentOn(db: Db, universeId: string): Promise<number> {
 	return rows.reduce((sum, row) => sum + row.eur, 0) / toEur(1, 'USD');
 }
 
-/** The metrics that are numbers only when there was something to measure. */
-function present(values: Record<string, number | null>): Metrics {
+/** The metrics that are there only when there was something to measure. */
+function present(values: Record<string, number | boolean | null>): Metrics {
 	return Object.fromEntries(
 		Object.entries(values).flatMap(([name, value]) => (value === null ? [] : [[name, value]]))
 	);
@@ -893,25 +902,32 @@ async function importChanged(ctx: BenchContext, one: Export, state: State): Prom
 		reader,
 		documents
 	);
-	const paths = new Set(documents.map((d) => d.sourcePath));
+	const keys = new Set(documents.map((d) => sourceKey(reader, d.sourcePath)));
 	const refs = await ctx.db
-		.select({ path: entitySourceRef.externalId, missing: entitySourceRef.missingInSource })
+		.select({ key: entitySourceRef.externalId, missing: entitySourceRef.missingInSource })
 		.from(entitySourceRef)
 		.where(eq(entitySourceRef.universeId, state.universeId));
-	const gone = refs.filter((ref) => ref.path !== null && !paths.has(ref.path));
+	const gone = refs.filter((ref) => ref.key !== null && !keys.has(ref.key));
 	const renamed = worldV2.entities.find((e) => e.slug === 'the-gilded-rat')!.name;
+	// A rename can only be asked where the first export had a page of that entry.
+	const renamedHadPage = (
+		JSON.parse(readFileSync(manifestPath(one.group, 'v1'), 'utf8')) as CorpusManifest
+	).documents.some((d) => d.expectEntities.includes('the-gilded-rat'));
 	return {
 		canonUntouched: JSON.stringify(before) === JSON.stringify(after),
 		changeNoticed: proposals.length > 0,
-		// Either a new entry that asks which one it is, or a card that renames the old one.
-		renameAsked: proposals.some(
-			(p) =>
-				p.name === renamed &&
-				((p.evidence.ambiguousCandidateIds?.length ?? 0) > 0 ||
-					(p.kind === 'update' && (p.patch as { beforeName?: string }).beforeName !== renamed))
-		),
-		// Marked only by a job that finished, as the product does.
 		...present({
+			// Either a new entry that asks which one it is, or a card that renames the old one.
+			renameAsked: renamedHadPage
+				? proposals.some(
+						(p) =>
+							p.name === renamed &&
+							((p.evidence.ambiguousCandidateIds?.length ?? 0) > 0 ||
+								(p.kind === 'update' &&
+									(p.patch as { beforeName?: string }).beforeName !== renamed))
+					)
+				: null,
+			// Marked only by a job that finished, as the product does.
 			missingMarked:
 				result.finalStatus === 'finished' && gone.length > 0
 					? gone.filter((ref) => ref.missing).length / gone.length

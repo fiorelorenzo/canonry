@@ -21,6 +21,7 @@ const corpusDir = path.dirname(fileURLToPath(import.meta.url));
  * helpers (`relationsWithin` & co) both draw on, and the world content they render. */
 const FINGERPRINT_SOURCES: Record<string, string[]> = {
 	docx: ['render/docx.ts', 'render/shell.ts', 'types.ts', 'valdoria-reach.ts'],
+	kanka: ['render/kanka.ts', 'types.ts', 'valdoria-reach.ts'],
 	pdf: ['render/pdf.ts', 'render/shell.ts', 'types.ts', 'valdoria-reach.ts']
 };
 export function rendererFingerprint(source: string): string | undefined {

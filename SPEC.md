@@ -526,6 +526,14 @@ this order, cheapest first:
    it is a match, below a low one it is a new entity, and **in between the user is
    asked**, one question, never a silent guess.
 
+The external id is the source's own where the format carries one (a Kanka entity, a
+OneNote page of a `.one` or `.onepkg`, a World Anvil article), so a renamed page stays
+the same page; elsewhere it is the file's path (LOR-2004).
+
+A page changes the text and the name of an entry it is about, never of one it only
+mentions: when the page is named after something else it proposes, and the export gives
+an entry its text elsewhere, that page only mentions it.
+
 Normalised names and aliases stay in the loop as a cheap pre-filter and as a
 tie-breaker, never as the decision.
 
