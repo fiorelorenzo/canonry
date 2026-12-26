@@ -34,7 +34,8 @@ below says which numbers to trust.
 **On preview, `https://preview.canonry.io`.** It is the rehearsal stack for exactly this, it
 runs whatever is green on `main`, and it already carries every credential the beats need: the
 gateway, Replicate, ElevenLabs and Resend. `STAFF_EMAILS` there is `fiorelorenzo.fl@gmail.com`,
-so `/admin/metrics` and `/admin/models` open for that account and nobody else.
+so `/admin/metrics` and `/admin/models` open for that account and nobody else, once its
+address is verified (a completed password reset does that).
 
 Check what it is running before you trust it, because a deploy takes a few minutes after a
 merge and the version is the honest answer:

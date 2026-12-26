@@ -732,6 +732,7 @@ export {
 	liveMcpGrants,
 	assistantsConnectedToUniverse,
 	revokeMcpGrants,
+	revokeAllMcpGrants,
 	clearMcpConsent,
 	mcpUserSummary,
 	type GrantableUniverse,

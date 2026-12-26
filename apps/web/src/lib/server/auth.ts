@@ -34,7 +34,7 @@ import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import type { ClientMetadataResourceFetch } from '@better-auth/oauth-provider';
 import { building, dev } from '$app/env';
 import { env } from '#lib/server/runtime-env.ts';
-import { ensureBilling } from '@canonry/db';
+import { and, ensureBilling, eq, revokeAllMcpGrants } from '@canonry/db';
 import {
 	account,
 	jwks,
@@ -204,7 +204,22 @@ export function createAuth(settings: CreateAuthSettings) {
 			// #151: the forgotten-password link the sign-in form already carries. The actual
 			// loud-vs-silent-failure handling lives in ./mail/reset-password.ts's own doc
 			// comment, not here - this line only wires the transport in.
-			sendResetPassword: makeSendResetPassword({ db: db(), transport: buildMailTransport(env) })
+			sendResetPassword: makeSendResetPassword({ db: db(), transport: buildMailTransport(env) }),
+			// LOR-1969: the link went to the address and came back, which is the one proof of an
+			// address this app has, and staff are recognised by a proven one (`admin.ts`). The
+			// sessions of whoever held the old password end with it, or they would be proven too.
+			revokeSessionsOnPasswordReset: true,
+			onPasswordReset: async ({ user: account }) => {
+				await db().transaction(async (tx) => {
+					const [first] = await tx
+						.update(user)
+						.set({ emailVerified: true })
+						.where(and(eq(user.id, account.id), eq(user.emailVerified, false)))
+						.returning({ id: user.id });
+					// The first proof: what was connected before it may not be the owner's.
+					if (first) await revokeAllMcpGrants(tx, account.id);
+				});
+			}
 		},
 		// #154: turns on Better Auth's /delete-user with the emailed-confirmation path -
 		// off by default, because a signed-in session could otherwise destroy an account,

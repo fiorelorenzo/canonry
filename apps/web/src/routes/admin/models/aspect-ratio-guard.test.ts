@@ -25,7 +25,11 @@ const DATABASE_URL =
 	'postgres://canonry:canonry@127.0.0.1:55432/canonry';
 process.env.DATABASE_URL ??= DATABASE_URL;
 
-const STAFF_USER = { id: 'admin-models-test-user', email: 'admin-models-test@canonry.invalid' };
+const STAFF_USER = {
+	id: 'admin-models-test-user',
+	email: 'admin-models-test@canonry.invalid',
+	emailVerified: true
+};
 
 // `scene` for the same reason params-merge.test.ts picks it: it is the one image feature no
 // other suite drives, and this file owns it for the duration of the lock.
