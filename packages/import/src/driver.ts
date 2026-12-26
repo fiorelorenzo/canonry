@@ -17,7 +17,8 @@
  * meaning: `startJob` still takes a playbook, a document list and a budget, structured
  * as one object instead of three arguments.
  */
-import type { LoadedPlaybook } from './playbook.js';
+import type { ImportModelPurpose, LoadedPlaybook } from './playbook.js';
+import type { StatementsRequest } from './statements.js';
 import type { SourceReader } from './sources.js';
 import type { ImageStore } from './images.js';
 import type { ImportEntityKind, ImportPredicate } from '@canonry/tools';
@@ -203,7 +204,27 @@ export interface ImportJob {
 	beforeCall?: () => Promise<void>;
 }
 
+/** What a model picked, and what the call cost. */
+export interface StatementsAnswer {
+	/** For each entry asked about, the places of the sentences that are new. */
+	picks: number[][];
+	provider: string;
+	modelId: string;
+	inputTokens: number;
+	outputTokens: number;
+	costEur: number;
+	credits: number;
+	ownKey: boolean;
+	latencyMs: number;
+}
+
 export interface ImportDriver {
 	startJob(job: ImportJob): JobStream;
 	cancel(jobId: string): void;
+	/** Which sentences of a page say something new of entries that have their own page
+	 * (LOR-2011). A driver that reads with no model has none. */
+	newStatements?(
+		request: StatementsRequest,
+		purpose: ImportModelPurpose
+	): Promise<StatementsAnswer>;
 }

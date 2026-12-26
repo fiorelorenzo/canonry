@@ -104,6 +104,10 @@ export function renderOutcomeNote(locale: Locale, raw: string): string | null {
 	}
 	if (parsed.embeds) suffixes.push(t.embeds(parsed.embeds.path, parsed.embeds.count));
 	if (parsed.tooLong) suffixes.push(t.tooLong(parsed.tooLong.path, parsed.tooLong.count));
+	if (parsed.cutPages) suffixes.push(t.cutPages(parsed.cutPages.path, parsed.cutPages.count));
+	if (parsed.crowdedPages) {
+		suffixes.push(t.crowdedPages(parsed.crowdedPages.path, parsed.crowdedPages.count));
+	}
 	if (suffixes.length === 0) return base;
 	return [base, ...suffixes].join('; ');
 }

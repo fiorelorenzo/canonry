@@ -118,6 +118,12 @@ import {
 	isRelationTypeProposalKind,
 	listEntityKindsForUniverse,
 	importCards,
+	addStatements,
+	rewriteAdditions,
+	additionSubject,
+	additionSubjects,
+	type AdditionTarget,
+	type AdditionSubject,
 	pendingImportCards,
 	pendingImportUpdate,
 	refreshImportCard,
@@ -173,7 +179,16 @@ import {
 	ownTextKeysEnabled
 } from '@canonry/ai';
 import { aliasLanguagesFromFrontmatter, tagAliasesFromSource } from './alias-tags.js';
-import { commentsIn, fileNames, isWhollyHidden, passagesText, splitHidden } from './hidden.js';
+import { fileNames, gmNote, passagesText, sourcePrivacy, splitHidden } from './hidden.js';
+import {
+	inParts,
+	pageSentences,
+	unsaidSentences,
+	wordsOf,
+	pageText,
+	type PageSentence,
+	type StatementsRequest
+} from './statements.js';
 import type {
 	DocumentStatus,
 	EntityProposalPayload,
@@ -401,6 +416,11 @@ interface CheckpointDocument {
 	/** Set together, when the note matched entries the world already had (LOR-1678). */
 	path?: string;
 	matched?: Omit<ImportNoteMatch, 'path'>[];
+	/** A page a model has read and not yet been asked about what it says of other entries, which
+	 * the job does once every page is written (LOR-2011). `recordAs` is the entry whose source
+	 * record the page earns once it has been asked about. It stays until the page has been asked:
+	 * a continued job asks it, and so does a later import of the unchanged page. */
+	unasked?: { recordAs?: string };
 }
 
 /** Who reads an import's documents: a model, or a parser with no model (B199). */
@@ -408,6 +428,24 @@ type ImportReading = 'model' | 'rules';
 
 interface CheckpointShape {
 	documents: Record<string, CheckpointDocument>;
+}
+
+/** The documents of an import a model still has something to do with: those no run has read to
+ * the end, and those read and still to be asked about (LOR-2011). A continued job's budget and
+ * time are for both; only the first cost the GM anything. */
+export function importJobWorkLeft(
+	checkpoint: unknown,
+	documents: JobDocument[]
+): { unread: number; unasked: number } {
+	const recorded = readCheckpoint(checkpoint).documents;
+	let unread = 0;
+	let unasked = 0;
+	for (const { id } of documents) {
+		const read = recorded[id];
+		if (read?.status !== 'finished' && read?.status !== 'skipped_unchanged') unread += 1;
+		else if (read.unasked) unasked += 1;
+	}
+	return { unread, unasked };
 }
 
 /** The notes of a job that turned out to be entries the world already had, by path. A note that
@@ -621,12 +659,13 @@ function classifyOffenderDetail(detail: string): Omit<OutcomeNoteOffender, 'path
  * an absent key rather than an `undefined` one (`exactOptionalPropertyTypes`). */
 type OutcomeNoteSuffixes = Pick<
 	OutcomeNotePayload,
-	'lossy' | 'skippedImages' | 'embeds' | 'tooLong'
+	'lossy' | 'skippedImages' | 'embeds' | 'tooLong' | 'cutPages' | 'crowdedPages'
 >;
 
-/** Something a document holds that a parser did not propose (`left_out`). */
+/** Something a document holds that a parser did not propose (`left_out`), or a page not wholly
+ * looked at for what it says of other entries: too long (`cut`), or naming too many (`crowded`). */
 interface LeftOut {
-	reason: 'embed' | 'too_long';
+	reason: 'embed' | 'too_long' | 'cut' | 'crowded';
 	path: string;
 }
 
@@ -672,6 +711,8 @@ function buildOutcomeNote(
 	const [firstSkip] = skipped;
 	const embeds = leftOutSuffix(leftOut, 'embed');
 	const tooLong = leftOutSuffix(leftOut, 'too_long');
+	const cutPages = leftOutSuffix(leftOut, 'cut');
+	const crowdedPages = leftOutSuffix(leftOut, 'crowded');
 	const suffixes: OutcomeNoteSuffixes = {
 		...(lossyPayload ? { lossy: lossyPayload } : {}),
 		...(firstSkip
@@ -680,7 +721,9 @@ function buildOutcomeNote(
 				}
 			: {}),
 		...(embeds ? { embeds } : {}),
-		...(tooLong ? { tooLong } : {})
+		...(tooLong ? { tooLong } : {}),
+		...(cutPages ? { cutPages } : {}),
+		...(crowdedPages ? { crowdedPages } : {})
 	};
 	const note = (payload: Record<string, unknown>) => JSON.stringify({ ...payload, ...suffixes });
 
@@ -832,9 +875,13 @@ export class ImportJobRunner {
 				});
 				// Not `finished`: this document cost nothing, and `estimate.ts` divides a
 				// job's real spend by the documents that did cost something (issue #620).
+				// What an earlier job read and never asked about is asked here, the page not read
+				// again (LOR-2011). A parser asks nothing, and leaves it owed.
+				const owed = asksStatements(params) && same(before?.hash) ? before?.unasked : undefined;
 				checkpoint.documents[doc.id] = {
 					status: 'skipped_unchanged',
 					path: doc.sourcePath,
+					...(owed ? { key, hash: contentHash, unasked: owed } : {}),
 					...(existing ? { matched: [{ entityId: existing.entityId, outcome: 'unchanged' }] } : {})
 				};
 				continue;
@@ -862,7 +909,13 @@ export class ImportJobRunner {
 						? ('stopped_at_ceiling' as const)
 						: ('finished' as const);
 
-		if (documentsToRun.length === 0) {
+		// A run that stopped before putting them to the GM still owes what its pages said.
+		const owesStatements =
+			asksStatements(params) && Object.values(checkpoint.documents).some((one) => one.unasked);
+		/** Pages are left to be asked about: the job is one to continue (LOR-2011). */
+		let statementsOwed = false;
+		const spentBefore = jobRow.spentCredits;
+		if (documentsToRun.length === 0 && !owesStatements) {
 			const finalStatus = statusOf(statusesBefore, true);
 			const note: OutcomeNotePayload =
 				settledBefore > 0
@@ -1076,6 +1129,28 @@ export class ImportJobRunner {
 					if (switchedOff) params.driver.cancel(params.dbJobId);
 				}
 				if (refused) throw refused;
+				/** Asked before every call: the switch, the GM, the clock and the balance, and
+				 * before a page's first one the job's budget, so that a continued job gets through
+				 * at least one page. */
+				const mayAsk = async (pageBegun: boolean): Promise<StatementsGate> => {
+					await job.beforeCall?.();
+					const now = await getImportJob(db, params.dbJobId);
+					if (now.status === 'cancelled') return 'cancelled';
+					if (switchedOff) return 'off';
+					return outOfCredits ||
+						timedOut ||
+						(!pageBegun && now.spentCredits - spentBefore >= params.budget.maxCredits)
+						? 'paused'
+						: 'go';
+				};
+				if (!asksStatements(params)) return;
+				const statements = await proposeStatements(params, checkpoint, mayAsk);
+				proposalsEmitted += statements.filed;
+				statementsOwed = statements.owed;
+				leftOut.push(
+					...statements.cut.map((path) => ({ reason: 'cut' as const, path })),
+					...statements.crowded.map((path) => ({ reason: 'crowded' as const, path }))
+				);
 			};
 			await runForAccount(db, params.userId, new Set(), readDocuments, calls);
 		} finally {
@@ -1111,9 +1186,12 @@ export class ImportJobRunner {
 		const everyDocumentSettled = documentsToRun.every((doc) => settledDocumentIds.has(doc.id));
 		// Stopped by the switch: paused, so it can be continued, with its own words.
 		// Out of credits, the unread documents have to stay readable: only this status continues.
-		const finalStatus = outOfCredits
-			? 'stopped_at_ceiling'
-			: statusOf(statusesBefore, everyDocumentSettled);
+		const settledStatus = statusOf(statusesBefore, everyDocumentSettled);
+		// A job with pages still to ask about is left as one the GM can continue.
+		const finalStatus =
+			outOfCredits || (statementsOwed && settledStatus === 'finished')
+				? 'stopped_at_ceiling'
+				: settledStatus;
 		const noCredits = outOfCredits || (uncovered && finalStatus === 'stopped_at_ceiling');
 		const totals = {
 			documents: settledBefore + outcomes.length,
@@ -1133,6 +1211,320 @@ export class ImportJobRunner {
 		return { jobId: params.dbJobId, finalStatus, documents: outcomes, proposalsEmitted };
 	}
 }
+
+/** Whether the job may still call a model. `paused` and `off` (the world's generation switched
+ * off) are stops it can be continued from; after `off` or `cancelled`, an answer already on its
+ * way is not filed either. */
+type StatementsGate = 'go' | 'paused' | 'off' | 'cancelled';
+
+/**
+ * LOR-2011: puts to the GM what each page read by this job says of entries that have a page of
+ * their own, and neither that page nor the entry says. Run once every page is written, so that
+ * each entry's card or update is there to add to whatever order the pages were read in. Which
+ * pages name which entries is found by code, not left to what the model proposed.
+ *
+ * A page that names no such entry is done with. One that does and could not be asked about stays
+ * unasked: `owed` says the job is one to continue, and a later import asks it in any case.
+ * `cut` names the pages too long to be looked at whole, `crowded` those naming more entries than
+ * one page is asked about.
+ */
+async function proposeStatements(
+	params: RunImportJobParams,
+	checkpoint: CheckpointShape,
+	mayAsk: (pageBegun: boolean) => Promise<StatementsGate>
+): Promise<{ filed: number; owed: boolean; cut: string[]; crowded: string[] }> {
+	const waiting = params.documents.flatMap((document) => {
+		const read = checkpoint.documents[document.id];
+		return read?.unasked ? [{ document, read }] : [];
+	});
+	let filed = 0;
+	let owed = false;
+	const cut: string[] = [];
+	const crowded: string[] = [];
+	let subjects: Subject[] | undefined;
+	for (const { document, read } of waiting) {
+		let outcome: StatementsGate | 'failed' = 'go';
+		try {
+			subjects ??= await statementSubjects(params);
+			const page = await statementsOfPage(params, checkpoint, document, subjects, mayAsk);
+			filed += page.filed;
+			if (page.cut) cut.push(document.sourcePath);
+			if (page.crowded) crowded.push(document.sourcePath);
+			outcome = page.outcome;
+		} catch (error) {
+			if (error instanceof ImportLeaseLostError) throw error;
+			console.error('import: could not ask what a page adds', error);
+			outcome = 'failed';
+		}
+		if (outcome === 'paused' || outcome === 'off') owed = true;
+		if (outcome !== 'go') continue;
+		const entityId = read.unasked!.recordAs;
+		// The entry may have been deleted since an earlier job left the page to be asked.
+		if (entityId && (await additionSubject(params.db, params.universeId, { entity: entityId }))) {
+			await recordEntitySourceRef(params.db, {
+				entityId,
+				sourceSystem: params.sourceSystem,
+				externalId: sourceKey(params.sources, document.sourcePath),
+				sourceUrl: null,
+				contentHash: read.hash ?? (await hashOf(params.sources, document.sourcePath)),
+				lastImportJobId: params.dbJobId
+			});
+		}
+		delete read.unasked;
+		await updateImportJobCheckpoint(params.db, params.dbJobId, {
+			checkpoint,
+			spentCreditsDelta: 0,
+			inputTokensDelta: 0,
+			outputTokensDelta: 0,
+			...(params.leaseHolder ? { leaseHolder: params.leaseHolder } : {})
+		});
+	}
+	return { filed, owed, cut, crowded };
+}
+
+/** An entry or card a page could say something new of: one that a page of this export is titled
+ * by, or a card an earlier import left waiting. */
+interface Subject {
+	target: AdditionTarget;
+	name: string;
+	aliases: string[];
+	/** Its own pages: those titled by one of its names, and the one an earlier card came from. */
+	pages: string[];
+}
+
+async function statementSubjects(params: RunImportJobParams): Promise<Subject[]> {
+	const kanka = params.sources.kanka?.() ?? null;
+	const titled = new Map<string, string[]>();
+	for (const { sourcePath } of params.documents) {
+		const title =
+			kanka?.document(sourcePath)?.name ?? params.sources.sourceIds?.()?.get(sourcePath)?.name;
+		for (const name of fileNames(sourcePath, undefined, title)) {
+			titled.set(name, [...(titled.get(name) ?? []), sourcePath]);
+		}
+	}
+	const inExport = new Set(params.documents.map((document) => document.sourcePath));
+	return (await additionSubjects(params.db, params.universeId)).flatMap(({ card, ...entry }) => {
+		const earlier = card !== undefined && card.jobId !== params.dbJobId;
+		const pages = [entry.name, ...entry.aliases].flatMap(
+			(name) => titled.get(normalizeForMatching(name)) ?? []
+		);
+		if (earlier && card.path && inExport.has(card.path)) pages.push(card.path);
+		return pages.length > 0 || earlier ? [{ ...entry, pages: [...new Set(pages)] }] : [];
+	});
+}
+
+/** How many entries one call asks about, and how many of those a page names are asked about at
+ * all: with its parts, that bounds the calls one page can cause. */
+const ENTRIES_PER_QUESTION = 12;
+export const PAGE_ENTRIES = 3 * ENTRIES_PER_QUESTION;
+
+async function statementsOfPage(
+	params: RunImportJobParams,
+	checkpoint: CheckpointShape,
+	document: JobDocument,
+	subjects: Subject[],
+	mayAsk: (pageBegun: boolean) => Promise<StatementsGate>
+): Promise<{ filed: number; cut: boolean; crowded: boolean; outcome: StatementsGate }> {
+	const { db, universeId, driver } = params;
+	const path = document.sourcePath;
+	const { content } = await params.sources.read(path);
+	const kanka = params.sources.kanka?.() ?? null;
+	const file = kanka?.document(path) ?? null;
+	const text = pageText(path, content);
+	const privacy = sourcePrivacy(file, path, text);
+	const { parts, cut } = inParts(
+		pageSentences(
+			text,
+			sourcePrivacy(file, path, content).whole ? { whole: true, open: '' } : privacy
+		)
+	);
+	const sentences = parts.flat();
+	const page = ` ${wordsOf(sentences.map((sentence) => sentence.text).join(' '))} `;
+	const mentions = (entry: Subject) =>
+		[entry.name, ...entry.aliases].reduce(
+			(sum, name) => sum + page.split(` ${wordsOf(name)} `).length - 1,
+			0
+		);
+	// The entries named most first: past the cap, the least named are not asked about.
+	const named = subjects
+		.filter((entry) => !entry.pages.includes(path))
+		.map((entry) => ({ ...entry, mentions: mentions(entry) }))
+		.filter((entry) => entry.mentions > 0)
+		.sort((a, b) => b.mentions - a.mentions);
+	let crowded = false;
+	const stop = (outcome: StatementsGate) => ({ filed: 0, cut, crowded, outcome });
+	const gate = await mayAsk(false);
+	if (gate !== 'go' && named.length > 0) return stop(gate);
+	await followAdditions(params, path, sentences);
+	const entries: (Omit<StatementsRequest['entries'][number], 'candidates'> & {
+		target: AdditionTarget;
+		subject: AdditionSubject;
+		picked: number[];
+	})[] = [];
+	for (const { target, pages } of named) {
+		if (entries.length === PAGE_ENTRIES) {
+			crowded = true;
+			break;
+		}
+		const subject = await additionSubject(db, universeId, target);
+		if (!subject) continue;
+		// The entry's own page says it as much as its text does, which may be a summary.
+		const ownTexts = await Promise.all(
+			pages.map(async (own) => pageText(own, (await params.sources.read(own)).content))
+		);
+		const known = [...subject.texts, ...ownTexts].join('\n\n');
+		// One the page says nothing unsaid of takes no place.
+		if (unsaidSentences(sentences, subject, known).length === 0) continue;
+		entries.push({
+			target,
+			subject,
+			name: subject.name,
+			aliases: subject.aliases,
+			known,
+			picked: []
+		});
+	}
+	let asked = false;
+	let offset = 0;
+	for (const part of parts) {
+		const questions = entries.flatMap((entry) => {
+			const candidates = unsaidSentences(part, entry.subject, entry.known);
+			return candidates.length > 0 ? [{ entry, candidates }] : [];
+		});
+		for (let at = 0; at < questions.length; at += ENTRIES_PER_QUESTION) {
+			const before = await mayAsk(asked);
+			if (before !== 'go') return stop(before);
+			const batch = questions.slice(at, at + ENTRIES_PER_QUESTION);
+			const answer = await driver.newStatements!(
+				{
+					sentences: part.map((sentence) => sentence.text),
+					entries: batch.map(({ entry: { name, aliases, known }, candidates }) => ({
+						name,
+						aliases,
+						known,
+						candidates
+					}))
+				},
+				params.playbook.modelPurpose
+			);
+			asked = true;
+			for (const [index, picks] of answer.picks.entries()) {
+				batch[index]!.entry.picked.push(...picks.map((place) => offset + place));
+			}
+			await updateImportJobCheckpoint(db, params.dbJobId, {
+				checkpoint,
+				spentCreditsDelta: answer.credits,
+				inputTokensDelta: answer.inputTokens,
+				outputTokensDelta: answer.outputTokens,
+				...(params.leaseHolder ? { leaseHolder: params.leaseHolder } : {})
+			});
+			await recordCall(db, {
+				userId: params.userId,
+				universeId,
+				agent: 'import',
+				operation: 'import.additions',
+				provider: answer.provider,
+				modelId: answer.modelId,
+				inputTokens: answer.inputTokens,
+				outputTokens: answer.outputTokens,
+				embeddingTokens: 0,
+				credits: 0,
+				costEur: answer.costEur,
+				latencyMs: answer.latencyMs,
+				requestId: null
+			});
+		}
+		offset += part.length;
+	}
+	if (!asked) return stop('go');
+	// Switched off or cancelled while the last answer was coming: nothing is filed from it.
+	const after = await mayAsk(true);
+	if (after === 'off' || after === 'cancelled') return stop(after);
+
+	const key = sourceKey(params.sources, path);
+	const contentHash = await hashOf(params.sources, path);
+	const locale: Locale = params.locale ?? 'en';
+	const reason: ImportReason = { code: 'addition' };
+	let filed = 0;
+	for (const { target, picked: places } of entries) {
+		const picked = places.map((place) => sentences[place]!);
+		if (picked.length === 0) continue;
+		const { created } = await addStatements(db, {
+			universeId,
+			importJobId: params.dbJobId,
+			target,
+			addition: {
+				path,
+				key,
+				sentences: picked.map((one) => one.text),
+				text: additionText(picked),
+				source: params.sourceSystem
+			},
+			evidence: {
+				documentId: document.id,
+				sourceRef: {
+					documentId: document.id,
+					path,
+					...(key === path ? {} : { externalId: key })
+				},
+				evidenceSpan: { start: picked[0]!.start, end: picked[0]!.end },
+				contentHash,
+				foldedSources: [],
+				reason
+			},
+			rationale: importRationale(reason, path, locale),
+			modelId: proposalModelId(params),
+			locale
+		});
+		if (created) filed += 1;
+	}
+	return { filed, cut, crowded, outcome: 'go' };
+}
+
+/** Sentences as a card holds them: what players may not see in a GM note. */
+function additionText(picked: PageSentence[]): string {
+	const open = picked.filter((one) => !one.hidden).map((one) => one.text);
+	const hidden = picked.filter((one) => one.hidden).map((one) => one.text);
+	return [open.join(' '), hidden.length > 0 ? gmNote(hidden.join(' ')) : '']
+		.filter(Boolean)
+		.join('\n\n');
+}
+
+/**
+ * What waiting cards already hold from the page about to be asked. What an earlier reading of it
+ * added is taken off, to be asked about afresh. What it added under a name the export no longer
+ * has, all of it still on this page, is kept under this name, hidden if the page or the card
+ * had it so. Nothing else is touched: a path an upload merely does not hold withdraws nothing.
+ */
+async function followAdditions(
+	params: RunImportJobParams,
+	path: string,
+	sentences: PageSentence[]
+): Promise<void> {
+	const key = sourceKey(params.sources, path);
+	const there = new Set(params.documents.map((document) => document.sourcePath));
+	const onPage = new Map(sentences.map((sentence) => [sentence.text, sentence]));
+	await rewriteAdditions(params.db, params.universeId, (addition) => {
+		if (addition.source !== params.sourceSystem) return addition;
+		if (addition.key === key) return null;
+		if (there.has(addition.path) || !addition.sentences.every((one) => onPage.has(one))) {
+			return addition;
+		}
+		// Following it never opens what was hidden: the page may only be quoting it.
+		const open = stripSecretsForPlayers(addition.text);
+		const text = additionText(
+			addition.sentences.map((one) => {
+				const found = onPage.get(one)!;
+				return open.includes(one) ? found : { ...found, hidden: true };
+			})
+		);
+		return { ...addition, path, key, text };
+	});
+}
+
+/** Whether this run asks, once its pages are written, what they say of other entries. */
+const asksStatements = (params: RunImportJobParams) =>
+	params.reading !== 'rules' && params.driver.newStatements !== undefined;
 
 /** issue #163, SPEC.md §6.4: only a job whose *authoritative* settled status is
  * `finished` gets to mark anything missing - "we did not get to it"
@@ -1339,7 +1731,8 @@ async function handleEvent(event: JobEvent, ctx: HandleEventContext): Promise<vo
 	const settle = async (
 		db: Db,
 		proposals: number,
-		matched: NonNullable<CheckpointDocument['matched']>
+		matched: NonNullable<CheckpointDocument['matched']>,
+		recordAs?: string
 	): Promise<void> => {
 		const sourcePath = ctx.sourcePathByDocument.get(documentId) ?? '';
 		const modelMs = ctx.modelMsByDocument.get(documentId);
@@ -1353,7 +1746,8 @@ async function handleEvent(event: JobEvent, ctx: HandleEventContext): Promise<vo
 						hash: ctx.contentHashByDocument.get(documentId) ?? ''
 					}
 				: {}),
-			...(matched.length > 0 ? { path: sourcePath, matched } : {})
+			...(matched.length > 0 ? { path: sourcePath, matched } : {}),
+			...(wasRead && asksStatements(ctx.params) ? { unasked: recordAs ? { recordAs } : {} } : {})
 		};
 		await updateImportJobCheckpoint(db, ctx.params.dbJobId, {
 			checkpoint: ctx.checkpoint,
@@ -1694,32 +2088,6 @@ async function readSourceTextsForContext(
 	return texts;
 }
 
-/** A GM note holding `text`. A line of it that would end the note early is escaped. */
-function gmNote(text: string): string {
-	return `:::gmnote\n${text.replace(/^([ \t]*):::/gm, '$1\\:::')}\n:::`;
-}
-
-/** What a document marks as not for players: all of it (a Kanka entry that is private, a note
- * whose frontmatter says `visibility: gm_only`), or passages of it (a `:::secret` or
- * `:::gmnote` block, or in a Markdown or text file an Obsidian `%%` or HTML comment: in an HTML
- * export a comment is the exporter's own). `open` is what players may be shown of a document that
- * keeps something, and null for one that keeps nothing. */
-function sourcePrivacy(
-	kanka: KankaDocument | null,
-	path: string,
-	source: string | undefined
-): { whole: boolean; open: string | null } {
-	if (kanka?.isPrivate) return { whole: true, open: '' };
-	const text = (source ?? '').replace(/\r\n?/g, '\n');
-	if (isWhollyHidden(text)) return { whole: true, open: '' };
-	const segments = splitSecretBlocks(text);
-	const comments = commentsIn(path);
-	if (segments.every((segment) => segment.kind === 'body') && text.search(comments) === -1) {
-		return { whole: false, open: null };
-	}
-	return { whole: false, open: stripSecretsForPlayers(text).replace(comments, '') };
-}
-
 /** Whether every sentence players would read of `body` is one the source shows openly. */
 function saysOnlyWhatIsOpen(body: string, open: string): boolean {
 	const shown = new Set(sentenceSpans(open).map((span) => sentenceKey(span.text)));
@@ -2020,7 +2388,8 @@ async function materializeOnce(
 	settle: (
 		db: Db,
 		proposals: number,
-		matched: NonNullable<CheckpointDocument['matched']>
+		matched: NonNullable<CheckpointDocument['matched']>,
+		recordAs?: string
 	) => Promise<void>
 ): Promise<MaterializeResult> {
 	const { db } = params;
@@ -2028,7 +2397,7 @@ async function materializeOnce(
 	const restated: [proposalId: string, evidence: unknown][] = [];
 	/** Re-asked under the lock: whether what is about to be written was said meanwhile. */
 	let moved: (tx: Db) => Promise<boolean> = async () => false;
-	const commit = (proposals: number, write: (tx: Db) => Promise<void>) =>
+	const commit = (proposals: number, write: (tx: Db) => Promise<void>, recordAs?: string) =>
 		db.transaction(async (handle) => {
 			const tx = handle as unknown as Db;
 			// One import of a world writes its cards at a time (LOR-2006).
@@ -2036,7 +2405,7 @@ async function materializeOnce(
 				sql`select pg_advisory_xact_lock(hashtext('import_cards'), hashtext(${params.universeId}))`
 			);
 			if (check && (await moved(tx))) throw new CardsMovedError();
-			await settle(tx, proposals, matchList(matches));
+			await settle(tx, proposals, matchList(matches), recordAs);
 			for (const [proposalId, evidence] of restated) await addTieEvidence(tx, proposalId, evidence);
 			await write(tx);
 		});
@@ -2171,6 +2540,20 @@ async function materializeOnce(
 	const namedByPage = (payload: EntityProposalPayload) =>
 		pageNames(payload.sourceRef.path).includes(normalizeForMatching(payload.name));
 	const pageIsAboutOne = proposedEntities.some(namedByPage);
+	/** Whether a page of this export other than `except` is titled by one of these names. */
+	const titledElsewhere = (names: ReadonlySet<string>, except: string) =>
+		params.documents.some(
+			({ sourcePath }) =>
+				sourcePath !== except &&
+				fileNames(sourcePath, undefined, titleOf(sourcePath)).some((name) => names.has(name))
+		);
+	/** Whether the sighting is of an entry with a page of its own, on another page (LOR-2011). */
+	const hasOwnPage = (entry: { name: string; aliases: string[] }, payload: EntityProposalPayload) =>
+		!namedByPage(payload) &&
+		titledElsewhere(
+			new Set([entry.name, ...entry.aliases].map(normalizeForMatching)),
+			payload.sourceRef.path
+		);
 	/** Whether this export gives the entry its text somewhere else: in another sighting of it
 	 * here, under the page's own name, or on another page of its own, one it was made from or one
 	 * titled by a name it goes by. */
@@ -2193,13 +2576,7 @@ async function materializeOnce(
 					other !== payload && namedByPage(other) && isIts(normalizeForMatching(other.name))
 			);
 		}
-		return (
-			madeFrom.length > 0 ||
-			params.documents.some(
-				({ sourcePath }) =>
-					sourcePath !== path && fileNames(sourcePath, undefined, titleOf(sourcePath)).some(isIts)
-			)
-		);
+		return madeFrom.length > 0 || titledElsewhere(goesBy, path);
 	};
 
 	// A Kanka export says what players may not see, and code holds to it (`kanka.ts`).
@@ -2443,15 +2820,24 @@ async function materializeOnce(
 				// `evidence.sourceRef` stays the first document's forever, which used to mean
 				// every document after the first was invisible to the next import's skip
 				// check and got re-processed on every run.
+				const into = [...pendingPool.candidates, ...identityCandidates].find(
+					(row) => row.id === decision.candidateId
+				)!;
+				const card = cards.find((one) => one.id === decision.candidateId);
+				// LOR-2011: a card another page made is the entry's own page's to write; what that
+				// other page said is asked about once every page is read.
+				const takesOver =
+					!parsing &&
+					!held.own &&
+					payload.sourceRef.ownsFile === true &&
+					card !== undefined &&
+					!card.ownsFile &&
+					card.path !== null &&
+					card.path !== payload.sourceRef.path;
 				const folded = await foldEntitySightingIntoPendingProposal(db, {
 					proposalId: decision.candidateId,
 					sourceSystem: params.sourceSystem,
-					names: withoutNumberedSiblings(
-						[...pendingPool.candidates, ...identityCandidates].find(
-							(row) => row.id === decision.candidateId
-						)!.name,
-						[payload.name, ...payload.aliases]
-					).filter(
+					names: withoutNumberedSiblings(into.name, [payload.name, ...payload.aliases]).filter(
 						// An entry players can read gets no name from a passage they cannot.
 						(name) => payload.summary || namedOpenly(held.shown ?? '', name)
 					),
@@ -2459,15 +2845,6 @@ async function materializeOnce(
 					sourceRef: payload.sourceRef,
 					contentHash,
 					jobId: params.dbJobId,
-					...(parsing || bare()
-						? {}
-						: {
-								later: {
-									body: held.body,
-									hidden: held.note,
-									gmOnly: held.gmOnly
-								}
-							}),
 					// Two names folded by rule may be wrong, so the card says what this page said of it
 					// (LOR-2002); under one name it keeps what it hides.
 					...(decision.outcome === 'identity' &&
@@ -2491,12 +2868,15 @@ async function materializeOnce(
 							}),
 					// The entry's own file, read after a file that only named it: what the GM
 					// wrote there is the entry's text, so it takes the place of the mention's.
-					...(held.own
+					...(held.own || takesOver
 						? {
 								own: {
 									type: payload.type,
 									body: held.body,
-									evidence: matchEvidence(documentId, payload, null, [], contentHash),
+									evidence: {
+										...matchEvidence(documentId, payload, null, [], contentHash),
+										ownText: held.body
+									},
 									...(held.gmOnly ? { visibility: 'gm_only' as const } : {})
 								}
 							}
@@ -2562,11 +2942,13 @@ async function materializeOnce(
 			const gmAlone = target?.visibility === 'gm_only';
 			// LOR-2004: the page is about something else, or the record of it is, and the entry's
 			// text comes from elsewhere. An entry the export says nothing else of takes it from here.
+			const ownPageElsewhere = !parsing && !!target?.body && hasOwnPage(target, payload);
 			const mentionOnly =
 				!parsing &&
 				!!target?.body &&
 				!namedByPage(payload) &&
 				(pageIsAboutOne ||
+					ownPageElsewhere ||
 					(byPath !== null &&
 						byPath.entityId !== decision.candidateId &&
 						pageNames(payload.sourceRef.path).includes(normalizeForMatching(byPath.name)))) &&
@@ -2961,21 +3343,29 @@ async function materializeOnce(
 		// and reading it from the job's own document list is what keeps them the same string
 		// if that ever stops being true. No path, no key the skip could ever match, so no row.
 		const [entityId] = [...declined.ontoEntityIds];
-		await commit(0, async (tx) => {
-			// No candidates means no `candidate`-kind endpoint can exist either (there is nothing
-			// for an index to point at), so the vocabulary queue is safe to drain with no plan.
-			await writeVocabularyProposals({ ...params, db: tx }, vocabularyWaiting, []);
-			if (sourcePath && entityId && declinedDocumentEarnsSourceRef(documentStatus, declined)) {
-				await recordEntitySourceRef(tx, {
-					entityId,
-					sourceSystem: params.sourceSystem,
-					externalId: sourceKey(params.sources, sourcePath),
-					sourceUrl: null,
-					contentHash,
-					lastImportJobId: params.dbJobId
-				});
-			}
-		});
+		const earned =
+			sourcePath && entityId && declinedDocumentEarnsSourceRef(documentStatus, declined);
+		// A page still to be asked about earns its record once it has been (LOR-2011).
+		const later = earned && asksStatements(params);
+		await commit(
+			0,
+			async (tx) => {
+				// No candidates means no `candidate`-kind endpoint can exist either (there is nothing
+				// for an index to point at), so the vocabulary queue is safe to drain with no plan.
+				await writeVocabularyProposals({ ...params, db: tx }, vocabularyWaiting, []);
+				if (earned && !later) {
+					await recordEntitySourceRef(tx, {
+						entityId,
+						sourceSystem: params.sourceSystem,
+						externalId: sourceKey(params.sources, sourcePath),
+						sourceUrl: null,
+						contentHash,
+						lastImportJobId: params.dbJobId
+					});
+				}
+			},
+			later ? entityId : undefined
+		);
 		return {
 			proposalsCreated: 0,
 			relationDrops: declined.relationDrops,

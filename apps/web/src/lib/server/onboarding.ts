@@ -39,6 +39,7 @@ import {
 	ImportQuotaExceededError,
 	InMemoryImageStore,
 	documentsForPlaybook,
+	importJobWorkLeft,
 	KANKA_KIND,
 	isOneNoteHtml,
 	isUnreadableUploadFormat,
@@ -1344,9 +1345,10 @@ export async function startImportRun(database: Db, job: ImportJobRow): Promise<v
 		// below what the estimate the GM agreed to implies. It used to be a flat five minutes
 		// here, one minute past what a fourteen-document job was quoted, which cancelled it
 		// mid-step with its proposals already emitted.
+		const work = importJobWorkLeft(job.checkpoint, documents);
 		const { timeoutMs } = deriveJobBudget(
 			await estimateAveragesFor(database, playbookId),
-			Math.max(0, documents.length - documentsSettled(job.checkpoint))
+			work.unread + work.unasked
 		);
 		const similarityContext = { userId, universeId: job.universeId };
 		const { driver, similarity, thresholds, embedRelationLabel } = byModel
@@ -1451,22 +1453,23 @@ export async function resumeEstimate(database: Db, job: ImportJobRow) {
 	return { playbookId, remaining, ...deriveJobBudget(averages, remaining) };
 }
 
-/** What is left of a job that stopped at its ceiling: how many documents no run has finished,
- * and the budget for them, estimated the way a new import is. Reads the upload. */
+/**
+ * What is left of a job that stopped at its ceiling: how many documents no run has finished, what
+ * reading those costs, estimated the way a new import is, and the budget for them and for the
+ * pages read and still to be asked what they say of other entries, which cost the GM nothing
+ * more (LOR-2011). Reads the upload.
+ */
 export async function resumePlan(database: Db, job: ImportJobRow) {
 	const playbookId = job.sourceType as KnownPlaybookId;
 	const reader = await openArtefact(job.artefactPath, { owner: job.createdBy ?? job.id });
 	const documents = await documentsForPlaybook(playbookId, reader).finally(() => reader.close());
-	const recorded = asRecord(asRecord(job.checkpoint)?.documents) ?? {};
-	const left = documents.filter((document) => {
-		const status = asRecord(recorded[document.id])?.status;
-		return status !== 'finished' && status !== 'skipped_unchanged';
-	});
+	const { unread, unasked } = importJobWorkLeft(job.checkpoint, documents);
 	const averages = await estimateAveragesFor(database, playbookId);
 	return {
 		playbookId,
-		remaining: left.length,
-		...deriveJobBudget(averages, left.length)
+		remaining: unread,
+		estimate: deriveJobBudget(averages, unread).estimate,
+		budgetCredits: deriveJobBudget(averages, unread + unasked).budgetCredits
 	};
 }
 

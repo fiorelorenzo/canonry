@@ -35,7 +35,7 @@ import {
 	IMPORT_LEASE_MS,
 	MAX_IMPORT_RESTARTS
 } from './import-queue.ts';
-import { cancelImportRun, runningImports, storeUpload } from './onboarding.ts';
+import { cancelImportRun, resumePlan, runningImports, storeUpload } from './onboarding.ts';
 import { testDatabaseUrl } from '../../test-database-url.ts';
 
 const held = vi.hoisted(() => ({ db: undefined as unknown, root: '' }));
@@ -468,5 +468,25 @@ describe('a job continued from its ceiling', () => {
 			status: 'stopped_at_ceiling',
 			outcomeNote: JSON.stringify({ v: 1, kind: 'no_credits' })
 		});
+	});
+});
+
+describe('what continuing a job costs', () => {
+	it('budgets the pages still to be asked about, and charges nothing for them', async () => {
+		const who = await account(true);
+		const { tempId } = await storeUpload(
+			new TextEncoder().encode('# Mill Row\n\nA street of mills.\n'),
+			'mill-row.md',
+			who.userId
+		);
+		const job = await queued(who, {
+			sourceType: 'generic',
+			playbook: 'generic',
+			artefactPath: path.join(held.root, `${tempId}.upload`),
+			checkpoint: { documents: { 'doc-1': { status: 'finished', unasked: {} } } }
+		});
+		const plan = await resumePlan(db, job);
+		expect(plan).toMatchObject({ remaining: 0, estimate: { estimatedCredits: 0 } });
+		expect(plan.budgetCredits).toBeGreaterThan(0);
 	});
 });

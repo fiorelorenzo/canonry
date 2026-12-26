@@ -84,6 +84,10 @@ export type OutcomeNotePayload = (
 	skippedImages?: OutcomeNoteSkippedImages;
 	embeds?: OutcomeNoteLeftOut;
 	tooLong?: OutcomeNoteLeftOut;
+	/** Pages too long to be looked at whole for what they say of other entries (LOR-2011). */
+	cutPages?: OutcomeNoteLeftOut;
+	/** Pages naming more entries than one page is asked about. */
+	crowdedPages?: OutcomeNoteLeftOut;
 };
 
 export type ParsedOutcomeNote = OutcomeNotePayload | { kind: 'legacy'; text: string } | null;

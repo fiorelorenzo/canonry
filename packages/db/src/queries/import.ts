@@ -1280,6 +1280,7 @@ export async function refreshImportCard(db: Db, input: RefreshImportCardInput): 
 				evidence: {
 					...evidence,
 					...(added === null ? {} : { ownText }),
+					...(before.additions ? { additions: before.additions } : {}),
 					// Why it was filed, and what it asks, stay.
 					reason: before.reason,
 					ambiguousCandidateIds: before.ambiguousCandidateIds,
@@ -1313,7 +1314,12 @@ export async function pendingImportUpdate(
 				eq(proposal.outcome, 'pending'),
 				eq(proposal.targetEntityId, input.entityId),
 				ne(proposalPlan.importJobId, input.jobId),
-				sql`coalesce(${proposal.evidence}->'sourceRef'->>'externalId', ${proposal.evidence}->'sourceRef'->>'path') = ${input.key}`
+				// This page's update, or one that only holds what other pages add, which this
+				// page's words go before (LOR-2011).
+				or(
+					sql`coalesce(${proposal.evidence}->'sourceRef'->>'externalId', ${proposal.evidence}->'sourceRef'->>'path') = ${input.key}`,
+					sql`${proposal.evidence}->'reason'->>'code' = 'addition'`
+				)
 			)
 		)
 		.orderBy(desc(proposal.createdAt))
@@ -1326,7 +1332,7 @@ export async function pendingImportUpdate(
 export async function refreshImportUpdate(
 	db: Db,
 	proposalId: string,
-	next: { patch: unknown; evidence: Record<string, unknown>; rationale: string } | null
+	rewrite: { patch: unknown; evidence: Record<string, unknown>; rationale: string } | null
 ): Promise<boolean> {
 	return db.transaction(async (tx) => {
 		const [existing] = await tx
@@ -1336,6 +1342,28 @@ export async function refreshImportUpdate(
 			.for('update')
 			.limit(1);
 		if (!existing || existing.outcome !== 'pending') return false;
+		// What other pages were found to add stays, whatever the entry's page says now.
+		const additions = additionsOf(existing.evidence);
+		let next = rewrite;
+		if (additions.length > 0) {
+			const drafted = existing.patch as { before?: string; after?: string };
+			const patch = (rewrite?.patch ?? { ...drafted, after: undefined }) as typeof drafted;
+			const body = patch.after ?? patch.before ?? '';
+			const after = [
+				body,
+				...additions.map((one) => one.text).filter((text) => !body.includes(text))
+			]
+				.filter(Boolean)
+				.join('\n\n');
+			next = {
+				patch: { ...patch, after },
+				evidence: {
+					...(rewrite?.evidence ?? (existing.evidence as Record<string, unknown>)),
+					additions
+				},
+				rationale: rewrite?.rationale ?? existing.rationale
+			};
+		}
 		if (!next) {
 			await tx
 				.update(proposal)
@@ -1500,9 +1528,6 @@ export interface FoldEntitySightingInput {
 	sourceSystem?: string;
 	/** Those of `names` that only passages players never see state. */
 	hiddenNames?: string[];
-	/** What this page says of the entry, when it says more than its name (LOR-2006). Onto a card
-	 * an earlier job filed it is added, since that page is not read again. */
-	later?: { body: string; hidden: string; gmOnly: boolean };
 	/** The running job: a card another job filed says it was updated when this changes it. */
 	jobId?: string;
 }
@@ -1517,6 +1542,13 @@ interface FoldedSourceRef {
 	contentHash: string;
 	sourceSystem?: string;
 }
+
+/** `body` without one passage that was added to it. */
+const withoutText = (body: string, text: string) =>
+	body
+		.replace(text, '')
+		.replace(/\n{3,}/g, '\n\n')
+		.trim();
 
 /** The key re-imports know a folded file by. */
 const sourceKeyOf = (source: FoldedSourceRef) =>
@@ -1619,10 +1651,13 @@ export async function foldEntitySightingIntoPendingProposal(
 				: undefined;
 		// The entry's own file replaces a mention's text, and keeps what other files hid of it.
 		const kept = replacing
-			? splitSecretBlocks(patch.body)
-					.filter((segment) => segment.kind !== 'body')
-					.map((segment) => `:::${segment.kind}\n${segment.text}\n:::`)
-					.filter((block) => !replacing.body.includes(block))
+			? [
+					...splitSecretBlocks(patch.body)
+						.filter((segment) => segment.kind !== 'body')
+						.map((segment) => `:::${segment.kind}\n${segment.text}\n:::`),
+					// What other pages were found to add stays too.
+					...additionsOf(existing.evidence).map((one) => one.text)
+				].filter((block) => !replacing.body.includes(block))
 			: [];
 		const own: FoldEntitySightingInput['own'] = open
 			? { type: open.type, body: `${open.body}\n\n${patch.body}`, evidence: open.evidence }
@@ -1636,16 +1671,18 @@ export async function foldEntitySightingIntoPendingProposal(
 						.limit(1)
 				: [];
 		const fromLater = plan !== undefined && plan.jobId !== input.jobId;
-		// What players may not read does not go open onto a card they would.
-		const later =
-			input.later && fromLater && !own
-				? input.later.gmOnly && patch.visibility !== 'gm_only'
-					? input.later.hidden
-					: input.later.body
-				: null;
-		const added = [...new Set([shown && !open ? shown.body : null, input.note, later])].filter(
-			(text): text is string => typeof text === 'string' && !patch.body.includes(text)
+		// What this file had noted before gives way to what it says now, a changed page's old
+		// words and the ones it has hidden since included.
+		const notes = { ...(evidenceBase.notes as Record<string, string> | undefined) };
+		const file = sourceKeyOf(folding);
+		const previous = notes[file];
+		const stale = previous !== undefined && previous !== input.note;
+		const base = stale ? withoutText(patch.body, previous) : patch.body;
+		const added = [shown && !open ? shown.body : null, input.note].filter(
+			(text): text is string => typeof text === 'string' && !base.includes(text)
 		);
+		if (input.note) notes[file] = input.note;
+		else delete notes[file];
 		const newlyHidden = additions.filter((name) => input.hiddenNames?.includes(name));
 		// What the card was told only by hidden passages stays marked, however it is rewritten.
 		const marked = [
@@ -1653,8 +1690,11 @@ export async function foldEntitySightingIntoPendingProposal(
 			...newlyHidden
 		];
 		const hidden = marked.length > 0 ? { hiddenAliases: marked } : {};
-		const noted = added.length > 0 ? [patch.body, ...added].filter(Boolean).join('\n\n') : null;
-		if (additions.length === 0 && alreadyRecorded && !own && !noted) return true;
+		const noted =
+			added.length > 0 || base !== patch.body
+				? [base, ...added].filter(Boolean).join('\n\n')
+				: null;
+		if (additions.length === 0 && alreadyRecorded && !own && noted === null) return true;
 
 		const names = [...rawAliasesOf(existing.patch), ...additions];
 		const aliased = open
@@ -1668,7 +1708,8 @@ export async function foldEntitySightingIntoPendingProposal(
 
 		const rewritten = own !== undefined || aliased !== undefined || noted !== null;
 		const marks = {
-			...(fromLater && (own || noted) ? { refreshed: true } : {}),
+			...(fromLater && (own || noted !== null) ? { refreshed: true } : {}),
+			...(input.note || stale ? { notes } : {}),
 			version: cardVersion(evidenceBase) + (rewritten ? 1 : 0)
 		};
 		await tx
@@ -1689,6 +1730,7 @@ export async function foldEntitySightingIntoPendingProposal(
 								// The page's own words, apart from what the card holds beside them.
 								ownText: (open ?? replacing)!.body,
 								...marks,
+								...(evidenceBase.additions ? { additions: evidenceBase.additions } : {}),
 								// What the card says of it, now of the entry's own file.
 								reason: evidenceBase.reason,
 								...hidden,
@@ -1705,11 +1747,11 @@ export async function foldEntitySightingIntoPendingProposal(
 						}
 					: {
 							patch:
-								aliased || noted
+								aliased || noted !== null
 									? {
 											...(existing.patch as Record<string, unknown>),
 											...(aliased ? { aliases: aliased } : {}),
-											...(noted ? { body: noted } : {})
+											...(noted !== null ? { body: noted } : {})
 										}
 									: existing.patch,
 							evidence: alreadyRecorded
@@ -1885,12 +1927,16 @@ export interface FileRead {
 	hash: string;
 	/** An entry proposed from that reading was accepted. */
 	accepted: boolean;
+	/** The latest job to hold the file has not yet asked what it says of other entries
+	 * (LOR-2011): a later one asks it without reading it again. */
+	unasked?: { recordAs?: string };
 }
 
 /** What earlier jobs of this world and playbook read to the end, by the key re-imports know each
  * file by (its path, or the export's own id). A file that left no `entity_source_ref` to be
  * skipped by (an empty note, one that only states ties, one whose cards were turned down) is
- * known here. */
+ * known here. A job that only took over what another still owed of an unchanged file
+ * (`skipped_unchanged`, with its key) says whether that is still owed. */
 export async function filesReadInFull(
 	db: Db,
 	input: { universeId: string; playbook: string; jobId: string }
@@ -1907,12 +1953,16 @@ export async function filesReadInFull(
 		)
 		.orderBy(desc(importJob.createdAt));
 	const latest = new Map<string, { hash: string; reading: string }>();
+	const owed = new Map<string, FileRead['unasked']>();
 	for (const job of jobs) {
 		const documents =
 			(job.checkpoint as { documents?: Record<string, Record<string, unknown>> } | null)
 				?.documents ?? {};
-		for (const [documentId, { status, key, hash }] of Object.entries(documents)) {
-			if (status !== 'finished' || typeof key !== 'string' || typeof hash !== 'string') continue;
+		for (const [documentId, { status, key, hash, unasked }] of Object.entries(documents)) {
+			if (typeof key !== 'string' || typeof hash !== 'string') continue;
+			if (status !== 'finished' && status !== 'skipped_unchanged') continue;
+			if (!owed.has(key)) owed.set(key, unasked as FileRead['unasked']);
+			if (status !== 'finished') continue;
 			if (!latest.has(key)) latest.set(key, { hash, reading: `${job.id} ${documentId}` });
 		}
 	}
@@ -1940,7 +1990,10 @@ export async function filesReadInFull(
 		})
 	);
 	return new Map(
-		[...latest].map(([key, { hash, reading }]) => [key, { hash, accepted: accepted.has(reading) }])
+		[...latest].map(([key, { hash, reading }]) => {
+			const unasked = owed.get(key);
+			return [key, { hash, accepted: accepted.has(reading), ...(unasked ? { unasked } : {}) }];
+		})
 	);
 }
 
@@ -3341,4 +3394,338 @@ export async function acceptAnyImportProposal(
 		return result.proposal;
 	}
 	return acceptImportProposal(db, input);
+}
+
+// ---------------------------------------------------------------------------
+// LOR-2011: what a page says about an entry that has its own page, and neither that page nor the
+// entry says. It reaches the GM as the page's own sentences, on the entry's waiting card or as an
+// update of it: nothing is written without an accept, and nothing the entry says is replaced.
+// ---------------------------------------------------------------------------
+
+/** Who a page says something of: a card for a new entry, or an entry. */
+export type AdditionTarget = { card: string } | { entity: string };
+
+export interface Addition {
+	path: string;
+	/** What re-imports follow the page by: its path, or the export's own id. */
+	key: string;
+	sentences: string[];
+	/** As the entry's text holds them: what a rewrite of the card puts back. */
+	text: string;
+	/** What the import that found them calls its source. */
+	source: string;
+}
+
+export interface AdditionSubject {
+	name: string;
+	aliases: string[];
+	/** Everything already known or already put to the GM of it: its text, what waits to be
+	 * added, and what the GM turned down. */
+	texts: string[];
+}
+
+const additionsOf = (evidence: unknown): Addition[] =>
+	(evidence as { additions?: Addition[] } | null)?.additions ?? [];
+
+type AdditionEntry = Pick<
+	typeof entity.$inferSelect,
+	'id' | 'name' | 'aliases' | 'body' | 'visibility'
+>;
+
+/** The card while it waits, or the entry it has become. Null once it was turned down. */
+async function additionHolder(
+	db: Queryable,
+	universeId: string,
+	target: AdditionTarget
+): Promise<
+	| { card: ProposalRow; patch: ReturnType<typeof readEntityCreatePatch>; entry?: undefined }
+	| { entry: AdditionEntry; card?: undefined }
+	| null
+> {
+	let entityId = 'entity' in target ? target.entity : null;
+	if ('card' in target) {
+		const [row] = await db
+			.select()
+			.from(proposal)
+			.where(and(eq(proposal.id, target.card), eq(proposal.universeId, universeId)))
+			.for('update')
+			.limit(1);
+		if (!row) return null;
+		if (row.outcome === 'pending') return { card: row, patch: readEntityCreatePatch(row.patch) };
+		const [made] = row.appliedRevisionId
+			? await db
+					.select({ entityId: revision.entityId })
+					.from(revision)
+					.where(eq(revision.id, row.appliedRevisionId))
+					.limit(1)
+			: [];
+		entityId = made?.entityId ?? null;
+	}
+	if (!entityId) return null;
+	const [row] = await db
+		.select({
+			id: entity.id,
+			name: entity.name,
+			aliases: entity.aliases,
+			body: entity.body,
+			visibility: entity.visibility
+		})
+		.from(entity)
+		.where(and(eq(entity.id, entityId), eq(entity.universeId, universeId)))
+		.limit(1);
+	return row ? { entry: row } : null;
+}
+
+/**
+ * LOR-2011: goes over what pages added to the waiting cards. `change` answers the addition as it
+ * stands (kept), another (the page was renamed: it takes its place) or null (taken off, before the
+ * page is asked about again). An update that only held sentences taken off is withdrawn.
+ */
+export async function rewriteAdditions(
+	db: Db,
+	universeId: string,
+	change: (addition: Addition) => Addition | null
+): Promise<void> {
+	await db.transaction(async (tx) => {
+		const rows = await tx
+			.select()
+			.from(proposal)
+			.where(
+				and(
+					eq(proposal.universeId, universeId),
+					eq(proposal.trigger, 'import'),
+					eq(proposal.outcome, 'pending'),
+					sql`jsonb_exists(${proposal.evidence}, 'additions')`
+				)
+			)
+			.for('update');
+		for (const row of rows) {
+			const changes = additionsOf(row.evidence).map((was) => ({ was, now: change(was) }));
+			if (changes.every(({ was, now }) => was === now)) continue;
+			const kept = changes.flatMap(({ now }) => (now ? [now] : []));
+			const patch = row.patch as { body?: string; after?: string; before?: string };
+			const field = row.kind === 'update' ? 'after' : 'body';
+			const body = changes.reduce(
+				(text, { was, now }) =>
+					was === now
+						? text
+						: now
+							? text.replace(was.text, () => now.text)
+							: withoutText(text, was.text),
+				patch[field] ?? ''
+			);
+			const evidence = row.evidence as { reason?: { code?: string } };
+			const empty =
+				evidence.reason?.code === 'addition' && kept.length === 0 && body === patch.before;
+			await tx
+				.update(proposal)
+				.set({
+					patch: { ...patch, [field]: body },
+					evidence: { ...evidence, additions: kept, version: cardVersion(evidence) + 1 },
+					...(empty
+						? {
+								outcome: 'superseded' as const,
+								rejectReason: SOURCE_CHANGED,
+								decidedAt: new Date()
+							}
+						: {})
+				})
+				.where(eq(proposal.id, row.id));
+		}
+	});
+}
+
+/** The updates of an entry that imports filed: those waiting, newest first, and turned down. */
+function importUpdatesOf(db: Queryable, universeId: string, entityId: string) {
+	return db
+		.select()
+		.from(proposal)
+		.where(
+			and(
+				eq(proposal.universeId, universeId),
+				eq(proposal.trigger, 'import'),
+				eq(proposal.kind, 'update'),
+				eq(proposal.targetEntityId, entityId),
+				inArray(proposal.outcome, ['pending', 'rejected'])
+			)
+		)
+		.orderBy(desc(proposal.createdAt));
+}
+
+/** Who a page could say something of: an entry, or a card for a new one an import left waiting,
+ * with the job that filed it and the page it was made from. */
+export interface PossibleSubject {
+	target: AdditionTarget;
+	name: string;
+	aliases: string[];
+	card?: { jobId: string | null; path: string | null };
+}
+
+export async function additionSubjects(db: Db, universeId: string): Promise<PossibleSubject[]> {
+	const [entries, cards] = await Promise.all([
+		db
+			.select({ id: entity.id, name: entity.name, aliases: entity.aliases })
+			.from(entity)
+			.where(eq(entity.universeId, universeId))
+			.orderBy(entity.slug),
+		db
+			.select({
+				id: proposal.id,
+				patch: proposal.patch,
+				jobId: proposalPlan.importJobId,
+				path: sql<string | null>`${proposal.evidence}->'sourceRef'->>'path'`
+			})
+			.from(proposal)
+			.leftJoin(proposalPlan, eq(proposalPlan.id, proposal.planId))
+			.where(
+				and(
+					eq(proposal.universeId, universeId),
+					eq(proposal.trigger, 'import'),
+					eq(proposal.outcome, 'pending'),
+					inArray(proposal.kind, ['create', 'draft_entity'])
+				)
+			)
+			.orderBy(proposal.createdAt, proposal.rank)
+	]);
+	return [
+		...entries.map(({ id, name, aliases }) => ({
+			target: { entity: id },
+			name,
+			aliases: aliasTexts(aliases)
+		})),
+		...cards.map(({ id, patch, jobId, path }) => {
+			const card = readEntityCreatePatch(patch);
+			return {
+				target: { card: id },
+				name: card.name,
+				aliases: aliasTexts(card.aliases),
+				card: { jobId, path }
+			};
+		})
+	];
+}
+
+export async function additionSubject(
+	db: Db,
+	universeId: string,
+	target: AdditionTarget
+): Promise<AdditionSubject | null> {
+	const holder = await additionHolder(db, universeId, target);
+	if (!holder) return null;
+	if (holder.card) {
+		const { patch, card } = holder;
+		return {
+			name: patch.name,
+			aliases: aliasTexts(patch.aliases),
+			texts: [patch.body, ...additionsOf(card.evidence).flatMap((one) => one.sentences)]
+		};
+	}
+	const updates = await importUpdatesOf(db, universeId, holder.entry.id);
+	return {
+		name: holder.entry.name,
+		aliases: aliasTexts(holder.entry.aliases),
+		texts: [
+			holder.entry.body,
+			...updates.flatMap((row) => [
+				...(row.outcome === 'pending' ? [(row.patch as { after?: string }).after ?? ''] : []),
+				...additionsOf(row.evidence).flatMap((one) => one.sentences)
+			])
+		]
+	};
+}
+
+export interface AddStatementsInput {
+	universeId: string;
+	importJobId: string;
+	target: AdditionTarget;
+	addition: Addition;
+	/** For a new update card: the rest of its evidence, its reason and the playbook. */
+	evidence: Record<string, unknown>;
+	rationale: string;
+	modelId: string;
+	locale: string;
+}
+
+/** Puts `addition` to the GM: on the entry's waiting card or update, else as an update of its
+ * own, drafted against what the entry says now. `created` says a new card was filed. */
+export async function addStatements(
+	db: Db,
+	input: AddStatementsInput
+): Promise<{ created: boolean }> {
+	return db.transaction(async (handle) => {
+		const tx = handle as unknown as Db;
+		await tx.execute(
+			sql`select pg_advisory_xact_lock(hashtext('import_cards'), hashtext(${input.universeId}))`
+		);
+		const holder = await additionHolder(tx, input.universeId, input.target);
+		if (!holder) return { created: false };
+		const append = (body: string) => [body, input.addition.text].filter(Boolean).join('\n\n');
+		const withAddition = (evidence: unknown) => ({
+			...(evidence as Record<string, unknown>),
+			additions: [...additionsOf(evidence), input.addition],
+			version: cardVersion(evidence) + 1
+		});
+		if (holder.card) {
+			await tx
+				.update(proposal)
+				.set({
+					patch: {
+						...(holder.card.patch as Record<string, unknown>),
+						body: append(holder.patch.body)
+					},
+					evidence: withAddition(holder.card.evidence)
+				})
+				.where(eq(proposal.id, holder.card.id));
+			return { created: false };
+		}
+		const { entry } = holder;
+		const waiting = (await importUpdatesOf(tx, input.universeId, entry.id)).find(
+			(row) => row.outcome === 'pending'
+		);
+		if (waiting) {
+			const patch = waiting.patch as { after?: string };
+			await tx
+				.update(proposal)
+				.set({
+					patch: { ...patch, after: append(patch.after ?? entry.body) },
+					evidence: withAddition(waiting.evidence)
+				})
+				.where(eq(proposal.id, waiting.id));
+			return { created: false };
+		}
+		const { proposals } = await createProposalPlan(tx, {
+			universeId: input.universeId,
+			trigger: 'import',
+			importJobId: input.importJobId,
+			summary: `Import: what "${input.addition.path}" adds to "${entry.name}".`,
+			candidateCap: 1,
+			estimatedCredits: 0,
+			candidates: [
+				{
+					kind: 'update',
+					targetEntityId: entry.id,
+					rationale: input.rationale,
+					// A card filed for this alone has not changed since it was filed.
+					evidence: { ...input.evidence, additions: [input.addition] },
+					rank: 0
+				}
+			],
+			locale: input.locale
+		});
+		await recordProposalDiff(tx, {
+			proposalId: proposals[0]!.id,
+			patch: {
+				before: entry.body,
+				beforeName: entry.name,
+				beforeAliases: aliasTexts(entry.aliases),
+				name: entry.name,
+				aliases: entry.aliases,
+				after: append(entry.body)
+			},
+			provider: 'import',
+			modelId: input.modelId,
+			credits: 0
+		});
+		return { created: true };
+	});
 }

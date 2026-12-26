@@ -1883,6 +1883,8 @@ export interface Messages {
 			generationOff: (documents: number, proposals: number) => string;
 			embeds: (path: string, count: number) => string;
 			tooLong: (path: string, count: number) => string;
+			cutPages: (path: string, count: number) => string;
+			crowdedPages: (path: string, count: number) => string;
 			offenderReason: Record<
 				Exclude<OutcomeNoteOffenderReason, 'model_call_failed' | 'loop_guard' | 'other'>,
 				string

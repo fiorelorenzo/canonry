@@ -227,7 +227,7 @@ export const TYPED_NAME_RATIONALE: Record<Locale, (entry: string) => string> = {
  * imported into the world before; `conflict` is SPEC.md §6.4's, the file and the entry both changed;
  * `hiddenTie` is a tie read from a passage players do not see. */
 export type ImportReason =
-	| { code: 'extracted' | 'conflict' | 'hiddenTie' }
+	| { code: 'extracted' | 'conflict' | 'hiddenTie' | 'addition' }
 	| { code: 'matched' | 'tie'; again: boolean }
 	| { code: 'ambiguous'; count: number };
 
@@ -253,6 +253,10 @@ export function importRationale(reason: ImportReason, path: string, locale: Loca
 			return it
 				? `Importato da "${path}": corrisponde a una voce già esistente.`
 				: `Imported from "${path}" - matched an existing entity.`;
+		case 'addition':
+			return it
+				? `"${path}" dice di questa voce qualcosa che la voce non dice.`
+				: `"${path}" says something about this entry that it does not say yet.`;
 		case 'conflict':
 			return it
 				? `"${path}" è cambiato, e anche questa voce dopo l’importazione. Accettando, il testo del file sostituisce quello della voce.`
@@ -273,14 +277,25 @@ const REFRESHED: Record<Locale, string> = {
 	it: 'Un’importazione successiva ha aggiornato questa scheda.'
 };
 
+/** What another page adds to a card, in its own words (LOR-2011). */
+function additionLine(path: string, sentences: string[], locale: Locale): string {
+	const said = sentences.join(' ');
+	return locale === 'it' ? `"${path}" dice anche: "${said}"` : `"${path}" also says: "${said}"`;
+}
+
 /** The reason of an import proposal in the reader's language, or null for any other proposal. */
 export function importRationaleOf(evidence: unknown, locale: Locale): string | null {
-	const { reason, sourceRef, refreshed } = (evidence ?? {}) as {
+	const { reason, sourceRef, refreshed, additions } = (evidence ?? {}) as {
 		reason?: ImportReason;
 		sourceRef?: { path?: unknown };
 		refreshed?: boolean;
+		additions?: { path: string; sentences: string[] }[];
 	};
 	if (!reason || typeof sourceRef?.path !== 'string') return null;
 	const said = importRationale(reason, sourceRef.path, locale);
-	return refreshed ? `${said} ${REFRESHED[locale]}` : said;
+	return [
+		said,
+		...(refreshed ? [REFRESHED[locale]] : []),
+		...(additions ?? []).map(({ path, sentences }) => additionLine(path, sentences, locale))
+	].join(' ');
 }

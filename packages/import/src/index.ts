@@ -255,6 +255,7 @@ export {
 	isRelationTypeProposalKind,
 	ImportQuotaExceededError,
 	importJobMatches,
+	importJobWorkLeft,
 	type ImportMatchOutcome,
 	type ImportNoteMatch,
 	type ImportEstimate,
