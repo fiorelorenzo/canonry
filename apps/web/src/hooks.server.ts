@@ -46,7 +46,7 @@ import { withSecurityHeaders } from '#lib/server/security-headers.ts';
 import { withinBodyLimit } from '#lib/server/body-limit.ts';
 import { auth } from '#lib/server/auth.ts';
 import { requireProductionOrigin } from '#lib/server/require-origin.ts';
-import { startCanonSaveJobWorker } from '#lib/server/jobs/index.ts';
+import { startCanonSaveJobWorker, startPreparationWorker } from '#lib/server/jobs/index.ts';
 import { db } from '#lib/server/db.ts';
 import { LOCALE_COOKIE } from '#lib/i18n/index.ts';
 import { isPublicReaderPath } from '#lib/publicSurface.ts';
@@ -67,7 +67,10 @@ import { env } from '#lib/server/runtime-env.ts';
 import { isMailTransportConfigured } from '#lib/server/mail/transport.ts';
 import { guardMailSendingRequest, mailSendingAuthPaths } from '#lib/server/mail/send-guard.ts';
 
-if (!building) startCanonSaveJobWorker();
+if (!building) {
+	startCanonSaveJobWorker();
+	startPreparationWorker();
+}
 
 /** Runs as the built server starts, before it listens, so a throw here ends the process. */
 export const init: ServerInit = () => {

@@ -22,6 +22,7 @@
 	import InstantSearch from '#lib/components/table/InstantSearch.svelte';
 	import NpcDraft from '#lib/components/table/NpcDraft.svelte';
 	import PlaceHeader from '#lib/components/table/PlaceHeader.svelte';
+	import PreparedCharacter from '#lib/components/table/PreparedCharacter.svelte';
 	import QuickNoteForm from '#lib/components/table/QuickNoteForm.svelte';
 	import WhoIsHere from '#lib/components/table/WhoIsHere.svelte';
 	import {
@@ -118,6 +119,8 @@
 		const live = message.id > loadedUpTo;
 		if (message.type === 'context') {
 			// Someone moved the party: the place, the people and the sound all follow.
+			if (live) void refreshAll();
+		} else if (message.type === 'prepared') {
 			if (live) void refreshAll();
 		} else if (message.type === 'quick-action') {
 			const payload = message.data as {
@@ -412,6 +415,9 @@
 									? (data.placeBrief.text ?? t.brief.missing)
 									: t.brief.missing}
 							</p>
+							{#if data.placeBrief?.status === 'ready' && data.placeBrief.text}
+								<Badge variant="lore" class="mt-1">{t.brief.prepared}</Badge>
+							{/if}
 						{/if}
 						{#if data.placeBrief?.status === 'ready' && data.placeBrief.stale}
 							<p class="mt-1 text-meta text-muted">{t.brief.mayBeOutdated}</p>
@@ -470,7 +476,18 @@
 						<h2 id="table-arrivals-heading" class="mb-2 font-display text-title text-ink">
 							{t.arrivals.heading}
 						</h2>
-						{#if arrivals.length === 0}
+						{#if data.preparedCharacterId}
+							<div class="mb-2">
+								{#key data.preparedCharacterId}
+									<PreparedCharacter
+										place={context.placeName ?? ''}
+										universeSlug={data.universeSlug}
+										locale={data.locale}
+									/>
+								{/key}
+							</div>
+						{/if}
+						{#if arrivals.length === 0 && !data.preparedCharacterId}
 							<p class="text-body text-muted">{t.arrivals.empty}</p>
 						{:else}
 							<ul class="flex flex-col gap-2" aria-live="polite">

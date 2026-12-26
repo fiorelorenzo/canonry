@@ -1,6 +1,7 @@
 /**
- * LOR-1985: "+ NPC here" pressed twice at once on prep budget for one draft calls the model
- * once and charges once. The other tap leaves the scaffold, which costs nothing.
+ * LOR-1985, LOR-2014: "+ NPC here" pressed twice at once on a balance that covers one draft calls
+ * the model once and charges the balance once, never the preparation line. The other tap leaves
+ * the scaffold, which costs nothing.
  */
 import { randomUUID } from 'node:crypto';
 import { closeDb, createDb, eq, getBalance, type Db } from '@canonry/db';
@@ -24,7 +25,7 @@ const DATABASE_URL =
 
 const unique = (prefix: string) => `${prefix}-${randomUUID().slice(0, 8)}`;
 
-describe('the NPC quick action on a nearly spent prep budget', () => {
+describe('the NPC quick action on a nearly spent balance', () => {
 	let db: Db;
 
 	beforeAll(async () => {
@@ -66,10 +67,10 @@ describe('the NPC quick action on a nearly spent prep budget', () => {
 			})
 			.returning();
 		const before = await getBalance(db, gm!.id);
-		// One draft's worth of prep, over the tenth that drafts leave to text.
+		// One draft's worth of credits, and a preparation line with nothing left in it.
 		await db
 			.update(userBilling)
-			.set({ warmBudgetCredits: 10, warmBudgetSpent: 8 })
+			.set({ subscriptionCredits: 1, purchasedCredits: 0, warmBudgetSpent: 50 })
 			.where(eq(userBilling.userId, gm!.id));
 
 		let calls = 0;
@@ -116,8 +117,8 @@ describe('the NPC quick action on a nearly spent prep budget', () => {
 		expect(taps.map((result) => result.drafted).toSorted()).toEqual(['model', 'scaffold']);
 		expect(calls).toBe(1);
 		const after = await getBalance(db, gm!.id);
-		expect(after.totalCredits).toBe(before.totalCredits - 1);
-		expect(after.warmBudgetSpent).toBe(9);
+		expect(before.totalCredits).toBeGreaterThan(0);
+		expect([after.totalCredits, after.warmBudgetSpent]).toEqual([0, 50]);
 		expect(await db.select().from(creditHold).where(eq(creditHold.userId, gm!.id))).toEqual([]);
 	});
 });

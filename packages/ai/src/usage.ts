@@ -196,6 +196,9 @@ export interface WithUsageOptions<T> {
 	 * failure while still capturing latency and the error name.
 	 */
 	extractUsageOnError?: (error: unknown) => Partial<UsageCounts>;
+	/** The call is one nobody pressed a button for (LOR-2014, preparation ahead of play): it goes
+	 * out on Canonry's credential whatever keys the account saved, and stays attributed to it. */
+	onOurKey?: boolean;
 	/** The signal `fn` was given. A call its caller dropped is no failure and `model_call` has no
 	 * column to say so, so it is logged as `aborted` and leaves no row. */
 	signal?: AbortSignal | undefined;
@@ -235,7 +238,7 @@ export async function withUsage<T>(
 				if (meta.userId) await previewCharge(db, meta.userId, priceCredits);
 			}
 		};
-		const result = await runForAccount(db, meta.userId, used, fn, calls);
+		const result = await runForAccount(db, options.onOurKey ? null : meta.userId, used, fn, calls);
 		const latencyMs = Math.round(performance.now() - startedAt);
 		const usage = normalizeUsage(options.extractUsage(result));
 		const credits = price();

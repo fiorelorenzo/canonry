@@ -95,6 +95,15 @@ export interface SessionRef extends EntityRef {
 	ordinal: number | null;
 }
 
+/** The character drafted ahead for the declared place, waiting for the GM (LOR-2014). */
+export interface PreparedDraft {
+	proposalId: string;
+	name: string;
+	body: string;
+	/** The sentence of the place's entry it stands on. */
+	quote: string;
+}
+
 export interface ProposalSummary {
 	proposalId: string;
 	kind?: ProposalKind;

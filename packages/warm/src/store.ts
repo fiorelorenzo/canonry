@@ -21,7 +21,8 @@ import {
 	latestRevisionIds,
 	markStale,
 	putArtifact,
-	recordConsumption,
+	restoreArtifact,
+	uniqueEntitySlug,
 	type Db,
 	type WarmArtifactRow
 } from '@canonry/db';
@@ -53,7 +54,7 @@ export interface WarmCandidate {
 	/** SPEC.md §17 rule two (issue #123): the interface locale of whoever (or whatever
 	 * schedule) triggered this candidate - `rationale`, and any other speech a generator
 	 * writes about the candidate rather than into it, follows this. Threaded from the
-	 * trigger that built the candidate (triggers.ts, which always sets it), never read
+	 * caller that built the candidate (prepare.ts always sets it), never read
 	 * from a global. Optional only so an external constructor (a hand-built candidate, an
 	 * old fixture) does not fail to compile over it - `createDraftEntityProposal` below
 	 * falls back to `DEFAULT_LOCALE` when it is missing, never to a guess. */
@@ -139,7 +140,8 @@ export interface RegenerateResult {
 	proposal?: ProposalRow;
 }
 
-async function createDraftEntityProposal(
+/** Files a model-drafted entry as a pending proposal, never an entry (guardrail 1). */
+export async function createDraftEntityProposal(
 	db: Db,
 	candidate: WarmCandidate,
 	draft: DraftEntityPayload
@@ -150,7 +152,14 @@ async function createDraftEntityProposal(
 			universeId: candidate.universeId,
 			trigger: 'table',
 			kind: 'draft_entity',
-			patch: { name: draft.name, type: draft.type, body: draft.body, aliases: draft.aliases },
+			patch: {
+				name: draft.name,
+				type: draft.type,
+				// An accept creates the entry under this slug.
+				slug: await uniqueEntitySlug(db, candidate.universeId, draft.name),
+				body: draft.body,
+				aliases: draft.aliases
+			},
 			rationale: candidate.rationale ?? '',
 			locale: candidate.locale ?? DEFAULT_LOCALE,
 			evidence: draft.evidence ?? {},
@@ -190,7 +199,9 @@ export async function regenerate(
 		subjectEntityId: candidate.subjectEntityId,
 		fingerprint
 	});
-	if (exact) return { status: 'reused', artifact: exact };
+	// Written before and current again (the GM's language switched back, an edit undone): it has
+	// to be the one the screen reads, which is the newest.
+	if (exact) return { status: 'reused', artifact: await restoreArtifact(db, exact.id) };
 
 	const hold = await budget.hold({
 		universeId: candidate.universeId,
@@ -222,10 +233,4 @@ export async function regenerate(
 	}
 	const proposalRow = await createDraftEntityProposal(db, candidate, generated.draftEntity);
 	return { status: 'generated', artifact: saved, proposal: proposalRow };
-}
-
-/** A GM actually used a warm artifact at the table - SPEC §14's warm hit rate
- * (consumed over generated) is a query over this counter. */
-export async function consumeArtifact(db: Db, artifactId: string): Promise<void> {
-	await recordConsumption(db, artifactId);
 }

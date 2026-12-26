@@ -13,7 +13,7 @@
  */
 import { generateObject } from 'ai';
 import { z } from 'zod';
-import { withQuota, type ResolvedModel } from '@canonry/ai';
+import { withQuota, withUsage, type ResolvedModel } from '@canonry/ai';
 import type { Db } from '@canonry/db';
 import type { LanguageModel } from 'ai';
 import { contentLanguageForSubject } from '@canonry/warm';
@@ -49,6 +49,10 @@ export interface NpcDraftGeneratorInput {
 	placeBody: string;
 	resolved: ResolvedModel;
 	languageModel: LanguageModel;
+	/** Set when the draft is prepared ahead of play (LOR-2014): the preparation line pays for it,
+	 * held by `regenerate`, so nothing is charged to the balance here. It stands on a sentence of
+	 * the place's entry, and on the entry's text (`standsOn`), which holds nothing secret. */
+	standsOn?: { placeId: string; text: string; quote: string };
 }
 
 /** Builds the `WarmGenerator` `regenerate()` calls if (and only if) the candidate's
@@ -67,47 +71,51 @@ export function buildNpcDraftGenerator(input: NpcDraftGeneratorInput): WarmGener
 		const contentLanguage: Locale =
 			candidate.contentLanguage ??
 			contentLanguageForSubject({ language: input.placeLanguage, body: input.placeBody });
-		const result = await withQuota(
-			input.db,
-			input.resolved,
-			{
-				userId: input.userId,
-				universeId: candidate.universeId,
-				agent: 'warm',
-				operation: 'warm.npc_draft'
-			},
-			() =>
-				generateObject({
-					model: input.languageModel,
-					schema: npcDraftSchema,
-					// SPEC.md §17's two rules, in the one prompt where they are easiest to conflate.
-					// The label a GM reads is speech and follows the interface locale; the NPC's own
-					// prose lands inside canon and follows the place's language, which is why the two
-					// are separate fields on the candidate rather than one. The fallback for the
-					// content language is the subject entity's own language, never the reader's:
-					// a caller that forgets to pass it degrades to the correct behaviour rather than
-					// the convenient one.
-					system:
-						'You are the Loremaster, sketching one candidate NPC a GM might improvise at a ' +
-						'place in their world, for the GM to accept or discard. Keep it short: a name, a ' +
-						'role, one trait, one reason to talk to the party. Never invent a detail that ' +
-						'contradicts anything you are given, and never claim this NPC already exists in ' +
-						'the world - it is a draft.\n' +
-						`Write the NPC's name, role, trait and hook in ${LANGUAGE_NAMES[contentLanguage]}, ` +
-						"because this text becomes part of that place's entry and must match the " +
-						'language already written there.\n' +
-						`Address the GM in ${LANGUAGE_NAMES[speechLocale]}.\n` +
-						'Never translate a proper noun: a place or person keeps the name it already has, ' +
-						'whatever language the sentence around it is in.',
-					prompt: `Place: ${input.placeName}.\n${candidate.rationale ?? ''}`
-				}),
-			{
-				extractUsage: (r) => ({
-					inputTokens: r.usage.inputTokens ?? 0,
-					outputTokens: r.usage.outputTokens ?? 0
-				})
-			}
-		);
+		const meta = {
+			userId: input.userId,
+			universeId: candidate.universeId,
+			agent: 'warm' as const,
+			operation: 'warm.npc_draft'
+		};
+		const draft = () =>
+			generateObject({
+				model: input.languageModel,
+				schema: npcDraftSchema,
+				// SPEC.md §17's two rules, in the one prompt where they are easiest to conflate.
+				// The label a GM reads is speech and follows the interface locale; the NPC's own
+				// prose lands inside canon and follows the place's language, which is why the two
+				// are separate fields on the candidate rather than one. The fallback for the
+				// content language is the subject entity's own language, never the reader's:
+				// a caller that forgets to pass it degrades to the correct behaviour rather than
+				// the convenient one.
+				system:
+					'You are the Loremaster, sketching one candidate NPC a GM might improvise at a ' +
+					'place in their world, for the GM to accept or discard. Keep it short: a name, a ' +
+					'role, one trait, one reason to talk to the party. Never invent a detail that ' +
+					'contradicts anything you are given, and never claim this NPC already exists in ' +
+					'the world - it is a draft.\n' +
+					`Write the NPC's name, role, trait and hook in ${LANGUAGE_NAMES[contentLanguage]}, ` +
+					"because this text becomes part of that place's entry and must match the " +
+					'language already written there.\n' +
+					`Address the GM in ${LANGUAGE_NAMES[speechLocale]}.\n` +
+					'Never translate a proper noun: a place or person keeps the name it already has, ' +
+					'whatever language the sentence around it is in.',
+				...(input.standsOn
+					? { abortSignal: AbortSignal.timeout(30_000), maxOutputTokens: 600 }
+					: {}),
+				prompt: input.standsOn
+					? `Place: ${input.placeName}.\nWhat its entry says:\n${input.standsOn.text}`
+					: `Place: ${input.placeName}.\n${candidate.rationale ?? ''}`
+			});
+		const options = {
+			extractUsage: (r: Awaited<ReturnType<typeof draft>>) => ({
+				inputTokens: r.usage.inputTokens ?? 0,
+				outputTokens: r.usage.outputTokens ?? 0
+			})
+		};
+		const result = input.standsOn
+			? await withUsage(input.db, input.resolved, meta, draft, { ...options, onOurKey: true })
+			: await withQuota(input.db, input.resolved, meta, draft, options);
 
 		return {
 			payload: { name: result.object.name, body: result.object.body },
@@ -116,11 +124,20 @@ export function buildNpcDraftGenerator(input: NpcDraftGeneratorInput): WarmGener
 				type: 'character',
 				body: result.object.body,
 				aliases: result.object.aliases,
-				evidence: {
-					source: 'table-quick-action',
-					action: '+ NPC here',
-					placeName: input.placeName
-				}
+				evidence: input.standsOn
+					? [
+							{
+								kind: 'entry_quote',
+								entityId: input.standsOn.placeId,
+								entityName: input.placeName,
+								quote: input.standsOn.quote
+							}
+						]
+					: {
+							source: 'table-quick-action',
+							action: '+ NPC here',
+							placeName: input.placeName
+						}
 			}
 		};
 	};

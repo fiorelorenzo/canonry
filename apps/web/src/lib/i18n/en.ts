@@ -244,6 +244,18 @@ export const en: Messages = {
 				'Included quota with routing between cheap and premium models. No opaque credits, and no plan here is ever called "unlimited" - every plan states a real ceiling.',
 			signInPrompt: 'Sign in to see your plan and balance.',
 			signInLink: 'Sign in',
+			preparation: {
+				heading: 'Table prep',
+				body: 'When you say where the party is, and every night for a week after you play there, Canonry writes short briefs of the place and of who is near it, and drafts one character there. Table prep pays for it, never your included quota, and stops when its line is used up.',
+				on: 'Preparation is on.',
+				off: 'Preparation is off. Nothing is written ahead of play.',
+				turnOn: 'Turn preparation on',
+				turnOff: 'Turn preparation off',
+				spentHeading: 'Spent this month',
+				nothingSpent: 'Nothing spent this month.',
+				deletedWorld: 'A deleted world',
+				credits: (count) => `${numberFormat('en').format(count)} credits`
+			},
 			checkoutCancelled: 'Checkout was cancelled - your plan has not changed.',
 			currentPlan: (planName) => `Current plan: ${planName}`,
 			renews: (date) => `Renews ${date}`,
@@ -2064,7 +2076,8 @@ export const en: Messages = {
 
 		brief: {
 			missing: 'No brief for this one yet.',
-			mayBeOutdated: 'may be outdated'
+			mayBeOutdated: 'may be outdated',
+			prepared: 'Written by the Loremaster'
 		},
 
 		who: {
@@ -2184,6 +2197,11 @@ export const en: Messages = {
 			draftedFrom: (place) =>
 				`Drafted from the name ${place} alone: the Loremaster did not read its text.`,
 			scaffoldFrom: (place) => `Filled in from the name ${place} alone, with no model.`,
+			characterReady: 'A character is ready for this place.',
+			showCharacter: 'Show the character',
+			hideCharacter: 'Hide the character',
+			characterFailed: 'The character could not be shown.',
+			preparedFrom: (place, quote) => `Drafted from the entry of ${place}: “${quote}”`,
 			decideLater: 'Decide it in the queue'
 		},
 
@@ -2237,9 +2255,7 @@ export const en: Messages = {
 			npcScaffoldRationale: (placeName, unavailableReason) =>
 				`Drafted via "+ NPC here" while ${placeName} was the declared context. AI drafting was unavailable (${unavailableReason}), so this is an empty scaffold for the GM to fill in rather than a discarded tap.`,
 			createLocationRationale: (placeName) =>
-				`Created via the child-location quick action while ${placeName} was the declared context.`,
-			warmBudgetUnavailable: 'table prep could not cover this draft right now',
-			warmStatusNoProposal: (status) => `warm status "${status}" produced no new proposal`
+				`Created via the child-location quick action while ${placeName} was the declared context.`
 		}
 	},
 
@@ -3474,7 +3490,7 @@ export const en: Messages = {
 			warmRadius: {
 				heading: 'Warm radius',
 				intro: (thresholdPercent) =>
-					`Warm hit rate - consumed artifacts over generated ones - governs the warm radius automatically: below ${thresholdPercent}% it shrinks from ring 2 to ring 1. This is the same read <code class="text-meta">warmOnConsumption</code> uses to decide how far to reach, not a separate estimate.`,
+					`Warm hit rate - consumed artifacts over generated ones - governs the warm radius automatically: below ${thresholdPercent}% it shrinks from ring 2 to ring 1. This is the same read <code class="text-meta">currentWarmRadius</code> preparation uses to decide how far to reach, not a separate estimate.`,
 				consumed: 'Consumed',
 				generated: 'Generated',
 				hitRate: 'Hit rate',

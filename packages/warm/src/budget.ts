@@ -8,7 +8,7 @@
  * `warmSpendAllowed`), since both are shared with interactive spend - this module never
  * reimplements either. What belongs here is ordering: attempting candidates in the
  * sequence that makes the fixed degradation order an emergent property of ordinary
- * sequential spending, and the seam (`WarmBudgetPort`) that lets triggers/store stay
+ * sequential spending, and the seam (`WarmBudgetPort`) that lets prepare/store stay
  * testable without a database.
  */
 import { warmSpendAllowed, warmTierOf, type WarmTier } from '@canonry/ai';

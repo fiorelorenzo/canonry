@@ -214,6 +214,16 @@ function devMockModel(purpose: string): LanguageModel {
 					warnings: []
 				};
 			}
+			// LOR-2014: a brief prepared ahead of play (`jobs/preparation.ts`).
+			if (JSON.stringify(options.responseFormat ?? '').includes('"brief"')) {
+				const object = { brief: 'Drafted by the dev mock model. No model call left this process.' };
+				return {
+					content: [{ type: 'text', text: JSON.stringify(object) }],
+					finishReason: { unified: 'stop', raw: undefined },
+					usage: devMockUsage(120, 30),
+					warnings: []
+				};
+			}
 			if (wantsAliasesShape) {
 				// Issue #793: the table's "+ NPC here" quick action (`quick-actions.ts`'s
 				// `fireNpcHere`) resolves the `cheap` purpose and asks for

@@ -23,8 +23,7 @@ import {
 import { SCAFFOLD_MODEL_ID } from '@canonry/db/schema';
 import {
 	contentLanguageForSubject,
-	createDbWarmBudgetPort,
-	regenerate,
+	createDraftEntityProposal,
 	type WarmCandidate
 } from '@canonry/warm';
 import type { Locale } from '@canonry/lang';
@@ -128,11 +127,10 @@ async function scaffoldNpcProposal(
 	return recorded;
 }
 
-/** Attempts a real model-drafted NPC through `packages/warm`'s `regenerate` (so a fresh
- * warm artifact from an earlier "on prep" trigger is reused rather than redrafted, exactly
- * matching #77's warm triggers); falls back to a deterministic, clearly-labelled scaffold
- * proposal on any failure - unconfigured model, unreachable gateway, or a warm budget that
- * has run dry - rather than leaving the GM's tap with nothing to show for it.
+/** A model-drafted NPC, charged to the balance like anything the GM asks for, never to the
+ * preparation line (that pays only for what nobody pressed a button for, LOR-2014). Falls back to
+ * a clearly-labelled scaffold proposal on any failure - unconfigured model, unreachable gateway,
+ * or too few credits - rather than leaving the GM's tap with nothing to show for it.
  */
 export async function fireNpcHere(ctx: QuickActionContext): Promise<NpcHereResult> {
 	const t = messages(ctx.locale).table.server;
@@ -160,11 +158,7 @@ export async function fireNpcHere(ctx: QuickActionContext): Promise<NpcHereResul
 		kind: 'npc_draft',
 		subjectEntityId: ctx.placeEntityId,
 		sourceEntityIds: [ctx.placeEntityId],
-		// A random slot per tap: every "+ NPC here" press is its own candidate, distinct
-		// from the 3 slots #77's "on prep" trigger already reserves for this place, and
-		// from every earlier tap - never colliding on the (kind, subject, fingerprint)
-		// unique index.
-		promptVersion: `table-quick-action-npc#${randomUUID()}`,
+		promptVersion: 'table-quick-action-npc',
 		modelId: resolved.modelId,
 		provider: resolved.provider,
 		credits: await priceShown(ctx.db, ctx.userId, 'warm.npc_draft', resolved.provider),
@@ -189,19 +183,10 @@ export async function fireNpcHere(ctx: QuickActionContext): Promise<NpcHereResul
 			resolved,
 			languageModel
 		});
-		const result = await regenerate(ctx.db, candidate, generator, createDbWarmBudgetPort(ctx.db));
-		if (result.proposal) return { proposal: result.proposal, drafted: 'model' };
-
-		// 'fresh' or 'reused' with no proposal attached, or 'degraded' (budget refused the
-		// spend) - either way the GM tapped a button and nothing landed in their queue yet.
-		const reason =
-			result.status === 'degraded'
-				? t.warmBudgetUnavailable
-				: t.warmStatusNoProposal(result.status);
+		const { draftEntity } = await generator(candidate);
 		return {
-			proposal: await scaffoldNpcProposal(ctx, reason),
-			drafted: 'scaffold',
-			unavailableReason: reason
+			proposal: await createDraftEntityProposal(ctx.db, candidate, draftEntity!),
+			drafted: 'model'
 		};
 	} catch (err) {
 		const reason =

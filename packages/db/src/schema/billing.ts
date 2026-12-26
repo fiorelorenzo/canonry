@@ -53,6 +53,12 @@ export const userBilling = pgTable('user_billing', {
 	// than kept as a running total, so a cancelled job cannot leak quota.
 	importJobsQuota: integer('import_jobs_quota').default(100),
 	importDocumentsQuota: integer('import_documents_quota').default(20_000),
+	/** LOR-2014: the GM's switch for preparing material ahead of play (their own preparation line,
+	 * every world of theirs). */
+	prepareEnabled: boolean('prepare_enabled').notNull().default(true),
+	/** When `warm_budget_spent` last started from zero. A free account has no renewal event, so
+	 * its monthly line starts again on the first spend or read of a new calendar month. */
+	warmResetAt: timestamp('warm_reset_at', { withTimezone: true }).notNull().defaultNow(),
 	periodStart: timestamp('period_start', { withTimezone: true }).notNull().defaultNow(),
 	periodEnd: timestamp('period_end', { withTimezone: true }),
 	plan: text('plan').notNull().default('free'),

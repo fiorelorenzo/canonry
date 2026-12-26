@@ -12,7 +12,8 @@ import {
 	text,
 	timestamp,
 	uniqueIndex,
-	uuid
+	uuid,
+	date
 } from 'drizzle-orm/pg-core';
 import { entity } from './entity.js';
 import { warmArtifactKindEnum } from './enums.js';
@@ -86,5 +87,43 @@ export const warmArtifact = pgTable(
 	(t) => [
 		index('warm_artifact_lookup_idx').on(t.universeId, t.kind, t.subjectEntityId),
 		uniqueIndex('warm_artifact_fingerprint_key').on(t.kind, t.subjectEntityId, t.fingerprint)
+	]
+);
+
+/** LOR-2014: one request to prepare material ahead of play, run by whichever web process claims
+ * it. At most one is claimed per universe, so two triggers never generate (and pay for) the same
+ * thing side by side, and a universe gets one nightly request per night whichever process asks. */
+export const warmJob = pgTable(
+	'warm_job',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		universeId: uuid('universe_id')
+			.notNull()
+			.references(() => universe.id, { onDelete: 'cascade' }),
+		reason: text('reason', { enum: ['declare', 'open', 'save', 'night'] }).notNull(),
+		/** The declared place, or the saved entry. */
+		entityId: uuid('entity_id')
+			.notNull()
+			.references(() => entity.id, { onDelete: 'cascade' }),
+		locale: text('locale').notNull(),
+		status: text('status', { enum: ['pending', 'claimed', 'done', 'failed'] })
+			.notNull()
+			.default('pending'),
+		/** The day (UTC) of a nightly request, null for the others. */
+		night: date('night'),
+		runAfter: timestamp('run_after', { withTimezone: true }).notNull().defaultNow(),
+		leaseHolder: text('lease_holder'),
+		leaseExpiresAt: timestamp('lease_expires_at', { withTimezone: true }),
+		createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
+	},
+	(t) => [
+		uniqueIndex('warm_job_claimed_key')
+			.on(t.universeId)
+			.where(sql`${t.status} = 'claimed'`),
+		uniqueIndex('warm_job_pending_key')
+			.on(t.universeId, t.reason, t.entityId)
+			.where(sql`${t.status} = 'pending'`),
+		uniqueIndex('warm_job_night_key').on(t.universeId, t.night),
+		index('warm_job_due_idx').on(t.status, t.runAfter)
 	]
 );

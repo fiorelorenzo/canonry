@@ -199,7 +199,7 @@ export interface WarmHitRateRow {
 /** SPEC §14 point 3: "warm hit rate: consumed artifacts over generated ones." `generated`
  * is the row count of `warm_artifact` (one row per generation, per its own schema comment
  * in packages/db/src/schema/table.ts); `consumed` sums `consumed_count`, the per-row
- * counter `recordConsumption` increments each time a GM actually uses a warmed artifact
+ * counter `markShown` sets when a GM actually uses a warmed artifact
  * at the table. Consumed can exceed generated (the same brief read twice both count), so
  * the rate is not capped at 1 - a healthy universe can run above 100%. */
 export async function warmHitRate(db: Db, universeId: string): Promise<WarmHitRateRow> {

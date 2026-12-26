@@ -21,7 +21,7 @@ export { createDbWarmBudgetPort } from './budget-live.js';
 export {
 	checkFreshness,
 	regenerate,
-	consumeArtifact,
+	createDraftEntityProposal,
 	type WarmCandidate,
 	type DraftEntityPayload,
 	type WarmGenerationResult,
@@ -35,20 +35,12 @@ export {
 export { declareContextAndPin, type DeclareContextResult } from './context.js';
 
 export {
-	WriteDebounce,
-	warmOnWrite,
-	warmOnPrep,
-	warmOnTableOpen,
-	warmOnConsumption,
-	warmNightly,
-	AiDisabledError,
-	type WriteDebounceOptions,
-	type WriteWarmInput,
-	type PrepWarmInput,
-	type TableOpenWarmInput,
-	type ConsumptionWarmInput,
-	type NightlyWarmInput
-} from './triggers.js';
+	prepare,
+	PREPARE_NEAR_LIMIT,
+	PREPARE_FAR_LIMIT,
+	type PrepareInput,
+	type PrepareResult
+} from './prepare.js';
 
 export {
 	warmRadiusFor,

@@ -8,7 +8,7 @@ import { gmMentionTargets, saveEntityBody, type Db } from '@canonry/db';
 import type { AuthorKind } from '@canonry/db/schema';
 import type { EntityAlias, Locale } from '@canonry/lang';
 import { normalizeMentions } from '#lib/markdown.ts';
-import { scheduleCanonSaveJob } from '#lib/server/jobs/index.ts';
+import { requestPreparation, scheduleCanonSaveJob } from '#lib/server/jobs/index.ts';
 
 type SaveInput = Parameters<typeof saveEntityBody>[1];
 
@@ -67,6 +67,15 @@ export async function writeEntryText(conn: Db, write: EntryTextWrite) {
 			// The worker cannot negotiate a locale from a request that has ended.
 			locale,
 			triggerRevisionId: saved.revisionId
+		});
+		// LOR-2014: an entry near where the party is has its brief redone, once a burst of saves
+		// has gone quiet.
+		void requestPreparation(conn, {
+			universeId,
+			reason: 'save',
+			entityId: entry.id,
+			locale,
+			delayMs: 60_000
 		});
 	}
 

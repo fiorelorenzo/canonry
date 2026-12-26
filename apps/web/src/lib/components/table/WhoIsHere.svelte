@@ -208,6 +208,7 @@
 
 					{#if pin.warm.status === 'ready' && pin.warm.text}
 						<p class="mt-2 max-w-measure font-serif text-prose text-ink">{pin.warm.text}</p>
+						<Badge variant="lore" class="mt-1">{tBrief.prepared}</Badge>
 						{#if pin.warm.stale}
 							<p class="mt-1 text-meta text-muted">{tBrief.mayBeOutdated}</p>
 						{/if}

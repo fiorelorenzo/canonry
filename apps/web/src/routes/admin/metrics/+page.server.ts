@@ -15,7 +15,7 @@
  * - Time to first accepted proposal (#101), per universe, as a distribution: every import
  *   job's own delta, not a single averaged number, so one slow outlier stays visible.
  * - Warm radius (#102): the current radius and the hit rate that chose it, per universe.
- *   @canonry/warm's `currentWarmRadius` is the same read `warmOnConsumption` uses to decide
+ *   @canonry/warm's `currentWarmRadius` is the same read `preparation` uses to decide
  *   how far to reach, so this panel can never show a radius the trigger did not actually use.
  * - Canon entropy (#103): entries updated after a session versus created in prep, per
  *   universe.

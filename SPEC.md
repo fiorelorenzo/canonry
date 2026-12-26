@@ -816,16 +816,19 @@ soundscape.
 
 ### 8.1 When the model runs ahead of time
 
-Pre-computation is a first-class subsystem, not an optimisation. Five triggers,
-deliberately priced differently:
+Pre-computation is a first-class subsystem, not an optimisation. What is prepared today is
+text only (LOR-2014), on the `cheap` model:
 
-| #   | Trigger                                               | Produces                                                                                                 | Why there                                                                                      |
-| --- | ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| 1   | **On write**, ~60 s debounce                          | cheap text only: two-line brief, context pack                                                            | the GM just thought about this place, so use is likely and cost is negligible                  |
-| 2   | **On prep** (opens the work, plans a session)         | the expensive material: 3 NPC drafts per expected place, ambient pack, portraits for already-pinned NPCs | it is declared, it is asynchronous by nature, and it is the only moment the GM accepts waiting |
-| 3   | **On opening table mode**                             | ring 1 around current context, if not already fresh                                                      | safety net for the improvised session                                                          |
-| 4   | **On consumption** (rolling)                          | entering Valdoria warms the next ring: adjacent places, present factions, linked NPCs                    | you only pay where the party is actually going                                                 |
-| 5   | **Nightly**, only universes active in the last N days | recomposes what went stale, within the remaining budget                                                  | catches drift without surprises on the bill                                                    |
+| Trigger                                     | Produces                                                                                       | Why there                                   |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| **Declaring where the party is**            | a two-line brief of the place and of who is near it, up to two steps, and one character there  | you pay where the party is actually going   |
+| **Opening table mode**                      | the briefs of the place and of one step around it that are not ready                           | safety net for the improvised session       |
+| **On write**, ~60 s debounce                | the saved entry's brief, when it is at or near the place the table was last at                 | the GM just thought about it                |
+| **Nightly**, worlds played in the last week | what declaring would prepare at that place, and the briefs read lately that have since changed | catches drift without surprises on the bill |
+
+There is no "on prep" trigger: a session has no planned date, and the expensive material (ambient
+packs, portraits) is not prepared ahead. Nothing is written about an entry that holds something
+for the GM alone, or about an empty one. A save or a night does not redo a brief nobody read.
 
 **Never pre-computed:** propagation diffs and Loremaster answers. The criterion is
 sharp — pre-compute what depends on _context_, never what depends on _input_.
@@ -834,15 +837,15 @@ sharp — pre-compute what depends on _context_, never what depends on _input_.
 regenerate now. It regenerates at the next trigger, otherwise an hour of editing a
 faction cascades into forty regenerations.
 
-**Separate budget, declared degradation.** Warming draws on a per-universe budget
-distinct from interactive use. When it runs out the system degrades in a fixed
-order: media first, then drafts, text last. Concrete cost anchor from ai-game: an
-ambient pack costs 3 credits **per generated layer**, and a new layer takes 3–10 s
-against ElevenLabs at 3 concurrent requests. That is the line item that can
-explode, which is why media only ever warm on triggers 2 and 4.
+**Separate budget, declared degradation.** Preparation draws on the account's own line, never
+on the balance, and always on Canonry's own model credential. When it runs low drafts stop
+before text does. The GM sees what it spent this month, by world, and can switch it off. With the
+AI off, or preparation off, nothing runs, and a request under way stops at its next call.
 
-Pre-generated drafts are **proposals**, visibly marked as such, and become canon
-only on accept. Pre-computation changes when the model is paid for, not who decides.
+A character drafted ahead is a **proposal**, visibly marked as such, quoting the sentence it
+stands on, and becomes canon only on accept. The table says only that one is ready, and shows
+it when the GM asks. The night starts from 02:00 UTC, since no GM's time zone is stored. Pre-computation changes when the model is paid for,
+not who decides.
 
 ### 8.2 Audio
 
