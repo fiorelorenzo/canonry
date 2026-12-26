@@ -29,13 +29,6 @@ rendered into every source format:
 | `generic`     | generic     | a GM's actual notes: several sessions in one file, a bullet list of NPCs, a rambling place description, a housekeeping file that yields nothing, one file with CRLF |
 | `onenote`     | onenote     | a folder tree of exported OneNote pages: `notebook/section/page.htm`, a subpage in a folder named after its parent, an attachment in a sibling `_files/` folder     |
 
-The `reports/2026-08-16/import-e2e.md` run is the last full read of every source through
-`import-e2e`: 10 documents and 15 proposals for `onenote`, and re-import came back
-non-idempotent for `onenote`, `obsidian` and `world-anvil`. Read that "no" as dated, not
-current: the cause it names, `entity_propose` never checking the `sourceRef.path` a model
-claims against the document it actually came from (issue #186), was fixed afterwards by
-#205. The `import` suite measures that now (`reimportQuiet`, `docs/bench.md`).
-
 Every format ships as `v1` and `v2`, where `v2` is the same world exported a month later:
 six entries changed at the source, one renamed (`The Gilded Rat` becomes `Il Ratto Dorato`,
 the matcher case the sample world names), four new, two gone. `CHANGE_MANIFEST` in

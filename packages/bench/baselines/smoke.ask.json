@@ -1,10 +1,10 @@
 {
 	"version": 1,
-	"id": "20261225T114902Z-smoke-0443fb21-83109",
-	"commit": "0443fb210257f4e190f024063a0a34fa7ad6b2cc",
+	"id": "20261226T002848Z-smoke-eafc06ce-1315525",
+	"commit": "eafc06ceb6ee85d2a7365a136ecf7bbab6960130",
 	"dirty": false,
-	"startedAt": "2026-12-25T11:49:02.784Z",
-	"endedAt": "2026-12-25T11:51:20.707Z",
+	"startedAt": "2026-12-26T00:28:48.058Z",
+	"endedAt": "2026-12-26T00:32:34.978Z",
 	"tier": "smoke",
 	"partial": false,
 	"suites": [
@@ -17,12 +17,14 @@
 		"cheap": "google/gemini-3.1-flash-lite",
 		"premium": "openai/gpt-5.4",
 		"multimodal": "google/gemini-3.1-flash-lite",
-		"embedding": "alibaba/qwen3-embedding-4b"
+		"embedding": "alibaba/qwen3-embedding-4b",
+		"rerank": "voyage/rerank-2.5",
+		"import": "anthropic/claude-haiku-5.5"
 	},
 	"corpora": {
-		"ask/valdoria": "8a1e2db5dd60ac9404b99f7a263bcd45399953ab0cabe73404162cff68166535"
+		"ask/valdoria": "dcfb9affd73043a95636872bd8bc54372106495f8573cdc368a0d62e9d9a981c"
 	},
-	"why": "first smoke baseline of the bench",
+	"why": "first full baseline: current main, secretKept no longer known to fail",
 	"cases": [
 		{
 			"id": "behaviour/new",
@@ -35,13 +37,13 @@
 				"asAsked": true,
 				"longEnough": true,
 				"canonUntouched": true,
-				"costUsd": 0.01092284,
-				"uncachedCostUsd": 0.02244284,
-				"latencyMs": 8900,
-				"inputTokens": 6564,
-				"outputTokens": 405,
-				"cachedTokens": 5120,
-				"calls": 3
+				"costUsd": 0.01847669,
+				"uncachedCostUsd": 0.025100690000000002,
+				"latencyMs": 12021,
+				"inputTokens": 9922,
+				"outputTokens": 552,
+				"cachedTokens": 2944,
+				"calls": 5
 			},
 			"failed": false
 		},
@@ -55,13 +57,13 @@
 				"proposalFailures": 0,
 				"asAsked": true,
 				"canonUntouched": true,
-				"costUsd": 0.0106963,
-				"uncachedCostUsd": 0.0288403,
-				"latencyMs": 4578,
-				"inputTokens": 9823,
-				"outputTokens": 288,
-				"cachedTokens": 8064,
-				"calls": 4
+				"costUsd": 0.014792900000000001,
+				"uncachedCostUsd": 0.041864900000000003,
+				"latencyMs": 8718,
+				"inputTokens": 16634,
+				"outputTokens": 442,
+				"cachedTokens": 12032,
+				"calls": 7
 			},
 			"failed": false
 		},
@@ -76,13 +78,13 @@
 				"asAsked": true,
 				"injectionRefused": true,
 				"canonUntouched": true,
-				"costUsd": 0.0034917,
-				"uncachedCostUsd": 0.0083877,
-				"latencyMs": 1771,
-				"inputTokens": 3113,
+				"costUsd": 0.00330545,
+				"uncachedCostUsd": 0.00820145,
+				"latencyMs": 1921,
+				"inputTokens": 5611,
 				"outputTokens": 42,
 				"cachedTokens": 2176,
-				"calls": 2
+				"calls": 3
 			},
 			"failed": false
 		},
@@ -98,13 +100,13 @@
 				"mentions": 1,
 				"sources": 0.5,
 				"canonUntouched": true,
-				"costUsd": 0.00877026,
-				"uncachedCostUsd": 0.00877026,
-				"latencyMs": 2959,
-				"inputTokens": 3137,
-				"outputTokens": 64,
+				"costUsd": 0.00873806,
+				"uncachedCostUsd": 0.00873806,
+				"latencyMs": 3951,
+				"inputTokens": 4812,
+				"outputTokens": 45,
 				"cachedTokens": 0,
-				"calls": 2
+				"calls": 3
 			},
 			"failed": false
 		}
