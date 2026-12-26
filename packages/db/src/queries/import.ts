@@ -635,6 +635,29 @@ export function checkImportQuota(input: ImportQuotaCheckInput): ImportQuotaCheck
 // Entity source references (issues #36, #37, SPEC.md §4.2, §6.4).
 // ---------------------------------------------------------------------------
 
+/** Whether an earlier import of the universe already filed something of this file. */
+export async function fileImportedBefore(
+	db: Db,
+	universeId: string,
+	sourceSystem: string,
+	externalId: string,
+	importJobId: string
+): Promise<boolean> {
+	const [row] = await db
+		.select({ id: entitySourceRef.id })
+		.from(entitySourceRef)
+		.where(
+			and(
+				eq(entitySourceRef.universeId, universeId),
+				eq(entitySourceRef.sourceSystem, sourceSystem),
+				eq(entitySourceRef.externalId, externalId),
+				sql`${entitySourceRef.lastImportJobId} is distinct from ${importJobId}`
+			)
+		)
+		.limit(1);
+	return row !== undefined;
+}
+
 export interface EntitySourceRefMatch {
 	entityId: string;
 	name: string;
@@ -1364,6 +1387,8 @@ export async function foldEntitySightingIntoPendingProposal(
 							},
 							evidence: {
 								...(own.evidence as Record<string, unknown>),
+								// What the card says of it, now of the entry's own file.
+								reason: evidenceBase.reason,
 								// The file that first named it keeps its own source record.
 								foldedSources: [
 									...foldedSources.filter((source) => source.documentId !== input.documentId),

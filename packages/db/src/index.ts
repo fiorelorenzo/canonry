@@ -554,6 +554,7 @@ export {
 	importQuotaForUser,
 	checkImportQuota,
 	findEntityBySourceRef,
+	fileImportedBefore,
 	candidateEntitiesForMatching,
 	pendingEntityProposalsForJob,
 	pendingEntityProposalsByIdentity,

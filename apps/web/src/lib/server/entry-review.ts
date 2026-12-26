@@ -222,14 +222,15 @@ export async function entryReview(
 	db: Db,
 	universeId: string,
 	entry: { id: string; name: string },
-	userId: string
+	userId: string,
+	locale: Locale
 ): Promise<EntryReview> {
 	// The job is read before anything it writes: a job seen as done then has its plan in what is
 	// read next, where reading both at once could answer "done" with nothing to show for it.
 	const job = await latestSaveJob(db, universeId, entry.id);
 	const [rows, incoming, newNames, price] = await Promise.all([
 		savePlanCandidates(db, universeId, entry.id),
-		reviewableProposalsForEntity(db, universeId, entry.id),
+		reviewableProposalsForEntity(db, universeId, entry.id, locale),
 		newNamesFor(db, universeId, entry.id),
 		providerFor(db, 'premium').then((provider) =>
 			priceShown(db, userId, 'propagate.diff', provider)

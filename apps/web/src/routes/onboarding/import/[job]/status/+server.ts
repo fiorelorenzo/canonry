@@ -24,6 +24,6 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 			outcomeNote: job.outcomeNote,
 			interrupted: interrupted(job)
 		},
-		proposals: await importFeed(job, proposals)
+		proposals: await importFeed(job, proposals, locals.locale)
 	});
 };

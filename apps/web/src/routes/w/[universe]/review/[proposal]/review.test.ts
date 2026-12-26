@@ -312,7 +312,7 @@ describe('/w/[universe]/review/[proposal] (#345)', () => {
 		const drafted = await makeProposal(target.id);
 		const undrafted = await makeProposal(target.id, { patch: {}, trigger: 'save' });
 
-		const review = await reviewableProposalsForEntity(db, universeId, target.id);
+		const review = await reviewableProposalsForEntity(db, universeId, target.id, 'en');
 		expect(review.reviewable.map((candidate) => candidate.id)).toEqual([drafted]);
 		expect(review.awaitingDiff.count).toBe(1);
 		expect(undrafted).not.toBe(drafted);

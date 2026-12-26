@@ -141,7 +141,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		modelSummary(conn, 'variants'),
 		pendingUpdateProposalsForEntity(conn, world.id, current.id),
 		// LOR-1594: the pane's change review.
-		entryReview(conn, world.id, current, locals.user.id),
+		entryReview(conn, world.id, current, locals.user.id, locals.locale),
 		// #258: the picker the editor opens in place prices a scene image.
 		priceShown(conn, locals.user!.id, 'image.scene', 'replicate'),
 		modelSummary(conn, 'scene'),

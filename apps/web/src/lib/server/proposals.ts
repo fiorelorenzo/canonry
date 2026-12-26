@@ -76,7 +76,7 @@ import {
 	authoredOrigin
 } from '@canonry/db/schema';
 import { acceptAnyImportProposal, type AcceptImportProposalInput } from '@canonry/import';
-import { semanticDiff } from '@canonry/copilot';
+import { importRationaleOf, semanticDiff } from '@canonry/copilot';
 import { characteristicsOfRow, type PredicateCharacteristics } from '#lib/predicates.ts';
 import { messages, type Locale } from '#lib/i18n/index.ts';
 import {
@@ -985,7 +985,8 @@ export interface EntityReviewProposals {
 export async function reviewableProposalsForEntity(
 	db: Db,
 	universeId: string,
-	entityId: string
+	entityId: string,
+	locale: Locale
 ): Promise<EntityReviewProposals> {
 	const rows = await db
 		.select()
@@ -1002,7 +1003,13 @@ export async function reviewableProposalsForEntity(
 
 	const drafted = rows.filter((row) => !awaitsDraft(row));
 	const undrafted = rows.filter(awaitsDraft);
-	const candidates = await resolveCandidates(db, drafted);
+	const candidates = await resolveCandidates(
+		db,
+		drafted.map((row) => ({
+			...row,
+			rationale: importRationaleOf(row.evidence, locale) ?? row.rationale
+		}))
+	);
 
 	return {
 		reviewable: enrichCandidates(candidates),

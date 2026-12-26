@@ -6,7 +6,9 @@
  */
 import { plainPreview } from '#lib/components/entries/plain-preview.ts';
 import type { ProposalSummary } from '#lib/components/onboarding/proposalView.ts';
+import { importRationaleOf } from '@canonry/copilot';
 import { UploadReaderError } from '@canonry/import';
+import type { Locale } from '#lib/i18n/index.ts';
 import { takeStoredRead } from '#lib/server/large-work.ts';
 import { openArtefact, type ImportJobRow, type ProposalRow } from '#lib/server/onboarding.ts';
 
@@ -27,17 +29,39 @@ function spanOf(evidence: unknown): { path: string; start: number; end: number }
 		: null;
 }
 
-/** The span of a source, never stopping inside a word, and marked when the source goes on. */
+/** A bullet a list arrives with out of a PDF or an HTML export: one that stands alone, since a
+ * run of dots is a rating. */
+const MARK = '(?<!\\S)[•◦▪▫‣●○∙](?!\\S)';
+const NEXT_MARK = new RegExp(`^${MARK.slice('(?<!\\S)'.length)}`);
+const EDGE_MARKS = new RegExp(`^(?:\\s*${MARK})+|(?:\\s*${MARK})+\\s*$`, 'g');
+const INNER_MARKS = new RegExp(`([.;:,!?])?\\s*${MARK}\\s*`, 'g');
+
+/** Where the quote of a span opens: at the start of the word it begins in. A span that begins
+ * inside the last word of a list item means the item after it. */
+function opening(source: string, start: number, end: number): number {
+	const head = /\S*$/.exec(source.slice(0, start))![0];
+	if (!head || !/^\S/.test(source.slice(start, start + 1))) return start;
+	const next = start + /^\S*\s*/.exec(source.slice(start, end))![0].length;
+	return NEXT_MARK.test(source.slice(next, next + 2)) ? next : start - head.length;
+}
+
+/** The span of a source in whole words and without its list marks, marked when the source goes
+ * on. */
 function passage(source: string, start: number, end: number): string {
 	const rest = /^\S*/.exec(source.slice(end))![0];
 	const whole = /\S$/.test(source.slice(start, end)) ? end + rest.length : end;
-	const text = source.slice(start, whole).trimEnd();
+	const text = source
+		.slice(opening(source, start, end), whole)
+		.replace(EDGE_MARKS, '')
+		.trim()
+		.replace(INNER_MARKS, (_, stop?: string) => (stop ? `${stop} ` : '; '));
 	return source.slice(whole).trim() ? `${text} …` : text;
 }
 
 export async function importFeed(
 	job: ImportJobRow,
-	proposals: ProposalRow[]
+	proposals: ProposalRow[],
+	locale: Locale
 ): Promise<ProposalSummary[]> {
 	let unread = proposals.filter((row) => !quotes.has(row.id));
 	// Reading the upload takes a place like any read of it; without one the passages wait for
@@ -82,7 +106,7 @@ export async function importFeed(
 		id: row.id,
 		kind: row.kind,
 		patch: row.patch,
-		rationale: row.rationale,
+		rationale: importRationaleOf(row.evidence, locale) ?? row.rationale,
 		outcome: row.outcome,
 		...(quotes.get(row.id) ?? { quote: null, path: null })
 	}));
