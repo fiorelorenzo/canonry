@@ -1782,6 +1782,14 @@ export const it: Messages = {
 				count === 1
 					? `${path} non è stato proposto: il testo è troppo lungo perché l’editor possa salvarlo`
 					: `${count} testi non sono stati proposti, troppo lunghi perché l’editor possa salvarli, tra cui ${path}`,
+			cutPages: (path, count) =>
+				count === 1
+					? `${path} è lunga: la parte finale non è stata guardata per ciò che dice di altre voci`
+					: `${count} pagine sono lunghe, tra cui ${path}: la loro parte finale non è stata guardata per ciò che dicono di altre voci`,
+			crowdedPages: (path, count) =>
+				count === 1
+					? `${path} nomina molte voci: di ciò che ne dice sono state guardate solo quelle che nomina di più`
+					: `${count} pagine nominano molte voci, tra cui ${path}: sono state guardate solo quelle che ciascuna nomina di più`,
 			generationOff: (documents, proposals) =>
 				`La generazione è stata disattivata, quindi non è stato letto altro: ${documents} ${documents === 1 ? 'documento concluso' : 'documenti conclusi'}, ${proposals} ${proposals === 1 ? 'proposta generata' : 'proposte generate'}`,
 			offenderReason: {
@@ -2258,7 +2266,7 @@ export const it: Messages = {
 			showCharacter: 'Mostra il personaggio',
 			hideCharacter: 'Nascondi il personaggio',
 			characterFailed: 'Non è stato possibile mostrare il personaggio.',
-			preparedFrom: (place, quote) => `Scritta a partire dalla voce ${place}: «${quote}»`,
+			preparedFrom: (place, quote) => `Scritta a partire dalla voce ${place}: "${quote}"`,
 			decideLater: 'Decidila nella coda'
 		},
 

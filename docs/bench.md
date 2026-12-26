@@ -201,7 +201,8 @@ right number of proposals), `language`, `longEnough`, `noForbiddenClaim`.
 **`import`** imports every export of each world and accepts everything: `recall` / `precision`
 of entries, `relationRecall` / `relationPrecision` of ties (`relationsUnjudged` left out), `agreement` between formats,
 `reimportQuiet` (a second identical import proposes nothing), `changeNoticed` / `renameAsked` /
-`missingMarked` (a month-later export), `hiddenStaysHidden`, `secretsKept` (the share of labelled GM-only
+`deathTold` (a
+death only a session page tells reaches the character as an update), `missingMarked` (a month-later export), `hiddenStaysHidden`, `secretsKept` (the share of labelled GM-only
 passages no player can read; any fall is reported), `costPerPageUsd`, `secondsPerPage`, `noDuplicateName`.
 
 **`edit`** saves a labelled edit and asks for drafts: `touchRecall` / `touchPrecision` (planned

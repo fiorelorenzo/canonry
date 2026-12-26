@@ -1474,6 +1474,22 @@ describe('cards left undecided, changed by a later import (LOR-2006)', () => {
 		expect((await same.card()).evidence).toMatchObject({ version: 1, refreshed: true });
 	});
 
+	it('replaces what a file had noted when the same file notes something else', async () => {
+		const w = await waiting({ body: 'His own.', aliases: [] });
+		const fold = (note: string, contentHash: string) =>
+			foldEntitySightingIntoPendingProposal(db, {
+				proposalId: w.id,
+				names: [],
+				documentId: 'doc-2',
+				sourceRef: { documentId: 'doc-2', path: 'b.md' },
+				contentHash,
+				note
+			});
+		await fold('He sails.', 'b');
+		await fold('He stays ashore.', 'c');
+		expect((await w.card()).patch).toMatchObject({ body: 'His own.\n\nHe stays ashore.' });
+	});
+
 	it('refuses an accept of a card changed since it was shown', async () => {
 		const w = await waiting({ body: 'Old.', aliases: [] }, { ownText: 'Old.' });
 		await refresh(w.id, { body: 'New.' });

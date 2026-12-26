@@ -43,10 +43,12 @@ import type {
 	ImportJob,
 	JobDocument,
 	JobEvent,
-	JobStream
+	JobStream,
+	StatementsAnswer
 } from './driver.js';
 import { PARALLEL_DOCUMENTS } from './driver.js';
 import { readAhead } from './read-ahead.js';
+import { askForStatements, type StatementsRequest } from './statements.js';
 import { CallGate, isRateLimit } from './call-gate.js';
 import type { LoadedPlaybook, ImportModelPurpose } from './playbook.js';
 import type { SourceReader } from './sources.js';
@@ -1178,6 +1180,40 @@ export class GatewayDriver implements ImportDriver {
 		return {
 			jobId: job.id,
 			[Symbol.asyncIterator]: () => iterator
+		};
+	}
+
+	async newStatements(
+		request: StatementsRequest,
+		purpose: ImportModelPurpose
+	): Promise<StatementsAnswer> {
+		const resolved = await this.deps.models.resolve(purpose);
+		const startedAt = Date.now();
+		const { picks, usage, ownKey } = await askForStatements(
+			this.deps.gateway(resolved.languageModel),
+			request,
+			STEP_PROVIDER_OPTIONS
+		);
+		const inputTokens = usage.inputTokens ?? 0;
+		const outputTokens = usage.outputTokens ?? 0;
+		const { costEur, credits } = computeCost(resolved.params, {
+			inputTokens,
+			outputTokens,
+			embeddingTokens: 0,
+			images: 0,
+			cachedInputTokens: usage.inputTokenDetails?.cacheReadTokens ?? 0,
+			cacheWriteInputTokens: usage.inputTokenDetails?.cacheWriteTokens ?? 0
+		});
+		return {
+			picks,
+			provider: resolved.provider,
+			modelId: resolved.modelId,
+			inputTokens,
+			outputTokens,
+			costEur,
+			credits,
+			ownKey,
+			latencyMs: Date.now() - startedAt
 		};
 	}
 

@@ -1730,6 +1730,14 @@ export const en: Messages = {
 				count === 1
 					? `${path} was not proposed: its text is too long for the editor to save`
 					: `${count} texts were not proposed, too long for the editor to save, ${path} among them`,
+			cutPages: (path, count) =>
+				count === 1
+					? `${path} is long: its end was not looked at for what it says of other entries`
+					: `${count} pages are long, ${path} among them: their ends were not looked at for what they say of other entries`,
+			crowdedPages: (path, count) =>
+				count === 1
+					? `${path} names many entries: only those it names most were looked at for what it says of them`
+					: `${count} pages name many entries, ${path} among them: only those each names most were looked at`,
 			generationOff: (documents, proposals) =>
 				`Generation was switched off, so nothing more was read: ${documents} document${documents === 1 ? '' : 's'} done, ${proposals} proposal${proposals === 1 ? '' : 's'} emitted`,
 			offenderReason: {

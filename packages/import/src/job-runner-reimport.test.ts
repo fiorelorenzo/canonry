@@ -44,7 +44,8 @@ interface Page {
 }
 
 /** A model that reads each page, proposes what it names and finishes. */
-function scripted(pages: Page[]) {
+/** Says nothing a page holds is new, unless `everySentence`. */
+function scripted(pages: Page[], everySentence = false) {
 	const steps = pages.flatMap((page, at) => [
 		{ name: 'source_read', input: { path: page.path } },
 		...page.entries.map((entry, index) => ({
@@ -78,7 +79,33 @@ function scripted(pages: Page[]) {
 	return new MockLanguageModelV4({
 		provider: 'test',
 		modelId: 'test-cheap',
-		doGenerate: async () => {
+		doGenerate: async ({ prompt, responseFormat }) => {
+			if (responseFormat?.type === 'json') {
+				const asked = prompt
+					.flatMap((message) =>
+						message.role === 'user'
+							? message.content.flatMap((part) => (part.type === 'text' ? [part.text] : []))
+							: []
+					)
+					.join('\n');
+				const entries = everySentence
+					? [...asked.matchAll(/^ENTRY (\d+):[\s\S]*?^CANDIDATES: (.*)$/gm)].map(
+							([, entry, list]) => ({
+								entry: Number(entry),
+								sentences: list!.split(', ').map(Number)
+							})
+						)
+					: [];
+				return {
+					content: [{ type: 'text' as const, text: JSON.stringify({ entries }) }],
+					finishReason: { unified: 'stop' as const, raw: undefined },
+					usage: {
+						inputTokens: { total: 10, noCache: 10, cacheRead: undefined, cacheWrite: undefined },
+						outputTokens: { total: 5, text: 5, reasoning: undefined }
+					},
+					warnings: []
+				};
+			}
 			if (pages.some((page) => page.fails)) throw new Error('the model is down');
 			const call = steps[index++]!;
 			return {
@@ -151,7 +178,9 @@ describe('LOR-2004: a later export of the same world', () => {
 		pages: Page[],
 		accept = true,
 		/** Awaited between reading the world and writing what was read of it. */
-		beforeWrite?: () => Promise<void>
+		beforeWrite?: () => Promise<void>,
+		/** The model finds every sentence of a page new. */
+		everySentence = false
 	) {
 		const playbook = await loadBuiltinPlaybook(playbookId);
 		const reader = ArchiveSourceReader.open(
@@ -160,7 +189,7 @@ describe('LOR-2004: a later export of the same world', () => {
 		const documents = await documentsForPlaybook(playbookId, reader);
 		const inOrder = documents.map((doc) => pages.find((page) => page.path === doc.sourcePath)!);
 		const model: ImportModel = {
-			languageModel: scripted(inOrder),
+			languageModel: scripted(inOrder, everySentence),
 			provider: 'test',
 			modelId: 'test-cheap',
 			params: { pricePerInputMTok: 1, pricePerOutputMTok: 2, creditsPerEur: 100 }
@@ -795,12 +824,12 @@ describe('LOR-2004: a later export of the same world', () => {
 			const rumour = md('Rumours.md', 'Vito Scardo now runs the customs house.', [
 				{ name: 'Vito Scardo', type: 'character', summary: 'He now runs the customs house.' }
 			]);
-			await importExport(at, 'obsidian', [rumour], false);
+			await importExport(at, 'obsidian', [rumour], false, undefined, true);
 
 			const cards = await cardsOf(at.universeId);
-			expect(cards).toMatchObject([{ id: before!.id, evidence: { refreshed: true, version: 1 } }]);
+			expect(cards).toMatchObject([{ id: before!.id, evidence: { version: 1 } }]);
 			expect((cards[0]!.patch as { body: string }).body).toBe(
-				'A smuggler of the harbour.\n\nHe now runs the customs house.'
+				'A smuggler of the harbour.\n\nVito Scardo now runs the customs house.'
 			);
 		});
 

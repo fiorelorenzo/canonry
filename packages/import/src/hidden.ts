@@ -4,7 +4,7 @@
  * blanked, so what it writes in the open cannot come from them, and is then asked what the
  * hidden passages add, which the runner writes under a GM note.
  */
-import { splitSecretBlocks } from '@canonry/lang';
+import { splitSecretBlocks, stripSecretsForPlayers } from '@canonry/lang';
 import { normalizeForMatching } from './matching.js';
 
 /** A carriage return alone ends a line too. Replaced one for one, so offsets stay. */
@@ -45,6 +45,32 @@ export interface HiddenPassage {
 const blank = (text: string) => text.replace(/[^\r\n]/g, ' ');
 
 /** The words of the passages, without the comment marks around them. */
+/** A GM note holding `text`. A line of it that would end the note early is escaped. */
+export function gmNote(text: string): string {
+	return `:::gmnote\n${text.replace(/^([ \t]*):::/gm, '\\:::')}\n:::`;
+}
+
+/** What a document marks as not for players: all of it (a Kanka entry that is private, a note
+ * whose frontmatter says `visibility: gm_only`), or passages of it (a `:::secret` or
+ * `:::gmnote` block, or in a Markdown or text file an Obsidian `%%` or HTML comment: in an HTML
+ * export a comment is the exporter's own). `open` is what players may be shown of a document that
+ * keeps something, and null for one that keeps nothing. */
+export function sourcePrivacy(
+	kanka: { isPrivate?: boolean } | null,
+	path: string,
+	source: string | undefined
+): { whole: boolean; open: string | null } {
+	if (kanka?.isPrivate) return { whole: true, open: '' };
+	const text = (source ?? '').replace(/\r\n?/g, '\n');
+	if (isWhollyHidden(text)) return { whole: true, open: '' };
+	const segments = splitSecretBlocks(text);
+	const comments = commentsIn(path);
+	if (segments.every((segment) => segment.kind === 'body') && text.search(comments) === -1) {
+		return { whole: false, open: null };
+	}
+	return { whole: false, open: stripSecretsForPlayers(text).replace(comments, '') };
+}
+
 export function passagesText(passages: readonly HiddenPassage[]): string {
 	return passages
 		.map((passage) => passage.text.replace(/^(%%|<!--)|(%%|-->)$/g, '').trim())

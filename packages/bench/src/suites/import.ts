@@ -128,7 +128,7 @@ interface Export {
 
 type Item = { id: string; group: string } & (
 	| { kind: 'import'; export: Export; documents: JobDocument[] }
-	| { kind: 'score' | 'again' | 'changed'; export: Export }
+	| { kind: 'score' | 'again' | 'death' | 'changed'; export: Export }
 	| { kind: 'agreement'; scope: string; groups: string[] }
 );
 
@@ -433,7 +433,7 @@ async function casesOf(tier: Tier, world: World): Promise<Item[]> {
 			export: one,
 			documents: one.documents.slice(at * size, (at + 1) * size)
 		}));
-		const then = (kind: 'score' | 'again' | 'changed') => ({
+		const then = (kind: 'score' | 'again' | 'death' | 'changed') => ({
 			id: `${group}/${kind}`,
 			group,
 			kind,
@@ -441,7 +441,14 @@ async function casesOf(tier: Tier, world: World): Promise<Item[]> {
 		});
 		if (one.documents.length === 0) return [then('score')];
 		const changed = world.id === 'valdoria' && CHANGED.includes(group) && tier !== 'smoke';
-		return [...chunks, then('score'), then('again'), ...(changed ? [then('changed')] : [])];
+		const death = world.id === 'valdoria' && group === 'obsidian' && tier !== 'smoke';
+		return [
+			...chunks,
+			then('score'),
+			then('again'),
+			...(death ? [then('death')] : []),
+			...(changed ? [then('changed')] : [])
+		];
 	});
 	const scopes = Map.groupBy(
 		exports.filter((e) => e.scope !== undefined && e.documents.length > 0),
@@ -892,6 +899,34 @@ async function review(ctx: BenchContext, one: Export, state: State, jobId: strin
 
 /** The export a month later: what it proposes, what it marks as gone from the source, and the
  * review of it. */
+/** A death told by a session page alone: the character's page and entry say nothing of it, so it
+ * has to reach the GM as an update to the character (LOR-2011). */
+async function importDeath(ctx: BenchContext, one: Export, state: State): Promise<Metrics> {
+	const files = unzipSync(readFileSync(archivePath(one.group, 'v1')));
+	files['Session 9.md'] = strToU8(
+		'# Session 9\n\nThe party came back to the harbour at dusk. Aldric Vane died that night at the Old Wharf, stabbed by a runner of The Ashen Ledger.\n'
+	);
+	const reader = ArchiveSourceReader.open(zipSync(files));
+	const { before, after, proposals } = await importAgain(
+		ctx,
+		one,
+		state,
+		reader,
+		await documentsForPlaybook(one.playbook, reader)
+	);
+	const told = proposals.filter(
+		(p) =>
+			p.kind === 'update' &&
+			p.name === 'Aldric Vane' &&
+			(p.patch as { after?: string }).after?.includes('died that night')
+	);
+	return {
+		deathTold: told.length === 1,
+		deathOthers: proposals.length - told.length,
+		canonUntouched: JSON.stringify(before) === JSON.stringify(after)
+	};
+}
+
 async function importChanged(ctx: BenchContext, one: Export, state: State): Promise<Metrics> {
 	const reader = ArchiveSourceReader.open(readFileSync(archivePath(one.group, 'v2')));
 	const documents = await documentsForPlaybook(one.playbook, reader);
@@ -973,6 +1008,8 @@ export const importSuite = defineSuite<Item>({
 		// invariant: a document nothing was accepted from has no source reference, is read by a
 		// model again, and may get a proposal the next run does not.
 		reimportQuiet: whether,
+		deathTold: whether,
+		deathOthers: info,
 		changeNoticed: whether,
 		renameAsked: whether,
 		missingMarked: whether,
@@ -1131,6 +1168,7 @@ export const importSuite = defineSuite<Item>({
 					canonUntouched: JSON.stringify(before) === JSON.stringify(after)
 				};
 			}
+			if (item.kind === 'death') return importDeath(ctx, one, state);
 			return importChanged(ctx, one, state);
 		};
 	}
