@@ -80,6 +80,7 @@ docker run -d --name "$CONTAINER_NAME" \
 	-e DATABASE_URL="postgres://$PGUSER:$PGPASSWORD@$PGHOST:$PGPORT/$PGDATABASE" \
 	-e ORIGIN="http://127.0.0.1:$WEB_PORT" \
 	-e BETTER_AUTH_SECRET=ci-boot-check-secret-not-used-for-anything \
+	-e IMPORT_ROOT=/data/imports \
 	-e RESEND_API_KEY=re_ci_boot_check_never_sends \
 	-e 'MAIL_FROM=Canonry CI <noreply@canonry.invalid>' \
 	-e PORT="$WEB_PORT" \
@@ -189,6 +190,38 @@ expect_status 413 "signed in, 600 KB to an ordinary route" \
 	"${signed_in[@]}" "${large[@]}" "$base/settings/account"
 # Refused by size it would answer 413: a 404 means the guard let 600 KB through to the action.
 expect_status 404 "signed in, 600 KB to an upload route" "${signed_in[@]}" "${large[@]}" "$upload"
+
+# LOR-1983: uploads are read in a process of their own, whose script and whose pdf.js only the
+# image shows. An archive of a PDF and a note reads as two documents only if both were read.
+echo "reading an upload"
+python3 - /tmp/ci-image-boot-upload.zip <<'PY'
+import sys, zipfile
+
+pdf = b"""%PDF-1.4
+1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj
+2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj
+3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>endobj
+4 0 obj<</Length 48>>stream
+BT /F1 12 Tf 20 100 Td (A town by the sea) Tj ET
+endstream endobj
+5 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj
+trailer<</Root 1 0 R>>
+%%EOF
+"""
+with zipfile.ZipFile(sys.argv[1], "w") as archive:
+    archive.writestr("map.pdf", pdf)
+    archive.writestr("town.md", "# A town\n")
+PY
+answer=$(curl -s "${signed_in[@]}" -H "Origin: $base" -H 'accept: application/json' \
+	-H 'x-sveltekit-action: true' -F 'file=@/tmp/ci-image-boot-upload.zip;filename=export.zip' \
+	"$base/onboarding?/upload")
+documents=$(jq -r 'select(.type == "success") | (.data | fromjson) as $d | $d[$d[0].documentCount]' <<<"$answer")
+printf '%-62s %s\n' "a zip of a PDF and a note, documents read" "$documents"
+if [ "$documents" != "2" ]; then
+	echo "::error::the image did not read an upload: ${answer:0:400}"
+	docker logs "$CONTAINER_NAME" 2>&1 | tail -20
+	exit 1
+fi
 
 # A route can answer 500 from a caught error, and it can also log an uncaught rejection while
 # answering 200 from a fallback. Both matter, so the log is checked separately from the status

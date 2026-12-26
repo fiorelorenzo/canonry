@@ -10,6 +10,7 @@
  */
 import { fail, redirect } from '@sveltejs/kit';
 import { availableCredits, resumeImportJob } from '@canonry/db';
+import { UploadReaderBusyError, uploadRefusalReason } from '@canonry/import';
 import { messages } from '#lib/i18n/index.ts';
 import { db } from '#lib/server/db.ts';
 import { importFeed } from '#lib/server/import-feed.ts';
@@ -83,13 +84,18 @@ export const actions: Actions = {
 		const release = await takeStoredRead(userId, job.artefactPath);
 		if (!release)
 			return fail(429, { error: messages(locals.locale).import.upload.errors.serverBusy });
+		let unavailable = false;
 		const plan = await resumePlan(db(), job)
 			.catch((err: unknown) => {
-				// The GM reads "the file is gone"; the log says what actually failed.
+				// The GM reads "try again" or "the file is gone"; the log says what actually failed.
 				console.error('planning the rest of an import failed:', err);
+				unavailable =
+					err instanceof UploadReaderBusyError || uploadRefusalReason(err) === 'unavailable';
 				return null;
 			})
 			.finally(release);
+		if (unavailable)
+			return fail(503, { error: messages(locals.locale).import.upload.errors.serverBusy });
 		if (!plan) return fail(409, { error: t.fileGone });
 		const offer = resumeOffer(plan, access.universe.aiEnabled);
 		if (offer.generationOff) return fail(409, { error: t.generationOff });

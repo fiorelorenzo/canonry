@@ -203,7 +203,48 @@ function readRecord(path: string, content: string): Entry | null {
 	};
 }
 
-export class KankaExport {
+/** What is asked of an export once it has been read. */
+export interface KankaIndex {
+	document(path: string): KankaDocument | null;
+	/** The files that are an entry worth reading on its own, in path order. */
+	documentPaths(): string[];
+	/** Whether any entry of the export by this name is hidden: two entries may share one, and
+	 * the hidden one wins. Undefined when none goes by it. */
+	isPrivateName(name: string): boolean | undefined;
+}
+
+const worthReading = (documents: Iterable<KankaDocument>): string[] =>
+	Array.from(documents)
+		.filter((document) => document.kind !== null && !document.empty)
+		.map((document) => document.path)
+		.sort();
+
+function privateByName(
+	entries: Iterable<{ name: string; isPrivate: boolean }>,
+	name: string
+): boolean | undefined {
+	const wanted = name.trim().toLowerCase();
+	let found: boolean | undefined;
+	for (const entry of entries) {
+		if (entry.name.toLowerCase() !== wanted) continue;
+		if (entry.isPrivate) return true;
+		found = false;
+	}
+	return found;
+}
+
+/** An export rebuilt from the documents another process read (`reader-process.ts`): no file is
+ * parsed again. */
+export function kankaIndex(documents: readonly KankaDocument[]): KankaIndex {
+	const byPath = new Map(documents.map((document) => [document.path, document]));
+	return {
+		document: (path) => byPath.get(path) ?? null,
+		documentPaths: () => worthReading(byPath.values()),
+		isPrivateName: (name) => privateByName(byPath.values(), name)
+	};
+}
+
+export class KankaExport implements KankaIndex {
 	private readonly byPath = new Map<string, Entry>();
 	private readonly byEntity = new Map<number, Entry>();
 	private readonly byChild = new Map<string, Entry>();
@@ -260,25 +301,17 @@ export class KankaExport {
 		}
 	}
 
-	/** The files that are an entry worth reading on its own, in path order. */
 	documentPaths(): string[] {
-		return [...this.byPath.keys()].sort().filter((path) => {
-			const document = this.document(path)!;
-			return document.kind !== null && !document.empty;
-		});
+		return worthReading(this.documents());
 	}
 
-	/** Whether any entry of the export by this name is hidden: two entries may share one, and
-	 * the hidden one wins. Undefined when none goes by it. */
+	/** Every entry's document, in the order of the export. */
+	documents(): KankaDocument[] {
+		return Array.from(this.byPath.keys(), (path) => this.document(path)!);
+	}
+
 	isPrivateName(name: string): boolean | undefined {
-		const wanted = name.trim().toLowerCase();
-		let found: boolean | undefined;
-		for (const entry of this.byPath.values()) {
-			if (entry.name.toLowerCase() !== wanted) continue;
-			if (entry.isPrivate) return true;
-			found = false;
-		}
-		return found;
+		return privateByName(this.byPath.values(), name);
 	}
 
 	document(path: string): KankaDocument | null {

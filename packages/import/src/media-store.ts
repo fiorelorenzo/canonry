@@ -29,26 +29,13 @@ import {
 	describeRefusedFormat,
 	sniffSupportedMimeType,
 	UnsupportedImageFormatError,
+	DEFAULT_MEDIA_STORE_LIMITS,
+	ImageDimensionsTooLargeError,
+	ImageTooLargeError,
+	type MediaStoreLimits,
 	type ImageStore,
 	type SupportedImportImageMimeType
 } from './images.js';
-
-export class ImageTooLargeError extends Error {
-	constructor(sourcePath: string, byteLength: number, maxBytes: number) {
-		super(`"${sourcePath}" is ${byteLength} bytes, over the ${maxBytes} byte limit`);
-		this.name = 'ImageTooLargeError';
-	}
-}
-
-export class ImageDimensionsTooLargeError extends Error {
-	constructor(sourcePath: string, width: number, height: number, maxPixels: number) {
-		super(
-			`"${sourcePath}" declares ${width}x${height} (${width * height} pixels), over the ` +
-				`${maxPixels} pixel limit`
-		);
-		this.name = 'ImageDimensionsTooLargeError';
-	}
-}
 
 export class ImageDecodeError extends Error {
 	constructor(sourcePath: string, format: string) {
@@ -56,25 +43,6 @@ export class ImageDecodeError extends Error {
 		this.name = 'ImageDecodeError';
 	}
 }
-
-export interface MediaStoreLimits {
-	/** Stored byte count, checked against the decoded (post-base64) buffer. */
-	maxBytes: number;
-	/** Declared width * height from the image's own header, checked before any pixel
-	 * data is ever decoded - the same "reject from the header, before inflating"
-	 * defense archive.ts's zip-bomb guards use. */
-	maxDecodedPixels: number;
-}
-
-/** 25MB comfortably covers any real scanned page, photograph or illustration a GM's
- * export would carry - well above a 300 DPI A4 scan (a few MB) - while still bounding a
- * single upload. 40 megapixels comfortably covers a 24MP DSLR photo (~6000x4000) or a
- * 300 DPI scan of a large-format (11x17in) page (~34MP), with headroom, while still
- * rejecting a header that declares an absurd canvas purely to exhaust memory on decode. */
-export const DEFAULT_MEDIA_STORE_LIMITS: MediaStoreLimits = {
-	maxBytes: 25 * 1024 * 1024,
-	maxDecodedPixels: 40_000_000
-};
 
 interface SniffedImage {
 	format: 'png' | 'jpeg';

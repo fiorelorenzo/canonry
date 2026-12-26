@@ -20,9 +20,14 @@ import {
 	MhtmlTooManyPartsError
 } from './mhtml.js';
 import { OneStoreParseError, OneStoreTooLargeError } from './onestore.js';
+import {
+	UploadReaderCrashedError,
+	UploadReaderStartError,
+	UploadTooHeavyError
+} from './reader-process.js';
 
 export type UploadRefusalReason =
-	'too_large_unpacked' | 'kanka_too_large' | 'too_many' | 'unsafe_path' | 'damaged';
+	'too_large_unpacked' | 'kanka_too_large' | 'too_many' | 'unsafe_path' | 'damaged' | 'unavailable';
 
 const REASONS: ReadonlyArray<[new (...args: never[]) => Error, UploadRefusalReason]> = [
 	[ArchiveTooLargeError, 'too_large_unpacked'],
@@ -31,6 +36,9 @@ const REASONS: ReadonlyArray<[new (...args: never[]) => Error, UploadRefusalReas
 	[KankaTooLargeError, 'kanka_too_large'],
 	[MhtmlPartTooLargeError, 'too_large_unpacked'],
 	[OneStoreTooLargeError, 'too_large_unpacked'],
+	[UploadTooHeavyError, 'too_large_unpacked'],
+	[UploadReaderCrashedError, 'damaged'],
+	[UploadReaderStartError, 'unavailable'],
 	[TooManyEntriesError, 'too_many'],
 	[MhtmlTooManyPartsError, 'too_many'],
 	[PathTraversalError, 'unsafe_path'],

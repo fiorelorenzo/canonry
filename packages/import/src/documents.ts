@@ -87,6 +87,7 @@ export async function documentsForPlaybook(
 	playbookId: string,
 	reader: SourceReader
 ): Promise<JobDocument[]> {
+	if (reader.documentsFor) return reader.documentsFor(playbookId);
 	await reader.prepare?.();
 	const paths = (await walkAllPaths(reader)).filter((p) => !p.startsWith('__MACOSX/'));
 

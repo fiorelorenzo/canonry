@@ -156,6 +156,9 @@ importers:
       markdown-it:
         specifier: ^15.0.3
         version: 15.0.3
+      pdfjs-dist:
+        specifier: ^6.5.438
+        version: 6.5.438
       tailwind-merge:
         specifier: ^3.7.3
         version: 3.7.3

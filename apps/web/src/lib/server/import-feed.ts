@@ -6,6 +6,7 @@
  */
 import { plainPreview } from '#lib/components/entries/plain-preview.ts';
 import type { ProposalSummary } from '#lib/components/onboarding/proposalView.ts';
+import { UploadReaderError } from '@canonry/import';
 import { takeStoredRead } from '#lib/server/large-work.ts';
 import { openArtefact, type ImportJobRow, type ProposalRow } from '#lib/server/onboarding.ts';
 
@@ -48,7 +49,15 @@ export async function importFeed(
 	if (unread.length > 0) {
 		if (quotes.size > KEPT) quotes.clear();
 		// An upload that is gone, or a file that is not in it any more, leaves the path alone.
-		const reader = await openArtefact(job.artefactPath).catch(() => null);
+		// Only a reader that is free now: the page asks again shortly, and uploads come first.
+		const reader = await openArtefact(job.artefactPath, {
+			owner: job.createdBy ?? job.id,
+			waitMs: 0
+		}).catch((error: unknown) => {
+			// Nothing is kept of a reading that could not be made: the next asking tries again.
+			if (error instanceof UploadReaderError) unread = [];
+			return null;
+		});
 		const texts = new Map<string, string | null>();
 		for (const row of unread) {
 			const span = spanOf(row.evidence);
@@ -61,10 +70,12 @@ export async function importFeed(
 				const source = texts.get(span.path);
 				text = source ? passage(source, span.start, span.end) : null;
 			}
+			if (reader?.takeFailure()) break;
 			// A passage that is a data file's own syntax says nothing to a reader.
 			const readable = text && !/^\s*[{[<]/.test(text) ? plainPreview(text, QUOTE_LENGTH) : '';
 			quotes.set(row.id, { quote: readable || null, path: span?.path ?? null });
 		}
+		reader?.close();
 	}
 	release?.();
 	return proposals.map((row) => ({

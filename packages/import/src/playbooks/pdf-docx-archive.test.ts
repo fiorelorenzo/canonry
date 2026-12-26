@@ -25,7 +25,7 @@ import {
 } from '../archive.js';
 import { loadBuiltinPlaybook } from '../playbook.js';
 import { GatewayDriver } from '../gateway-driver.js';
-import { ImageDimensionsTooLargeError, ImageTooLargeError } from '../media-store.js';
+import { ImageDimensionsTooLargeError, ImageTooLargeError } from '../images.js';
 import {
 	IDENTITY_GATEWAY,
 	buildJob,

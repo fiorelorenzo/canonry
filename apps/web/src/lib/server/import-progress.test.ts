@@ -3,8 +3,8 @@
  * cancel stopped was not read, and an answer that will not change (signed out, gone) ends the
  * polling.
  */
-import { describe, expect, it } from 'vitest';
-import { pollNext } from '#lib/components/onboarding/poll.ts';
+import { describe, expect, it, vi } from 'vitest';
+import { pollEvery, pollNext } from '#lib/components/onboarding/poll.ts';
 import { documentsSettled } from './onboarding.ts';
 
 describe('documentsSettled', () => {
@@ -16,6 +16,28 @@ describe('documentsSettled', () => {
 		);
 		expect(documentsSettled({ documents })).toBe(2);
 		expect(documentsSettled(null)).toBe(0);
+	});
+});
+
+describe('pollEvery', () => {
+	it('asks again only after the last answer, until stopped', async () => {
+		vi.useFakeTimers();
+		try {
+			let answer = () => {};
+			const ask = vi.fn(() => new Promise<void>((resolve) => (answer = resolve)));
+			const stop = pollEvery(1000, ask);
+			await vi.advanceTimersByTimeAsync(5000);
+			expect(ask).toHaveBeenCalledTimes(1);
+			answer();
+			await vi.advanceTimersByTimeAsync(1000);
+			expect(ask).toHaveBeenCalledTimes(2);
+			stop();
+			answer();
+			await vi.advanceTimersByTimeAsync(5000);
+			expect(ask).toHaveBeenCalledTimes(2);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 });
 

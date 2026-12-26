@@ -181,7 +181,8 @@ import type {
 import type { LoadedPlaybook } from './playbook.js';
 import type { SourceReader } from './sources.js';
 import type { ImageStore } from './images.js';
-import type { KankaDocument, KankaExport } from './kanka.js';
+import type { KankaDocument, KankaIndex } from './kanka.js';
+import { UploadReaderError } from './reader-process.js';
 import {
 	findIdentityCollision,
 	normalizeForMatching,
@@ -1218,12 +1219,16 @@ async function handleEvent(event: JobEvent, ctx: HandleEventContext): Promise<vo
 	}
 
 	if (event.type !== 'progress' || !DOCUMENT_TERMINAL_STATUSES.includes(event.status)) return;
+	// A reading that failed under the model may have passed for an empty file, or for one that
+	// hides nothing: the document is not read, so no card is written and it is read again.
+	const readingFailed = ctx.params.sources.takeFailure?.();
 
 	let proposalsCreated = 0;
 	let relationDrops = newRelationDropLedger();
 	let truncatedPools = 0;
 	let narrowedPools = 0;
-	const { status, documentId } = event;
+	const { documentId } = event;
+	const status = readingFailed ? 'failed' : event.status;
 	// A call cut off in flight reported no usage, and the model had the document all the same.
 	if (
 		ctx.platformPays &&
@@ -1298,7 +1303,7 @@ async function handleEvent(event: JobEvent, ctx: HandleEventContext): Promise<vo
 	ctx.onDocumentSettled({
 		documentId: event.documentId,
 		sourcePath: ctx.sourcePathByDocument.get(event.documentId) ?? '',
-		status: event.status,
+		status,
 		entityCount: event.entityCount,
 		relationCount: event.relationCount,
 		proposalsCreated,
@@ -1307,7 +1312,7 @@ async function handleEvent(event: JobEvent, ctx: HandleEventContext): Promise<vo
 		narrowedPools,
 		lostToolCallCount: ctx.partialLossByDocument.get(event.documentId) ?? 0,
 		skippedImages: ctx.skippedImagesByDocument.get(event.documentId) ?? [],
-		detail: event.detail
+		detail: readingFailed?.message ?? event.detail
 	});
 }
 
@@ -1576,7 +1581,9 @@ async function readSourceTextsForContext(
 		try {
 			const { content } = await params.sources.read(path);
 			texts.set(path, content);
-		} catch {
+		} catch (error) {
+			// A reader that failed says nothing of what the file keeps from players.
+			if (error instanceof UploadReaderError) throw error;
 			// See this function's own comment: no context beats the wrong context.
 		}
 	}
@@ -1640,7 +1647,7 @@ function namedOpenly(open: string, name: string): boolean {
  * is the note itself, is checked against what the source shows. `own` says the payload is the
  * entry its Kanka file is about. */
 function heldFromPlayers(
-	kanka: KankaExport | null,
+	kanka: KankaIndex | null,
 	payload: EntityProposalPayload,
 	parsing: boolean,
 	source: string | undefined

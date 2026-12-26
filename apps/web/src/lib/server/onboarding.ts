@@ -30,10 +30,8 @@ import { readParsedNote } from '#lib/server/parsed-note.ts';
 import { importRoot } from '#lib/server/stored-uploads.ts';
 
 import {
-	ArchiveSourceReader,
 	bandedSimilarity,
 	DbModelSelector,
-	DEFAULT_ARCHIVE_LIMITS,
 	EMBEDDING_MATCH_THRESHOLDS,
 	estimateImportJob,
 	GatewayDriver,
@@ -47,8 +45,11 @@ import {
 	walkAllPaths,
 	loadBuiltinPlaybook,
 	MATCH_THRESHOLDS,
-	printedNotebookCoversManySections,
+	openUploadReader,
+	UploadReaderError,
 	type BandedSimilarity,
+	type UploadReader,
+	type UploadReaderOptions,
 	type EntityProposalPayload,
 	type GatewayWrapper,
 	type ImportDriver,
@@ -260,15 +261,21 @@ export async function storeUpload(
  * copying it would double what a large upload holds. */
 const bytesOf = (file: Buffer) => new Uint8Array(file.buffer, file.byteOffset, file.byteLength);
 
+export interface ReopenedUpload {
+	bytes: Uint8Array;
+	reader: UploadReader;
+}
+
 /** Re-opens a stored upload for the account that made it, the same way the upload action
  * opened it, name included. Null for an id that is not one, an upload that is gone or swept
  * (LOR-1702), and somebody else's alike: the answer says nothing about which.
  * A stored upload with no name file beside it opens under a dull name rather than failing,
- * which for an archive changes nothing, since the name is only used for a single document. */
+ * which for an archive changes nothing, since the name is only used for a single document.
+ * The caller closes the reader. */
 export async function openStoredUpload(
 	tempId: string,
 	ownerId: string
-): Promise<{ bytes: Uint8Array; reader: ArchiveSourceReader } | null> {
+): Promise<ReopenedUpload | null> {
 	if (!UPLOAD_ID.test(tempId)) return null;
 	const owner = await readFile(tempUploadOwnerPath(tempId), 'utf8').catch(() => null);
 	if (owner !== ownerId) return null;
@@ -279,13 +286,14 @@ export async function openStoredUpload(
 	if (!stored) return null;
 	const bytes = bytesOf(stored);
 	const fileName = await readFile(tempUploadNamePath(tempId), 'utf8').catch(() => 'upload');
-	return { bytes, reader: ArchiveSourceReader.openUpload(bytes, fileName, DEFAULT_ARCHIVE_LIMITS) };
+	return { bytes, reader: await openUploadReader(bytes, fileName, { owner: ownerId }) };
 }
 
 // ---------------------------------------------------------------------------------------
 // D1 = C, "detect then confirm": sniffs an uploaded archive's shape. Pure archive
 // introspection, no model involved - the same "unpack, walk it" side of SPEC.md §6.1's
-// envelope table the real ArchiveSourceReader already lives on.
+// envelope table the real ArchiveSourceReader already lives on. The files are read in the
+// reader's process (`openUploadReader`); what is decided here is decided from what it says.
 // ---------------------------------------------------------------------------------------
 
 export const KNOWN_PLAYBOOK_IDS = [
@@ -385,7 +393,9 @@ async function firstHtmlDeclaresOneNote(
 	for (const path of [...htmlPaths].sort().slice(0, 3)) {
 		try {
 			if (isOneNoteHtml((await reader.read(path)).content)) return true;
-		} catch {
+		} catch (error) {
+			// A reading that failed is no answer about the page.
+			if (error instanceof UploadReaderError) throw error;
 			// A page this reader cannot turn into text says nothing about the export's shape.
 		}
 	}
@@ -499,8 +509,7 @@ export async function detectSource(reader: SourceReader): Promise<DetectedSource
 			// print whose first and last page name different sections came from a
 			// whole-notebook export, which is the one that drops pages. Only asked of a PDF
 			// OneNote printed, and it reads two pages rather than all of them.
-			const bytes = Buffer.from((await reader.readBinary(paths[0]!)).base64, 'base64');
-			if (await printedNotebookCoversManySections(bytes)) notices.push('printed-many-sections');
+			if (await reader.printedOverManySections?.(paths[0]!)) notices.push('printed-many-sections');
 		}
 		return {
 			playbookId: 'pdf',
@@ -1224,6 +1233,8 @@ export class DeterministicExtractionDriver implements ImportDriver {
 interface ImportRun {
 	userId: string;
 	cancelled: boolean;
+	/** Aborted on cancel, which ends the process reading the upload. */
+	abort: AbortController;
 	stop?: () => void;
 }
 
@@ -1255,19 +1266,22 @@ export function runningImports(): { jobIds: string[]; accounts: string[] } {
 	};
 }
 
-/** Loads the artefact back off disk into a fresh `ArchiveSourceReader` (issue #591:
- * `openUpload`, so a single-file upload opens as its own one entry instead of failing to
- * parse as a zip). The name file sits beside the bytes at the path `storeUpload` wrote,
- * and `import_job.artefact_path` points at the bytes, so the name is derived from that
- * rather than stored a second time on the row. An artefact written before that file
- * existed opens under a dull name, which only matters for a single-document upload and
- * none of those could be started before this change anyway. */
-export async function openArtefact(artefactPath: string): Promise<ArchiveSourceReader> {
+/** Loads the artefact back off disk into a fresh reader (issue #591: a single-file upload
+ * opens as its own one entry instead of failing to parse as a zip). The name file sits
+ * beside the bytes at the path `storeUpload` wrote, and `import_job.artefact_path` points
+ * at the bytes, so the name is derived from that rather than stored a second time on the
+ * row. An artefact written before that file existed opens under a dull name, which only
+ * matters for a single-document upload and none of those could be started before this
+ * change anyway. The caller closes the reader. */
+export async function openArtefact(
+	artefactPath: string,
+	options: UploadReaderOptions
+): Promise<UploadReader> {
 	const bytes = bytesOf(await readFile(artefactPath));
 	const fileName = await readFile(artefactPath.replace(/\.upload$/, '.name'), 'utf8').catch(
 		() => 'upload'
 	);
-	return ArchiveSourceReader.openUpload(bytes, fileName, DEFAULT_ARCHIVE_LIMITS);
+	return openUploadReader(bytes, fileName, options);
 }
 
 /** Ends a job that could not be run to the end: what it proposed stays to be decided. */
@@ -1300,8 +1314,9 @@ export async function startImportRun(database: Db, job: ImportJobRow): Promise<v
 	const userId = job.runBy;
 	if (runningJobs.has(job.id) || !userId) return;
 	// Registered before the first await, so its place is taken as soon as this returns.
-	const run: ImportRun = { userId, cancelled: false };
+	const run: ImportRun = { userId, cancelled: false, abort: new AbortController() };
 	runningJobs.set(job.id, run);
+	let sources: UploadReader | undefined;
 
 	try {
 		const playbookId = job.sourceType as KnownPlaybookId;
@@ -1319,7 +1334,11 @@ export async function startImportRun(database: Db, job: ImportJobRow): Promise<v
 			});
 			return;
 		}
-		const sources = await openArtefact(job.artefactPath);
+		sources = await openArtefact(job.artefactPath, {
+			owner: userId,
+			job: true,
+			signal: run.abort.signal
+		});
 		const documents = await documentsForPlaybook(playbookId, sources);
 		// Both job limits come from `deriveJobBudget` together, so the timeout cannot drift
 		// below what the estimate the GM agreed to implies. It used to be a flat five minutes
@@ -1374,6 +1393,8 @@ export async function startImportRun(database: Db, job: ImportJobRow): Promise<v
 		run.stop = () => runner.cancel(driver, job.id);
 		await runner.run(params);
 	} catch (err) {
+		// Cancelled: the job is settled already, and its reading ended with it.
+		if (run.cancelled) return;
 		if (err instanceof ImportLeaseLostError) {
 			console.warn(`import job ${job.id} was taken from this process, which stops running it`);
 		} else {
@@ -1384,6 +1405,7 @@ export async function startImportRun(database: Db, job: ImportJobRow): Promise<v
 			});
 		}
 	} finally {
+		sources?.close();
 		runningJobs.delete(job.id);
 	}
 }
@@ -1403,6 +1425,7 @@ export async function cancelImportRun(database: Db, jobId: string): Promise<bool
 		run.cancelled = true;
 		// The run keeps its place until it has ended: its upload is in memory until then.
 		run.stop?.();
+		run.abort.abort();
 	}
 	return settled;
 }
@@ -1432,8 +1455,8 @@ export async function resumeEstimate(database: Db, job: ImportJobRow) {
  * and the budget for them, estimated the way a new import is. Reads the upload. */
 export async function resumePlan(database: Db, job: ImportJobRow) {
 	const playbookId = job.sourceType as KnownPlaybookId;
-	const reader = await openArtefact(job.artefactPath);
-	const documents = await documentsForPlaybook(playbookId, reader);
+	const reader = await openArtefact(job.artefactPath, { owner: job.createdBy ?? job.id });
+	const documents = await documentsForPlaybook(playbookId, reader).finally(() => reader.close());
 	const recorded = asRecord(asRecord(job.checkpoint)?.documents) ?? {};
 	const left = documents.filter((document) => {
 		const status = asRecord(recorded[document.id])?.status;

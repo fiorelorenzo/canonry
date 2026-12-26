@@ -11,7 +11,7 @@
 	import { resolve } from '$app/paths';
 	import { messages } from '#lib/i18n/index.ts';
 	import { renderOutcomeNote, stoppedBySwitch } from '#lib/import/outcome-note.ts';
-	import { pollNext } from '#lib/components/onboarding/poll.ts';
+	import { pollEvery, pollNext } from '#lib/components/onboarding/poll.ts';
 	import LiveProposalFeed from '#lib/components/onboarding/LiveProposalFeed.svelte';
 	import LoremasterFace from '#lib/components/loremaster/LoremasterFace.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
@@ -40,7 +40,7 @@
 	$effect(() => {
 		if (!running || lost) return;
 		let stopped = false;
-		const interval = setInterval(async () => {
+		const stop = pollEvery(1000, async () => {
 			const res = await fetch(resolve(`onboarding/import/${data.job.id}/status`)).catch(() => null);
 			if (stopped) return;
 			const next = pollNext(res?.status ?? null);
@@ -50,10 +50,10 @@
 			const body = await res!.json();
 			job = { ...job, ...body.job };
 			proposals = body.proposals;
-		}, 1000);
+		});
 		return () => {
 			stopped = true;
-			clearInterval(interval);
+			stop();
 		};
 	});
 

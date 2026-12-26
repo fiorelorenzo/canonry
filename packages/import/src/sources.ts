@@ -19,7 +19,8 @@
  * this interface, there is no path that reaches it.
  */
 import { unzipSync } from 'fflate';
-import { KankaExport } from './kanka.js';
+import type { JobDocument } from './driver.js';
+import { KankaExport, type KankaIndex } from './kanka.js';
 import { sniffUpload, type UploadSniff } from './upload-format.js';
 
 export interface SourceEntry {
@@ -80,10 +81,17 @@ export interface SourceReader {
 	readonly oneStoreNotebooks?: number;
 	/** The upload read as a Kanka export, or null when it is not one. `read` then gives each
 	 * entry's file as what a reader can use, not as its JSON. */
-	kanka?(): KankaExport | null;
+	kanka?(): KankaIndex | null;
 	/** Does the reading that `kanka` would otherwise do all at once, letting others run in
 	 * between. Optional because the in-memory double has nothing worth waiting for. */
 	prepare?(): Promise<void>;
+	/** `documentsForPlaybook` where the files are, so that a playbook that reads every file to
+	 * choose them does not carry each one across (`reader-process.ts`). */
+	documentsFor?(playbookId: string): Promise<JobDocument[]>;
+	/** `printedNotebookCoversManySections` of one entry. */
+	printedOverManySections?(path: string): Promise<boolean>;
+	/** The failure of a reading in another process since this was last asked, if any. */
+	takeFailure?(): Error | undefined;
 }
 
 export class SourceNotFoundError extends Error {

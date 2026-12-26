@@ -54,7 +54,12 @@ import type {
 	SourceReadResult
 } from './sources.js';
 import { SourceNotFoundError } from './sources.js';
-import { extractPdfText, renderPdfPage, type PdfTextExtraction } from './pdf.js';
+import {
+	extractPdfText,
+	printedNotebookCoversManySections,
+	renderPdfPage,
+	type PdfTextExtraction
+} from './pdf.js';
 import { docxMarkup, DocxTooLargeError, extractDocxText, type DocxTextExtraction } from './docx.js';
 import { elementSpans, replaceClosed, replaceElements } from './markup.js';
 import { UploadBudget, yieldToOthers } from './budget.js';
@@ -66,7 +71,7 @@ import {
 	DEFAULT_MEDIA_STORE_LIMITS,
 	ImageDimensionsTooLargeError,
 	ImageTooLargeError
-} from './media-store.js';
+} from './images.js';
 
 export class ArchiveTooLargeError extends Error {
 	constructor(message: string) {
@@ -1111,6 +1116,13 @@ export class ArchiveSourceReader implements SourceReader {
 		const entry = this.entries.get(path);
 		if (!entry) throw new SourceNotFoundError(path);
 		return { mimeType: guessMimeType(path), base64: Buffer.from(entry.content).toString('base64') };
+	}
+
+	async printedOverManySections(path: string): Promise<boolean> {
+		await this.unpack();
+		const entry = this.entries.get(path);
+		if (!entry) throw new SourceNotFoundError(path);
+		return printedNotebookCoversManySections(entry.content);
 	}
 
 	/** `SourceReader.sniffEntry` against this entry's own stored bytes, with the zip
