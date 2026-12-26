@@ -489,8 +489,7 @@ async function main(): Promise<void> {
 				new GatewayDriver({
 					models: new DbModelSelector({
 						resolvePurpose: async (purpose) => resolveModel(db, purpose),
-						createLanguageModel: (provider, modelId) =>
-							createLanguageModel(provider, modelId, credentials)
+						createLanguageModel: (resolution) => createLanguageModel(resolution, credentials)
 					}),
 					gateway: (model) => model
 				}),

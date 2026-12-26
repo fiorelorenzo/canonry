@@ -149,7 +149,8 @@ does not kill it (`nohup`, or no timeout): a killed run cannot be accepted.
 
 A run creates and drops its own database, so two can run at once. `--keep-db` keeps it and prints
 its name, `BENCH_DATABASE_URL` (a name ending in `_bench`) names one, `--case id,id` picks cases,
-`--world` picks worlds, `--repeat` sets repeats, `--model purpose=provider/model` tries a model.
+`--world` picks worlds, `--repeat` sets repeats, `--model purpose=provider/model[@level]` tries a model,
+with a reasoning level.
 `pnpm bench <command> --help` lists everything. What a public world's cases produced (answers,
 drafts, verdicts) is in `packages/bench/.data/answers/<run>/`, to be read: a score does not say
 what a model wrote. A private world keeps nothing and prints only ids and numbers.
@@ -215,7 +216,9 @@ nobody), `contradictionsFound`, `noInventedFlag`, `waitMs` (what the GM waits fo
 `canonSplit` (the critics disagreed), `askedLength`, `usableMarkdown`, `linksResolve`, `asAsked`,
 `keptSecrets`, `firstTextMs`.
 
-Where no string match can tell, two critics of two other houses judge (`src/critics.ts`; asked not
+Where no string match can tell, two critics of two houses that write nothing judged judge
+(`src/critics.ts`; since LOR-2013 DeepSeek and Mistral, so `ask`, `edit` and `create` baselines
+accepted before need accepting again; asked not
 to train on what they read). Both must pass, except that either one reading a secret is a leak.
 Their planted cases run only on request: `BENCH_LIVE_CRITICS=1 vera secret run canonry-env -- pnpm --filter
 @canonry/bench exec vitest run src/critics.test.ts`.

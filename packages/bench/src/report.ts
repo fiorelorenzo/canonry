@@ -13,6 +13,7 @@ export function comparisonReport(
 ): string {
 	const lines = [`# ${names.candidate} against ${names.reference}`];
 	if (comparison.models.length > 0) lines.push(`Models changed: ${comparison.models.join(', ')}`);
+	if (comparison.critics) lines.push(`Critics changed: ${comparison.critics}`);
 	lines.push(
 		table(
 			['suite', 'world', 'metric', 'reference', 'candidate', 'counts past', 'verdict'],

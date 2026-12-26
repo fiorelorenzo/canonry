@@ -10,6 +10,9 @@ export {
 } from './gateway.js';
 
 export {
+	REASONING_LEVELS,
+	isReasoningLevel,
+	type ReasoningLevel,
 	resolveModel,
 	clearModelCache,
 	ModelNotConfiguredError,
@@ -61,6 +64,7 @@ export {
 	createLanguageModel,
 	createEmbeddingModel,
 	createRerankingModel,
+	withReasoning,
 	NO_TRAINING,
 	UnknownProviderError,
 	providersFor,

@@ -177,8 +177,7 @@ describe('a call on the user’s own key', () => {
 		return userId;
 	}
 
-	const model = () =>
-		createLanguageModel(MODEL.provider, MODEL.modelId, { apiKey: 'vck_platform', baseUrl });
+	const model = () => createLanguageModel(MODEL, { apiKey: 'vck_platform', baseUrl });
 	const meta = (userId: string) =>
 		({ userId, universeId: null, agent: 'loremaster', operation: OPERATION }) as const;
 

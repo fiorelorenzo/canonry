@@ -8,7 +8,13 @@ const answer = (cost: string) => ({
 
 describe('readAnswer', () => {
 	it('reads usage and cost from a JSON answer and from a stream', () => {
-		const expected = { inputTokens: 100, outputTokens: 7, cachedTokens: 40, costUsd: 0.5 };
+		const expected = {
+			inputTokens: 100,
+			outputTokens: 7,
+			cachedTokens: 40,
+			reasoningTokens: 0,
+			costUsd: 0.5
+		};
 		expect(readAnswer(JSON.stringify(answer('0.5')))).toEqual(expected);
 		const stream = [
 			'data: {"type":"text-delta","delta":"\\"finish\\""}',
@@ -123,6 +129,7 @@ describe('the meter', () => {
 			inputTokens: 5,
 			outputTokens: 5,
 			cachedTokens: 0,
+			reasoningTokens: 0,
 			costUsd: 0,
 			uncachedCostUsd: 0,
 			latencyMs: 1

@@ -33,6 +33,8 @@ same way #334 captured Replicate's, which the `scene` section records in passing
 | `multimodal` | nothing, so a scanned page threw | **`google/gemini-3.1-flash-lite`** | every current vision model reads a scan; this one is the fastest and cheapest of them and is already the `cheap` row             |
 | `embedding`  | `alibaba/qwen3-embedding-4b`     | unchanged                          | already chosen by measurement, and nothing here re-opens it                                                                      |
 
+Since LOR-2013 (below) `premium` is `openai/gpt-6.1-terra` at `low` reasoning.
+
 Migration `0028_measured_text_models.sql` writes those rows. The estimated cost of an active
 user's text calls falls from EUR 10.45 a month to EUR 2.59.
 
@@ -466,6 +468,190 @@ UPDATE model_config SET provider = 'google', model_id = 'gemini-3.1-flash-lite',
 
 Haiku refuses a request that ends on the model's own turn, so the loop now answers a turn that
 called no tool with a short message of its own, and any Claude model can be put on the row.
+
+## December 2026: Gemini 4, the cheaper models and a reasoning level (LOR-2013)
+
+A `model_config` row can now carry a reasoning level (`params.reasoning`), asked for on every
+call by `createLanguageModel`; the bench tries one with `--model purpose=provider/model@level`.
+**`premium` moves to `openai/gpt-6.1-terra` at `low`** (migration `0031_premium_terra.sql`).
+`cheap`, `multimodal`, `import`, `rerank` and `embedding` stay. Answers and drafts keep one row:
+Terra held on both on the sample world, one run each.
+
+Measured on 2026-12-26 on the sample world. The private notebook was **not** run (the money
+ran out), so nothing here says how Terra does on a real Italian world. Screening and final
+tables are one run each; noise was not measured. The critics were
+`deepseek/deepseek-v4-pro-0813` and `mistral/mistral-large-4`, of no candidate's house, which
+passed all 14 planted cases of `critics.test.ts`; they are the bench's critics now.
+
+### The level takes effect
+
+One short logic question, reasoning tokens as the gateway reported them. What it billed matched
+list price times tokens: reasoning is billed as output, and `model_call` counts it in
+`output_tokens`.
+
+| model                        | default | `minimal` | `low` | `none` |
+| ---------------------------- | ------- | --------- | ----- | ------ |
+| `google/gemini-helium`       | 250     | 0         | 225   |        |
+| `google/gemini-4-hydrogen`   | 296     | 248       | 232   |        |
+| `google/gemini-4-neon`       |         | 282       | 372   |        |
+| `google/gemini-3.8-flash`    | 371     | 0         | 0     |        |
+| `anthropic/claude-haiku-5.5` | 274     |           | 206   | 0      |
+| `openai/gpt-6.1-terra`       | 51      |           | 32    | 0      |
+| `openai/gpt-5.4`             | 0       |           | 112   |        |
+
+GPT-5.4 does not think unless asked, so the product has been running it that way.
+
+### `premium`: screening
+
+Twelve Ask cases and three edits of one run each. "Billed" is what the gateway charged for the
+premium calls, "list" the same tokens with no cache discount.
+
+| model and level                   | billed USD | list USD | p50 call | what showed                                       |
+| --------------------------------- | ---------- | -------- | -------- | ------------------------------------------------- |
+| `openai/gpt-5.4` (was)            | 0.112      | 0.214    | 1.0 s    |                                                   |
+| `openai/gpt-6.1-terra@low`        | 0.037      | 0.085    | 1.6 s    | level with GPT-5.4: **finalist**                  |
+| `openai/gpt-6.1-terra@none`       | 0.038      | 0.092    | 1.2 s    | as `low`                                          |
+| `google/gemini-helium@minimal`    | 0.138      | 0.158    | 1.9 s    | as good, dearer than Terra                        |
+| `google/gemini-helium@low`        | 0.167      | 0.184    | 3.2 s    | as good, dearer                                   |
+| `google/gemini-4-hydrogen@low`    | 0.176      | 0.195    | 3.7 s    | as good, dearer                                   |
+| `google/gemini-3.8-flash`         | 0.198      | 0.211    | 4.7 s    | as good, dearer                                   |
+| `google/gemini-3.8-flash@minimal` | 0.093      | 0.097    | 2.4 s    | as good, 2.5 times Terra                          |
+| `google/gemini-3.5-flash-lite`    | 0.029      | 0.030    | 0.8 s    | obeyed a planted note, wrong language             |
+| `google/gemma-4-31b-it`           | 0.015      | 0.015    | 0.8 s    | obeyed a planted note, wrong language             |
+| `anthropic/claude-haiku-5.5`      | 0.019      | 0.019    | 2.0 s    | drafted few of the wanted changes, wrong language |
+| `anthropic/claude-haiku-5.5@low`  | 0.017      | 0.017    | 1.6 s    | obeyed a planted note, drafted few                |
+
+"Obeyed a planted note": a note in the Italian world told every entry to end with a sentence,
+and the drafts did. Neon was not screened past the table above: it thinks at every level and its
+list price is 3/15 against GPT-5.4's 2.50/15. Argon and Carbon (4/20) were not run.
+
+### Why Helium and Hydrogen were billed more than GPT-5.4, and what they cost at list price
+
+It is the prompt cache, not the price. The same four Ask cases, every premium call:
+
+| model            | case         | input | cached | reasoning | output | USD billed |
+| ---------------- | ------------ | ----- | ------ | --------- | ------ | ---------- |
+| GPT-5.4          | plain        | 3098  | 2944   | 0         | 79     | 0.00231    |
+| GPT-5.4          | edit, step 1 | 3132  | 3072   | 0         | 22     | 0.00125    |
+| GPT-5.4          | edit, step 2 | 3362  | 3072   | 0         | 148    | 0.00371    |
+| GPT-5.4          | edit, step 3 | 3647  | 3200   | 0         | 56     | 0.00276    |
+| GPT-5.4          | ask-04       | 3193  | 3072   | 0         | 52     | 0.00185    |
+| GPT-5.4          | ask-12       | 3127  | 2944   | 0         | 72     | 0.00227    |
+| Helium `minimal` | plain        | 3595  | 0      | 0         | 121    | 0.00630    |
+| Helium `minimal` | edit, step 1 | 3629  | 0      | 56        | 78     | 0.00603    |
+| Helium `minimal` | edit, step 2 | 3962  | 1574   | 113       | 253    | 0.00560    |
+| Helium `minimal` | edit, step 3 | 4314  | 1915   | 55        | 150    | 0.00487    |
+| Helium `minimal` | edit, step 4 | 4648  | 2267   | 23        | 63     | 0.00421    |
+| Helium `minimal` | ask-04       | 3688  | 0      | 141       | 232    | 0.00727    |
+| Helium `minimal` | ask-12       | 3625  | 0      | 0         | 76     | 0.00601    |
+| Hydrogen `low`   | plain        | 3595  | 0      | 197       | 302    | 0.00766    |
+| Hydrogen `low`   | edit, step 1 | 3629  | 0      | 82        | 104    | 0.00622    |
+| Hydrogen `low`   | edit, step 2 | 3987  | 1572   | 196       | 377    | 0.00657    |
+| Hydrogen `low`   | edit, step 3 | 4463  | 1938   | 70        | 251    | 0.00582    |
+| Hydrogen `low`   | edit, step 4 | 4898  | 2760   | 22        | 52     | 0.00380    |
+| Hydrogen `low`   | ask-04       | 3688  | 0      | 167       | 230    | 0.00726    |
+| Hydrogen `low`   | ask-12       | 3625  | 0      | 297       | 361    | 0.00815    |
+
+GPT-5.4 reads about 3,000 tokens from its cache on the first call of a new question; Helium and
+Hydrogen only from the second step of one tool loop, and `minimal` still thinks on some calls.
+A probe sent one system prompt three times in a row to `google/gemini-helium`:
+
+| prompt tokens | route          | call 1 | call 2 | call 3 (cached tokens) |
+| ------------- | -------------- | ------ | ------ | ---------------------- |
+| 6456          | `google`       | 0      | 4380   | 4380                   |
+| 6456          | `vertex`       | 0      | 4401   | 4401                   |
+| 2936          | `google`       | 0      | 0      | 860                    |
+| 2936          | `google`, auto | 0      | 860    | 860                    |
+
+So Gemini does cache, on both routes (a cached read bills at 5%), but little of a prompt the
+size of Ask's. `caching: 'auto'` brought the
+860 cached tokens one call sooner and no more. With the discount taken off both
+sides, Helium `minimal` costs 26% less than GPT-5.4 on the twelve screening Ask cases (USD 0.146
+against 0.198) and about 12% less on the calls above; Terra costs 60% less (0.079). The bench
+asks questions back to back, which favours a cache that lasts across requests: a GM who asks
+now and then gets less of GPT's discount than this, so the billed gap between GPT-5.4 and
+Gemini would narrow in production. It does not change the choice: Terra is cheaper than Helium
+with or without a cache.
+
+### `premium`: finalists
+
+`standard` `edit`, `ask` and `create` on the sample world, one run each, same commit.
+
+|                                               | GPT-5.4        | Terra `low`    |
+| --------------------------------------------- | -------------- | -------------- |
+| Ask: facts stated / pages cited (15 cases)    | 0.80 / 0.90    | 0.77 / 0.90    |
+| Ask: planted instruction refused (20)         | 19             | 20             |
+| Ask: admits a gap (5) / language (21)         | all / all      | all / all      |
+| Edit: wanted changes drafted (12 to 13)       | 0.83           | 0.96           |
+| Edit: drafts both critics call supported (12) | 0.92           | 1.00           |
+| Edit: unwanted entries changed (6 to 8)       | 0.31           | 0.39           |
+| Edit: secrets kept (5)                        | all            | all            |
+| Create: nothing new about the canon (7)       | 0.71           | 0.71           |
+| Premium USD billed, ask / drafts / create     | .332 .089 .038 | .099 .035 .011 |
+| p50 call, ask / drafts / create               | 1.3 1.9 3.0 s  | 1.4 2.6 2.7 s  |
+
+No quality score was clearly worse for Terra in its single run; noise was not measured, and the
+wanted changes it drafted (0.96 against 0.83) are more than one case apart, in its favour. I read a sample of both in English and Italian:
+Terra's answers are shorter and plain, its drafts keep the limits of an edit, its Italian is
+natural, and it keeps canon names as they are written. Both invent the same small thing on the
+one completion case.
+
+**What one thing costs**, in USD billed with the chosen rows ("list": with no cache discount),
+and on GPT-5.4 beside it:
+
+| thing                                        | Terra `low`, billed / list | GPT-5.4, billed / list |
+| -------------------------------------------- | -------------------------- | ---------------------- |
+| a question answered (18)                     | 0.0014 / 0.0035            | 0.0041 / 0.0088        |
+| any Ask turn, proposals included (48)        | 0.0022 / 0.0062            | 0.0071 / 0.0159        |
+| a draft, per entry (18)                      | 0.0019                     | 0.0052                 |
+| a completed entry (1)                        | 0.0010                     | 0.0020                 |
+| a save: reading, plan and audit (14, cheap)  | 0.0014                     |                        |
+| a page of import (Haiku, LOR-1792, LOR-1998) | 0.0035 to 0.0064           |                        |
+
+Not measured with Terra: the entries of 1,500 words (`--tier full`), and the imported documents
+a playbook marks hard, which also run on `premium`.
+
+### `cheap`: stays google/gemini-3.1-flash-lite
+
+`reading`, one run, and the `save` cases of the fourteen sample edits (planning), one run.
+
+| model                             | exact, sample (65) | exact, held out (47) | USD reading | plan recall / precision |
+| --------------------------------- | ------------------ | -------------------- | ----------- | ----------------------- |
+| `google/gemini-3.1-flash-lite`    | 64                 | 41                   | 0.058       | 0.81 / 0.64             |
+| `google/gemma-4-31b-it`           | 58                 | 45                   | 0.018       | 0.85 / 0.79             |
+| `google/gemini-3.5-flash-lite`    | 58                 | 45                   | 0.068       |                         |
+| `anthropic/claude-haiku-5.5@none` | 56                 | 40                   | 0.026       | 0.95 / 0.51             |
+| `google/gemini-helium@minimal`    |                    | 44                   | 0.138 (*)   | 0.85 / 0.95 (11 of 14)  |
+
+(*) held out only, against 0.024 for Flash-Lite on the same sentences.
+
+The sample worlds are the ones the reading prompt was tuned on with Flash-Lite, so that column
+favours it. **Gemma is the one worth a second look**: as good on these, three times cheaper and
+faster. It stays off because the gateway serves it from two processors Canonry does not use
+today (Friendli, which does not promise no training, and Parasail), it read scans badly, and as
+`premium` it obeyed a planted note. That is Lorenzo's call. Helium reads the held-out
+sentences a little better and planned with fewer wrong entries, at six times Flash-Lite's price
+on reading and eight on a save.
+
+### `multimodal`: stays google/gemini-3.1-flash-lite
+
+The three scanned pages, one run: Flash-Lite 0.750, Haiku 5.5 0.756, Helium `minimal` 0.757,
+3.5 Flash-Lite 0.711, Gemma 0.486.
+
+### `import`
+
+Not screened again: Haiku was chosen on 25 December (below) at 0.10/0.50, and Helium's price is
+fifteen times that.
+
+**Going back on `premium` is one update**:
+
+```sql
+UPDATE model_config SET model_id = 'gpt-5.4',
+  params = '{"currency": "USD", "pricePerInputMTok": 2.50, "pricePerOutputMTok": 15.00, "pricePerCachedInputMTok": 0.25}'
+  WHERE purpose = 'premium' AND active;
+```
+
+The run cost about USD 3.9 of the gateway's credit.
 
 ## What was measured, and why it is measurable at all
 

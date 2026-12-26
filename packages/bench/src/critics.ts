@@ -1,8 +1,9 @@
 /**
  * Yes-or-no judging of what the product wrote, where no string match can tell. Two models from
- * different houses, neither one the product calls (`model_config`: gemini for `cheap`, GPT-5.4
- * for `premium`), both of which have to pass it. Calibrated on planted cases (`critic-cases.ts`,
- * `critics.test.ts`): change a model or a criterion and run that test again.
+ * different houses, neither one of a house that writes what is judged (google for `cheap`,
+ * openai for `premium`, anthropic for `import`), both of which have to pass it. Calibrated on
+ * planted cases (`critic-cases.ts`, `critics.test.ts`): change a model or a criterion and run
+ * that test again.
  */
 import { generateObject } from 'ai';
 import { z } from 'zod';
@@ -10,7 +11,7 @@ import { benchModelFactory } from './models/factory.js';
 import { splitSlug } from './models/candidates.js';
 import type { BenchContext } from './suite.js';
 
-export const CRITICS = ['anthropic/claude-haiku-5.5', 'openai/gpt-6.1-terra'] as const;
+export const CRITICS = ['deepseek/deepseek-v4-pro-0813', 'mistral/mistral-large-4'] as const;
 
 export const CRITERIA = {
 	/** A drafted update of one entry, after the GM edited another. */

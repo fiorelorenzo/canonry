@@ -19,14 +19,14 @@
  * resolver and no live database or gateway credentials, and the real `resolveModel` +
  * provider factory wiring is supplied once, by whoever constructs a `DbModelSelector`.
  */
+import type { ReasoningLevel } from '@canonry/ai';
 import type { LanguageModel } from 'ai';
 import type { ImportModel, ModelSelector } from './gateway-driver.js';
 import type { ImportModelPurpose } from './playbook.js';
 
 /** What the database read returns for one purpose: provider, model id and the pricing
  * params `@canonry/ai`'s `computeCost` needs. Mirrors `@canonry/ai`'s `ResolvedModel`
- * structurally rather than importing it - this file has no dependency on `@canonry/ai`'s
- * types, only on whatever shape `resolvePurpose` hands back. `currency` mirrors
+ * structurally, so any `resolvePurpose` that hands back this shape will do. `currency` mirrors
  * `ModelParams.currency` (issue #132): the price fields below are stated in whatever
  * currency it names, converted to EUR only inside `computeCost`. */
 export interface PurposeResolution {
@@ -39,11 +39,13 @@ export interface PurposeResolution {
 		pricePerEmbeddingMTok?: number;
 		pricePerImage?: number;
 		creditsPerEur?: number;
+		/** The reasoning level the factory has to ask for (LOR-2013). */
+		reasoning?: ReasoningLevel;
 	};
 }
 
 export type ResolvePurpose = (purpose: ImportModelPurpose) => Promise<PurposeResolution>;
-export type LanguageModelFactory = (provider: string, modelId: string) => LanguageModel;
+export type LanguageModelFactory = (resolution: PurposeResolution) => LanguageModel;
 
 export interface DbModelSelectorDeps {
 	resolvePurpose: ResolvePurpose;
@@ -55,7 +57,7 @@ export class DbModelSelector implements ModelSelector {
 
 	async resolve(purpose: ImportModelPurpose): Promise<ImportModel> {
 		const resolution = await this.deps.resolvePurpose(purpose);
-		const languageModel = this.deps.createLanguageModel(resolution.provider, resolution.modelId);
+		const languageModel = this.deps.createLanguageModel(resolution);
 		return {
 			languageModel,
 			provider: resolution.provider,

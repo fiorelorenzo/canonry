@@ -7,7 +7,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import { CURRENCIES, toEur } from '@canonry/ai';
+import { CURRENCIES, REASONING_LEVELS, toEur } from '@canonry/ai';
 import { eq } from '@canonry/db';
 import { modelConfig } from '@canonry/db/schema';
 import type { ModelPurpose } from '@canonry/db/schema';
@@ -24,6 +24,7 @@ import {
 	type CorpusStatus
 } from './corpora.js';
 import { comparableBaselines, comparableRun, compare, LIMITS, type Comparable } from './compare.js';
+import { CRITICS } from './critics.js';
 import { dbLedger, runSuites, type EngineResult } from './engine.js';
 import { dataDir, loadEnv, packageRoot, repoRoot, requireEnv } from './env.js';
 import { checkLabels, countLabels, labelsFile, readLabels, writePages } from './labels.js';
@@ -31,7 +32,12 @@ import { benchFixture } from './fixture.js';
 import { createMeter, purposeFrom, type CacheSaving } from './meter.js';
 import { loadCatalogue } from './models/catalogue.js';
 import { assertCreditAvailable } from './models/credits.js';
-import { benchModelFactory, identityGateway, setActiveModel } from './models/factory.js';
+import {
+	benchModelFactory,
+	identityGateway,
+	parseModelSpec,
+	setActiveModel
+} from './models/factory.js';
 import {
 	acceptRun,
 	baselineSchema,
@@ -68,7 +74,7 @@ pnpm bench <command> --help for its flags.`;
 
 const USAGE: Record<string, string> = {
 	run: `pnpm bench run [--tier smoke|standard|full] [--suite a,b] [--world a,b]
-                 [--case id,id] [--model purpose=provider/model]... [--budget usd] [--repeat n]
+                 [--case id,id] [--model purpose=provider/model[@level]]... [--budget usd] [--repeat n]
                  [--keep-db]
 
   --tier     smoke (default): each suite on its first world, once. standard: every world,
@@ -76,7 +82,8 @@ const USAGE: Record<string, string> = {
   --suite    ${SUITES.map((s) => s.id).join(', ')} (default: all)
   --world    ${WORLDS.map((w) => w.id).join(', ')} (default: the tier's)
   --case     only these cases, out of all of the full tier (behaviour/long)
-  --model    put a model under a purpose (${PURPOSES.join(', ')}) for this run
+  --model    put a model under a purpose (${PURPOSES.join(', ')}) for this run;
+             @level sets its reasoning level (${REASONING_LEVELS.join(', ')})
   --budget   a hard stop between cases, in USD billed (smoke ${BUDGET_USD.smoke}, standard ${BUDGET_USD.standard}, full ${BUDGET_USD.full})
   --repeat   times each case runs
   --keep-db  keep the run's database to look at, and print its name
@@ -151,7 +158,8 @@ function positive(value: string | undefined, otherwise: number, flag: string): n
 const priceSchema = z.object({
 	currency: z.enum(CURRENCIES).optional(),
 	pricePerInputMTok: z.number().optional(),
-	pricePerCachedInputMTok: z.number().optional()
+	pricePerCachedInputMTok: z.number().optional(),
+	reasoning: z.string().optional()
 });
 
 /** The cache discount from `model_config`'s own prices. A model no purpose names gives none. */
@@ -188,11 +196,14 @@ async function run(argv: string[]): Promise<number> {
 	const suites = suitesNamed(list(values.suite));
 	const worlds = list(values.world).map((id) => worldById(id).id);
 	const models = (values.model ?? []).map((flag) => {
-		const [purpose, slug] = flag.split('=');
-		if (!purpose || !isPurpose(purpose) || !slug?.includes('/')) {
-			throw new Error(`--model is purpose=provider/model, with one of ${PURPOSES.join(', ')}`);
+		const [purpose, spec] = flag.split('=');
+		if (!purpose || !isPurpose(purpose) || !spec?.includes('/')) {
+			throw new Error(
+				`--model is purpose=provider/model[@level], with one of ${PURPOSES.join(', ')}`
+			);
 		}
-		return { purpose, slug };
+		parseModelSpec(spec);
+		return { purpose, spec };
 	});
 
 	loadEnv();
@@ -220,7 +231,7 @@ async function run(argv: string[]): Promise<number> {
 		const { userId } = await benchFixture(db);
 		if (models.length > 0) {
 			const catalogue = await loadCatalogue();
-			for (const { purpose, slug } of models) await setActiveModel(db, purpose, slug, catalogue);
+			for (const { purpose, spec } of models) await setActiveModel(db, purpose, spec, catalogue);
 		}
 		const active = (await db.select().from(modelConfig).where(eq(modelConfig.active, true))).map(
 			(row) => ({
@@ -229,6 +240,16 @@ async function run(argv: string[]): Promise<number> {
 				prices: row.params
 			})
 		);
+		// A level the product would drop must not be recorded as measured.
+		for (const row of active) {
+			const { reasoning } = priceSchema.safeParse(row.prices).data ?? {};
+			if (reasoning !== undefined) parseModelSpec(`${row.slug}@${reasoning}`);
+		}
+		/** A model as the record names it: its level is part of what was measured. */
+		const named = (a: (typeof active)[number]) => {
+			const { reasoning } = priceSchema.safeParse(a.prices).data ?? {};
+			return reasoning ? `${a.slug}@${reasoning}` : a.slug;
+		};
 		const meter = createMeter(purposeFrom(active), cacheSavingFrom(active));
 		uninstall = meter.install();
 		const corpusDirs = new Map<string, string>();
@@ -252,7 +273,8 @@ async function run(argv: string[]): Promise<number> {
 				tier,
 				budgetUsd,
 				spentUsd: meter.spentUsd,
-				models: Object.fromEntries(active.map((a) => [a.purpose, a.slug])),
+				models: Object.fromEntries(active.map((a) => [a.purpose, named(a)])),
+				critics: [...CRITICS],
 				prompts: meter.prompts(),
 				...result
 			});

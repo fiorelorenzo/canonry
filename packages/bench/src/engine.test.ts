@@ -24,6 +24,7 @@ function billing(m: ReturnType<typeof meter>, costUsd: number, run?: Suite): Sui
 						inputTokens: 10,
 						outputTokens: 5,
 						cachedTokens: 0,
+						reasoningTokens: 0,
 						costUsd,
 						latencyMs: 1
 					});

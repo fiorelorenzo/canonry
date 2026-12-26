@@ -602,7 +602,7 @@ export function resolveImportDriver(database: Db): { driver: ImportDriver; isFak
 			const resolved = await resolveModel(database, purpose);
 			return { provider: resolved.provider, modelId: resolved.modelId, params: resolved.params };
 		},
-		createLanguageModel: (provider, modelId) => createLanguageModel(provider, modelId, credentials)
+		createLanguageModel: (resolution) => createLanguageModel(resolution, credentials)
 	});
 	// Identity: createLanguageModel above already wraps the model with the gateway
 	// (packages/ai/src/composition.ts's own `gateway(factory(modelId))`), so applying a
