@@ -1518,6 +1518,7 @@ export const en: Messages = {
 			rejectReasonLabel: (value) => PROPOSAL_REJECT_REASON_LABELS_EN[value] ?? value,
 			waitingOnEntries: (names) => `Accept ${names} first, then this link can be accepted`,
 			supersededEndpoint: 'Dropped: an entry this link needs was rejected',
+			supersededSource: 'Withdrawn: the page no longer says it',
 			sameAs: {
 				question: 'Is it the same as this?',
 				source: (path) => (path ? `Also in this import, from "${path}"` : 'Already in your world'),
@@ -1639,6 +1640,7 @@ export const en: Messages = {
 			unknownAction: 'Unknown decision.',
 			missingRejectReason: 'That reject reason is missing.',
 			notRejected: 'This proposal is not rejected.',
+			cardChanged: 'An import changed this card after you opened it. Read it again, then decide.',
 			entryMovedOn:
 				'The entry has moved on since this was drafted. Nothing was written: see what it says now.',
 			undoChangedSince:

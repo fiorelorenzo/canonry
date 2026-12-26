@@ -79,6 +79,8 @@
 		outcome: string;
 		rationale: string;
 		rejectReason: string | null;
+		/** What an accept sends back, so that a card changed since is not accepted. */
+		version?: number;
 		targetName: string | null;
 		targetType: string | null;
 		gmOnly: boolean;
@@ -132,6 +134,7 @@
 		notAdmitted?: DiffCandidateNotAdmittedView | null;
 	}
 
+	// eslint-disable-next-line svelte/no-unused-props -- `version` is read by the surfaces that accept
 	let {
 		candidate,
 		universeSlug,
@@ -383,6 +386,8 @@
 			     that is never coming. Not the danger treatment: the GM rejected the entry, not
 			     this, and nothing here failed. -->
 			<Badge icon={CircleSlashIcon}>{t.diffCard.supersededEndpoint}</Badge>
+		{:else if candidate.outcome === 'superseded' && candidate.rejectReason === 'source_changed'}
+			<Badge icon={CircleSlashIcon}>{t.diffCard.supersededSource}</Badge>
 		{:else if candidate.outcome === 'superseded' && candidate.rejectReason === 'same_as'}
 			<Badge variant="ok">{t.diffCard.sameAs.joined}</Badge>
 		{/if}

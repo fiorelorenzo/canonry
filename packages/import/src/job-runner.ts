@@ -117,9 +117,13 @@ import {
 	importUsageForUser,
 	isRelationTypeProposalKind,
 	listEntityKindsForUniverse,
-	pendingEntityProposalsByIdentity,
-	pendingEntityProposalsForJob,
+	importCards,
+	pendingImportCards,
+	pendingImportUpdate,
+	refreshImportCard,
+	refreshImportUpdate,
 	proposeRelationTypeVocabulary,
+	type ImportCard,
 	queuePositionFor,
 	recordEntitySourceRef,
 	recordProposalDiff,
@@ -140,7 +144,8 @@ import {
 	type ProposalRow,
 	type RelationEndpointTypes,
 	type TieEnd,
-	type RelationTypeVocabResolutionInput
+	type RelationTypeVocabResolutionInput,
+	sql
 } from '@canonry/db';
 import { PARSED_IMPORT_MODEL_ID } from '@canonry/db/schema';
 import {
@@ -424,6 +429,10 @@ function readCheckpoint(value: unknown): CheckpointShape {
 /** What a parser read is remembered as read by rules (B199): a parser re-import skips it, and a
  * model re-import, which can read more from the same file, does not. */
 const PARSED_HASH_PREFIX = 'parsed:';
+
+/** Whether two recorded hashes are of the same file, however it was read. */
+const sameContent = (a: string | null | undefined, b: string) =>
+	a?.replace(PARSED_HASH_PREFIX, '') === b.replace(PARSED_HASH_PREFIX, '');
 
 async function hashOf(sources: SourceReader, path: string): Promise<string> {
 	const { content } = await sources.read(path);
@@ -1971,7 +1980,28 @@ function declinedDocumentEarnsSourceRef(
  * so a field like this can travel through a proposal without this module having to know
  * what reads it on the other end.
  */
-async function materializeDocumentProposals(
+async function materializeDocumentProposals(...args: MaterializeArgs): Promise<MaterializeResult> {
+	// Another import of this world, or the GM deciding, can move a card between the read and the
+	// write: the document is matched again against what is there now. The third time it is written
+	// as matched.
+	for (let attempt = 1; ; attempt += 1) {
+		try {
+			return await materializeOnce(attempt < 3, ...args);
+		} catch (error) {
+			if (!(error instanceof CardsMovedError) || attempt >= 3) throw error;
+		}
+	}
+}
+
+/** A card or entry the document was matched against is no longer what was read. */
+class CardsMovedError extends Error {}
+
+type MaterializeArgs =
+	Parameters<typeof materializeOnce> extends [boolean, ...infer Rest] ? Rest : never;
+
+async function materializeOnce(
+	/** Whether to check, before writing, that no other card claimed the same meanwhile. */
+	check: boolean,
 	params: RunImportJobParams,
 	documentId: string,
 	buffer: DocumentBuffer,
@@ -1996,9 +2026,16 @@ async function materializeDocumentProposals(
 	const { db } = params;
 	/** Evidence this document adds to relation proposals an earlier one wrote. */
 	const restated: [proposalId: string, evidence: unknown][] = [];
+	/** Re-asked under the lock: whether what is about to be written was said meanwhile. */
+	let moved: (tx: Db) => Promise<boolean> = async () => false;
 	const commit = (proposals: number, write: (tx: Db) => Promise<void>) =>
 		db.transaction(async (handle) => {
 			const tx = handle as unknown as Db;
+			// One import of a world writes its cards at a time (LOR-2006).
+			await tx.execute(
+				sql`select pg_advisory_xact_lock(hashtext('import_cards'), hashtext(${params.universeId}))`
+			);
+			if (check && (await moved(tx))) throw new CardsMovedError();
 			await settle(tx, proposals, matchList(matches));
 			for (const [proposalId, evidence] of restated) await addTieEvidence(tx, proposalId, evidence);
 			await write(tx);
@@ -2073,12 +2110,36 @@ async function materializeDocumentProposals(
 	// name's place (`own` below).
 	const parsing = params.reading === 'rules';
 	const kanka = params.sources.kanka?.() ?? null;
-	const [existingIdentities, pendingIdentities] = await Promise.all([
+	// LOR-2006: the cards imports of this world filed and the GM has not accepted, by name and by
+	// the file they came from.
+	const [existingIdentities, cards] = await Promise.all([
 		entitiesByIdentity(db, params.universeId, identitySlugs, identityNames),
+		importCards(db, params.universeId, {
+			slugs: identitySlugs,
+			names: identityNames,
+			keys: proposedEntities.map((payload) => sourceKey(params.sources, payload.sourceRef.path))
+		})
+	]);
+	const wantedSlugs = new Set(identitySlugs);
+	const wantedNames = new Set(identityNames.map((name) => name.trim().toLowerCase()));
+	const pendingIdentities =
 		parsing && !kanka
 			? []
-			: pendingEntityProposalsByIdentity(db, params.dbJobId, identitySlugs, identityNames)
-	]);
+			: cards.filter(
+					(card) =>
+						card.outcome === 'pending' &&
+						(wantedSlugs.has(card.slug) || wantedNames.has(card.name.toLowerCase()))
+				);
+	const seen = new Set([...existingIdentities, ...cards].map((row) => row.id));
+	/** Whether a card was proposed from this file for the entry the sighting is of. */
+	const cardOfPage = (card: ImportCard, payload: EntityProposalPayload) =>
+		card.sourceSystem === params.sourceSystem &&
+		(card.key === sourceKey(params.sources, payload.sourceRef.path) ||
+			card.path === payload.sourceRef.path) &&
+		([card.name, ...card.aliases]
+			.map(normalizeForMatching)
+			.includes(normalizeForMatching(payload.name)) ||
+			(card.ownsFile && payload.sourceRef.ownsFile === true));
 	const identityCandidates: IdentityCandidate[] = [
 		...existingIdentities,
 		...pendingIdentities.map((row) => ({
@@ -2189,8 +2250,94 @@ async function materializeDocumentProposals(
 			? [EMPTY_POOL, EMPTY_POOL]
 			: await Promise.all([
 					candidateEntitiesForMatching(db, params.universeId, payload.type),
-					parsing ? EMPTY_POOL : pendingEntityProposalsForJob(db, params.dbJobId, payload.type)
+					parsing
+						? EMPTY_POOL
+						: pendingImportCards(db, params.universeId, payload.type, undefined, params.dbJobId)
 				]);
+		// Another entry the page itself proposes is no other name of this one (#479).
+		const siblings = new Set(
+			proposedEntities
+				.filter((other) => other !== payload)
+				.map((other) => normalizeForMatching(other.name))
+		);
+		// The tags this document's own frontmatter gives its aliases (a Canonry export carries
+		// them), read from the text and not from the model.
+		const aliasTags = aliasLanguagesFromFrontmatter(sourceTexts.get(payload.sourceRef.path));
+		const bare = () =>
+			!held.hiddenNote &&
+			isBareMention({
+				name: payload.name,
+				body: modelText,
+				sourceText: sourceTexts.get(payload.sourceRef.path),
+				documentNames
+			});
+		/** What a card for a new entry made of this sighting would hold. */
+		const newCard = () => ({
+			patch: {
+				type: payload.type,
+				name: payload.name,
+				slug: slugify(payload.name),
+				aliases: tagAliasesFromSource(
+					pruneForeignAliases(
+						payload.name,
+						payload.aliases,
+						foreignNamesFor(payload, proposedEntities, identityCandidates, null)
+					).filter(
+						// An entry players can read gets no name from a passage they cannot.
+						(alias) => payload.summary || held.gmOnly || namedOpenly(held.shown ?? '', alias)
+					),
+					aliasTags
+				),
+				body: held.body,
+				language: payload.language,
+				...(held.gmOnly ? { visibility: 'gm_only' as const } : {})
+			},
+			evidence: {
+				// The page's own words, apart from what other pages add to the card.
+				ownText: held.body,
+				// An alias only a hidden passage states is no proof for a later page.
+				...(held.shown === null
+					? {}
+					: {
+							hiddenAliases: payload.aliases.filter((alias) => !namedOpenly(held.shown!, alias))
+						})
+			}
+		});
+		// LOR-2006: an earlier import's card of this very page is brought up to date, never filed
+		// again.
+		const waiting = exact
+			? undefined
+			: cards.find(
+					(card) =>
+						card.outcome === 'pending' &&
+						card.importJobId !== params.dbJobId &&
+						cardOfPage(card, payload) &&
+						!existingIdentities.some(
+							(row) => row.name.toLowerCase() === payload.name.trim().toLowerCase()
+						)
+				);
+		if (waiting) {
+			localIdToCandidate.set(localId, { kind: 'proposal', proposalId: waiting.id });
+			declined.folded += 1;
+			if (!sameContent(waiting.contentHash, contentHash) && !bare()) {
+				const card = newCard();
+				const refreshed = await refreshImportCard(db, {
+					proposalId: waiting.id,
+					patch: card.patch,
+					evidence: {
+						...matchEvidence(documentId, payload, null, [], contentHash),
+						...card.evidence
+					},
+					ownsEntry: waiting.ownsFile && payload.sourceRef.ownsFile === true,
+					hides: (name) =>
+						held.shown !== null &&
+						!namedOpenly(held.shown, name) &&
+						namedOpenly(sourceTexts.get(payload.sourceRef.path) ?? '', name)
+				});
+				if (!refreshed) throw new CardsMovedError();
+			}
+			continue;
+		}
 		// LOR-1232 (B52): the entries that already go by this name in this document's language.
 		// Skipped when an external id decided it, and empty when the document's language is not
 		// known, which is the direction that costs a question and never a false merge.
@@ -2210,9 +2357,6 @@ async function materializeDocumentProposals(
 						(page) => page.key !== key && !page.renamed && page.kinds.includes(payload.type)
 					)
 				];
-		// The tags this document's own frontmatter gives its aliases (a Canonry export carries
-		// them), read from the text and not from the model.
-		const aliasTags = aliasLanguagesFromFrontmatter(sourceTexts.get(payload.sourceRef.path));
 		if (candidatePool.truncated || pendingPool.truncated) truncatedPools += 1;
 		// Every candidate id in play that is a pending proposal rather than an entity, so a
 		// `match` or `identity` decision naming one folds instead of being read as an entity
@@ -2223,12 +2367,6 @@ async function materializeDocumentProposals(
 		const pendingProposalIds = new Set(identityProposalIds);
 		for (const row of pendingPool.candidates) pendingProposalIds.add(row.id);
 
-		// Another entry the page itself proposes is no other name of this one (#479).
-		const siblings = new Set(
-			proposedEntities
-				.filter((other) => other !== payload)
-				.map((other) => normalizeForMatching(other.name))
-		);
 		const decision = await resolveMatch({
 			subject: {
 				name: payload.name,
@@ -2305,8 +2443,9 @@ async function materializeDocumentProposals(
 				// `evidence.sourceRef` stays the first document's forever, which used to mean
 				// every document after the first was invisible to the next import's skip
 				// check and got re-processed on every run.
-				await foldEntitySightingIntoPendingProposal(db, {
+				const folded = await foldEntitySightingIntoPendingProposal(db, {
 					proposalId: decision.candidateId,
+					sourceSystem: params.sourceSystem,
 					names: withoutNumberedSiblings(
 						[...pendingPool.candidates, ...identityCandidates].find(
 							(row) => row.id === decision.candidateId
@@ -2319,6 +2458,16 @@ async function materializeDocumentProposals(
 					documentId,
 					sourceRef: payload.sourceRef,
 					contentHash,
+					jobId: params.dbJobId,
+					...(parsing || bare()
+						? {}
+						: {
+								later: {
+									body: held.body,
+									hidden: held.note,
+									gmOnly: held.gmOnly
+								}
+							}),
 					// Two names folded by rule may be wrong, so the card says what this page said of it
 					// (LOR-2002); under one name it keeps what it hides.
 					...(decision.outcome === 'identity' &&
@@ -2366,6 +2515,7 @@ async function materializeDocumentProposals(
 							}
 						: {})
 				});
+				if (!folded) throw new CardsMovedError();
 				// issue #613: the surviving proposal is what a relation naming this local id
 				// has to wait for, so this sighting is 'proposed' rather than nothing.
 				localIdToCandidate.set(localId, { kind: 'proposal', proposalId: decision.candidateId });
@@ -2389,15 +2539,7 @@ async function materializeDocumentProposals(
 				continue;
 			}
 			// A sighting that carries what its page hides is not declined: the note would be lost.
-			if (
-				!held.hiddenNote &&
-				isBareMention({
-					name: payload.name,
-					body: modelText,
-					sourceText: sourceTexts.get(payload.sourceRef.path),
-					documentNames
-				})
-			) {
+			if (bare()) {
 				declined.ontoEntityIds.add(decision.candidateId);
 				continue;
 			}
@@ -2489,6 +2631,17 @@ async function materializeDocumentProposals(
 				shown === null ? sighted : sighted.filter((alias) => namedOpenly(shown, alias));
 			// The patch is the entry's next list, so one that holds back keeps the names it has.
 			const keepsNames = viaAlias || mentionOnly || shown !== null;
+			// LOR-2006: the update an earlier import filed of this entry from this page, undecided.
+			const earlier = await pendingImportUpdate(db, {
+				universeId: params.universeId,
+				entityId: decision.candidateId,
+				sourceSystem: params.sourceSystem,
+				key,
+				jobId: params.dbJobId
+			});
+			const unchanged =
+				earlier !== null &&
+				sameContent((earlier.evidence as { contentHash?: string }).contentHash, contentHash);
 			// SPEC.md §6.4's "field edited by the user, unchanged at the source: leave it
 			// alone", read at the level of the whole proposal (issue #479). Once a refused
 			// body write has taken `after` out, an update that repeats the entity's own name
@@ -2506,45 +2659,63 @@ async function materializeDocumentProposals(
 				if (!matches.has(decision.candidateId)) {
 					matches.set(decision.candidateId, 'nothing_new');
 				}
+				// The page no longer says what its undecided update proposed.
+				if (earlier && !unchanged && !mentionOnly) {
+					if (!(await refreshImportUpdate(db, earlier.id, null))) throw new CardsMovedError();
+				}
 				continue;
 			}
 			matches.set(decision.candidateId, 'update');
+			if (unchanged) {
+				declined.folded += 1;
+				continue;
+			}
 			const reason: ImportReason = conflict ? { code: 'conflict' } : { code: 'matched', again };
+			const rationale = importRationale(reason, payload.sourceRef.path, locale);
+			const evidence = {
+				...matchEvidence(
+					documentId,
+					payload,
+					decision.outcome === 'match' ? decision.similarity : null,
+					[],
+					contentHash
+				),
+				reason
+			};
+			const patch = {
+				// LOR-1689: what this update was drafted against.
+				before: target?.body ?? '',
+				beforeName: target?.name ?? patchName,
+				beforeAliases: target?.aliases ?? [],
+				name: patchName,
+				aliases: tagAliasesFromSource(
+					keepsNames ? [...new Set([...(target?.aliases ?? []), ...aliases])] : aliases,
+					aliasTags
+				),
+				// A refused body write drops `after` from the patch rather than softening
+				// it: `acceptProposal` writes `body: patch.after ?? current.body`, so an
+				// absent `after` is exactly "leave the body alone" and needs no new
+				// vocabulary on the accept side.
+				...(writesBody ? { after: written } : {}),
+				language: payload.language
+			};
+			if (earlier && !mentionOnly) {
+				declined.folded += 1;
+				if (!(await refreshImportUpdate(db, earlier.id, { patch, evidence, rationale }))) {
+					throw new CardsMovedError();
+				}
+				continue;
+			}
 			resolved.push({
 				localId,
 				candidate: {
 					kind: 'update',
 					targetEntityId: decision.candidateId,
-					rationale: importRationale(reason, payload.sourceRef.path, locale),
-					evidence: {
-						...matchEvidence(
-							documentId,
-							payload,
-							decision.outcome === 'match' ? decision.similarity : null,
-							[],
-							contentHash
-						),
-						reason
-					},
+					rationale,
+					evidence,
 					rank: resolved.length
 				},
-				patch: {
-					// LOR-1689: what this update was drafted against.
-					before: target?.body ?? '',
-					beforeName: target?.name ?? patchName,
-					beforeAliases: target?.aliases ?? [],
-					name: patchName,
-					aliases: tagAliasesFromSource(
-						keepsNames ? [...new Set([...(target?.aliases ?? []), ...aliases])] : aliases,
-						aliasTags
-					),
-					// A refused body write drops `after` from the patch rather than softening
-					// it: `acceptProposal` writes `body: patch.after ?? current.body`, so an
-					// absent `after` is exactly "leave the body alone" and needs no new
-					// vocabulary on the accept side.
-					...(writesBody ? { after: written } : {}),
-					language: payload.language
-				}
+				patch
 			});
 		} else {
 			// Same guardrail 3 precondition as the update branch, and the reason it has to be
@@ -2552,13 +2723,18 @@ async function materializeDocumentProposals(
 			// existed. In a universe that does not already carry the name, the identical bad
 			// extraction is a `create` whose whole body is a sentence about the import.
 			if (
-				!held.hiddenNote &&
-				isBareMention({
-					name: payload.name,
-					body: modelText,
-					sourceText: sourceTexts.get(payload.sourceRef.path),
-					documentNames
-				})
+				bare() ||
+				// A card the GM turned down stays turned down, for its page and for its name and kind
+				// from the same source; another source's thing of that name is another question (B872).
+				cards.some(
+					(card) =>
+						card.outcome === 'rejected' &&
+						(cardOfPage(card, payload) ||
+							(!(parsing && !kanka) &&
+								card.sourceSystem === params.sourceSystem &&
+								card.type === payload.type &&
+								card.name.toLowerCase() === payload.name.trim().toLowerCase()))
+				)
 			) {
 				declined.withoutEntity += 1;
 				continue;
@@ -2571,6 +2747,7 @@ async function materializeDocumentProposals(
 			// issue #613: this document is proposing the entity, so a relation naming it is
 			// waiting on an accept rather than on nothing.
 			localIdToCandidate.set(localId, { kind: 'candidate', index: resolved.length });
+			const card = newCard();
 			resolved.push({
 				localId,
 				candidate: {
@@ -2586,34 +2763,11 @@ async function materializeDocumentProposals(
 							contentHash
 						),
 						reason,
-						// An alias only a hidden passage states is no proof for a later page.
-						...(held.shown === null
-							? {}
-							: {
-									hiddenAliases: payload.aliases.filter((alias) => !namedOpenly(held.shown!, alias))
-								})
+						...card.evidence
 					},
 					rank: resolved.length
 				},
-				patch: {
-					type: payload.type,
-					name: payload.name,
-					slug: slugify(payload.name),
-					aliases: tagAliasesFromSource(
-						pruneForeignAliases(
-							payload.name,
-							payload.aliases,
-							foreignNamesFor(payload, proposedEntities, identityCandidates, null)
-						).filter(
-							// An entry players can read gets no name from a passage they cannot.
-							(alias) => payload.summary || held.gmOnly || namedOpenly(held.shown ?? '', alias)
-						),
-						aliasTags
-					),
-					body: held.body,
-					language: payload.language,
-					...(held.gmOnly ? { visibility: 'gm_only' } : {})
-				}
+				patch: card.patch
 			});
 		}
 	}
@@ -2651,6 +2805,8 @@ async function materializeDocumentProposals(
 			proposalIds: endpointProposalIds
 		})
 	);
+	/** The statements this document's new relation cards make. */
+	const newTies: string[] = [];
 	for (const relationPayload of buffer.relations) {
 		const from = endpointFor(relationPayload.fromLocalId, localIdToEntityId, localIdToCandidate);
 		const to = endpointFor(relationPayload.toLocalId, localIdToEntityId, localIdToCandidate);
@@ -2726,6 +2882,7 @@ async function materializeDocumentProposals(
 
 		if (resolution.kind === 'existing') {
 			for (const key of keys) stated.set(key, evidence);
+			newTies.push(...keys);
 			// Issue #613: whichever of the two ends is still a proposal travels as a proposal
 			// reference rather than stopping the relation here. The row this writes is a
 			// pending `relation` proposal either way, shown with its own evidence and
@@ -2775,6 +2932,28 @@ async function materializeDocumentProposals(
 		...resolved.map((r) => r.candidate),
 		...relationCandidates.map((r) => r.candidate)
 	];
+	const creates = resolved.flatMap(({ candidate, patch }) =>
+		candidate.kind === 'create' ? [patch as { name: string; slug: string }] : []
+	);
+	moved = async (tx) => {
+		if (creates.length > 0) {
+			const slugs = creates.map((card) => card.slug);
+			const names = creates.map((card) => card.name);
+			const claimed = [
+				...(await entitiesByIdentity(tx, params.universeId, slugs, names)),
+				...(await importCards(tx, params.universeId, { slugs, names }))
+			];
+			if (claimed.some((row) => !seen.has(row.id))) return true;
+		}
+		if (newTies.length === 0) return false;
+		const now = await statedTies(tx, {
+			universeId: params.universeId,
+			importJobId: params.dbJobId,
+			entityIds: endpointEntityIds,
+			proposalIds: endpointProposalIds
+		});
+		return newTies.some((key) => now.has(key));
+	};
 	if (allCandidates.length === 0) {
 		// `run()`'s skip looks a ref up by `JobDocument.sourcePath`, so that is the key this
 		// has to write, not the path off a payload's `sourceRef`. They are the same string

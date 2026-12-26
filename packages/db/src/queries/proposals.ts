@@ -127,6 +127,21 @@ export class ProposalEntityKindMissingError extends ProposalNotFoundError {
 	}
 }
 
+/** LOR-2006: an import rewrote or added to the card after the GM was shown it, so nothing is
+ * accepted: the card is shown again. */
+export class ProposalChangedError extends ProposalNotFoundError {
+	constructor(proposalId: string) {
+		super(proposalId);
+		this.name = 'ProposalChangedError';
+		this.message = `proposal "${proposalId}" changed since it was shown`;
+	}
+}
+
+/** How many times a card's content was changed after it was filed. */
+export function cardVersion(evidence: unknown): number {
+	return (evidence as { version?: number } | null)?.version ?? 0;
+}
+
 export class ProposalPlanNotFoundError extends Error {
 	constructor(planId: string) {
 		super(`no proposal_plan row for id "${planId}"`);
@@ -1129,6 +1144,9 @@ async function writeEntityUpdateRevision(
 }
 
 export interface AcceptProposalInput {
+	/** `cardVersion` of the card as the GM was shown it: a card changed since is refused. The
+	 * review route always sends it; a caller that shows nothing sends none. */
+	seenVersion?: number;
 	proposalId: string;
 	decidedBy?: string | null;
 	/** For a proposal about the mentions of a deleted entry: remove the sentences shown, rather
@@ -1323,6 +1341,9 @@ async function acceptProposalTx(db: Db, input: AcceptProposalInput): Promise<Pro
 		if (existing.outcome === 'accepted') return existing;
 		if (existing.outcome !== 'pending') {
 			throw new ProposalAlreadyDecidedError(input.proposalId, existing.outcome);
+		}
+		if (input.seenVersion !== undefined && cardVersion(existing.evidence) !== input.seenVersion) {
+			throw new ProposalChangedError(existing.id);
 		}
 		// LOR-1236: a claim is a premise, so the derivation lock comes before the first write.
 		if (existing.kind === 'relation' || existing.kind === 'value_claim') {

@@ -267,13 +267,20 @@ export function importRationale(reason: ImportReason, path: string, locale: Loca
 	}
 }
 
+/** What a card a later import brought up to date adds to its reason (LOR-2006). */
+const REFRESHED: Record<Locale, string> = {
+	en: 'A later import updated this card.',
+	it: 'Un’importazione successiva ha aggiornato questa scheda.'
+};
+
 /** The reason of an import proposal in the reader's language, or null for any other proposal. */
 export function importRationaleOf(evidence: unknown, locale: Locale): string | null {
-	const { reason, sourceRef } = (evidence ?? {}) as {
+	const { reason, sourceRef, refreshed } = (evidence ?? {}) as {
 		reason?: ImportReason;
 		sourceRef?: { path?: unknown };
+		refreshed?: boolean;
 	};
-	return reason && typeof sourceRef?.path === 'string'
-		? importRationale(reason, sourceRef.path, locale)
-		: null;
+	if (!reason || typeof sourceRef?.path !== 'string') return null;
+	const said = importRationale(reason, sourceRef.path, locale);
+	return refreshed ? `${said} ${REFRESHED[locale]}` : said;
 }

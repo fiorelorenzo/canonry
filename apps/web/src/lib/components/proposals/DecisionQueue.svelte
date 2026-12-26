@@ -157,6 +157,11 @@
 			readable: (row) => cards.has(row) && detail?.getClientRects().length !== 0,
 			focus: () => detail?.focus({ preventScroll: true }),
 			movedOn: (id, currentText) => cards.patch(id, (candidate) => ({ ...candidate, currentText })),
+			seen: (row) => {
+				const card = cards.get(row);
+				return card?.type === 'change' ? card.candidate.version : undefined;
+			},
+			changed: () => void cards.reload(decisions.current, null).catch(() => {}),
 			notAdmitted: (id, notAdmitted) =>
 				cards.patch(id, (candidate) => ({ ...candidate, notAdmitted })),
 			opened: (id, diff) =>

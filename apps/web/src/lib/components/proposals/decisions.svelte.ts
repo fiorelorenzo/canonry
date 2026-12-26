@@ -48,6 +48,10 @@ export interface DecisionHooks<Row> {
 	/** Moves the keyboard to the card in view, after the button that was pressed has gone. */
 	focus?: () => void;
 	movedOn?: (id: string, currentText: string) => void;
+	/** `version` of the card on screen, which an accept sends back (LOR-2006). */
+	seen?: (row: Row) => number | undefined;
+	/** The card changed since it was shown: read it again. */
+	changed?: (id: string) => void;
 	notAdmitted?: (id: string, refusal: DiffCandidateNotAdmittedView) => void;
 	decided?: (action: InlineDecision, row: Row) => void;
 	/** The GM wrote a row's kept passages in the open: its card shows this diff now. */
@@ -195,8 +199,10 @@ export class Decisions<Row extends DecisionRow> {
 		const slug = this.#hooks.universeSlug();
 		try {
 			const accepting = action === 'accept' || action === 'widenAndAccept';
+			const version = this.#hooks.seen?.(target);
 			const answer = await decideProposal(slug, target.id, action, {
 				...extra,
+				...(version === undefined ? {} : { version }),
 				...(accepting && this.onlyYou.has(target.id) ? { onlyYou: true } : {})
 			});
 			// "It is the same" lands on an entry (accepted) or joins a card still waiting.
@@ -247,6 +253,7 @@ export class Decisions<Row extends DecisionRow> {
 			if (err instanceof InlineReviewError) {
 				// LOR-1689: the card says the entry has moved on, beside what it says now.
 				if (err.movedOn) this.#hooks.movedOn?.(target.id, err.movedOn.currentText);
+				if (err.cardChanged) this.#hooks.changed?.(target.id);
 				if (err.notAdmitted) this.#hooks.notAdmitted?.(target.id, err.notAdmitted);
 			}
 		} finally {

@@ -37,7 +37,9 @@ export class InlineReviewError extends Error {
 		readonly movedOn: { currentText: string } | null = null,
 		/** Issue #628: set when the predicate refused this pair of ends, with what widening it
 		 * would take. */
-		readonly notAdmitted: DiffCandidateNotAdmittedView | null = null
+		readonly notAdmitted: DiffCandidateNotAdmittedView | null = null,
+		/** LOR-2006: the card changed since it was shown, and has to be read again. */
+		readonly cardChanged = false
 	) {
 		super(message);
 		this.name = 'InlineReviewError';
@@ -50,7 +52,8 @@ export class InlineReviewError extends Error {
 const failureSchema = z.object({
 	message: z.string().min(1),
 	movedOn: z.object({ currentText: z.string() }).optional(),
-	notAdmitted: z.unknown().optional()
+	notAdmitted: z.unknown().optional(),
+	cardChanged: z.boolean().optional()
 });
 
 async function failure(response: Response): Promise<InlineReviewError> {
@@ -59,7 +62,8 @@ async function failure(response: Response): Promise<InlineReviewError> {
 		? new InlineReviewError(
 				parsed.data.message,
 				parsed.data.movedOn ?? null,
-				(parsed.data.notAdmitted as DiffCandidateNotAdmittedView | undefined) ?? null
+				(parsed.data.notAdmitted as DiffCandidateNotAdmittedView | undefined) ?? null,
+				parsed.data.cardChanged ?? false
 			)
 		: new InlineReviewError(`${response.status} ${response.statusText}`);
 }
@@ -86,7 +90,13 @@ export async function decideProposal(
 	universeSlug: string,
 	proposalId: string,
 	action: InlineDecision,
-	extra: { reason?: string; claimId?: string; onlyYou?: boolean; sameAsId?: string } = {}
+	extra: {
+		reason?: string;
+		claimId?: string;
+		onlyYou?: boolean;
+		sameAsId?: string;
+		version?: number;
+	} = {}
 ): Promise<{ outcome?: string }> {
 	const response = await post(universeSlug, proposalId, action, extra);
 	return (await response.json()) as { outcome?: string };

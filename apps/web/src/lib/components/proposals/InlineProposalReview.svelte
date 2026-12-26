@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { invalidateAll } from '$app/navigation';
 	/**
 	 * Issue #345: C6's review queue, rendered where the proposal was born instead of on a
 	 * screen you navigate to. Since LOR-1594 (RD8) it is the entry pane's decision view: what
@@ -95,6 +96,8 @@
 		universeSlug: () => universeSlug,
 		locale: () => locale,
 		focus: focusRegion,
+		seen: (row) => row.version,
+		changed: () => void invalidateAll(),
 		movedOn: (id, currentText) => {
 			decisions.rows = decisions.rows.map((row) => (row.id === id ? { ...row, currentText } : row));
 		},
