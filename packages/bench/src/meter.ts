@@ -119,6 +119,7 @@ export function createMeter(purposeOf: PurposeOf, cacheSaving: CacheSaving = () 
 				inputTokens: 0,
 				outputTokens: 0,
 				cachedTokens: 0,
+				reasoningTokens: 0,
 				costUsd: 0,
 				latencyMs: Math.round(performance.now() - started)
 			});
@@ -222,7 +223,9 @@ const answerSchema = z.object({
 			inputTokens: z
 				.object({ total: z.number().optional(), cacheRead: z.number().optional() })
 				.optional(),
-			outputTokens: z.object({ total: z.number().optional() }).optional(),
+			outputTokens: z
+				.object({ total: z.number().optional(), reasoning: z.number().optional() })
+				.optional(),
 			/** An embedding's usage. */
 			tokens: z.number().optional()
 		})
@@ -239,6 +242,7 @@ export interface Usage {
 	inputTokens: number;
 	outputTokens: number;
 	cachedTokens: number;
+	reasoningTokens: number;
 	/** Undefined when the gateway did not say. */
 	costUsd: number | undefined;
 }
@@ -261,6 +265,7 @@ export function readAnswer(text: string): Usage {
 		inputTokens: usage?.inputTokens?.total ?? usage?.tokens ?? 0,
 		outputTokens: usage?.outputTokens?.total ?? 0,
 		cachedTokens: usage?.inputTokens?.cacheRead ?? 0,
+		reasoningTokens: usage?.outputTokens?.reasoning ?? 0,
 		costUsd: cost === undefined ? undefined : Number(cost)
 	};
 }

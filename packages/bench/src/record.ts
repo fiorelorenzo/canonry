@@ -29,6 +29,8 @@ export const callSchema = z.strictObject({
 	outputTokens: count,
 	/** The part of `inputTokens` the provider served from its prompt cache. */
 	cachedTokens: count,
+	/** The part of `outputTokens` the model spent thinking, which is billed as output. */
+	reasoningTokens: count.default(0),
 	/** What the gateway says it billed. */
 	costUsd: amount,
 	/** The same with the prompt cache's discount added back, so a warm cache is not a price. */
@@ -80,6 +82,8 @@ const header = {
 	worlds: z.array(token),
 	/** Purpose to `provider/model`. */
 	models: z.record(token, token),
+	/** The models that judged. Absent in a record made before it was written down. */
+	critics: z.array(token).optional(),
 	/** What a score is read against: `<suite>/<world>` from the suite, `<suite>/<world>/<corpus>`
 	 * from the manifest. */
 	corpora: z.record(token, digest)
@@ -182,6 +186,7 @@ export function combineRuns(runs: readonly RunRecord[]): RunRecord {
 			throw refuse('not the same committed code');
 		}
 		if (JSON.stringify(run.models) !== JSON.stringify(first.models)) throw refuse('other models');
+		if (String(run.critics) !== String(first.critics)) throw refuse('other critics');
 		for (const [key, digest] of Object.entries(run.corpora)) {
 			if (corpora[key] !== undefined && corpora[key] !== digest) throw refuse(`${key} differs`);
 			corpora[key] = digest;
@@ -256,6 +261,7 @@ export function toBaseline(
 		suites: [suite],
 		worlds: [...new Set(cases.map((c) => c.world))],
 		models: run.models,
+		...(run.critics ? { critics: run.critics } : {}),
 		corpora,
 		why,
 		...(known.length === 0 ? {} : { known }),
@@ -298,6 +304,7 @@ export function acceptRun(
 	const differs = (was: Record<string, string>, now: Record<string, string>) =>
 		Object.keys(now).some((key) => was[key] !== undefined && was[key] !== now[key]);
 	if (differs(existing.models, run.models)) throw refuse('the models differ');
+	if (String(existing.critics) !== String(run.critics)) throw refuse('the critics differ');
 	if (differs(existing.corpora, baseline.corpora)) throw refuse('a corpus or label digest differs');
 	const replaced = new Set(baseline.cases.map((c) => `${c.world}/${c.id}`));
 	const cases = [

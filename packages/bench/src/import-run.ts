@@ -28,9 +28,9 @@ import {
 	type RelationProposalPayload,
 	type StepSample
 } from '@canonry/import';
-import { createGateway, readGatewayCredentials, resolveModel } from '@canonry/ai';
+import { resolveModel } from '@canonry/ai';
 import type { Db } from '@canonry/db';
-import { loadEnv } from './env.js';
+import { benchModelFactory } from './models/factory.js';
 
 export interface ImportRunResult {
 	entities: EntityProposalPayload[];
@@ -50,15 +50,6 @@ export interface ImportRunResult {
 	stepProfile: StepSample[];
 }
 
-/** The `LanguageModelFactory` `DbModelSelector` needs. Same bypass as `benchModelFactory`
- * in `src/models/factory.ts` and for the same reason: a candidate provider that
- * `KNOWN_PROVIDERS` has not blessed yet still has to be measurable. */
-function gatewayLanguageModelFactory() {
-	loadEnv();
-	const gateway = createGateway(readGatewayCredentials(process.env));
-	return (provider: string, modelId: string) => gateway.languageModel(`${provider}/${modelId}`);
-}
-
 export interface RunImportDocumentsInput {
 	db: Db;
 	/** Path to the built zip, e.g. `.data/corpus/obsidian/v1.zip`. */
@@ -76,16 +67,14 @@ export async function runImportDocuments(input: RunImportDocumentsInput): Promis
 	const playbook: LoadedPlaybook = await loadBuiltinPlaybook(input.playbookId);
 	const reader = ArchiveSourceReader.open(readFileSync(input.archive), DEFAULT_ARCHIVE_LIMITS);
 	const images = new InMemoryImageStore();
-	const createLanguageModel = gatewayLanguageModelFactory();
-
 	const loopLog: Array<Record<string, unknown>> = [];
 	const stepProfile: StepSample[] = [];
 	const driver = new GatewayDriver({
 		models: new DbModelSelector({
 			resolvePurpose: async (purpose) => resolveModel(input.db, purpose),
-			createLanguageModel
+			createLanguageModel: (resolution) => benchModelFactory({ purpose: 'import', ...resolution })
 		}),
-		// `createLanguageModel` above already addresses the gateway, so the wrapper is the
+		// `benchModelFactory` above already addresses the gateway, so the wrapper is the
 		// identity, exactly as `apps/web/src/lib/server/copilot.ts` wires it.
 		gateway: (model) => model,
 		// The default logger writes a JSON line per step and per tool call to stdout, which

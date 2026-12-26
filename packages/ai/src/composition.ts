@@ -14,9 +14,15 @@
  * middle of a GM's save. The list is what this gateway can actually route, not everything the
  * gateway supports.
  */
-import type { EmbeddingModel, LanguageModel, RerankingModel } from 'ai';
+import {
+	wrapLanguageModel,
+	type EmbeddingModel,
+	type LanguageModel,
+	type RerankingModel
+} from 'ai';
 import { createGateway, type GatewayCredentials } from './gateway.js';
 import { ownKeyModel } from './own-key.js';
+import type { ReasoningLevel, ResolvedModel } from './models.js';
 
 /**
  * Providers this build will construct a model for. The gateway would route many more; this list is
@@ -77,8 +83,29 @@ function slug(provider: string, modelId: string, purpose = 'text'): string {
 	return modelId.includes('/') ? modelId : `${provider}/${modelId}`;
 }
 
+/** `model`, asking for `level` on every call that does not ask for a level of its own
+ * (LOR-2013). The gateway translates the level into each provider's own setting. Without a level
+ * the model is returned as it is. */
+export function withReasoning<M extends Extract<LanguageModel, { specificationVersion: 'v4' }>>(
+	model: M,
+	level: ReasoningLevel | undefined
+): Extract<LanguageModel, { specificationVersion: 'v4' }> {
+	if (!level) return model;
+	return wrapLanguageModel({
+		model,
+		middleware: {
+			specificationVersion: 'v4',
+			transformParams: async ({ params }) => ({
+				...params,
+				reasoning: params.reasoning ?? level
+			})
+		}
+	});
+}
+
 /**
- * Builds the language model a `model_config` row names.
+ * Builds the language model a `model_config` row names, with the reasoning level its params
+ * carry.
  *
  * This is the function every package's injected `ModelFactory` seam expects:
  * `packages/copilot`'s `models.ts`, `packages/import`'s `DbModelSelector`,
@@ -90,12 +117,11 @@ function slug(provider: string, modelId: string, purpose = 'text'): string {
  * one on the user's.
  */
 export function createLanguageModel(
-	provider: string,
-	modelId: string,
+	{ provider, modelId, params }: Pick<ResolvedModel, 'provider' | 'modelId' | 'params'>,
 	credentials?: GatewayCredentials
 ): LanguageModel {
 	const model = createGateway(credentials).languageModel(slug(provider, modelId));
-	return ownKeyModel(model, provider, modelId);
+	return ownKeyModel(withReasoning(model, params.reasoning), provider, modelId);
 }
 
 /**

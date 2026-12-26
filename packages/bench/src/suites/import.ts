@@ -522,8 +522,7 @@ async function runJob(
 	const driver = new GatewayDriver({
 		models: new DbModelSelector({
 			resolvePurpose: (purpose) => resolveModel(ctx.db, purpose),
-			createLanguageModel: (provider, modelId) =>
-				ctx.modelFactory({ purpose: 'import', provider, modelId, params: {} })
+			createLanguageModel: (resolution) => ctx.modelFactory({ purpose: 'import', ...resolution })
 		}),
 		gateway: ctx.gateway,
 		logger: createLoopLogger(() => {})

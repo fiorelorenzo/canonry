@@ -22,7 +22,11 @@ import type { ModelPurpose } from '@canonry/db/schema';
 import {
 	clearModelCache,
 	createGateway,
+	isReasoningLevel,
 	readGatewayCredentials,
+	REASONING_LEVELS,
+	withReasoning,
+	type ReasoningLevel,
 	type ResolvedModel
 } from '@canonry/ai';
 import type { LanguageModel } from 'ai';
@@ -36,9 +40,7 @@ export const identityGateway = (model: LanguageModel): LanguageModel => model;
  * the same reason `packages/copilot/src/models.ts` types `GatewayWrapper` locally:
  * `@canonry/ai` does not re-export `@ai-sdk/gateway`'s types, and this package has no
  * reason to depend on that provider just to name a shape. */
-interface GatewayModels {
-	languageModel(slug: string): LanguageModel;
-}
+type GatewayModels = Pick<ReturnType<typeof createGateway>, 'languageModel'>;
 
 let cachedGateway: GatewayModels | null = null;
 
@@ -50,7 +52,20 @@ export function benchModelFactory(resolved: ResolvedModel): LanguageModel {
 		loadEnv();
 		cachedGateway = createGateway(readGatewayCredentials(process.env));
 	}
-	return cachedGateway.languageModel(`${resolved.provider}/${resolved.modelId}`);
+	return withReasoning(
+		cachedGateway.languageModel(`${resolved.provider}/${resolved.modelId}`),
+		resolved.params.reasoning
+	);
+}
+
+/** `provider/model[@level]`, the way a candidate with a reasoning level is written. */
+export function parseModelSpec(spec: string): { slug: string; reasoning?: ReasoningLevel } {
+	const [slug = '', level] = spec.split('@');
+	if (level === undefined) return { slug };
+	if (!isReasoningLevel(level)) {
+		throw new Error(`${spec}: a reasoning level is one of ${REASONING_LEVELS.join(', ')}`);
+	}
+	return { slug, reasoning: level };
 }
 
 /**
@@ -68,9 +83,10 @@ export function benchModelFactory(resolved: ResolvedModel): LanguageModel {
 export async function setActiveModel(
 	db: Db,
 	purpose: ModelPurpose,
-	slug: string,
+	spec: string,
 	catalogue: Catalogue
 ): Promise<void> {
+	const { slug, reasoning } = parseModelSpec(spec);
 	const { provider, modelId } = splitSlug(slug);
 	const prices = pricesFor(catalogue, slug);
 	await db
@@ -91,7 +107,8 @@ export async function setActiveModel(
 	const params = {
 		currency: 'USD' as const,
 		pricePerInputMTok: prices.usdPerInputMTok,
-		pricePerOutputMTok: prices.usdPerOutputMTok
+		pricePerOutputMTok: prices.usdPerOutputMTok,
+		...(reasoning ? { reasoning } : {})
 	};
 	const row = existing[0];
 	if (row) {

@@ -40,6 +40,7 @@ export interface Comparable {
 	suites: readonly string[];
 	worlds: readonly string[];
 	models: Record<string, string>;
+	critics?: string[] | undefined;
 	corpora: Record<string, string>;
 	cases: Array<{
 		id: string;
@@ -66,6 +67,9 @@ export function comparableBaselines(baselines: readonly Baseline[]): Comparable 
 		suites: baselines.flatMap((b) => b.suites),
 		worlds: [...new Set(baselines.flatMap((b) => b.worlds))],
 		models: Object.assign({}, ...baselines.map((b) => b.models)),
+		// One list only when every suite's baseline names the same one.
+		critics:
+			new Set(baselines.map((b) => String(b.critics))).size === 1 ? first.critics : undefined,
 		corpora: Object.assign({}, ...baselines.map((b) => b.corpora)),
 		cases: baselines.flatMap((b) => b.cases),
 		known: baselines.flatMap((b) =>
@@ -112,6 +116,8 @@ export interface Comparison {
 	known: string[];
 	/** Purposes whose model differs: `purpose: a -> b`. */
 	models: string[];
+	/** `a, b -> c, d` when the two were not judged by the same critics. */
+	critics: string | null;
 }
 
 interface Group {
@@ -203,13 +209,19 @@ export function compare(
 		regressions: [],
 		added: [],
 		known: [],
-		models: []
+		models: [],
+		critics: null
 	};
 	const knownCard = (suite: string, metric: string) =>
 		reference.known?.find((k) => k.suite === suite && k.metric === metric)?.card;
 	for (const [purpose, model] of Object.entries(candidate.models)) {
 		const was = reference.models[purpose];
 		if (was !== undefined && was !== model) out.models.push(`${purpose}: ${was} -> ${model}`);
+	}
+
+	const judges = (of: Comparable) => of.critics?.join(', ') ?? 'not recorded';
+	if (judges(reference) !== judges(candidate)) {
+		out.critics = `${judges(reference)} -> ${judges(candidate)}`;
 	}
 
 	const before = grouped(inScope);

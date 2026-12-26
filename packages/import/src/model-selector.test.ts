@@ -27,7 +27,7 @@ describe('DbModelSelector (issue #24)', () => {
 				if (!resolution) throw new Error(`no fixture resolution for purpose "${purpose}"`);
 				return resolution;
 			},
-			createLanguageModel: (provider, modelId) => {
+			createLanguageModel: ({ provider, modelId }) => {
 				builtModels.push({ provider, modelId });
 				return fakeModel;
 			}

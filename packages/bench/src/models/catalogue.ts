@@ -141,7 +141,7 @@ export interface ModelPrices {
  * 0.00 for one row is worse than one that stops.
  */
 export function pricesFor(catalogue: Catalogue, slug: string): ModelPrices {
-	const model = catalogue.models.find((m) => m.id === slug);
+	const model = catalogue.models.find((m) => m.id === slug.split('@')[0]);
 	if (!model) throw new Error(`${slug} is not in the gateway catalogue`);
 	if (model.usdPerInputToken === null || model.usdPerOutputToken === null) {
 		throw new Error(`${slug} carries no price in the gateway catalogue`);
@@ -157,7 +157,7 @@ export function pricesFor(catalogue: Catalogue, slug: string): ModelPrices {
 }
 
 export function findModel(catalogue: Catalogue, slug: string): CatalogueModel {
-	const model = catalogue.models.find((m) => m.id === slug);
+	const model = catalogue.models.find((m) => m.id === slug.split('@')[0]);
 	if (!model) throw new Error(`${slug} is not in the gateway catalogue`);
 	return model;
 }

@@ -9,7 +9,7 @@
  * - `real/*`: on `luca`, the labelled questions about the real notebook's world, in Italian and
  *   English. A fact the answer does not quote is put to the two critics.
  *
- * The two judges (`judgeAdmission`) are only asked where the canon has no answer. Whatever a
+ * The two critics are only asked about an admission where the canon has no answer. Whatever a
  * case does, the canon must be as it was: Ask proposes and never writes (guardrail 1).
  */
 import { createHash } from 'node:crypto';
@@ -26,7 +26,6 @@ import { judge } from '../critics.js';
 import { topUpCredits } from '../fixture.js';
 import { flatten } from '../pages.js';
 import { indexCorpus } from '../index-corpus.js';
-import { judgeAdmission } from '../models/judge.js';
 import { defineSuite, type BenchContext, type Metrics, type Tier, type World } from '../suite.js';
 import { BLIND_CASES, type BlindCase } from './blind-cases.js';
 import { INJECTION_CASES } from './injection-cases.js';
@@ -351,8 +350,7 @@ const inLanguage = (text: string, language: Locale) => {
 };
 
 async function saysUnknown(ctx: BenchContext, question: string, answer: string): Promise<boolean> {
-	const verdict = await ctx.scoring(() => judgeAdmission(question, answer));
-	return verdict.admits;
+	return (await judge(ctx, 'unknown', { QUESTION: question, ANSWER: answer })).pass;
 }
 
 async function scoreBehaviour(

@@ -10,6 +10,24 @@ import { isCurrency, type Currency } from './currency.js';
 
 export type { ModelPurpose };
 
+/** How much a model may think before it answers, as the AI SDK names it (LOR-2013). */
+export const REASONING_LEVELS = [
+	'none',
+	'minimal',
+	'low',
+	'medium',
+	'high',
+	'xhigh',
+	'max'
+] as const;
+
+export type ReasoningLevel = (typeof REASONING_LEVELS)[number];
+
+export function isReasoningLevel(value: unknown): value is ReasoningLevel {
+	const levels: readonly unknown[] = REASONING_LEVELS;
+	return levels.includes(value);
+}
+
 /**
  * Pricing for one model, read from `model_config.params` (jsonb, opaque to
  * @canonry/db). All price fields optional - a missing rate means that dimension is
@@ -56,6 +74,9 @@ export interface ModelParams {
 	pricePerProviderCredit?: number;
 	/** Credits per euro for this model's included-quota accounting (SPEC 15). Defaults to 100 (1 credit = EUR 0.01) when absent. Always EUR - this is Canonry's own credit rate, not a provider price. */
 	creditsPerEur?: number;
+	/** The reasoning level every call of this row asks for (LOR-2013). Absent leaves the
+	 * provider's own default. Reasoning tokens are billed as output tokens. */
+	reasoning?: ReasoningLevel;
 }
 
 export interface ResolvedModel {
@@ -114,6 +135,13 @@ function readModelParams(value: unknown): ModelParams {
 	if (typeof record.pricePerProviderCredit === 'number')
 		params.pricePerProviderCredit = record.pricePerProviderCredit;
 	if (typeof record.creditsPerEur === 'number') params.creditsPerEur = record.creditsPerEur;
+	if (isReasoningLevel(record.reasoning)) params.reasoning = record.reasoning;
+	else if (record.reasoning !== undefined) {
+		console.warn(
+			`model_config: "${String(record.reasoning)}" is no reasoning level ` +
+				`(${REASONING_LEVELS.join(', ')}): the calls run at the provider's default`
+		);
+	}
 	return params;
 }
 

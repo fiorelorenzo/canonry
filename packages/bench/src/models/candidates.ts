@@ -67,9 +67,9 @@ export const CHEAP_CANDIDATES: Candidate[] = [
  * answer (`ask.answer`). Volume is low and the cost of a bad output is high.
  */
 export const PREMIUM_CANDIDATES: Candidate[] = [
-	{ slug: 'openai/gpt-5.4', why: 'the incumbent, 2.50/15', incumbent: true },
+	{ slug: 'openai/gpt-6.1-terra@low', why: 'the incumbent, 1/5 (LOR-2013)', incumbent: true },
+	{ slug: 'openai/gpt-5.4', why: 'the row it replaced, 2.50/15' },
 	{ slug: 'anthropic/claude-haiku-5.5', why: "a twenty-fifth of the incumbent's price, 0.10/0.50" },
-	{ slug: 'openai/gpt-6.1-terra', why: '1/5' },
 	{ slug: 'google/gemini-4-hydrogen', why: '1.50/7.50' },
 	{ slug: 'openai/gpt-6.2-sol', why: '2/10' },
 	{ slug: 'anthropic/claude-sonnet-5.5', why: '2/10' },
@@ -84,7 +84,10 @@ export const PREMIUM_CANDIDATES: Candidate[] = [
 export const MULTIMODAL_CANDIDATES: Candidate[] = [
 	{ slug: 'google/gemini-3.1-flash-lite', why: 'the incumbent', incumbent: true },
 	{ slug: 'anthropic/claude-haiku-5.5', why: 'cheaper than the incumbent' },
-	{ slug: 'openai/gpt-6.1-terra', why: 'four times the incumbent input price' }
+	{ slug: 'openai/gpt-6.1-terra', why: 'four times the incumbent input price' },
+	{ slug: 'google/gemma-4-31b-it', why: 'open weights, 0.14/0.40' },
+	{ slug: 'google/gemini-3.5-flash-lite', why: '0.30/2.50' },
+	{ slug: 'google/gemini-helium@minimal', why: 'the newest fast Gemini, 1.50/7.50, not thinking' }
 ];
 
 /** `import` reads an uploaded document and proposes what is in it (LOR-1792). */

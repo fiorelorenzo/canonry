@@ -218,6 +218,13 @@
       "when": 1798249408043,
       "tag": "0030_entry_fences",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1798275742741,
+      "tag": "0031_premium_terra",
+      "breakpoints": true
     }
   ]
 }

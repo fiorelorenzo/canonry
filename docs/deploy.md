@@ -99,6 +99,9 @@ served the call, so text keys are off unless a stack's `secrets.env` sets
    is refused as unconfirmed. A bad key's report is recorded
    (`packages/ai/src/fixtures/gateway-bad-own-key.json`): the refused `byok` attempt, then a
    successful `system` one.
+   Make the call on the model each text purpose is routed to, at its row's reasoning level
+   (`premium` is `openai/gpt-6.1-terra` at `low`, LOR-2013): a key whose account cannot use that
+   model is stopped on its first call, and the key test calls it with a 16-token cap.
 3. Run one web process. The calls out on each account's keys are counted in memory.
 
 While on, watch the logs for `own_key_unconfirmed`. Removing the variable and restarting
@@ -122,7 +125,7 @@ Everything below happens once per stack. Run as a user with docker access.
 
 3. **Create the stack directories** (repeat for `preview` with its own
    port block). `/opt/apps` is root-owned, so the top level needs `sudo`
-   once; `backups/` is deliberately *not* created here -- the first backup
+   once; `backups/` is deliberately _not_ created here -- the first backup
    run (by hand or by the timer) creates it itself with `UMask=0077`
    (owner-only), so a plain `mkdir` here would leave it world-readable
    until that first run instead of before it:
@@ -284,17 +287,17 @@ of `preview.canonry.io` for the product. It exists so a landing change can be se
 before a `landing-v*` tag puts it on prod, and so a merge that touches the landing reaches a real
 stack without touching `canonry.io`.
 
-| What | Value |
-| --- | --- |
-| Directory | `/opt/apps/canonry-landing/preview` (`shared/secrets.env`, `releases/<sha>`, `current`, `DEPLOYED.json`) |
-| Compose project | `canonry-landing-preview` (containers `canonry-landing-preview-{landing,postgres}-1`, volume `canonry-landing-preview_pgdata`) |
-| Ports (loopback only) | landing `127.0.0.1:5295`, its Postgres `127.0.0.1:5439`. Prod's are 5195 and 5438. 5296 and 5196 are the product's web |
-| Database | its own Postgres container and volume, **empty**: `migrate` creates the schema on the first deploy, and nothing is ever copied from prod's signups |
-| Mail | `RESEND_API_KEY` and `MAIL_FROM` are empty on purpose, so this stack records a signup and can never send a mail. A valid email in its form answers `mail_failed` (HTTP 400) after writing the row to the preview database |
-| `ORIGIN` | `https://landing-preview.canonry.io` |
-| Caddy | the `landing-preview.canonry.io` block in `/etc/caddy/Caddyfile`, importing `/etc/caddy/upstreams/canonry-landing-preview.conf` (`reverse_proxy 127.0.0.1:5295`), with `encode zstd gzip` and `X-Robots-Tag: noindex, nofollow` |
-| DNS | Cloudflare, zone `canonry.io`: `A landing-preview -> 152.53.44.195`, DNS only, same as `preview` |
-| Backups | none: the database is a rehearsal one and is rebuilt by the migrations. Add `canonry-backup-postgres@landing-preview` only if it ever holds something worth keeping |
+| What                  | Value                                                                                                                                                                                                                           |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Directory             | `/opt/apps/canonry-landing/preview` (`shared/secrets.env`, `releases/<sha>`, `current`, `DEPLOYED.json`)                                                                                                                        |
+| Compose project       | `canonry-landing-preview` (containers `canonry-landing-preview-{landing,postgres}-1`, volume `canonry-landing-preview_pgdata`)                                                                                                  |
+| Ports (loopback only) | landing `127.0.0.1:5295`, its Postgres `127.0.0.1:5439`. Prod's are 5195 and 5438. 5296 and 5196 are the product's web                                                                                                          |
+| Database              | its own Postgres container and volume, **empty**: `migrate` creates the schema on the first deploy, and nothing is ever copied from prod's signups                                                                              |
+| Mail                  | `RESEND_API_KEY` and `MAIL_FROM` are empty on purpose, so this stack records a signup and can never send a mail. A valid email in its form answers `mail_failed` (HTTP 400) after writing the row to the preview database       |
+| `ORIGIN`              | `https://landing-preview.canonry.io`                                                                                                                                                                                            |
+| Caddy                 | the `landing-preview.canonry.io` block in `/etc/caddy/Caddyfile`, importing `/etc/caddy/upstreams/canonry-landing-preview.conf` (`reverse_proxy 127.0.0.1:5295`), with `encode zstd gzip` and `X-Robots-Tag: noindex, nofollow` |
+| DNS                   | Cloudflare, zone `canonry.io`: `A landing-preview -> 152.53.44.195`, DNS only, same as `preview`                                                                                                                                |
+| Backups               | none: the database is a rehearsal one and is rebuilt by the migrations. Add `canonry-backup-postgres@landing-preview` only if it ever holds something worth keeping                                                             |
 
 It was installed the way "One-time setup on prodbox" above describes a new stack: the
 directory and `shared/` created by hand, `secrets.env` written by hand from
@@ -389,11 +392,11 @@ git push origin landing-v0.5.0
 
 Each app releases on its own tag, so shipping one never redeploys the other:
 
-| Tag | Deploys | Reports on `/healthz` |
-| --- | --- | --- |
-| `app-vX.Y.Z` | the product (`web`) to prod, `app.canonry.io` | `app-vX.Y.Z` |
-| `landing-vX.Y.Z` | the landing to prod, `canonry.io` | `landing-vX.Y.Z` |
-| a bare `vX.Y.Z` | nothing | n/a |
+| Tag              | Deploys                                       | Reports on `/healthz` |
+| ---------------- | --------------------------------------------- | --------------------- |
+| `app-vX.Y.Z`     | the product (`web`) to prod, `app.canonry.io` | `app-vX.Y.Z`          |
+| `landing-vX.Y.Z` | the landing to prod, `canonry.io`             | `landing-vX.Y.Z`      |
+| a bare `vX.Y.Z`  | nothing                                       | n/a                   |
 
 The bare `v*` tags (the product's `v0.9.0` and the old landing repository's `v0.4.0`) are
 history from when one tag meant one app. They stay where they are and trigger nothing;
@@ -437,7 +440,7 @@ exists. `scripts/deploy/test-release-plan.sh` pins this on a fixture repo.
 
 `preview` hangs off `workflow_run` on CI rather than off a push to `main`, which
 is worth knowing before you edit the workflow and "simplify" it. The gate refuses
-a commit whose CI run is not a *completed* success, and a push trigger races CI
+a commit whose CI run is not a _completed_ success, and a push trigger races CI
 instead of following it, so every preview deploy would fail on a run still in
 progress. Letting CI's own completion be the trigger costs nothing and cannot
 race. A red main deploys nothing: `workflow_run` fires on any completion, and the
@@ -476,16 +479,16 @@ writes into the layout that already exists.
 
 What the new release reuses, checked read-only against prodbox on 2026-12-15:
 
-| | Old repository | This repository | |
-| --- | --- | --- | --- |
-| Stack directory | `/opt/apps/canonry-landing/prod` | `<DEPLOY_BASE_DIR>/../canonry-landing/prod`, the variable being `/opt/apps/canonry` | same |
-| Compose project | `canonry-landing-prod` | `app_project_name landing prod` | same, so the same `canonry-landing-prod_pgdata` volume and containers |
-| Secrets | `shared/secrets.env` | `shared/secrets.env` | same file, never written by a script |
-| Image | `ghcr.io/fiorelorenzo/canonry-landing@sha256:...` | same image name, by digest, tags `<version>` and `<sha>` | same |
-| `.env` | `LANDING_IMAGE`, `APP_VERSION`, `APP_COMMIT` | same three | same |
-| Port | `127.0.0.1:5195` | `apps.json` `ports.prod` | same |
-| `DEPLOYED.json` | stack, release, version, commit, image, deployed_at, deployed_by, previous_release, status, note | same writer, same fields | same format |
-| Release dirs | `releases/<sha>` with `scripts/deploy` bundled | same | same |
+|                 | Old repository                                                                                   | This repository                                                                     |                                                                       |
+| --------------- | ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| Stack directory | `/opt/apps/canonry-landing/prod`                                                                 | `<DEPLOY_BASE_DIR>/../canonry-landing/prod`, the variable being `/opt/apps/canonry` | same                                                                  |
+| Compose project | `canonry-landing-prod`                                                                           | `app_project_name landing prod`                                                     | same, so the same `canonry-landing-prod_pgdata` volume and containers |
+| Secrets         | `shared/secrets.env`                                                                             | `shared/secrets.env`                                                                | same file, never written by a script                                  |
+| Image           | `ghcr.io/fiorelorenzo/canonry-landing@sha256:...`                                                | same image name, by digest, tags `<version>` and `<sha>`                            | same                                                                  |
+| `.env`          | `LANDING_IMAGE`, `APP_VERSION`, `APP_COMMIT`                                                     | same three                                                                          | same                                                                  |
+| Port            | `127.0.0.1:5195`                                                                                 | `apps.json` `ports.prod`                                                            | same                                                                  |
+| `DEPLOYED.json` | stack, release, version, commit, image, deployed_at, deployed_by, previous_release, status, note | same writer, same fields                                                            | same format                                                           |
+| Release dirs    | `releases/<sha>` with `scripts/deploy` bundled                                                   | same                                                                                | same                                                                  |
 
 What differs, all of it intended:
 
@@ -561,7 +564,7 @@ Cut over:
   the container itself, and the run fails. The database kept its `schema_migrations` rows, which
   the old release ignores.
 - **It passed the gate but is wrong**: `scripts/deploy/rollback.sh --stack prod --app landing --port 5195
-  --base /opt/apps/canonry-landing/prod` from `current` (or `--to 6aae040...`). That is the old
+--base /opt/apps/canonry-landing/prod` from `current` (or `--to 6aae040...`). That is the old
   image under its old compose file; `--remove-orphans` drops the migrate one-off. Then, if step 7
   already ran, the drop-in still works for as long as `current/scripts/deploy` exists in the
   release you are on, which an old release does (it bundled `scripts/deploy` as well, without
@@ -601,7 +604,7 @@ A rollback's target and a marker with no `kind` are never deleted.
   naming the file. Check what is serving, then delete `DEPLOYING.json` by hand.
 - **Recovery fails its own gate.** The marker stays and the run exits non-zero, so the
   host is never built upon blind. Verify by hand what the host serves (`curl
-  http://127.0.0.1:<port>/healthz`, `docker compose ps`), fix or roll it to a release
+http://127.0.0.1:<port>/healthz`, `docker compose ps`), fix or roll it to a release
   you trust, and once you are satisfied delete `DEPLOYING.json`; the next run proceeds.
 
 ## Manual rollback
@@ -921,14 +924,14 @@ For a major `N` to `M`, per stack, with the compose bump not yet merged:
    `@landing`), then the status file under `backups/status/`, then
    `restore-postgres.sh --rehearse` against the dump. This is also the dump the move restores.
 3. **Move the data**, one of:
-   - *The database can be rebuilt* (a preview, an empty or throwaway one): stop the stack, remove
+   - _The database can be rebuilt_ (a preview, an empty or throwaway one): stop the stack, remove
      its volume and let the next deploy create it at the new major.
      ```
      docker compose --project-name <project> --project-directory <base>/current \
        -f <base>/current/compose.yml down        # never -v
      docker volume rm <project>_pgdata
      ```
-   - *The data must survive* (the landing's prod holds real signups): stop the writers, dump,
+   - _The data must survive_ (the landing's prod holds real signups): stop the writers, dump,
      keep a cold copy of the old volume, create the new one at the new major from the
      repository's own compose file, restore into it, and compare every table's row count
      between old and new before anything is removed for good. Every `docker compose` here names
@@ -983,7 +986,7 @@ being recreated, which was approved for the product's preview and prod stacks (L
 
 1. Back the stack up first, whatever it holds: the Postgres backup unit, and a tar
    of each volume next to them (`docker run --rm -v <project>_<volume>:/v:ro alpine tar czf - -C
-   /v . > <base>/backups/<volume>-<utc>.tar.gz`, written by the shell so `prod` owns it).
+/v . > <base>/backups/<volume>-<utc>.tar.gz`, written by the shell so `prod` owns it).
 2. Stop the stack and remove its volumes, `pgdata` and `appdata`. A fresh Postgres alone
    would leave media files that name universes which no longer exist.
    ```
@@ -1077,7 +1080,7 @@ actually run, with real tools, not a dry run standing in for one:
   exactly the missing self-hosted runner. No other findings, including
   actionlint's embedded shellcheck pass over every `run:` block.
 - **Every shell script** (`scripts/deploy/*.sh`): `bash -n` and `shellcheck
-  -x` both clean.
+-x` both clean.
 - **Systemd units**: `systemd-analyze verify` clean on all three service
   templates and both timers (verified with stub executables standing in for
   paths that only exist once a release has actually been written on
@@ -1089,7 +1092,7 @@ actually run, with real tools, not a dry run standing in for one:
   stale-serving one, proving the auto-rollback path and that pruning keeps
   exactly 5 while never deleting whatever `current` points at even if it
   falls outside that window. Then again for real: `docker build -f
-  docker/Dockerfile` twice for two versions, a real `docker compose` stack
+docker/Dockerfile` twice for two versions, a real `docker compose` stack
   brought up by `release.sh` on ports 59321/59322/5931 (not 5196), a second
   release proving the database containers' IDs are byte-identical
   before and after (only `web` gets recreated), and a third release that
@@ -1101,13 +1104,13 @@ actually run, with real tools, not a dry run standing in for one:
   the real Dockerfile, on port 5931, both the passing case and the case
   where the served version does not match what was asked for.
 - **Backups and restores**: `backup-postgres.sh` and `restore-postgres.sh
-  --rehearse` run against the real dev Postgres (34 tables at the time of
+--rehearse` run against the real dev Postgres (34 tables at the time of
   this run), every table's row count compared and matched. The restore script's
   failure-detection paths were also
   exercised directly (a corrupted expected count, an aged-out backup file)
   and correctly reported failure rather than passing silently. **Issue #98,
   on prodbox itself:** the timers (`canonry-backup-postgres@
-  {prod,preview}.timer`) installed, enabled and confirmed armed in
+{prod,preview}.timer`) installed, enabled and confirmed armed in
   `systemctl list-timers`; a real backup taken for every stack/store pair,
   landing owned by `prod`, mode 700/600, with a `*-last-run.json` status
   file recording success; `OnFailure=` proved to actually alert by
@@ -1127,12 +1130,12 @@ What genuinely cannot be proven from here, and what would prove it:
   tag and watch the `deploy` job leave the queue instead of sitting on
   "Waiting for a runner". First command on prodbox: install the runner
   (`./config.sh --url https://github.com/fiorelorenzo/canonry --token
-  <registration token from Settings -> Actions -> Runners> --labels
-  prodbox`), then `./run.sh` or install it as a service.
+<registration token from Settings -> Actions -> Runners> --labels
+prodbox`), then `./run.sh` or install it as a service.
 - **GHCR pull actually working from prodbox's network.** Missing: prodbox's
   outbound access to `ghcr.io` and, if the package is private, a
   `docker login` credential for the runner. Proof: `docker pull
-  ghcr.io/fiorelorenzo/canonry-web@<digest>` succeeding on prodbox itself.
+ghcr.io/fiorelorenzo/canonry-web@<digest>` succeeding on prodbox itself.
 - **The shared secrets file existing and being correct.** Missing:
   `/opt/apps/canonry/prod/shared/secrets.env` has to be created by hand from
   `docker/deploy/secrets.env.example` (step 4 above); nothing in this repo

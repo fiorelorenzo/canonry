@@ -59,8 +59,7 @@ import type { LanguageModel } from 'ai';
  * `routeModel` still asks for is identity here - see packages/ai/src/composition.ts's own
  * header comment for why that wrapping moved into the factory rather than staying a
  * second step. */
-const realModelFactory: ModelFactory = (resolved) =>
-	createLanguageModel(resolved.provider, resolved.modelId);
+const realModelFactory: ModelFactory = (resolved) => createLanguageModel(resolved);
 
 const UUID_RE = /[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/g;
 

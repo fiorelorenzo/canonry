@@ -76,6 +76,12 @@ export async function upsertTextModel(
 				.where(eq(modelConfig.id, existing[0].id));
 		}
 
+		const params = mergeOwnedParams(existing[0]?.params, input.paramKeys, input.params);
+		// A reasoning level is of the model it was set on: another one may refuse it (LOR-2013).
+		if (existing[0]?.provider !== input.provider || existing[0]?.modelId !== input.modelId) {
+			delete params.reasoning;
+		}
+
 		const [inserted] = await tx
 			.insert(modelConfig)
 			.values({
@@ -83,7 +89,7 @@ export async function upsertTextModel(
 				provider: input.provider,
 				modelId: input.modelId,
 				active: true,
-				params: mergeOwnedParams(existing[0]?.params, input.paramKeys, input.params)
+				params
 			})
 			.returning();
 		if (!inserted) {

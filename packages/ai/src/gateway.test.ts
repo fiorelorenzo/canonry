@@ -9,10 +9,12 @@ import { closeDb, eq } from '@canonry/db';
 import { modelConfig } from '@canonry/db/schema';
 import { openTestDb } from './test-db.js';
 import { embed, generateText } from 'ai';
+import { MockLanguageModelV4 } from 'ai/test';
 import { byokProviderOptions, MissingGatewayEnvError, readGatewayCredentials } from './gateway.js';
 import {
 	createEmbeddingModel,
 	createLanguageModel,
+	withReasoning,
 	createRerankingModel,
 	providersFor,
 	UnknownProviderError
@@ -60,21 +62,27 @@ describe('model construction', () => {
 	const credentials = { apiKey: 'vck_test' };
 
 	it('builds a gateway slug from provider and model', () => {
-		const model = createLanguageModel('openai', 'gpt-4.1-mini', credentials);
+		const model = createLanguageModel(
+			{ provider: 'openai', modelId: 'gpt-4.1-mini', params: {} },
+			credentials
+		);
 		expect(model).toBeTruthy();
 	});
 
 	it('does not double a modelId that already carries its provider', () => {
 		// `openai/openai/gpt-...` is a 404 nobody enjoys debugging, and rows written against the
 		// gateway's own catalogue often hold the full slug.
-		const model = createLanguageModel('openai', 'openai/gpt-4.1-mini', credentials);
+		const model = createLanguageModel(
+			{ provider: 'openai', modelId: 'openai/gpt-4.1-mini', params: {} },
+			credentials
+		);
 		expect(model).toBeTruthy();
 	});
 
 	it('refuses a provider this build does not route, where a human can see it', () => {
-		expect(() => createLanguageModel('nonesuch', 'whatever', credentials)).toThrow(
-			UnknownProviderError
-		);
+		expect(() =>
+			createLanguageModel({ provider: 'nonesuch', modelId: 'whatever', params: {} }, credentials)
+		).toThrow(UnknownProviderError);
 		expect(() => createEmbeddingModel('nonesuch', 'whatever', credentials)).toThrow(
 			/Known providers/
 		);
@@ -90,9 +98,12 @@ describe('Voyage (LOR-1894)', () => {
 
 	it('is routed for reranking and for nothing else', () => {
 		expect(createRerankingModel('voyage', 'rerank-2.5', credentials)).toBeTruthy();
-		expect(() => createLanguageModel('voyage', 'voyage-4-large', credentials)).toThrow(
-			UnknownProviderError
-		);
+		expect(() =>
+			createLanguageModel(
+				{ provider: 'voyage', modelId: 'voyage-4-large', params: {} },
+				credentials
+			)
+		).toThrow(UnknownProviderError);
 		expect(() => createEmbeddingModel('voyage', 'voyage-4-large', credentials)).toThrow(
 			UnknownProviderError
 		);
@@ -101,6 +112,22 @@ describe('Voyage (LOR-1894)', () => {
 		);
 		expect(providersFor('embedding')).not.toContain('voyage');
 		expect(providersFor('rerank')).toEqual(['voyage']);
+	});
+});
+
+describe('a reasoning level (LOR-2013)', () => {
+	it('is asked for on a call that names none, and never over one that does', async () => {
+		const model = new MockLanguageModelV4({
+			doGenerate: async () => {
+				throw new Error('stop');
+			}
+		});
+		const leveled = withReasoning(model, 'low');
+		await expect(generateText({ model: leveled, prompt: 'x', maxRetries: 0 })).rejects.toThrow();
+		await expect(
+			generateText({ model: leveled, prompt: 'x', reasoning: 'high', maxRetries: 0 })
+		).rejects.toThrow();
+		expect(model.doGenerateCalls.map((call) => call.reasoning)).toEqual(['low', 'high']);
 	});
 });
 
@@ -118,7 +145,7 @@ describe('byokProviderOptions (issue #90)', () => {
 const liveKey = process.env.AI_GATEWAY_API_KEY;
 describe.skipIf(!liveKey)('against the real gateway', () => {
 	it('generates text and reports usage', async () => {
-		const model = createLanguageModel('openai', 'gpt-4.1-mini');
+		const model = createLanguageModel({ provider: 'openai', modelId: 'gpt-4.1-mini', params: {} });
 		const result = await generateText({
 			model,
 			prompt: 'Reply with the single word: ready',
