@@ -41,6 +41,23 @@ describe('CardCache', () => {
 		expect(card?.type === 'change' && card.candidate.notAdmitted).toEqual({ typeKey: 'knows' });
 	});
 
+	it('reads again a card that was being read when all of them were dropped', async () => {
+		const first = Promise.withResolvers<ShownCard>();
+		let reads = 0;
+		const cache = new CardCache(async (id) =>
+			++reads === 1 ? first.promise : change(id, 'after the join')
+		);
+		cache.put(row('seen'), change('seen', 'seen'));
+
+		const loading = cache.load(row('x'));
+		cache.clear();
+		first.resolve(change('x', 'before the join'));
+		await loading;
+
+		expect(cache.has(row('seen'))).toBe(false);
+		expect(rationaleOf(cache.get(row('x')))).toBe('after the join');
+	});
+
 	it('files nothing under a row whose card it is not', async () => {
 		const cache = new CardCache(async () => change('y', 'y'));
 		await cache.load(row('x'));

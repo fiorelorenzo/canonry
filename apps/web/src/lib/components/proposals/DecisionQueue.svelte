@@ -164,6 +164,8 @@
 			decided: (action) => {
 				// The reading that was wrong rewrites what the world holds, so the list is read again.
 				if (action === 'readingWrong' || action === 'drop') void refreshAll();
+				// "It is the same" rewrites the other card, and those that asked about this one.
+				if (action === 'sameAs') cards.clear();
 			}
 		},
 		initialId

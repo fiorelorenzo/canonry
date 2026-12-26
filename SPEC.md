@@ -536,6 +536,16 @@ in, so it is not a guess and it settles the sighting before any similarity call.
 untagged alias, or one in another language, only narrows, and a document whose language
 is not known gets no such rung.
 
+A second set of exceptions covers one thing under two names (LOR-2002), for pages a model
+read and never for a parsed export, whose files are entries the GM made. It settles, within
+one kind and never between an entry for the GM alone and an open one: the same name but for
+a leading article or a title before a person's full name; and, between two cards of one
+import, a proper name (two words or more, capitalised) that one of them openly gives as
+another name of the other. What a card folded this way was said on its page stays on it. It asks about the rest of what looks alike: a short form beside a person's full
+name, any other alias match, and an alias of an entry already in the world. Numbered names
+are never settled or asked. The question is on the new entry's card, with what the other
+one says, and "it is the same" is the GM's click.
+
 **The thresholds are not guessable and must not be guessed.** They come out of a
 benchmark: a labelled corpus of real export pairs where the right answer is known,
 scored for false merges (the expensive error: two characters collapsed into one)

@@ -241,8 +241,8 @@ export function importRationale(reason: ImportReason, path: string, locale: Loca
 		case 'ambiguous': {
 			const { count } = reason;
 			return it
-				? `Estratto da "${path}": corrispondenza ambigua con ${count} ${count === 1 ? 'voce esistente' : 'voci esistenti'}, serve una decisione umana.`
-				: `Extracted from "${path}" - ambiguous match against ${count} existing entities, needs a human decision.`;
+				? `Estratto da "${path}": corrispondenza ambigua con ${count} ${count === 1 ? 'voce' : 'voci'}, serve una decisione umana.`
+				: `Extracted from "${path}" - ambiguous match against ${count} ${count === 1 ? 'entry' : 'entries'}, needs a human decision.`;
 		}
 		case 'matched':
 			if (reason.again) {

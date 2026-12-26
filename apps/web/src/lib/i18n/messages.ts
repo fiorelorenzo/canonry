@@ -1633,6 +1633,14 @@ export interface Messages {
 			 * "rejected": the GM decided the entry, not the relation, and the badge has to
 			 * say which of the two happened. */
 			supersededEndpoint: string;
+			/** LOR-2002: "is this new entry one you already have?" */
+			sameAs: {
+				question: string;
+				source: (path: string | null) => string;
+				same: (name: string) => string;
+				orNew: string;
+				joined: string;
+			};
 			gmOnly: string;
 			/** Issue #628: #191's admission check runs against the real endpoint types at
 			 * accept time, which is the first moment they are known - propose time can only
@@ -1788,6 +1796,7 @@ export interface Messages {
 			 * Nothing was written in either case. */
 			predicateInvalid: string;
 			predicateInverseGone: string;
+			sameAsNotOffered: string;
 			/** LOR-1689: an accept or an undo refused because the entry has moved on. */
 			entryMovedOn: string;
 			undoChangedSince: string;

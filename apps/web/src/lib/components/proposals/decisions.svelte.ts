@@ -23,6 +23,7 @@ export interface DecisionRow {
 	/** What the toast and the announcement call it. */
 	title: string | null;
 	outcome: string;
+	rejectReason?: string | null;
 	/** `flag` has no accept and no undo; rejecting it is leaving it be. `undrafted` has neither
 	 * accept nor reject, only drop. */
 	card?: 'change' | 'mention' | 'flag' | 'name' | 'undrafted';
@@ -174,6 +175,7 @@ export class Decisions<Row extends DecisionRow> {
 			return card === 'change' || card === 'name' || card === 'mention' ? current : null;
 		}
 		if (action === 'removeSentences') return card === 'mention' ? current : null;
+		if (action === 'sameAs') return card === 'change' ? current : null;
 		if (action === 'reject') return card === 'undrafted' ? null : current;
 		return current;
 	}
@@ -182,7 +184,10 @@ export class Decisions<Row extends DecisionRow> {
 	 * included. */
 	onlyYou = new SvelteSet<string>();
 
-	async decide(action: InlineDecision, extra: { claimId?: string } = {}): Promise<void> {
+	async decide(
+		action: InlineDecision,
+		extra: { claimId?: string; sameAsId?: string } = {}
+	): Promise<void> {
 		const target = this.#target(action);
 		if (!target || this.busy) return;
 		this.busy = true;
@@ -190,17 +195,28 @@ export class Decisions<Row extends DecisionRow> {
 		const slug = this.#hooks.universeSlug();
 		try {
 			const accepting = action === 'accept' || action === 'widenAndAccept';
-			await decideProposal(slug, target.id, action, {
+			const answer = await decideProposal(slug, target.id, action, {
 				...extra,
 				...(accepting && this.onlyYou.has(target.id) ? { onlyYou: true } : {})
 			});
+			// "It is the same" lands on an entry (accepted) or joins a card still waiting.
+			const folded = action === 'sameAs' && answer.outcome === 'superseded';
 			const outcome =
 				action === 'undo'
 					? 'pending'
-					: action === 'accept' || action === 'widenAndAccept' || action === 'removeSentences'
-						? 'accepted'
-						: 'rejected';
-			this.rows = this.rows.map((row) => (row.id === target.id ? { ...row, outcome } : row));
+					: folded
+						? 'superseded'
+						: action === 'accept' ||
+							  action === 'widenAndAccept' ||
+							  action === 'removeSentences' ||
+							  action === 'sameAs'
+							? 'accepted'
+							: 'rejected';
+			this.rows = this.rows.map((row) =>
+				row.id === target.id
+					? { ...row, outcome, ...(folded ? { rejectReason: 'same_as' } : {}) }
+					: row
+			);
 			const card = target.card ?? 'change';
 			this.rejectChipsFor = action === 'reject' && card === 'change' ? target.id : null;
 			this.currentId = action === 'undo' ? target.id : this.#nextPendingAfter(target.id);
@@ -208,7 +224,7 @@ export class Decisions<Row extends DecisionRow> {
 			this.announcement = t.announced(
 				action === 'undo'
 					? 'undo'
-					: outcome === 'accepted'
+					: outcome === 'accepted' || folded
 						? 'accept'
 						: card === 'flag'
 							? 'leave'

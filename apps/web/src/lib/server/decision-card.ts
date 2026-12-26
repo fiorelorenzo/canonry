@@ -4,7 +4,7 @@
  * universe reads as absent.
  */
 import { importRationaleOf } from '@canonry/copilot';
-import { eq, type Db } from '@canonry/db';
+import { eq, sameAsOptions, type Db } from '@canonry/db';
 import { entity } from '@canonry/db/schema';
 import type { FlagView } from '#lib/components/audit/flag-view.js';
 import type { Locale } from '#lib/i18n/index.ts';
@@ -67,11 +67,34 @@ export async function decisionCard(
 		};
 	}
 
-	const rationale = importRationaleOf(row.evidence, locale) ?? row.rationale;
-	const [candidate] = enrichCandidates(await resolveCandidates(db, [{ ...row, rationale }]));
+	// LOR-2002: the question "is this the same as X?", with what each of the two says. The
+	// card's reason counts what is offered now, not what the import first had in mind.
+	const options = await sameAsOptions(db, row);
+	const evidence = row.evidence as { reason?: { code?: string } } | null;
+	const asked =
+		row.outcome === 'pending' && evidence?.reason?.code === 'ambiguous'
+			? {
+					...row,
+					evidence: {
+						...evidence,
+						ambiguousCandidateIds: options.map((option) => option.id),
+						...(options.length > 0
+							? { reason: { code: 'ambiguous', count: options.length } }
+							: { reason: { code: 'extracted' }, similarity: null })
+					}
+				}
+			: row;
+	const rationale = importRationaleOf(asked.evidence, locale) ?? row.rationale;
+	const [candidate] = enrichCandidates(await resolveCandidates(db, [{ ...asked, rationale }]));
+	const sameAs = options.map(({ id, name, text, path }) => ({
+		id,
+		name,
+		path,
+		excerpt: stripMentionSyntax(text).slice(0, 280)
+	}));
 	return {
 		type: 'change',
-		candidate: candidate!,
+		candidate: { ...candidate!, sameAs },
 		sentence: await sentenceForProposal(db, proposalId)
 	};
 }

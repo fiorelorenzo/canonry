@@ -389,7 +389,8 @@ describe('alias identity (LOR-1232)', () => {
 			similarity: () => 0.1,
 			thresholds: THRESHOLDS
 		});
-		expect(decision).toEqual({ outcome: 'new' });
+		// The inn goes by that name untagged, which asks and never decides (LOR-2002).
+		expect(decision).toEqual({ outcome: 'ask', candidateIds: ['inn'], similarity: null });
 	});
 });
 

@@ -2414,7 +2414,7 @@ One document.
 
 		const model = scriptedModel([
 			toolCallStep([{ id: 'c1', name: 'source_read', input: { path: 'notes/aldric.md' } }]),
-			entityStep('c2', 'e1', 'Captain Aldric Vane', 'doc-1'),
+			entityStep('c2', 'e1', 'Aldric of the Watch', 'doc-1'),
 			finishStep('c3')
 		]);
 		const driver = new GatewayDriver({
@@ -2448,7 +2448,7 @@ One document.
 		// The proposed side: its own type, its extracted summary, and the sentence behind
 		// `evidenceSpan` sliced out of the document the driver read.
 		expect(scored.subject.context?.type).toBe('character');
-		expect(scored.subject.context?.summary).toBe('Captain Aldric Vane appears in this document.');
+		expect(scored.subject.context?.summary).toBe('Aldric of the Watch appears in this document.');
 		expect(scored.subject.context?.sourceSentence).toBe('Aldric Van');
 
 		// The already-existing side: its type, and the first sentence of its body rather than the

@@ -40,6 +40,7 @@ import {
 	ProposalAlreadyDecidedError,
 	RelationEndpointNotAcceptedError,
 	ProposalCannotBeAcceptedError,
+	acceptSameAs,
 	ProposalNotAcceptedError,
 	ProposalHasDiffError,
 	UndoNotPossibleError,
@@ -146,8 +147,9 @@ export async function acceptAnyProposalForUniverse(
 	proposalId: string,
 	userId: string,
 	/** For the mentions of a deleted entry (LOR-1319): which of the two changes; for a link,
-	 * whether the GM keeps it (LOR-1895). */
-	choice: Pick<AcceptProposalInput, 'removeSentences' | 'onlyYou'> = {}
+	 * whether the GM keeps it (LOR-1895); for a new entry, what the GM says it is the same as
+	 * (LOR-2002). */
+	choice: Pick<AcceptProposalInput, 'removeSentences' | 'onlyYou'> & { sameAsId?: string } = {}
 ): Promise<ProposalRow> {
 	const row = await getProposal(db, universeId, proposalId);
 	if (!row) throw new ProposalNotFoundError(proposalId);
@@ -165,14 +167,19 @@ export async function acceptAnyProposalForUniverse(
 			.where(eq(importJob.id, plan.importJobId))
 			.limit(1);
 		if (job) {
-			return acceptAnyImportProposal(db, row.kind, {
+			const input = {
 				proposalId,
 				decidedBy: userId,
 				...choice,
 				...importAcceptFieldsFor(row, job)
-			});
+			};
+			return choice.sameAsId === undefined
+				? acceptAnyImportProposal(db, row.kind, input)
+				: acceptSameAs(db, { ...input, universeId, sameAsId: choice.sameAsId });
 		}
 	}
+	// Only an import asks what a new entry is the same as.
+	if (choice.sameAsId !== undefined) throw new ProposalCannotBeAcceptedError(proposalId, row.kind);
 	return acceptProposal(db, { proposalId, decidedBy: userId, ...choice });
 }
 
@@ -745,6 +752,9 @@ export interface DiffCandidate {
 	 * full-body removal in that state, so a caller that means to show a real diff has to
 	 * check this first rather than trust `diff.rows.length`. */
 	awaitingDiff: boolean;
+	/** LOR-2002: what this new entry may be the same as, for the card to ask. Read with one card
+	 * (`decision-card.ts`), absent from a list. */
+	sameAs?: { id: string; name: string; excerpt: string; path: string | null }[];
 	/** Issue #628: always null from here - `ProposalDiffCard`'s own `notAdmitted` is
 	 * populated client-side, after a failed accept, never by this read. Typed as the
 	 * literal `null` rather than imported from the component so this server-only file

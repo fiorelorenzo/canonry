@@ -1553,6 +1553,14 @@ export const it: Messages = {
 			waitingOnEntries: (names) =>
 				`Accetta prima ${names}, poi questo collegamento potrà essere accettato`,
 			supersededEndpoint: 'Scartato: una voce necessaria a questo collegamento è stata rifiutata',
+			sameAs: {
+				question: 'È la stessa voce?',
+				source: (path) =>
+					path ? `Anche in questa importazione, da "${path}"` : 'Già nel tuo mondo',
+				same: (name) => `Sì, è "${name}"`,
+				orNew: 'Con Accetta resta una voce a sé.',
+				joined: "Unita all'altra scheda"
+			},
 			gmOnly: 'Solo per il GM',
 			notAdmittedNotice: (typeLabel, fromLabel, toLabel) =>
 				`Questo collegamento richiede che "${typeLabel}" ammetta ${fromLabel} verso ${toLabel}.`,
@@ -1633,7 +1641,7 @@ export const it: Messages = {
 			sourceUnchecked: 'Una citazione che Canonry non può verificare, non una frase del tuo canone',
 			reasonImportAmbiguous: (path, count) => {
 				const form = pluralRules('it').select(count);
-				return `corrispondenza ambigua in "${path ?? "l'import"}", con ${count} ${form === 'one' ? 'voce esistente' : 'voci esistenti'}`;
+				return `corrispondenza ambigua in "${path ?? "l'import"}", con ${count} ${form === 'one' ? 'voce' : 'voci'}`;
 			},
 			reasonImportMatched: (path) => `corrisponde a una voce esistente in "${path ?? "l'import"}"`,
 			reasonImportExtracted: (path) => `estratto da "${path ?? "l'import"}"`
@@ -1688,6 +1696,7 @@ export const it: Messages = {
 				'Questo tipo di legame non è più compatibile con il catalogo (un tipo che nomina è cambiato). Non è stato aggiunto nulla: riscrivilo.',
 			predicateLabelTaken:
 				'Nel frattempo l\u2019universo ha ottenuto un tipo di legame con questa etichetta. Non è stato aggiunto nulla: riscrivilo con un\u2019altra etichetta.',
+			sameAsNotOffered: 'Questa scheda non lo chiede più. Ricarica per vedere cosa chiede ora.',
 			predicateInverseGone:
 				"Il tipo di legame di cui questo doveva essere l'inverso non c'è più o nel frattempo ha già un inverso. Non è stato aggiunto nulla: riscrivilo."
 		}

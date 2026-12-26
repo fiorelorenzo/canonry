@@ -84,6 +84,8 @@
 		gmOnly: boolean;
 		targetSlug: string | null;
 		relatedName: string | null;
+		/** LOR-2002: what this new entry may be the same as. */
+		sameAs?: { id: string; name: string; excerpt: string; path: string | null }[];
 		/** Issue #613: the entries this relation waits on, by name, while they are still
 		 * this import's own pending proposals. Empty for every other kind and for a
 		 * relation whose ends are already canon. */
@@ -142,6 +144,7 @@
 		onUndo,
 		onWidenAndAccept,
 		onRemoveSentences,
+		onSameAs,
 		onOpenKept,
 		onlyYou = false,
 		onOnlyYou,
@@ -178,6 +181,8 @@
 		onWidenAndAccept?: () => void;
 		/** The second accept of a change to a deleted entry's mentions; `onAccept` keeps the name. */
 		onRemoveSentences?: () => void;
+		/** LOR-2002: the GM says this new entry is one of `candidate.sameAs`. */
+		onSameAs?: (id: string) => void;
 		/** LOR-1979: writes the passages this draft keeps under the entry's secrets in the open. */
 		onOpenKept?: () => void;
 		/** LOR-1895: whether accepting keeps the link to the GM, and the tick that says so. */
@@ -378,6 +383,8 @@
 			     that is never coming. Not the danger treatment: the GM rejected the entry, not
 			     this, and nothing here failed. -->
 			<Badge icon={CircleSlashIcon}>{t.diffCard.supersededEndpoint}</Badge>
+		{:else if candidate.outcome === 'superseded' && candidate.rejectReason === 'same_as'}
+			<Badge variant="ok">{t.diffCard.sameAs.joined}</Badge>
 		{/if}
 	</header>
 
@@ -757,6 +764,37 @@
 			/>
 			{t.diffCard.onlyYou}
 		</label>
+	{/if}
+	{#if onSameAs && candidate.outcome === 'pending' && candidate.sameAs && candidate.sameAs.length > 0}
+		<!-- LOR-2002: asked once, with what each of the two says (guardrail 3): what this card
+		     says is above, what the other says is here. Accept keeps them two. -->
+		<section class="mb-3 max-w-measure border-t border-line pt-3" data-same-as>
+			<svelte:element this={`h${blockHeadingLevel}`} class="text-meta font-semibold text-ink-2">
+				{t.diffCard.sameAs.question}
+			</svelte:element>
+			<ul class="mt-2 space-y-3">
+				{#each candidate.sameAs as other (other.id)}
+					<li>
+						<p class="text-body font-semibold text-ink">{other.name}</p>
+						{#if other.excerpt}
+							<EvidenceQuote quote={other.excerpt}>
+								{t.diffCard.sameAs.source(other.path)}
+							</EvidenceQuote>
+						{:else}
+							<p class="text-meta text-muted">{t.diffCard.sameAs.source(other.path)}</p>
+						{/if}
+						<Button
+							variant="secondary"
+							class="mt-2 h-auto min-h-11 whitespace-normal sm:min-h-10"
+							onclick={() => onSameAs(other.id)}
+						>
+							{t.diffCard.sameAs.same(other.name)}
+						</Button>
+					</li>
+				{/each}
+			</ul>
+			<p class="mt-2 text-meta text-muted">{t.diffCard.sameAs.orNew}</p>
+		</section>
 	{/if}
 	{#if candidate.mention && candidate.outcome === 'pending'}
 		{#if onAccept && onReject}

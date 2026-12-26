@@ -31,6 +31,8 @@ function carried(old: ShownCard | undefined, fresh: ShownCard): ShownCard {
 export class CardCache {
 	#cards = new SvelteMap<string, ShownCard>();
 	#read: (id: string) => Promise<ShownCard>;
+	/** How often the cards were all dropped: a reading started before the last time is stale. */
+	#dropped = 0;
 
 	constructor(read: (id: string) => Promise<ShownCard>) {
 		this.#read = read;
@@ -64,7 +66,21 @@ export class CardCache {
 	}
 
 	async load(row: CardRow): Promise<void> {
-		if (!this.has(row)) this.put(row, await this.#read(row.id));
+		if (this.has(row)) return;
+		let card: ShownCard;
+		let asked: number;
+		do {
+			asked = this.#dropped;
+			card = await this.#read(row.id);
+		} while (asked !== this.#dropped);
+		this.put(row, card);
+	}
+
+	/** Every card may say something else now, the one in view too: none is shown or decided
+	 * until it has been read again (guardrail 1). */
+	clear(): void {
+		this.#dropped += 1;
+		this.#cards.clear();
 	}
 
 	/**

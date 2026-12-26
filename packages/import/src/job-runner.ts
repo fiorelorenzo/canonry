@@ -152,6 +152,7 @@ import {
 	sentenceSpans,
 	splitSecretBlocks,
 	stripSecretsForPlayers,
+	withoutArticle,
 	type Locale
 } from '@canonry/lang';
 import {
@@ -1578,11 +1579,14 @@ function toVocabResolutionInput(
  * no source document text kept anywhere - `entity_source_ref` records which document it came
  * from and its hash, never the text.
  */
-function toMatchCandidate(row: MatchCandidateRow): MatchCandidate {
+function toMatchCandidate(row: MatchCandidateRow, pending: boolean): MatchCandidate {
 	return {
 		id: row.id,
 		name: row.name,
 		aliases: row.aliases,
+		gmOnly: row.gmOnly,
+		pending,
+		statedAliases: row.aliases.filter((alias) => !row.hiddenAliases.includes(alias)),
 		context: {
 			type: row.type,
 			summary: oneLineSummary(row.bodyLead),
@@ -2120,10 +2124,25 @@ async function materializeDocumentProposals(
 		const pendingProposalIds = new Set(identityProposalIds);
 		for (const row of pendingPool.candidates) pendingProposalIds.add(row.id);
 
+		// Another entry the page itself proposes is no other name of this one (#479).
+		const siblings = new Set(
+			proposedEntities
+				.filter((other) => other !== payload)
+				.map((other) => normalizeForMatching(other.name))
+		);
 		const decision = await resolveMatch({
 			subject: {
 				name: payload.name,
 				aliases: payload.aliases,
+				// Nor is one only a passage players never see states (LOR-1988).
+				statedAliases: payload.aliases.filter(
+					(alias) =>
+						!siblings.has(normalizeForMatching(alias)) &&
+						(held.shown === null || namedOpenly(held.shown, alias))
+				),
+				gmOnly: held.gmOnly,
+				// Two files of a parsed export are two entries the GM made.
+				distinct: parsing || held.own,
 				context: {
 					type: payload.type,
 					summary: oneLineSummary(modelText),
@@ -2155,7 +2174,10 @@ async function materializeDocumentProposals(
 							aliasCandidates
 						}
 					}),
-			candidates: [...candidatePool.candidates, ...pendingPool.candidates].map(toMatchCandidate),
+			candidates: [
+				...candidatePool.candidates.map((row) => toMatchCandidate(row, false)),
+				...pendingPool.candidates.map((row) => toMatchCandidate(row, true))
+			],
 			similarity: params.similarity,
 			thresholds: params.thresholds,
 			onPreFilter: ({ poolSize, scoredSize }) => {
@@ -2198,7 +2220,27 @@ async function materializeDocumentProposals(
 					documentId,
 					sourceRef: payload.sourceRef,
 					contentHash,
-					...(held.hiddenNote ? { note: held.hiddenNote } : {}),
+					// Two names folded by rule may be wrong, so the card says what this page said of it
+					// (LOR-2002); under one name it keeps what it hides.
+					...(decision.outcome === 'identity' &&
+					decision.via === 'same' &&
+					!isBareMention({
+						name: payload.name,
+						body: modelText,
+						sourceText: sourceTexts.get(payload.sourceRef.path),
+						documentNames
+					})
+						? { note: held.body }
+						: held.hiddenNote
+							? { note: held.hiddenNote }
+							: {}),
+					...(held.shown === null
+						? {}
+						: {
+								hiddenNames: [payload.name, ...payload.aliases].filter(
+									(name) => !namedOpenly(held.shown!, name)
+								)
+							}),
 					// The entry's own file, read after a file that only named it: what the GM
 					// wrote there is the entry's text, so it takes the place of the mention's.
 					...(held.own
@@ -2303,7 +2345,13 @@ async function materializeDocumentProposals(
 			// names, so the entry keeps the name it has: the update must not rename an English
 			// entry after its Italian alias, and must not drop the aliases the document does not
 			// mention (the patch is the entry's next list, `acceptProposal` writes it whole).
-			const viaAlias = decision.outcome === 'identity' && decision.via === 'alias';
+			// LOR-2002: so does one the names alone settled, which also keeps the sighting's name.
+			const same = decision.outcome === 'identity' && decision.via === 'same';
+			const viaAlias = same || (decision.outcome === 'identity' && decision.via === 'alias');
+			const otherName =
+				same &&
+				normalizeForMatching(withoutArticle(payload.name)) !==
+					normalizeForMatching(withoutArticle(target?.name ?? payload.name));
 			// A source that keeps something renames an entry players can read, or gives it another
 			// name, only by what it shows openly.
 			const shown = gmAlone ? null : held.shown;
@@ -2311,7 +2359,7 @@ async function materializeDocumentProposals(
 			const patchName = heldName ? (target?.name ?? payload.name) : payload.name;
 			const sighted = pruneForeignAliases(
 				patchName,
-				payload.aliases,
+				otherName ? [payload.name, ...payload.aliases] : payload.aliases,
 				foreignNamesFor(payload, proposedEntities, identityCandidates, decision.candidateId),
 				target?.aliases ?? []
 			);
@@ -2415,7 +2463,13 @@ async function materializeDocumentProposals(
 							ambiguousCandidateIds,
 							contentHash
 						),
-						reason
+						reason,
+						// An alias only a hidden passage states is no proof for a later page.
+						...(held.shown === null
+							? {}
+							: {
+									hiddenAliases: payload.aliases.filter((alias) => !namedOpenly(held.shown!, alias))
+								})
 					},
 					rank: resolved.length
 				},
