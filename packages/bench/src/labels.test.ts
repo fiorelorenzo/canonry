@@ -43,6 +43,36 @@ describe('checkLabels', () => {
 		expect(problems({ relations: [{ ...relation, ...change }] }).join('\n')).toMatch(expected);
 	});
 
+	it('refuses a copy whose seeded text holds no stale sentence, or a target under an alias', () => {
+		const edit = {
+			id: 'e',
+			entry: 'Ada Neri',
+			find: 'She was exiled.',
+			replace: 'She came home.',
+			touch: ['The Guild'],
+			copies: ['Guild'],
+			...label
+		};
+		const found = problems({
+			entries: [
+				{ name: 'Ada Neri', kinds: ['character'], pages: ['p1'], need: 'must', ...label },
+				{
+					name: 'Guild',
+					aliases: ['The Guild'],
+					kinds: ['faction'],
+					pages: ['p1'],
+					need: 'must',
+					...label
+				}
+			],
+			edits: [edit]
+		});
+		expect(found).toEqual([
+			'edit e: Guild is a copy and also in touch or notTouch',
+			'edit e: Guild is a copy and its seeded text holds no stale sentence'
+		]);
+	});
+
 	it('refuses two entries under one name, and an unanswerable question with facts', () => {
 		const found = problems({
 			entries: [

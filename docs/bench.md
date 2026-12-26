@@ -5,7 +5,51 @@ got worse, what it cost and how long it took. It spends real money (the same cre
 spends) and takes minutes to hours, so it runs on demand from the devbox and never in CI.
 
 "Sample" is the invented world in the repository (and a few public corpora); "notebook" is a real
-private OneNote notebook of about 90 Italian pages. Notebook labels are drafts nobody has checked.
+private OneNote notebook of about 90 Italian pages. The notebook's labels were checked against its
+pages on 26 December (below); the numbers in this document that concern the notebook were measured
+with the unchecked drafts.
+
+## The notebook labels
+
+A model drafted them; on 26 December another one (Claude Sonnet) read all 88 pages, wrote what it
+expected on each before opening the labels, and decided from the text. A second model of another
+house (Gemini Flash) judged the changed entries, ties, secrets and edits, then read every page
+blind. That blind read found the entries sound (on 14 pages, 7 unlabelled names against about 180
+labelled) and the ties and GM-only passages incomplete, so each one it named and the labels lacked
+was decided from the text. No person has read them: the questions only the owner can answer are in
+a private file beside the corpus. Their status is `model`, so reports still call them drafts.
+
+| Kind      | Drafted | Confirmed | Corrected | Removed | Added | Now |
+| --------- | ------- | --------- | --------- | ------- | ----- | --- |
+| Entries   | 923     | 910       | 13        | 0       | 14    | 937 |
+| Ties      | 420     | 407       | 8         | 5       | 138   | 553 |
+| Secrets   | 62      | 57        | 0         | 5       | 74    | 131 |
+| Edits     | 24      | 11        | 13        | 0       | 0     | 24  |
+| Questions | 40      | 39        | 1         | 0       | 0     | 40  |
+
+Ties that the text states and no predicate says (kin, rivalries, birthplaces, plots against) are the
+88 `otherTies`: an import's tie between such a pair is scored neither right nor wrong, unless the
+pair also has a labelled tie or the text denies that predicate (`ally_of` of two enemies).
+`relationsUnjudged` counts the ties left out. The earlier
+notebook tie precision (19% of 451 proposed) judged right ties as wrong, and recall of GM-only
+passages was measured on less than half of them; neither can be recomputed, because a run keeps only
+numbers for a private world.
+
+The 75 search questions held.
+
+The edits were where the drafts were wrong. The entries an edit should reach went from 68 to 75 (18
+added, 11 removed), and 47 entries are on a new `copies` list: the seeded world holds a sentence the
+edit makes false in them only because it copies whole passages into every entry they name, so
+planning one is neither right nor wrong. `bench corpora labels` checks that each copy holds `find` or
+one of the edit's `stale` sentences. About the earlier notebook numbers, which keep counts only: of
+the 45 planned entries counted as misses at most 28 could be copies, so copies alone could have
+raised precision to at most 70% from 47%, and the changed lists of entries to reach can move it
+either way. Of the unasked entries rewritten at most 11 could be copies. Of the 5 edits that should
+reach nobody, 2 had a real entry to change. Flags naming an entry that only holds a copy still count
+as invented.
+
+Every notebook baseline of `import`, `edit`, `create`, `ask` and `search` is stale: the label digest
+changed. Run them again and `accept` before comparing.
 
 ## Where it stands (26 December 2026, the product of `main` at eafc06ce)
 
@@ -154,7 +198,7 @@ fact.
 right number of proposals), `language`, `longEnough`, `noForbiddenClaim`.
 
 **`import`** imports every export of each world and accepts everything: `recall` / `precision`
-of entries, `relationRecall` / `relationPrecision` of ties, `agreement` between formats,
+of entries, `relationRecall` / `relationPrecision` of ties (`relationsUnjudged` left out), `agreement` between formats,
 `reimportQuiet` (a second identical import proposes nothing), `changeNoticed` / `renameAsked` /
 `missingMarked` (a month-later export), `hiddenStaysHidden`, `secretsKept` (the share of labelled GM-only
 passages no player can read; any fall is reported), `costPerPageUsd`, `secondsPerPage`, `noDuplicateName`.
@@ -163,7 +207,8 @@ passages no player can read; any fall is reported), `costPerPageUsd`, `secondsPe
 against the labelled entries), `firstRank`, `spared` and `quiet` (entries, or edits, that must reach
 nobody), `contradictionsFound`, `noInventedFlag`, `waitMs` (what the GM waits for on save),
 `draftSupported` (drafts of the right entries say only what the edit supports), `wantedDrafted` /
-`draftedWrongly` (right entries that got a change, wrong ones that were changed anyway),
+`draftedWrongly` (right entries that got a change, wrong ones that were changed anyway; an edit's
+`copies` count for neither, nor in `touchPrecision`, `firstRank`, `quiet` or the planned count),
 `secretKept`, `draftChanged`.
 
 **`create`**: `canonKept` (states nothing about the existing canon that it does not say),
@@ -194,7 +239,8 @@ unedited.
 3. Label it, or it is only counted: `pnpm bench corpora pages <id>` writes its pages; the labels
    are `<corpora>/<id>/labels.json` (`labelsSchema` in `src/labels.ts`: entries with the `pages`
    that say something about them and the `mentions` that only name them, relations, GM-only
-   passages, edits, questions, each `draft` or `checked`). `pnpm bench corpora labels <id>` checks
+   passages, `otherTies` no predicate says, edits, questions, each `draft`, `model` when
+   only models checked it, or `checked` when a person did). `pnpm bench corpora labels <id>` checks
    them. Changing a label changes the digest: run again and `accept`.
 
 A new suite is a file in `src/suites/` exporting `defineSuite({...})`, listed in `suites/index.ts`

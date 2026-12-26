@@ -133,6 +133,11 @@ differs tenfold by world: on 2026-12-25 the edit suite cost about 0.15 USD on `v
 1.1 USD on the private notebook (`--world luca`), so two arms of two repeats on the notebook are
 over 4 USD on their own. Price a comparison from a previous run's `billed` line first.
 
+**A one-off Gemini call through the gateway needs room for its thinking.** Reasoning tokens count against
+`maxOutputTokens`: a `generateObject` to `google/gemini-3.8-flash` capped at 4000 spent 3838 of them thinking and
+failed with `finishReason: 'length'` and no object, paid for. Give it 16000 and
+`providerOptions.google.thinkingConfig.thinkingLevel: 'low'`, and write each answer to disk as it lands.
+
 ## Working in a worktree, next to other agents
 
 **The dev services are shared, and safe to share.** `pnpm db:up` starts Postgres (the
