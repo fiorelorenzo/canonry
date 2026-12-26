@@ -468,14 +468,14 @@ export const actions: Actions = {
 	/** RD9: drafting starts only here, from the button that carries its price. */
 	draft: async ({ request, params, locals }) => {
 		const { conn, world, current, userId } = await loadEntry(locals, params.universe, params.slug);
-		const refused = await draftForEntry(conn, {
+		const { refused, unchanged } = await draftForEntry(conn, {
 			universeId: world.id,
 			entry: current,
 			listed: new Set((await request.formData()).getAll('proposalId')),
 			userId,
 			locale: locals.locale
 		});
-		if (!refused) return { drafted: true };
+		if (!refused) return { drafted: true, unchanged };
 		const { status, message } = draftRefusal(refused, locals.locale);
 		return fail(status, { draftError: message });
 	},

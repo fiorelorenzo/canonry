@@ -320,6 +320,7 @@
 
 	let drafting = $state(false);
 	let draftError = $state<string | null>(null);
+	let unchanged = $state(0);
 	let draftIds = $state<string[]>([]);
 	let draftForm = $state<HTMLFormElement | null>(null);
 
@@ -432,8 +433,10 @@
 	use:enhance={() => {
 		drafting = true;
 		draftError = null;
+		unchanged = 0;
 		return async ({ result, update }) => {
 			if (result.type === 'failure') draftError = String(result.data?.draftError ?? '');
+			if (result.type === 'success') unchanged = Number(result.data?.unchanged ?? 0);
 			await update({ reset: false, refreshAll: true });
 			drafting = false;
 		};
@@ -447,6 +450,9 @@
 <!-- Over both columns: a phone shows one of the two at a time. -->
 {#if draftError}
 	<Notice tone="danger" class="mb-3" role="alert">{draftError}</Notice>
+{/if}
+{#if unchanged > 0}
+	<Notice class="mb-3" role="status">{messages(locale).entry.review.noChange(unchanged)}</Notice>
 {/if}
 {#if emptyImport}
 	<ImportJobNotice job={emptyImport} {universeSlug} {locale} alone />

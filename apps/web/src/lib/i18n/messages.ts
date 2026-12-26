@@ -919,6 +919,7 @@ export interface Messages {
 			regionLabel: string;
 			reading: string;
 			touches: (count: number) => string;
+			noChange: (count: number) => string;
 			hint: string;
 			draft: (count: number, credits: number) => string;
 			drafting: string;
