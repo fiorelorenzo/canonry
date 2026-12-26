@@ -14,7 +14,7 @@
 import {
 	isPubliclyVisible,
 	publicEntityBySlug,
-	publicMediaAssetById,
+	publicMediaAssetIds,
 	publicSessionDiary,
 	universeForExport,
 	type Db,
@@ -25,7 +25,14 @@ import {
 	type PublicMentionTarget
 } from '@canonry/db';
 import type { EntityVisibility, ShippedEntityKind } from '@canonry/db/schema';
-import { detectLanguage, stripSecretsForPlayers, type Locale } from '@canonry/lang';
+import {
+	detectLanguage,
+	mentionKey,
+	stripSecretsForPlayers,
+	type Locale,
+	type MentionTarget
+} from '@canonry/lang';
+import type { EntryNameRow } from '#lib/entry-names.ts';
 import { messages } from '#lib/i18n/index.ts';
 import { matchImageToken } from '#lib/markdown.ts';
 
@@ -137,6 +144,32 @@ export function publicMentionTargetsFrom(targets: GmMentionTarget[]): PublicMent
 		}));
 }
 
+/** The targets `names` could mean, in the list's order: every entry going by one of them, so each
+ * resolves as it would against the whole list. The entry page sends these rather than the world's
+ * every name (LOR-1994). */
+export function targetsNamed<T extends MentionTarget>(
+	targets: readonly T[],
+	names: readonly string[]
+): T[] {
+	const keys = new Set(names.map(mentionKey));
+	return targets.filter(
+		(target) =>
+			keys.has(mentionKey(target.name)) ||
+			target.aliases.some((alias) => keys.has(mentionKey(alias.text)))
+	);
+}
+
+/** The whole list as `names` sends it, with each entry's place in the players' view decided here:
+ * not there, by its name, or by its aliases too. */
+export function entryNameRows(targets: readonly GmMentionTarget[]): EntryNameRow[] {
+	return targets.map(({ name, slug, aliases, visibility, revealed }) => [
+		name,
+		slug,
+		aliases,
+		!isPubliclyVisible(visibility) ? 0 : revealed ? 2 : 1
+	]);
+}
+
 /**
  * #127: the `lang` attribute a revealed entry's prose carries, so a screen reader
  * pronounces it in the right language. Detected fresh from the *player-visible* body on
@@ -209,16 +242,15 @@ async function resolvePublicBodyImages(
 	const tokens = bodyImageTokens(body);
 	if (tokens.length === 0) return body;
 
-	const visible = new Map<string, boolean>();
-	for (const assetId of new Set(tokens.map((token) => token.assetId))) {
-		visible.set(assetId, (await publicMediaAssetById(db, universeId, assetId)) !== undefined);
-	}
+	const visible = await publicMediaAssetIds(db, universeId, [
+		...new Set(tokens.map((token) => token.assetId))
+	]);
 
 	let result = '';
 	let cursor = 0;
 	for (const token of tokens) {
 		result += body.slice(cursor, token.start);
-		if (visible.get(token.assetId)) {
+		if (visible.has(token.assetId)) {
 			const suffix = token.widthPercent ? ` =${token.widthPercent}%` : '';
 			result += `![](/p/${universeSlug}/media/${token.assetId}${suffix})`;
 		}

@@ -21,9 +21,10 @@ import { keptLinkIds } from './link-marks.js';
 /** The ids as one parameter, however many there are. */
 export const uuidArray = (ids: Iterable<string>): SQL => sql`${sql.param([...ids])}::uuid[]`;
 
-/** An entry whose words are not all for the screen: GM-only, or with a fence in its text. */
+/** An entry whose words are not all for the screen: GM-only, or with a fence in its text. Written
+ * as `entity_kept_idx` is, so the planner answers it from the index without reading a body. */
 const keepsSomething = (): SQL =>
-	or(eq(entity.visibility, 'gm_only'), sql`${entity.body} like '%:::%'`)!;
+	sql`(${entity.visibility} = 'gm_only' or ${entity.body} like '%:::%')`;
 
 /**
  * Claims read from a sentence: kept off when the sentence is inside a fence, or has been fenced
@@ -46,8 +47,16 @@ async function readClaimsOff(db: Db, universeId: string): Promise<string[]> {
 		.innerJoin(entity, eq(entity.id, revision.entityId))
 		.where(
 			and(
-				eq(revision.universeId, universeId),
-				or(keepsSomething(), sql`${revision.body} like '%:::%'`),
+				// The revisions with a fence, and those of an entry that keeps something now: each
+				// side answered by its index.
+				sql`${revision.id} = any(array(
+					select ${revision.id} from ${revision}
+					where ${revision.universeId} = ${universeId} and ${revision.body} like '%:::%'
+					union
+					select ${revision.id} from ${entity}
+					join ${revision} on ${revision.entityId} = ${entity.id}
+					where ${entity.universeId} = ${universeId} and ${keepsSomething()}
+				))`,
 				sql`exists (select 1 from ${claim} where ${claim.sourceRevisionId} = ${revision.id} and ${claim.status} = 'active')`
 			)
 		);

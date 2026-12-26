@@ -102,6 +102,10 @@ export const entity = pgTable(
 	(t) => [
 		uniqueIndex('entity_universe_slug_key').on(t.universeId, t.slug),
 		index('entity_kind_id_idx').on(t.kindId),
+		// LOR-1994: the entries that keep something from a shared screen, found without reading bodies.
+		index('entity_kept_idx')
+			.on(t.universeId)
+			.where(sql`${t.visibility} = 'gm_only' or ${t.body} like '%:::%'`),
 		uniqueIndex('entity_universe_session_ordinal_key')
 			.on(t.universeId, t.sessionOrdinal)
 			.where(sql`${t.sessionOrdinal} is not null`),

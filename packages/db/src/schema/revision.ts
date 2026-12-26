@@ -3,6 +3,7 @@ import type { EntityAlias } from '@canonry/lang';
 import {
 	check,
 	jsonb,
+	index,
 	pgTable,
 	text,
 	timestamp,
@@ -49,5 +50,12 @@ export const revision = pgTable(
 		body: text('body').notNull().default(''),
 		createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
 	},
-	(t) => [check('revision_aliases_valid', sql`entity_aliases_valid(${t.aliases})`)]
+	(t) => [
+		check('revision_aliases_valid', sql`entity_aliases_valid(${t.aliases})`),
+		index('revision_entity_idx').on(t.entityId),
+		// LOR-1994: the versions with a fence in them, found without reading bodies.
+		index('revision_fenced_idx')
+			.on(t.universeId)
+			.where(sql`${t.body} like '%:::%'`)
+	]
 );
