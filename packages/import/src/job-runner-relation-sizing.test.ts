@@ -270,6 +270,7 @@ describe('sizing a relation type from the ends it actually has (issue #628)', ()
 		await new ImportJobRunner().run({
 			db,
 			driver: new GatewayDriver({
+				parallel: 1,
 				gateway: IDENTITY_GATEWAY,
 				models: fixedModelSelector(model as unknown as LanguageModel)
 			}),

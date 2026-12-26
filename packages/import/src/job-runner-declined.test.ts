@@ -261,6 +261,7 @@ describe('issue #573: a document that produced no proposal', () => {
 		const model = cyclingModel(fixture.steps);
 		const jobIds: string[] = [];
 		const driver = new GatewayDriver({
+			parallel: 1,
 			gateway: IDENTITY_GATEWAY,
 			models: fixedModelSelector(model)
 		});

@@ -273,6 +273,7 @@ describe('a first import of a page hierarchy: both ends of every relation are ne
 		const result = await new ImportJobRunner().run({
 			db,
 			driver: new GatewayDriver({
+				parallel: 1,
 				gateway: IDENTITY_GATEWAY,
 				models: fixedModelSelector(model as unknown as LanguageModel)
 			}),

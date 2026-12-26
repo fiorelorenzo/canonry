@@ -274,13 +274,18 @@ const TERMINAL_DOCUMENT_STATUSES: Record<string, true> = {
 };
 
 /** Counts checkpoint entries by whether they name a terminal document status and whether
- * they name a skipped one. `checkpoint` is a `jsonb` column whose shape this module does
+ * they name a skipped one, and sums the model's time over the terminal ones that record it. `checkpoint` is a `jsonb` column whose shape this module does
  * not own, so every level is narrowed rather than asserted: a column the runner never
  * wrote, or wrote in a shape this function does not recognise, has to come back as zero
  * documents and exclude the job, never as a confident small number that would read as an
  * expensive document. */
-function checkpointedDocuments(checkpoint: unknown): { ran: number; skipped: number } {
-	const none = { ran: 0, skipped: 0 };
+function checkpointedDocuments(checkpoint: unknown): {
+	ran: number;
+	skipped: number;
+	timed: number;
+	modelMs: number;
+} {
+	const none = { ran: 0, skipped: 0, timed: 0, modelMs: 0 };
 	if (typeof checkpoint !== 'object' || checkpoint === null || !('documents' in checkpoint)) {
 		return none;
 	}
@@ -288,18 +293,26 @@ function checkpointedDocuments(checkpoint: unknown): { ran: number; skipped: num
 	if (typeof documents !== 'object' || documents === null) return none;
 	let ran = 0;
 	let skipped = 0;
+	let timed = 0;
+	let modelMs = 0;
 	for (const entry of Object.values(documents)) {
 		if (typeof entry !== 'object' || entry === null || !('status' in entry)) continue;
 		const status = entry.status;
 		if (typeof status !== 'string') continue;
-		if (TERMINAL_DOCUMENT_STATUSES[status]) ran += 1;
+		if (TERMINAL_DOCUMENT_STATUSES[status]) {
+			ran += 1;
+			if ('modelMs' in entry && typeof entry.modelMs === 'number' && entry.modelMs > 0) {
+				timed += 1;
+				modelMs += entry.modelMs;
+			}
+		}
 		// `skipped_unchanged` is terminal for the runner and not evidence here: a document
 		// skipped because it was unchanged since the last import (issue #36) never reached a
 		// driver and so cost nothing (issue #620). Its deliberate absence from the table
 		// above is what makes a ceiling-stopped partial re-import right for free.
 		else if (status === 'skipped_unchanged') skipped += 1;
 	}
-	return { ran, skipped };
+	return { ran, skipped, timed, modelMs };
 }
 
 /** Issue #790: how many of a job's documents the checkpoint already accounts for,
@@ -388,7 +401,12 @@ export async function estimateAveragesForPlaybook(
 		jobsPooled += 1;
 		totalDocs += ran;
 		totalCredits += row.spentCredits;
-		if (row.startedAt && row.finishedAt) {
+		// The model's own time, since documents read at once share the wall clock (LOR-1998). A
+		// job from before it was recorded read one at a time, so its wall clock says the same.
+		if (checkpointed.timed > 0) {
+			timedDocs += checkpointed.timed;
+			totalSeconds += checkpointed.modelMs / 1000;
+		} else if (row.startedAt && row.finishedAt) {
 			timedDocs += ran;
 			totalSeconds += (row.finishedAt.getTime() - row.startedAt.getTime()) / 1000;
 		}
@@ -539,9 +557,12 @@ export function deriveJobBudget(
 	documentCount: number
 ): { estimate: ImportEstimate; budgetCredits: number; timeoutMs: number } {
 	const estimate = estimateImportJob({ documentCount, ...averages });
+	// The clock is allowed for the documents read one at a time, which is what a provider that
+	// refuses calls, or a balance that reaches one document at a time, brings a job back to.
+	const oneAtATime = Math.ceil((documentCount * averages.avgSecondsPerDocument) / 60);
 	return {
 		estimate,
 		budgetCredits: budgetCreditsForEstimate(estimate),
-		timeoutMs: timeoutMsForEstimate(estimate)
+		timeoutMs: timeoutMsForEstimate({ estimatedMinutes: Math.max(1, oneAtATime) })
 	};
 }

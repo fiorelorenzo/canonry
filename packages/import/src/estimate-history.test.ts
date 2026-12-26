@@ -103,11 +103,16 @@ async function insertJob(input: {
 	/** Wall clock the job took, or `null` for a row that never recorded one (a job still
 	 * running, or one whose settle never landed). */
 	seconds: number | null;
+	/** The model's time over each document that ran, absent on a job from before LOR-1998. */
+	modelMs?: number;
 }): Promise<string> {
 	const ran = input.ran ?? [];
-	const documents: Record<string, { status: string }> = {};
+	const documents: Record<string, { status: string; modelMs?: number }> = {};
 	ran.forEach((status, index) => {
-		documents[`doc-${index}`] = { status };
+		documents[`doc-${index}`] = {
+			status,
+			...(input.modelMs ? { modelMs: input.modelMs } : {})
+		};
 	});
 	for (let index = 0; index < (input.skipped ?? 0); index++) {
 		documents[`skipped-${index}`] = { status: 'skipped_unchanged' };
@@ -337,6 +342,23 @@ describe('estimateAveragesForPlaybook: a job that spent nothing is not evidence 
 
 		const averages = await estimateAveragesForPlaybook(db, playbook);
 		expect(averages).toMatchObject(UNMEASURED_PLAYBOOK_ESTIMATE);
+	});
+
+	it("learns a document's time from the model's, not from a wall clock shared with others (LOR-1998)", async () => {
+		const playbook = playbookId();
+		await insertJob({
+			playbook,
+			status: 'finished',
+			documentCount: 8,
+			spentCredits: 16,
+			ran: ranAll(8),
+			// Four at a time: eight documents of 20 seconds end after 40.
+			seconds: 40,
+			modelMs: 20_000
+		});
+
+		const averages = await estimateAveragesForPlaybook(db, playbook);
+		expect(averages.avgSecondsPerDocument).toBeCloseTo(20, 10);
 	});
 
 	it('a job with no wall clock recorded does not drag the seconds average down', async () => {
@@ -611,6 +633,7 @@ One document.
 		const params: RunImportJobParams = {
 			db,
 			driver: new GatewayDriver({
+				parallel: 1,
 				gateway: IDENTITY_GATEWAY,
 				models: fixedModelSelector(model)
 			}),
@@ -827,6 +850,7 @@ One document.
 			...baseParams,
 			dbJobId: firstJobId,
 			driver: new GatewayDriver({
+				parallel: 1,
 				gateway: IDENTITY_GATEWAY,
 				models: fixedModelSelector(
 					new MockLanguageModelV4({
@@ -894,6 +918,7 @@ One document.
 			...baseParams,
 			dbJobId: secondJobId,
 			driver: new GatewayDriver({
+				parallel: 1,
 				gateway: IDENTITY_GATEWAY,
 				models: fixedModelSelector(secondModel)
 			}),

@@ -504,7 +504,7 @@ One document.
 	it('cancels mid-run, leaving the proposals already emitted intact and making no further model calls', async () => {
 		const playbook = await loadBuiltinPlaybook('generic');
 		const sources = new InMemorySourceReader({ files: { 'notes.md': 'Two entities live here.' } });
-		const model = scriptedModel([
+		const steps = [
 			toolCallStep([
 				{
 					id: 'c1',
@@ -538,7 +538,17 @@ One document.
 				}
 			]),
 			toolCallStep([{ id: 'c3', name: 'job_finish', input: { outcome: 'completed', summary: '' } }])
-		]);
+		];
+		// Cancelled while the first call is out, so the answer to it still arrives.
+		let calls = 0;
+		const model = new MockLanguageModelV4({
+			provider: 'test',
+			modelId: 'test-cheap',
+			doGenerate: async () => {
+				driver.cancel('job-cancel');
+				return steps[calls++]!;
+			}
+		});
 
 		const driver = new GatewayDriver({
 			gateway: IDENTITY_GATEWAY,
@@ -550,20 +560,7 @@ One document.
 			documents: [{ id: 'doc-1', sourcePath: 'notes.md' }],
 			sources
 		});
-		const stream = driver.startJob(job);
-
-		const iterator = stream[Symbol.asyncIterator]();
-		const seen: JobEvent[] = [];
-		seen.push((await iterator.next()).value as JobEvent); // usage, step 1
-		seen.push((await iterator.next()).value as JobEvent); // proposal, entity "First"
-
-		driver.cancel(stream.jobId);
-
-		let next = await iterator.next();
-		while (!next.done) {
-			seen.push(next.value);
-			next = await iterator.next();
-		}
+		const { events: seen } = await collect(job, driver);
 
 		const proposals = seen.filter((e) => e.type === 'proposal');
 		expect(proposals).toHaveLength(1);

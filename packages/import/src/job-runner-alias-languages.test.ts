@@ -243,6 +243,7 @@ describe('LOR-1232: aliases with a language in the import', () => {
 			finish('completed')
 		]);
 		const driver = new GatewayDriver({
+			parallel: 1,
 			gateway: IDENTITY_GATEWAY,
 			models: fixedModelSelector(model)
 		});

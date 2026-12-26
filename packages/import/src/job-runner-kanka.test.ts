@@ -168,6 +168,7 @@ describe('a Kanka export through the job', () => {
 		const result = await new ImportJobRunner().run({
 			db,
 			driver: new GatewayDriver({
+				parallel: 1,
 				gateway: (m) => m,
 				models: fixedModelSelector(model)
 			}),
@@ -598,7 +599,11 @@ describe('a Kanka export through the job', () => {
 		});
 		const result = await new ImportJobRunner().run({
 			db,
-			driver: new GatewayDriver({ gateway: (m) => m, models: fixedModelSelector(model) }),
+			driver: new GatewayDriver({
+				parallel: 1,
+				gateway: (m) => m,
+				models: fixedModelSelector(model)
+			}),
 			dbJobId: admission.jobId,
 			universeId,
 			sourceSystem: 'kanka',

@@ -175,6 +175,7 @@ import type {
 	JobEvent,
 	RelationProposalPayload
 } from './driver.js';
+import { PARALLEL_DOCUMENTS } from './driver.js';
 import type { LoadedPlaybook } from './playbook.js';
 import type { SourceReader } from './sources.js';
 import type { ImageStore } from './images.js';
@@ -208,8 +209,14 @@ export interface EstimateImportJobInput {
 	/** Historical average, supplied by the caller (e.g. read off recent import_job rows
 	 * for the same playbook) - never invented here. */
 	avgCreditsPerDocument: number;
+	/** One document's own reading, not its share of the time of several read at once. */
 	avgSecondsPerDocument: number;
 }
+
+/** How many times sooner a job ends than with its documents read one at a time (LOR-1998):
+ * measured on the bench, less than `PARALLEL_DOCUMENTS` because cards are written one
+ * document at a time and a slow document holds the rest back. */
+const PARALLEL_SPEEDUP = 3;
 
 export interface ImportEstimate {
 	documentCount: number;
@@ -218,10 +225,11 @@ export interface ImportEstimate {
 }
 
 export function estimateImportJob(input: EstimateImportJobInput): ImportEstimate {
-	const estimatedMinutes = Math.max(
-		1,
-		Math.ceil((input.documentCount * input.avgSecondsPerDocument) / 60)
-	);
+	// The first document is read alone, the rest at once.
+	const rest = Math.max(0, input.documentCount - 1);
+	const inTurn =
+		Math.min(input.documentCount, 1) + rest / Math.max(1, Math.min(rest, PARALLEL_SPEEDUP));
+	const estimatedMinutes = Math.max(1, Math.ceil((inTurn * input.avgSecondsPerDocument) / 60));
 	const estimatedCredits = Math.ceil(input.documentCount * input.avgCreditsPerDocument);
 	return { documentCount: input.documentCount, estimatedMinutes, estimatedCredits };
 }
@@ -378,6 +386,9 @@ interface CheckpointDocument {
 	 * later job reads it again only if it changed (`filesReadInFull`). */
 	key?: string;
 	hash?: string;
+	/** How long the model took over it, its calls summed: what the estimate is learnt from, since
+	 * documents read at once share the job's wall clock (LOR-1998). */
+	modelMs?: number;
 	/** Set together, when the note matched entries the world already had (LOR-1678). */
 	path?: string;
 	matched?: Omit<ImportNoteMatch, 'path'>[];
@@ -872,16 +883,18 @@ export class ImportJobRunner {
 			(await importCredits(db, userId, documentPrice.credits)) > 0;
 		let documents = documentsToRun;
 		const covered = platformPays ? await holdUnpaid() : 0;
-		// A key of the GM's own may carry what the balance does not cover: then every document is
-		// read, and each call that would be ours is refused as it comes (`beforeOurs`).
-		if (
-			platformPays &&
-			covered < unpaid.size &&
-			!(ownTextKeysEnabled() && (await listByoKeys(db, userId)).some((key) => key.active))
-		) {
-			const beyond = new Set([...unpaid].slice(covered));
-			for (const id of beyond) unpaid.delete(id);
-			documents = documentsToRun.filter((doc) => !beyond.has(doc.id));
+		let parallel = PARALLEL_DOCUMENTS;
+		if (platformPays && covered < unpaid.size) {
+			// A key of the GM's own may carry what the balance does not cover: then every document
+			// is read, and each call that would be ours is refused as it comes (`beforeOurs`). Which
+			// ones the balance reaches is then known only call by call, so one at a time.
+			if (ownTextKeysEnabled() && (await listByoKeys(db, userId)).some((key) => key.active)) {
+				parallel = 1;
+			} else {
+				const beyond = new Set([...unpaid].slice(covered));
+				for (const id of beyond) unpaid.delete(id);
+				documents = documentsToRun.filter((doc) => !beyond.has(doc.id));
+			}
 		}
 		/** Some documents are left unread because the balance does not cover them. */
 		const uncovered = documents.length < documentsToRun.length;
@@ -889,9 +902,14 @@ export class ImportJobRunner {
 			id: params.dbJobId,
 			playbook: params.playbook,
 			documents,
+			parallel,
 			budget: params.budget,
 			sources: params.sources,
 			images: params.images,
+			beforeCall: async () => {
+				switchedOff ||= await switchedOffNow();
+				if (switchedOff) params.driver.cancel(params.dbJobId);
+			},
 			entityKinds: await listEntityKindsForUniverse(db, params.universeId),
 			// The most used first, then by label: a long list of the world's own is cut.
 			predicates: (await listRelationTypesForUniverse(db, params.universeId))
@@ -933,6 +951,7 @@ export class ImportJobRunner {
 		const sourcePathByDocument = new Map(documentsToRun.map((doc) => [doc.id, doc.sourcePath]));
 		const partialLossByDocument = new Map<string, number>();
 		const skippedImagesByDocument = new Map<string, { path: string; format: string }[]>();
+		const modelMsByDocument = new Map<string, number>();
 		const lastModelCallIdByDocument = new Map<string, string>();
 		const leftOut: LeftOut[] = [];
 		let proposalsEmitted = 0;
@@ -951,9 +970,11 @@ export class ImportJobRunner {
 				agent: 'import' as const,
 				operation: 'import.aborted',
 				// LOR-1716: a call that takes no key of the GM's, though the run may have been
-				// admitted as free, is sent only while the balance covers the document it is for.
+				// admitted as free, is sent only while the balance covers the document it is for and,
+				// with nothing held at the start, every other that may be being read beside it.
 				beforeOurs: async () => {
-					if (!userId || unpaid.size === 0 || (await holdUnpaid()) > 0) return;
+					const reading = platformPays ? 1 : Math.min(unpaid.size, parallel);
+					if (!userId || unpaid.size === 0 || (await holdUnpaid()) >= reading) return;
 					outOfCredits = true;
 					throw new InsufficientCreditsError(
 						userId,
@@ -963,13 +984,18 @@ export class ImportJobRunner {
 				}
 			};
 			const readDocuments = async () => {
+				/** A write the GM's cancel refused, rethrown once every call made is recorded. */
+				let refused: ImportLeaseLostError | undefined;
 				const stream = switchedOff || documents.length === 0 ? [] : params.driver.startJob(job);
 				for await (const event of stream) {
-					// The document whose call was refused is left unread, to be read again.
-					if (outOfCredits) break;
-					switchedOff = await switchedOffNow();
-					// A call already made is still paid for and recorded.
-					if (switchedOff && event.type !== 'usage') break;
+					switchedOff ||= await switchedOffNow();
+					// The document whose call was refused is left unread, to be read again. Calls
+					// already made, for it or for one read beside it, are still paid for and recorded.
+					if ((switchedOff || outOfCredits || refused) && event.type !== 'usage') {
+						params.driver.cancel(params.dbJobId);
+						continue;
+					}
+					const before = checkpoint.documents[event.documentId];
 					await handleEvent(event, {
 						params,
 						checkpoint,
@@ -983,6 +1009,7 @@ export class ImportJobRunner {
 						sourcePathByDocument,
 						partialLossByDocument,
 						skippedImagesByDocument,
+						modelMsByDocument,
 						lastModelCallIdByDocument,
 						ownKeyDocuments,
 						platformDocuments,
@@ -993,10 +1020,21 @@ export class ImportJobRunner {
 							proposalsEmitted += outcome.proposalsCreated;
 							statusesBefore.add(outcome.status);
 						}
+					}).catch(async (error: unknown) => {
+						// A job another process took over is that one's to record.
+						const cancelled =
+							error instanceof ImportLeaseLostError &&
+							(await getImportJob(db, params.dbJobId)).status === 'cancelled';
+						if (!cancelled) throw error;
+						refused = error;
+						// The checkpoint the next calls are recorded with must not name what was not written.
+						if (before) checkpoint.documents[event.documentId] = before;
+						else delete checkpoint.documents[event.documentId];
+						params.driver.cancel(params.dbJobId);
 					});
-					if (switchedOff) break;
+					if (switchedOff) params.driver.cancel(params.dbJobId);
 				}
-				if (switchedOff || outOfCredits) params.driver.cancel(params.dbJobId);
+				if (refused) throw refused;
 			};
 			await runForAccount(db, params.userId, new Set(), readDocuments, calls);
 		} finally {
@@ -1007,10 +1045,14 @@ export class ImportJobRunner {
 				if (!leaseHolder || now.leaseHolder === leaseHolder) {
 					// Stopped by the GM, the job or the switch, under a document a model was
 					// reading: it was read. A run that broke, or ran out of time, was our failure.
+					// Only the document the writing was at: what was read ahead of it is our cost,
+					// so stopping costs what it did when documents were read one at a time.
 					if (!timedOut && (switchedOff || now.status === 'cancelled')) {
-						for (const documentId of unbilled) {
-							await chargeDocument(db, documentId);
-							unpaid.delete(documentId);
+						const written = new Set(outcomes.map((outcome) => outcome.documentId));
+						const at = documents.find((doc) => !written.has(doc.id));
+						if (at && unbilled.has(at.id)) {
+							await chargeDocument(db, at.id);
+							unpaid.delete(at.id);
 						}
 					}
 					await releaseHold(db, params.dbJobId);
@@ -1117,6 +1159,7 @@ interface HandleEventContext {
 	 * `image_skipped` event and read once, at the terminal `progress` event, onto that
 	 * document's `DocumentOutcome.skippedImages`. */
 	skippedImagesByDocument: Map<string, { path: string; format: string }[]>;
+	modelMsByDocument: Map<string, number>;
 	/** issue #133: the id of the most recent `model_call` row written for this document,
 	 * one written per `usage` event as it arrives (real per-call tokens and cost, agent
 	 * 'import', zero credits since the user is charged once per document below, never per
@@ -1187,6 +1230,10 @@ async function handleEvent(event: JobEvent, ctx: HandleEventContext): Promise<vo
 			requestId: null
 		});
 		ctx.lastModelCallIdByDocument.set(event.documentId, modelCallId);
+		ctx.modelMsByDocument.set(
+			event.documentId,
+			(ctx.modelMsByDocument.get(event.documentId) ?? 0) + event.latencyMs
+		);
 		(event.ownKey ? ctx.ownKeyDocuments : ctx.platformDocuments).add(event.documentId);
 		if (!event.ownKey) {
 			ctx.unbilled.add(event.documentId);
@@ -1216,16 +1263,11 @@ async function handleEvent(event: JobEvent, ctx: HandleEventContext): Promise<vo
 	}
 
 	if (event.type !== 'progress' || !DOCUMENT_TERMINAL_STATUSES.includes(event.status)) return;
-	// A reading that failed under the model may have passed for an empty file, or for one that
-	// hides nothing: the document is not read, so no card is written and it is read again.
-	const readingFailed = ctx.params.sources.takeFailure?.();
-
 	let proposalsCreated = 0;
 	let relationDrops = newRelationDropLedger();
 	let truncatedPools = 0;
 	let narrowedPools = 0;
-	const { documentId } = event;
-	const status = readingFailed ? 'failed' : event.status;
+	const { documentId, status } = event;
 	// A call cut off in flight reported no usage, and the model had the document all the same.
 	if (
 		ctx.platformPays &&
@@ -1244,8 +1286,10 @@ async function handleEvent(event: JobEvent, ctx: HandleEventContext): Promise<vo
 		matched: NonNullable<CheckpointDocument['matched']>
 	): Promise<void> => {
 		const sourcePath = ctx.sourcePathByDocument.get(documentId) ?? '';
+		const modelMs = ctx.modelMsByDocument.get(documentId);
 		ctx.checkpoint.documents[documentId] = {
 			status,
+			...(modelMs !== undefined ? { modelMs } : {}),
 			// One that lost a call to the output limit is read again, to recover what it lost.
 			...(status === 'finished' && !ctx.partialLossByDocument.has(documentId)
 				? {
@@ -1309,7 +1353,7 @@ async function handleEvent(event: JobEvent, ctx: HandleEventContext): Promise<vo
 		narrowedPools,
 		lostToolCallCount: ctx.partialLossByDocument.get(event.documentId) ?? 0,
 		skippedImages: ctx.skippedImagesByDocument.get(event.documentId) ?? [],
-		detail: readingFailed?.message ?? event.detail
+		detail: event.detail
 	});
 }
 
