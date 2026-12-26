@@ -35,6 +35,8 @@ import { benchModelFactory, identityGateway, setActiveModel } from './models/fac
 import {
 	acceptRun,
 	baselineSchema,
+	combineRuns,
+	finishedWorlds,
 	RECORD_VERSION,
 	runSchema,
 	TIERS,
@@ -87,7 +89,11 @@ Needs AI_GATEWAY_API_KEY (vera secret run canonry-env -- pnpm bench run) and the
 
   <run> is a run id or a path. Without <other run> the reference is the committed baseline of
   the run's tier. Exit code 1 on a regression, 2 when the two cannot be compared.`,
-	accept: `pnpm bench accept <run> --why "..." [--known <suite>:<invariant>=LOR-<n>]
+	accept: `pnpm bench accept <run>... --why "..." [--world a,b] [--known <suite>:<invariant>=LOR-<n>]
+
+  Several runs of one committed code, models and digests are taken as one. --world keeps only
+  those worlds, each of which the run has to have finished, so a run that stopped at its budget
+  still gives the baseline of what it completed.
 
   Writes packages/bench/baselines/<tier>.<suite>.json for every suite of the run: ids, counts,
   metrics and digests. Refused: a partial run, a failed case, a false invariant, and a run of
@@ -357,11 +363,23 @@ function accept(argv: string[]): number {
 	const { values, positionals } = parseArgs({
 		args: argv,
 		allowPositionals: true,
-		options: { why: { type: 'string' }, known: { type: 'string', multiple: true } }
+		options: {
+			why: { type: 'string' },
+			world: { type: 'string' },
+			known: { type: 'string', multiple: true }
+		}
 	});
-	const [name] = positionals;
-	if (!name || !values.why) throw new Error('accept needs a run and --why "..."; see --help');
-	const record = loadRun(name);
+	if (positionals.length === 0 || !values.why) {
+		throw new Error('accept needs a run and --why "..."; see --help');
+	}
+	const worlds = list(values.world);
+	const parts = positionals.map((name) => {
+		const run = loadRun(name);
+		return worlds.length > 0 ? finishedWorlds(run, worlds) : run;
+	});
+	// One whole run keeps its own `narrowed`, so a narrowed one is still merged with care.
+	const pieced = parts.length > 1 || worlds.length > 0;
+	const record = pieced ? combineRuns(parts) : parts[0]!;
 	const known = (values.known ?? []).map((given) => {
 		const parsed = /^(\w+):(\w+)=(LOR-\d+)$/.exec(given);
 		if (!parsed) throw new Error(`--known is <suite>:<invariant>=LOR-<n>, not ${given}`);
@@ -379,11 +397,12 @@ function accept(argv: string[]): number {
 			const { metrics } = suitesNamed([suite])[0]!;
 			const invariants = Object.keys(metrics).filter((m) => metrics[m]!.kind === 'invariant');
 			const file = baselineFile(record.tier, suite);
-			const existing = existsSync(file) ? readBaseline(file) : null;
+			const existing =
+				(pieced || record.narrowed.includes(suite)) && existsSync(file) ? readBaseline(file) : null;
 			const named = known
 				.filter((k) => k.suite === suite)
 				.map(({ metric, card }) => ({ metric, card }));
-			const baseline = acceptRun(record, suite, values.why!, invariants, existing, named);
+			const baseline = acceptRun(record, suite, values.why!, invariants, existing, named, pieced);
 			return { suite, baseline };
 		});
 	mkdirSync(baselinesDir, { recursive: true });

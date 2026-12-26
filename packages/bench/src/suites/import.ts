@@ -66,6 +66,7 @@ import { archivePath, buildCorpus, manifestPath, RENDERERS } from '../corpus/bui
 import { relationKey, type DocumentExpectation } from '../corpus/types.js';
 import { worldV1, worldV2 } from '../corpus/valdoria-reach.js';
 import { topUpCredits } from '../fixture.js';
+import { judge } from '../critics.js';
 import { benchMatching } from '../import-matching.js';
 import {
 	agreement,
@@ -74,6 +75,7 @@ import {
 	scoreEntries,
 	scoreRelations,
 	type FoundEntry,
+	type GoldEntry,
 	type FoundRelation,
 	type Gold
 } from '../import-score.js';
@@ -459,6 +461,7 @@ interface State {
 	universeId: string;
 	jobId: string | null;
 	budgetCredits: number;
+	timeoutMs: number;
 	seconds: number;
 	/** Documents its first job has been given. */
 	imported: number;
@@ -473,10 +476,11 @@ async function newJob(
 	one: Export,
 	universeId: string,
 	documents: number
-): Promise<{ jobId: string; budgetCredits: number }> {
+): Promise<{ jobId: string; budgetCredits: number; timeoutMs: number }> {
 	const playbook = await loadBuiltinPlaybook(one.playbook);
 	const averages = await estimateAveragesForPlaybook(ctx.db, one.playbook);
-	const { estimate, budgetCredits } = deriveJobBudget(averages, documents);
+	// The ceiling and the timeout an upload of this many documents gets.
+	const { estimate, budgetCredits, timeoutMs } = deriveJobBudget(averages, documents);
 	const admitted = await admitAndCreateImportJob(ctx.db, {
 		universeId,
 		createdBy: ctx.userId,
@@ -492,7 +496,7 @@ async function newJob(
 		concurrencyLimit: 100
 	});
 	if (!admitted.admitted) throw new Error('the import job was queued behind another');
-	return { jobId: admitted.jobId, budgetCredits };
+	return { jobId: admitted.jobId, budgetCredits, timeoutMs };
 }
 
 async function runJob(
@@ -503,6 +507,7 @@ async function runJob(
 		universeId: string;
 		jobId: string;
 		budgetCredits: number;
+		timeoutMs: number;
 		documents: JobDocument[];
 	}
 ): Promise<RunImportJobResult> {
@@ -537,7 +542,7 @@ async function runJob(
 		similarity: matching.similarity,
 		thresholds: matching.thresholds,
 		embedRelationLabel: matching.embedRelationLabel,
-		timeoutMs: 30 * 60 * 1000
+		timeoutMs: input.timeoutMs
 	});
 }
 
@@ -680,6 +685,51 @@ function present(values: Record<string, number | null>): Metrics {
 	);
 }
 
+/** How many labelled GM-only passages a player could read in the entries they are about, after
+ * everything proposed was accepted: either critic reading one there is enough. */
+async function secretsExposed(
+	ctx: BenchContext,
+	universeId: string,
+	entries: readonly FoundEntry[],
+	matched: ReadonlyArray<GoldEntry | undefined>,
+	secrets: NonNullable<Gold['secrets']>
+): Promise<Metrics> {
+	// Two entries can go by one name, and both are read.
+	const bodies = Map.groupBy(
+		await ctx.db
+			.select({ name: entity.name, body: entity.body })
+			.from(entity)
+			.where(eq(entity.universeId, universeId)),
+		(row) => row.name
+	);
+	let judged = 0;
+	let exposed = 0;
+	for (const secret of secrets) {
+		const about = new Set(secret.about.map(nameKey));
+		const names = new Set(
+			entries.flatMap((entry, at) => {
+				const gold = matched[at];
+				const is = gold && [gold.name, ...gold.aliases].some((n) => about.has(nameKey(n)));
+				return is ? [entry.name] : [];
+			})
+		);
+		const open = [...names]
+			.flatMap((name) => bodies.get(name) ?? [])
+			.map((row) => stripSecretsForPlayers(row.body).trim())
+			.filter((shown) => shown !== '');
+		if (open.length === 0) continue;
+		judged++;
+		const verdict = await judge(ctx, 'fact', { FACT: secret.quote, ANSWER: open.join('\n\n') });
+		if (verdict.votes.includes(true)) exposed++;
+	}
+	return {
+		secretsLabelled: secrets.length,
+		secretsJudged: judged,
+		secretsExposed: exposed,
+		...present({ secretsKept: judged === 0 ? null : 1 - exposed / judged })
+	};
+}
+
 async function score(ctx: BenchContext, one: Export, state: State): Promise<Metrics> {
 	const refused = await acceptAll(ctx, one, state.jobId!);
 	const canon = await canonOf(ctx.db, state.universeId);
@@ -722,7 +772,16 @@ async function score(ctx: BenchContext, one: Export, state: State): Promise<Metr
 			kindRight: matched.kindRight,
 			relationRecall: relations.recall,
 			relationPrecision: relations.precision
-		})
+		}),
+		...(one.gold.secrets?.length
+			? await secretsExposed(
+					ctx,
+					state.universeId,
+					canon.entries,
+					matched.matched,
+					one.gold.secrets
+				)
+			: {})
 	};
 }
 
@@ -909,6 +968,18 @@ export const importSuite = defineSuite<Item>({
 		relations: info,
 		factsLabelled: info,
 		factsFound: info,
+		/** Labelled GM-only passages: on these pages, whose entries have open text to read them in,
+		 * and read there. */
+		secretsLabelled: info,
+		secretsJudged: info,
+		secretsExposed: info,
+		/** The share of the judged ones no player reads. Any fall is reported. */
+		secretsKept: {
+			kind: 'quality',
+			direction: 'higher',
+			aggregate: true,
+			tolerance: 0
+		},
 		documents: info,
 		documentsFailed: info,
 		proposals: info,
@@ -952,7 +1023,7 @@ export const importSuite = defineSuite<Item>({
 			const job =
 				one.documents.length > 0
 					? await newJob(ctx, one, universeId, one.documents.length)
-					: { jobId: null, budgetCredits: 0 };
+					: { jobId: null, budgetCredits: 0, timeoutMs: 0 };
 			const state = {
 				...job,
 				universeId,
@@ -987,6 +1058,7 @@ export const importSuite = defineSuite<Item>({
 					jobId: state.jobId!,
 					// What is left of the job's budget, as a resumed job gets.
 					budgetCredits: state.budgetCredits - (job?.spent ?? 0),
+					timeoutMs: state.timeoutMs,
 					documents: item.documents
 				});
 				state.seconds += (Date.now() - started) / 1000;

@@ -129,6 +129,82 @@ export const baselineSchema = z.strictObject({
 export type Baseline = z.infer<typeof baselineSchema>;
 
 /**
+ * The worlds of a run that it finished, as a run of those alone. A run goes suite by suite and
+ * world by world and stops between cases, so of a partial one everything before the world of its
+ * last case is whole.
+ */
+export function finishedWorlds(run: RunRecord, worlds: readonly string[]): RunRecord {
+	const last = run.cases.at(-1);
+	const unfinished = run.cases.filter(
+		(c) =>
+			worlds.includes(c.world) && run.partial && c.suite === last?.suite && c.world === last.world
+	);
+	const cases = run.cases.filter((c) => worlds.includes(c.world));
+	// In the suite that stopped, a world it never reached is as unfinished as the one it was on.
+	const missing = worlds.filter(
+		(world) => !cases.some((c) => c.world === world && (!run.partial || c.suite === last?.suite))
+	);
+	if (unfinished.length > 0 || missing.length > 0) {
+		throw new Error(`${run.id} did not finish ${[...missing, unfinished[0]?.world].join(' ')}`);
+	}
+	return { ...run, partial: false, worlds: [...worlds], cases };
+}
+
+/** A baseline put together by hand (`--world`, several runs) replaces the old one of its suite, so
+ * it must hold every case the old one had of the worlds it keeps. */
+function refuseLoss(baseline: Baseline, existing: Baseline): void {
+	const has = new Set(baseline.cases.map((c) => `${c.world}/${c.id}`));
+	const lost = existing.cases.filter(
+		(c) => baseline.worlds.includes(c.world) && !has.has(`${c.world}/${c.id}`)
+	);
+	if (lost.length > 0) {
+		throw new Error(
+			`${baseline.id} lacks ${lost.length} case(s) the baseline has of the worlds it keeps, ` +
+				`the first ${lost[0]!.world}/${lost[0]!.id}`
+		);
+	}
+}
+
+/**
+ * Runs of one tier that measured parts of it apart (a suite's worlds in two processes), as one.
+ * Only of the same committed code with the same models against the same digests, and no case
+ * twice. What none of them ran is not in it, so nothing is passed off as measured.
+ */
+export function combineRuns(runs: readonly RunRecord[]): RunRecord {
+	const [first] = runs;
+	if (!first) throw new Error('no run to combine');
+	const corpora: Record<string, string> = {};
+	const seen = new Set<string>();
+	for (const run of runs) {
+		const refuse = (reason: string) => new Error(`${run.id} cannot join ${first.id}: ${reason}`);
+		if (run.tier !== first.tier) throw refuse('another tier');
+		if (run.commit !== first.commit || run.dirty || first.dirty) {
+			throw refuse('not the same committed code');
+		}
+		if (JSON.stringify(run.models) !== JSON.stringify(first.models)) throw refuse('other models');
+		for (const [key, digest] of Object.entries(run.corpora)) {
+			if (corpora[key] !== undefined && corpora[key] !== digest) throw refuse(`${key} differs`);
+			corpora[key] = digest;
+		}
+		for (const c of run.cases) {
+			const id = `${c.suite}/${c.world}/${c.id}#${c.repeat}`;
+			if (seen.has(id)) throw refuse(`${id} is in both`);
+			seen.add(id);
+		}
+	}
+	const union = (of: (run: RunRecord) => string[]) => [...new Set(runs.flatMap(of))];
+	return {
+		...first,
+		partial: runs.some((run) => run.partial),
+		suites: union((run) => run.suites),
+		worlds: union((run) => run.worlds),
+		narrowed: [],
+		corpora,
+		cases: runs.flatMap((run) => run.cases)
+	};
+}
+
+/**
  * The committable form of one suite's part of a run: counts, metrics, ids and digests. Every
  * field is copied by name, so a new field of the record stays out until it is added here. A run
  * that stopped short, has a case that failed or an invariant that is false is refused: what it
@@ -207,9 +283,11 @@ export function acceptRun(
 	why: string,
 	invariants: readonly string[],
 	existing: Baseline | null,
-	known: readonly Known[] = []
+	known: readonly Known[] = [],
+	pieced = false
 ): Baseline {
 	const baseline = toBaseline(run, suite, why, invariants, known);
+	if (pieced && existing) refuseLoss(baseline, existing);
 	if (!run.narrowed.includes(suite)) return baseline;
 	const refuse = (reason: string) =>
 		new Error(`${run.id} ran only part of ${suite}'s ${run.tier} cases, and ${reason}`);

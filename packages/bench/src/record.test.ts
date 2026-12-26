@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { acceptRun, baselineSchema, runSchema, toBaseline, type RunRecord } from './record.js';
+import {
+	acceptRun,
+	baselineSchema,
+	combineRuns,
+	finishedWorlds,
+	runSchema,
+	toBaseline,
+	type RunRecord
+} from './record.js';
 
 const SENTENCE = 'The baron poisoned his own brother at the winter feast.';
 
@@ -103,6 +111,52 @@ describe('a known failing invariant', () => {
 	it('cannot be named when it never fails', () => {
 		const known = [{ metric: 'canonUntouched', card: 'LOR-1' }];
 		expect(() => toBaseline(run(), 'ask', 'why', ['canonUntouched'], known)).toThrow(/never/);
+	});
+});
+
+describe('runs measured apart', () => {
+	const at = (world: string, id: string, over: Partial<RunRecord> = {}): RunRecord => {
+		const one = run();
+		return {
+			...one,
+			...over,
+			worlds: [world],
+			narrowed: ['ask'],
+			corpora: {},
+			cases: [{ ...one.cases[0]!, world, id }]
+		};
+	};
+
+	it('are one run when they measured the same committed code, and no case twice', () => {
+		const combined = combineRuns([at('valdoria', 'a'), at('luca', 'b')]);
+		expect(combined.cases.map((c) => c.id)).toEqual(['a', 'b']);
+		expect(combined.narrowed).toEqual([]);
+		expect(() => combineRuns([at('valdoria', 'a'), at('valdoria', 'a')])).toThrow(/both/);
+		expect(() => combineRuns([at('valdoria', 'a'), at('luca', 'b', { commit: 'other' })])).toThrow(
+			/committed code/
+		);
+	});
+
+	it('keep of a partial run only the worlds it finished', () => {
+		const partial = combineRuns([at('valdoria', 'a'), at('luca', 'b')]);
+		const stopped = { ...partial, partial: true };
+		expect(finishedWorlds(stopped, ['valdoria'])).toMatchObject({ partial: false });
+		expect(() => finishedWorlds(stopped, ['luca'])).toThrow(/did not finish/);
+		expect(() => finishedWorlds(stopped, ['kanka'])).toThrow(/did not finish/);
+		// A later suite that reached only its first world has not finished the second, though an
+		// earlier suite measured it.
+		const second = { ...stopped.cases[0]!, suite: 'search' };
+		const twoSuites = { ...stopped, cases: [...stopped.cases, second] };
+		expect(() => finishedWorlds(twoSuites, ['luca'])).toThrow(/did not finish/);
+	});
+
+	it('cannot replace a baseline with fewer cases of a world they keep', () => {
+		const both = combineRuns([at('valdoria', 'a'), at('valdoria', 'b')]);
+		const old = toBaseline(both, 'ask', 'why', []);
+		expect(() =>
+			acceptRun(combineRuns([at('valdoria', 'a')]), 'ask', 'why', [], old, [], true)
+		).toThrow(/lacks 1 case/);
+		expect(acceptRun(both, 'ask', 'why', [], old, [], true).cases).toHaveLength(2);
 	});
 });
 

@@ -30,6 +30,8 @@ export interface Gold {
 	relations: GoldRelation[];
 	/** The share of these labels a person has read. */
 	checkedShare: number;
+	/** Passages only the GM may see, and who they are about. */
+	secrets?: Array<{ quote: string; about: string[] }>;
 }
 
 export interface FoundEntry {
@@ -68,7 +70,8 @@ export function goldFromLabels(labels: Labels, pages: ReadonlySet<string>): Gold
 		entries,
 		relations,
 		checkedShare:
-			all.length === 0 ? 0 : all.filter((l) => l.status === 'checked').length / all.length
+			all.length === 0 ? 0 : all.filter((l) => l.status === 'checked').length / all.length,
+		secrets: labels.secrets.filter((s) => pages.has(s.page))
 	};
 }
 
