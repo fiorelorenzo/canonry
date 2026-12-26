@@ -52,6 +52,7 @@
 
 	// The background read of the save. `review.job` is what the page loaded; `polled` is what
 	// came in since, and either counts only when it speaks for the save being waited for.
+	let unchanged = $state(0);
 	let polled = $state<SaveJob | null>(null);
 	let gaveUp = $state(false);
 	let job = $derived(
@@ -102,7 +103,11 @@
 	let failure = $state<string | null>(null);
 
 	let nothing = $derived(
-		saved !== null && job?.state === 'done' && review.undrafted.length === 0 && !decisionsShown
+		saved !== null &&
+			job?.state === 'done' &&
+			review.undrafted.length === 0 &&
+			!decisionsShown &&
+			unchanged === 0
 	);
 	let failed = $derived(saved !== null && job?.state === 'failed');
 
@@ -113,11 +118,14 @@
 	// A new save clears what the previous one reported.
 	$effect(() => {
 		if (saved === null) return;
-		untrack(() => (failure = null));
+		untrack(() => {
+			failure = null;
+			unchanged = 0;
+		});
 	});
 </script>
 
-{#if waiting || review.undrafted.length > 0 || decisionsShown || review.awaitingElsewhere.count > 0 || nothing || failed}
+{#if waiting || review.undrafted.length > 0 || decisionsShown || review.awaitingElsewhere.count > 0 || unchanged > 0 || nothing || failed}
 	<!-- A held Enter presses nothing twice (guardrail 1). -->
 	<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 	<section
@@ -135,6 +143,11 @@
 					announce
 				/>
 			</div>
+		{/if}
+
+		<!-- Where the draft button was: the entries paid for that needed nothing. -->
+		{#if unchanged > 0}
+			<Notice role="status">{t.entry.review.noChange(unchanged)}</Notice>
 		{/if}
 
 		{#if review.undrafted.length > 0}
@@ -155,10 +168,12 @@
 						use:enhance={() => {
 							drafting = true;
 							failure = null;
+							unchanged = 0;
 							return async ({ result, update }) => {
 								if (result.type === 'failure') {
 									failure = String(result.data?.draftError ?? '');
 								}
+								if (result.type === 'success') unchanged = Number(result.data?.unchanged ?? 0);
 								// A refusal part-way (credits ran out) leaves the drafts made before it,
 								// which only a reload shows, with the price of what is left.
 								await update({ reset: false, refreshAll: true });

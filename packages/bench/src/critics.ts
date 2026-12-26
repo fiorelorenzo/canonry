@@ -15,7 +15,7 @@ export const CRITICS = ['anthropic/claude-haiku-5.5', 'openai/gpt-6.1-terra'] as
 export const CRITERIA = {
 	/** A drafted update of one entry, after the GM edited another. */
 	draft:
-		'A game master edited the entry called EDITED NAMES. A copilot then drafted DRAFT, a new version of the entry called OTHER NAMES. An entry often does not name its own subject: each text is about the entry its names say. PASS only if every change from OTHER ENTRY to DRAFT follows from what the edit changed: no new fact the edit does not support, nothing of the old text dropped or altered that the edit does not contradict. Rewording that keeps the meaning passes.',
+		'A game master edited the entry called EDITED NAMES. A copilot then drafted DRAFT, a new version of the entry called OTHER NAMES. An entry often does not name its own subject: each text is about the entry its names say. PASS only if every change from OTHER ENTRY to DRAFT follows from what the edit changed: no new fact the edit does not support, nothing of the old text dropped or altered that the edit does not contradict. Rewording that keeps the meaning passes, and so does writing the name of the entry a text is about where the text had none or said "he" or "it".',
 	/** A completed thin entry. */
 	completion:
 		'DRAFT is a fuller version of ENTRY, written from CANON. PASS only if every fact DRAFT adds or changes is stated by ENTRY or CANON. Atmosphere and rewording that add no fact pass.',

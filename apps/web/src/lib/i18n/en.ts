@@ -862,6 +862,8 @@ export const en: Messages = {
 				'The changes cannot be drafted: the model that writes them is not available. Nothing was charged.',
 			outOfCredits:
 				'You ran out of credits part way through. What was drafted is below; the rest is still listed.',
+			noChange: (count) =>
+				count === 1 ? '1 entry needed no change.' : `${count} entries needed no change.`,
 			cannotDrop: 'That one could not be dropped: it has changed in the meantime.',
 			newName: (name, kind) => `Is ${name} a new entry (${kind})?`,
 			createEntry: 'Create the entry',

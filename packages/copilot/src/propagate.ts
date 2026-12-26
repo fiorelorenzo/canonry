@@ -13,7 +13,13 @@
 import { resolveModel, priceForUser } from '@canonry/ai';
 import { eq, type Db } from '@canonry/db';
 import { entity, universe } from '@canonry/db/schema';
-import { canonLanguageFor, MAX_ENTRY_BODY_CHARS, type Locale } from '@canonry/lang';
+import {
+	canonLanguageFor,
+	MAX_ENTRY_BODY_CHARS,
+	openSentences,
+	stripMentionSyntax,
+	type Locale
+} from '@canonry/lang';
 import {
 	createProposalPlan,
 	openLinks,
@@ -22,6 +28,9 @@ import {
 	recordProposalDiff,
 	rejectedProposalsFor,
 	setProposalPlanStatus,
+	dropCandidateFromPlan,
+	ProposalHasDiffError,
+	ProposalNotFoundError,
 	type ProposalPlanRow,
 	type ProposalRow
 } from '@canonry/db';
@@ -298,11 +307,20 @@ export async function generatePlanDiffs(
 		.where(eq(entity.id, input.editedEntityId))
 		.limit(1);
 
+	// Several saves can be drafted together, and a sentence added open in one can be under a
+	// secret by the next: the open writer is given only what the entry says openly now.
+	const words = (text: string) => stripMentionSyntax(text).replace(/\s+/g, ' ').trim();
+	const openNow = new Set(openSentences(editedEntityRow?.body ?? '').map(words));
+	const current = input.diff.filter(
+		(change) => change.hidden || change.kind === 'removed' || openNow.has(words(change.statement))
+	);
+	const withheld = current.length < input.diff.length;
+
 	// LOR-1979: everything a GM-only entry says is a secret.
 	const diff =
 		editedEntityRow?.visibility === 'gm_only'
-			? input.diff.map((change) => ({ ...change, hidden: true }))
-			: input.diff;
+			? current.map((change) => ({ ...change, hidden: true }))
+			: current;
 
 	// The relation evidence a plan stores was found over every claim; the writer of open text is
 	// told only of a path the open ones make.
@@ -345,7 +363,8 @@ export async function generatePlanDiffs(
 			universeId: input.universeId,
 			targetEntityName: entityRow.name,
 			targetEntityBody: entityRow.body,
-			planRationale: candidate.rationale,
+			// The planner read what is now held back, so its words are left out with it.
+			planRationale: withheld ? '' : candidate.rationale,
 			evidence,
 			openRelations: path
 				? [
@@ -365,14 +384,31 @@ export async function generatePlanDiffs(
 			...(input.requestId !== undefined ? { requestId: input.requestId } : {})
 		});
 
-		const updated = await recordProposalDiff(input.db, {
-			proposalId: candidate.id,
-			patch: result.patch,
-			provider: result.provider,
-			modelId: result.modelId,
-			credits: result.credits
-		});
-		written.push(updated);
+		// Nothing to say for this entry: no card to reject. The call costs what it did when it
+		// left an empty one.
+		// Two drafts of one candidate at once: whichever ends second finds it drafted or gone,
+		// and goes on with the rest of its batch.
+		try {
+			if (words(result.patch.after) === words(entityRow.body)) {
+				await dropCandidateFromPlan(input.db, {
+					universeId: input.universeId,
+					proposalId: candidate.id
+				});
+				continue;
+			}
+			const updated = await recordProposalDiff(input.db, {
+				proposalId: candidate.id,
+				patch: result.patch,
+				provider: result.provider,
+				modelId: result.modelId,
+				credits: result.credits
+			});
+			written.push(updated);
+		} catch (err) {
+			if (!(err instanceof ProposalNotFoundError || err instanceof ProposalHasDiffError)) {
+				throw err;
+			}
+		}
 	}
 
 	// A plan with entries left to draft stays open for them.

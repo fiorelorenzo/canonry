@@ -17,6 +17,7 @@ import {
 	type KeptSentence,
 	type Locale
 } from '@canonry/lang';
+import { namesEntityIn } from './candidates.js';
 import { MATERIAL_RULE, canonInstruction, speechInstruction } from './speech.js';
 import type { CandidateEvidence } from './candidates.js';
 import type { FactChange } from './diff.js';
@@ -84,7 +85,18 @@ const OPEN_SYSTEM =
 	"related entry just changed. Write the entry's full new body text, keeping " +
 	'everything unrelated to this change untouched, and a one-line summary of what you ' +
 	'changed and why. Only use facts the evidence below actually supports - never invent ' +
-	'a detail the source sentence does not carry. The summary is addressed to the GM; ' +
+	'a detail the source sentence does not carry. You may only restate. Say what a changed ' +
+	'sentence says, about the same person or thing, named, and with every limit it has: a ' +
+	'time, a number, "only", "the worst of". A sentence with no subject is about the entry ' +
+	'that changed, never about the one you are writing. Give this entry no role, deed, ' +
+	'record, visit, habit or knowledge the sentences do not give it: when the change reaches ' +
+	'it only through the other one, say it of the other one. Change an existing sentence only ' +
+	'where the change contradicts it, and only that part: a new date or length of one thing ' +
+	'changes only what states that date or length. When the change concerns what this entry ' +
+	'is about, say it, in a sentence naming who or what it is about if nothing needs ' +
+	'rewording. When it does not, or the entry already says it, return the body exactly as ' +
+	'it is: that is a good answer. ' +
+	'The summary is addressed to the GM; ' +
 	'the new body text is the entry itself - they are held to different language rules, ' +
 	'stated separately below. ' +
 	MATERIAL_RULE;
@@ -93,7 +105,9 @@ const SECRET_SYSTEM =
 	'You are the Loremaster. A secret part of one wiki entry just changed, and you are ' +
 	'drafting what a related entry should add to its own secrets, which only the GM reads. ' +
 	'Write only the new sentences to add: never repeat what the entry already says, and never ' +
-	'rewrite it. Only use facts the change and the evidence below actually support. Leave the ' +
+	'rewrite it. Only use facts the change and the evidence below actually support: restate ' +
+	'what a sentence says, about the same person or thing, named, with every limit it has, ' +
+	'and give this entry no role, deed or knowledge it does not say. Leave the ' +
 	'addition empty when this entry has nothing to add. Also write a one-line summary for the ' +
 	'GM of what you added and why. The two are held to different language rules, stated ' +
 	'separately below. ' +
@@ -134,10 +148,23 @@ function describeEvidence(
  * cannot say one; what changed in a secret goes to a second writer, and whatever that one
  * answers is put in a secret block by this function, never by the model. */
 export async function writeEntityDiff(input: WriteEntityDiffInput): Promise<WrittenDiff> {
-	const openChanges = input.diff.filter((change) => !change.hidden);
 	const secretChanges = input.diff.filter((change) => change.hidden);
+	// An edit that puts or changes anything under a secret may have moved a truth there in
+	// other words, which no comparison of wording can tell. The open writer is then told no
+	// sentence that went away, neither a removed one nor the one a new sentence replaced.
+	const hiding = secretChanges.some((change) => change.kind !== 'removed');
+	const openChanges = input.diff
+		.filter((change) => !change.hidden && !(hiding && change.kind === 'removed'))
+		.map((change) => (hiding ? { kind: change.kind, statement: change.statement } : change));
 	const asText = (changes: FactChange[]) =>
-		changes.map((c) => `${c.kind}: ${c.statement}`).join('\n');
+		changes
+			.map(
+				(c) =>
+					`${c.kind}: ${c.statement}` +
+					// Without the sentence it replaces, "a single week" reads as the whole season.
+					(c.previousStatement === undefined ? '' : `\n  it replaces: ${c.previousStatement}`)
+			)
+			.join('\n');
 	// #197: `relationLabel` backs the interface-locale label for a shipped key, or the
 	// authored label outright for a universe's own - see `describeEvidence`'s own comment.
 	// `preferredRelationTypeByKey` resolves the ambiguity when a GM has reused a shipped
@@ -178,7 +205,28 @@ export async function writeEntityDiff(input: WriteEntityDiffInput): Promise<Writ
 			outputTokens += usage.outputTokens ?? 0;
 		};
 
-		if (openChanges.length > 0 || secretChanges.length === 0) {
+		// An entry is asked only about the part of the edit it was picked for: one reached
+		// through a secret alone has nothing to say in the open, and the other way round.
+		// A writer is left out only when the reason the entry was picked is plainly the other
+		// part's. In doubt both are asked.
+		const openPaths = new Set(
+			(input.openRelations ?? []).flatMap((e) => (e.kind === 'relation' ? [e.path.join()] : []))
+		);
+		const pickedOpen = openEvidence.length > 0;
+		const maybeSecret =
+			input.evidence.some((e) =>
+				e.kind === 'relation' ? !openPaths.has(e.path.join()) : !openText.has(e.sourceSentence)
+			) || secretChanges.some((c) => namesEntityIn(c.statement, input.targetEntityName));
+		const askOpen =
+			secretChanges.length === 0 ||
+			(openChanges.length > 0 &&
+				(pickedOpen ||
+					!maybeSecret ||
+					openChanges.some((c) => namesEntityIn(c.statement, input.targetEntityName))));
+		const askSecret =
+			secretChanges.length > 0 && (openChanges.length === 0 || maybeSecret || !pickedOpen);
+
+		if (askOpen) {
 			const { object, usage } = await generateObject({
 				model: input.model.languageModel,
 				schema: diffSchema,
@@ -187,7 +235,7 @@ export async function writeEntityDiff(input: WriteEntityDiffInput): Promise<Writ
 					`Entry to update: ${input.targetEntityName}\n\n` +
 					`Current body:\n${mask.masked}\n\n` +
 					`Why this entry is affected:\n${describe(openEvidence)}\n\n` +
-					`What changed on ${input.editedEntityName}:\n${asText(openChanges)}` +
+					`What changed on the entry about ${input.editedEntityName}:\n${asText(openChanges)}` +
 					// The planner read the whole edit, so its words are left out beside a secret.
 					(secretChanges.length === 0 ? `\n\nPlan rationale: ${input.planRationale}` : '')
 			});
@@ -195,7 +243,7 @@ export async function writeEntityDiff(input: WriteEntityDiffInput): Promise<Writ
 			after = mask.restore(object.after);
 			summaries.push(object.summary);
 		}
-		if (secretChanges.length > 0) {
+		if (askSecret) {
 			const { object, usage } = await generateObject({
 				model: input.model.languageModel,
 				schema: secretSchema,

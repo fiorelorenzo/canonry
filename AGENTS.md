@@ -111,6 +111,11 @@ matched the balance's movement to 0.0001 USD). Never pipe such a run into `head`
 kills the process after it has paid for its calls and before it writes its report (LOR-1297,
 five Ask runs lost to `| head -3`). Send it to a file and read the file.
 
+**Read a run's price before starting it.** A bench run prints what it billed, and the same suite
+differs tenfold by world: on 2026-12-25 the edit suite cost about 0.15 USD on `valdoria` and
+1.1 USD on the private notebook (`--world luca`), so two arms of two repeats on the notebook are
+over 4 USD on their own. Price a comparison from a previous run's `billed` line first.
+
 ## Working in a worktree, next to other agents
 
 **The dev services are shared, and safe to share.** `pnpm db:up` starts Postgres (the

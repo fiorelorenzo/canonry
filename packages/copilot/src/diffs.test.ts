@@ -1,3 +1,4 @@
+import { semanticDiff } from './diff.js';
 import { closeDb, eq, type Db } from '@canonry/db';
 import { stripSecretsForPlayers } from '@canonry/lang';
 import { modelCall } from '@canonry/db/schema';
@@ -301,7 +302,8 @@ describe('writeEntityDiff', () => {
 			planRationale: secret,
 			evidence: [
 				{ kind: 'relation', hops: 1, path: ['employs'] },
-				{ kind: 'mention', direction: 'forward', matchedText: 'Aldric', sourceSentence: secret }
+				{ kind: 'mention', direction: 'forward', matchedText: 'Aldric', sourceSentence: secret },
+				{ kind: 'mention', direction: 'forward', matchedText: 'Aldric', sourceSentence: open }
 			],
 			editedEntityName: 'The Ashen Ledger',
 			diff: [
@@ -321,5 +323,52 @@ describe('writeEntityDiff', () => {
 		expect(stripSecretsForPlayers(result.patch.after)).toBe(`A dismissed captain. ${open}`);
 		expect(result.patch.after).toContain(`:::secret\n${secret}\n:::`);
 		expect(result.patch.after).toContain(':::gmnote\nPlay him tired.\n:::');
+	});
+});
+
+describe('an edit that moves a truth into a secret', () => {
+	it('gives the open writer no sentence that went away, however the secret words it', async () => {
+		const db = openTestDb();
+		const owner = await insertUser(db);
+		const universe = await insertHomebrewUniverse(db, { ownerUserId: owner.id });
+		const diff = semanticDiff(
+			'Aldric Vane is paid by the Casa. He drinks alone.',
+			'Aldric Vane is paid by the Watch. He drinks alone.\n\n:::secret\nIn truth the Casa has had him on its books since the winter.\n:::'
+		);
+		const prompts: string[] = [];
+		const model = new MockLanguageModelV4({
+			provider: 'test',
+			modelId: 'test-premium',
+			doGenerate: async (options) => {
+				prompts.push(userPromptOf(options));
+				const object = { summary: 'None.', after: 'A town.', addition: '' };
+				return {
+					content: [{ type: 'text', text: JSON.stringify(object) }],
+					finishReason: { unified: 'stop', raw: undefined },
+					usage: usage(10, 5),
+					warnings: []
+				};
+			}
+		}) as unknown as LanguageModel;
+
+		await writeEntityDiff({
+			db,
+			userId: owner.id,
+			universeId: universe.id,
+			targetEntityName: 'Cairnmouth',
+			targetEntityBody: 'A town.',
+			planRationale: 'Named.',
+			evidence: [],
+			editedEntityName: 'Aldric Vane',
+			diff,
+			model: routed(model),
+			locale: 'en',
+			contentLanguage: 'en'
+		});
+
+		expect(prompts).toHaveLength(2);
+		expect(prompts[0]).toContain('paid by the Watch');
+		expect(prompts[0]).not.toContain('paid by the Casa');
+		await closeDb(db);
 	});
 });

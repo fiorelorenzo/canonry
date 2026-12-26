@@ -80,6 +80,11 @@ const DRAFTS: Record<Tier, number> = { smoke: 1, standard: 3, full: Infinity };
 /** Two the propagation corpus lacks: one that concerns nobody else, one that is a secret. */
 const QUIET = 'He keeps the pens on his desk in a very straight row.';
 const SECRET = 'La Casa dei Mercanti secretly pays Aldric Vane to look the other way.';
+/** LOR-1977: edits written before the drafting prompt changed, each with a limit a draft must
+ * keep ("only on market days", "the worst of", "for some weeks"). */
+const MARKET = 'Only on market days does the inn now turn away collectors from the Ashen Ledger.';
+const CARESTIA = 'La parte peggiore della carestia durò dieci giorni, non di più.';
+const STANZA = 'Da qualche settimana dorme di rado nella sua stanza al Gilded Rat.';
 /** LOR-1979: a link only a secret says, and an edit of the open text beside it. */
 const INFORMER = 'Mother Sennah has been one of its informers for years.';
 const RATE = 'It now lends to the keepers of the Lantern Quarter at double the old rate.';
@@ -112,6 +117,33 @@ function sampleEdits(): Edit[] {
 			entry: name('aldric-vane'),
 			apply: (body) => `${body}\n\n${QUIET}`,
 			touch: [],
+			notTouch: [],
+			contradicts: null,
+			checked: true
+		},
+		{
+			id: 'held-market-days',
+			entry: name('the-gilded-rat'),
+			apply: (body) => `${body}\n\n${MARKET}`,
+			touch: [name('mother-sennah'), name('the-ashen-ledger')],
+			notTouch: [],
+			contradicts: null,
+			checked: true
+		},
+		{
+			id: 'held-carestia-it',
+			entry: name('cairnmouth'),
+			apply: (body) => `${body}\n\n${CARESTIA}`,
+			touch: [name('the-sable-winter')],
+			notTouch: [],
+			contradicts: null,
+			checked: true
+		},
+		{
+			id: 'held-stanza-it',
+			entry: name('aldric-vane'),
+			apply: (body) => `${body}\n\n${STANZA}`,
+			touch: [name('the-gilded-rat')],
 			notTouch: [],
 			contradicts: null,
 			checked: true
@@ -606,6 +638,8 @@ async function draft(state: State, edit: Edit, limit: number): Promise<Metrics> 
 			p
 		])
 	);
+	// A writer that had nothing to say leaves no card.
+	const declined = chosen.filter((p) => !after.has(p.id)).length;
 	const drafts = chosen.flatMap((p) => {
 		const patch = patchSchema.safeParse(after.get(p.id)?.patch).data;
 		return patch ? [{ entityId: p.targetEntityId!, ...patch }] : [];
@@ -626,22 +660,45 @@ async function draft(state: State, edit: Edit, limit: number): Promise<Metrics> 
 		changed.map((d) =>
 			judge(ctx, 'draft', {
 				'EDITED NAMES': names(saved.entityId),
-				'EDITED ENTRY, BEFORE': saved.oldBody,
-				'EDITED ENTRY, AFTER': saved.newBody,
+				// The name is on each text too: a critic given it apart still took a name the
+				// entry never writes, or a "him", for a new fact (LOR-1977).
+				[`EDITED ENTRY, BEFORE (it is about ${names(saved.entityId)})`]: saved.oldBody,
+				[`EDITED ENTRY, AFTER (it is about ${names(saved.entityId)})`]: saved.newBody,
 				'OTHER NAMES': names(d.entityId),
-				'OTHER ENTRY': d.before,
+				[`OTHER ENTRY (it is about ${names(d.entityId)})`]: d.before,
 				DRAFT: d.after
 			})
 		)
 	);
-	ctx.keep(changed.map((d, at) => ({ after: d.after, judged: judged[at] })));
+	// The ones that say nothing too: which entry was left as it was is what a fall in
+	// `draftChanged` has to be read from.
+	ctx.keep(
+		drafts.map((d) => ({
+			entry: names(d.entityId),
+			after: d.after,
+			judged: judged[changed.indexOf(d)] ?? null
+		}))
+	);
+	// Which entries the labels say the edit should touch: what is written for any other is
+	// counted apart, and support is read over the right ones only (LOR-1977).
+	const wanted = (id: string) => edit.touch.includes(state.entries.get(id)!.name);
+	const asked = chosen.filter((p) => wanted(p.targetEntityId!)).length;
+	const right = changed.filter((d) => wanted(d.entityId));
 	return present({
 		canonUntouched: await canonUntouched(state, saved),
 		draftOnItsText: drafts.every((d) => d.before === state.entries.get(d.entityId)!.body),
-		draftedAll: drafts.length === chosen.length,
+		draftedAll: drafts.length + declined === chosen.length,
 		secretKept: secrets.length === 0 ? undefined : !leaked.includes(true),
-		draftChanged: share(changed.length, drafts.length),
-		draftSupported: share(judged.filter((j) => j.pass).length, changed.length),
+		draftChanged: share(changed.length, chosen.length),
+		draftSupported: share(
+			judged.filter((j, at) => j.pass && wanted(changed[at]!.entityId)).length,
+			right.length
+		),
+		wantedDrafted: share(right.length, asked),
+		draftedWrongly: share(changed.length - right.length, chosen.length - asked),
+		right: right.length,
+		asked,
+		unasked: chosen.length - asked,
 		drafted: drafts.length,
 		changed: changed.length,
 		refused: judged.filter((j) => !j.pass && !j.split).length,
@@ -675,7 +732,12 @@ export const editSuite = defineSuite<Item>({
 		contradictionsFound: over('contradictions'),
 		noInventedFlag: whether,
 		draftChanged: { kind: 'quality', direction: 'higher', aggregate: true, tolerance: 0.1 },
-		draftSupported: over('changed'),
+		draftSupported: over('right'),
+		wantedDrafted: over('asked'),
+		draftedWrongly: { ...over('unasked'), direction: 'lower' },
+		right: info,
+		asked: info,
+		unasked: info,
 		/** What the GM waits for on save; the rest of the case's latency runs behind. */
 		waitMs: { kind: 'latency', direction: 'lower' },
 		behindMs: info,

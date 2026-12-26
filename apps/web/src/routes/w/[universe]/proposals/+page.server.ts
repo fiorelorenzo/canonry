@@ -74,20 +74,22 @@ export const actions: Actions = {
 	draft: async ({ request, params, locals }) => {
 		const { conn, access, userId } = await loadAccess(locals, params.universe);
 		const listed = new Set((await request.formData()).getAll('proposalId').map(String));
+		let unchanged = 0;
 		for (const entry of await savedEntriesOf(conn, access.universe.id, [...listed])) {
-			const refused = await draftForEntry(conn, {
+			const drafted = await draftForEntry(conn, {
 				universeId: access.universe.id,
 				entry,
 				listed,
 				userId,
 				locale: locals.locale
 			});
-			if (refused) {
-				const { status, message } = draftRefusal(refused, locals.locale);
+			unchanged += drafted.unchanged;
+			if (drafted.refused) {
+				const { status, message } = draftRefusal(drafted.refused, locals.locale);
 				return fail(status, { draftError: message });
 			}
 		}
-		return { drafted: true };
+		return { drafted: true, unchanged };
 	},
 
 	/** LOR-1895: "Only you" or "Not secret" for the links shown, one or an entry's. */

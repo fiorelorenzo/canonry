@@ -868,6 +868,10 @@ export const it: Messages = {
 				'Non posso preparare le modifiche: il modello che le scrive non è disponibile. Non è stato addebitato nulla.',
 			outOfCredits:
 				'I crediti sono finiti a metà. Quelle preparate sono qui sotto; le altre restano in elenco.',
+			noChange: (count) =>
+				count === 1
+					? '1 voce non aveva bisogno di modifiche.'
+					: `${count} voci non avevano bisogno di modifiche.`,
 			cannotDrop: 'Non è stato possibile toglierla: nel frattempo è cambiata.',
 			newName: (name, kind) => `Creare una voce per ${name} (${kind})?`,
 			createEntry: 'Crea la voce',

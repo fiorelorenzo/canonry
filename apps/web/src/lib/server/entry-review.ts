@@ -332,7 +332,7 @@ export async function draftForEntry(
 		userId: string;
 		locale: Locale;
 	}
-): Promise<DraftRefusal | null> {
+): Promise<{ refused: DraftRefusal | null; unchanged: number }> {
 	const { universeId, entry, listed, userId, locale } = input;
 	const groups = undraftedByTarget(await savePlanCandidates(db, universeId, entry.id))
 		.map((group) => group.slice(0, group.findIndex((c) => listed.has(c.row.id)) + 1))
@@ -383,13 +383,21 @@ export async function draftForEntry(
 	// An older save's candidate for the same entry is covered by the draft, once there is one.
 	const after = await savePlanCandidates(db, universeId, entry.id);
 	const drafted = new Set(after.filter((c) => hasDraftedPatch(c.row.patch)).map((c) => c.row.id));
+	// A writer with nothing to say takes its card away, and the older ones are answered too.
+	const waiting = new Set(after.map((c) => c.row.id));
+	let unchanged = 0;
 	for (const group of groups) {
-		if (!drafted.has(group.at(-1)!.row.id)) continue;
+		const latest = group.at(-1)!.row.id;
+		if (waiting.has(latest) && !drafted.has(latest)) continue;
+		if (!waiting.has(latest)) unchanged++;
 		for (const older of group.slice(0, -1)) {
 			await dropCandidateFromPlan(db, { universeId, proposalId: older.row.id });
 		}
 	}
-	return refused ?? (tooLong === undefined ? null : new EntryTooLongError(tooLong));
+	return {
+		refused: refused ?? (tooLong === undefined ? null : new EntryTooLongError(tooLong)),
+		unchanged
+	};
 }
 
 /** The HTTP status and the words each refusal to draft answers with. */
