@@ -34,7 +34,11 @@ process.env.DATABASE_URL ??= DATABASE_URL;
 
 // Matches vite.config.ts's `STAFF_EMAILS` test default, which has to be set at config
 // resolution time rather than here (see that file's own comment on issue #235).
-const STAFF_USER = { id: 'admin-models-test-user', email: 'admin-models-test@canonry.invalid' };
+const STAFF_USER = {
+	id: 'admin-models-test-user',
+	email: 'admin-models-test@canonry.invalid',
+	emailVerified: true
+};
 
 const IMAGE_FEATURE = 'scene' as const;
 const TEXT_PURPOSE = 'image' as const;

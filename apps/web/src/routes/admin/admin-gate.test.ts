@@ -8,7 +8,7 @@ import { isHttpError } from '@sveltejs/kit';
 import { describe, expect, it, vi } from 'vitest';
 import { handle } from '../../hooks.server.js';
 
-const session = vi.hoisted(() => ({ email: null as string | null }));
+const session = vi.hoisted(() => ({ email: null as string | null, verified: true }));
 
 vi.mock('#lib/server/auth.ts', () => ({
 	auth: () => ({
@@ -17,7 +17,10 @@ vi.mock('#lib/server/auth.ts', () => ({
 		api: {
 			getSession: async () =>
 				session.email
-					? { session: { id: 's' }, user: { id: 'admin-gate-test', email: session.email } }
+					? {
+							session: { id: 's' },
+							user: { id: 'admin-gate-test', email: session.email, emailVerified: session.verified }
+						}
 					: null,
 			requestPasswordReset: { path: '/request-password-reset' },
 			deleteUser: { path: '/delete-user' }
@@ -61,6 +64,17 @@ describe('the admin gate', () => {
 			expect(await reaches(null, routeId, suffix)).toBe(404);
 			expect(await reaches('someone@example.test', routeId, suffix)).toBe(404);
 			expect(await reaches('admin-models-test@canonry.invalid', routeId, suffix)).toBe(200);
+		}
+	});
+
+	it('answers 404 to a staff address nobody has proven is theirs (LOR-1969)', async () => {
+		session.verified = false;
+		try {
+			for (const routeId of ROUTES) {
+				expect(await reaches('admin-models-test@canonry.invalid', routeId)).toBe(404);
+			}
+		} finally {
+			session.verified = true;
 		}
 	});
 

@@ -89,6 +89,9 @@ if [ "$signup_status" != "200" ]; then
 	exit 1
 fi
 
+# A staff address opens /admin only once verified (LOR-1969), and no mail leaves a demo.
+psql_demo -c "UPDATE \"user\" SET email_verified = true WHERE email = '$DEMO_EMAIL';" >/dev/null
+
 echo "==> granting the demo account ownership of the seeded universes"
 # The seed fixture owns its universes as `fixture-owner`, which has no credential and so
 # cannot sign in. The demo signs in as a real account, so it needs membership.

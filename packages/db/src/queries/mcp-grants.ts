@@ -282,6 +282,24 @@ export async function revokeMcpGrants(
 }
 
 /**
+ * Disconnects every app of one account: each grant, each stored consent and every token it
+ * holds. For an account whose holder until now may not have been its address's owner
+ * (LOR-1969), so it takes a transaction from the caller.
+ */
+export async function revokeAllMcpGrants(
+	db: Pick<Db, 'delete' | 'update'>,
+	userId: string
+): Promise<void> {
+	await db.delete(mcpGrant).where(eq(mcpGrant.userId, userId));
+	await db.delete(oauthConsent).where(eq(oauthConsent.userId, userId));
+	await db.delete(oauthAccessToken).where(eq(oauthAccessToken.userId, userId));
+	await db
+		.update(oauthRefreshToken)
+		.set({ revoked: new Date() })
+		.where(eq(oauthRefreshToken.userId, userId));
+}
+
+/**
  * Deletes only the OAuth consent a (user, client) pair stored, so the next authorization shows
  * the consent page again. For a consent written a moment before its grants failed to be.
  */
