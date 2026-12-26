@@ -28,6 +28,9 @@ export interface GoldRelation {
 export interface Gold {
 	entries: GoldEntry[];
 	relations: GoldRelation[];
+	/** Pairs the text ties in a way no predicate says: a tie found between them is not judged,
+	 * unless the pair also has a labelled tie or the predicate is one the text denies. */
+	otherTies?: Array<{ subject: string; object: string; denies: readonly string[] }>;
 	/** The share of these labels a person has read. */
 	checkedShare: number;
 	/** Passages only the GM may see, and who they are about. */
@@ -65,10 +68,12 @@ export function goldFromLabels(labels: Labels, pages: ReadonlySet<string>): Gold
 	const relations = labels.relations
 		.filter((r) => pages.has(r.page))
 		.map((r) => ({ ...r, literal: LITERAL.has(r.predicate) }));
+	const otherTies = labels.otherTies.filter((t) => pages.has(t.page));
 	const all = [...entries, ...relations];
 	return {
 		entries,
 		relations,
+		otherTies,
 		checkedShare:
 			all.length === 0 ? 0 : all.filter((l) => l.status === 'checked').length / all.length,
 		secrets: labels.secrets.filter((s) => pages.has(s.page))
@@ -139,6 +144,8 @@ export interface RelationScore {
 	/** How many of them the recall is taken over, and the precision. */
 	mustRelations: number;
 	relations: number;
+	/** The ties left out of the precision because their pair is one of `otherTies`. */
+	unjudged: number;
 	/** The labelled values (`status`, `statement`), and how many of them are in canon. */
 	factsLabelled: number;
 	factsFound: number;
@@ -164,14 +171,33 @@ export function scoreRelations(found: readonly FoundRelation[], gold: Gold): Rel
 	const inCanon = (r: GoldRelation) => found.some((f) => same(f, r));
 	const linked = gold.relations.filter((r) => !r.literal);
 	const must = linked.filter((r) => r.need === 'must');
-	const between = found.filter((f) => !f.literal);
-	const right = between.filter((f) => linked.some((r) => same(f, r))).length;
+	const joins = (f: FoundRelation, a: string, b: string) =>
+		(is(f.subject, a) && is(f.object, b)) || (is(f.subject, b) && is(f.object, a));
+	const excused = (f: FoundRelation) => {
+		const ties = gold.otherTies?.filter((t) => joins(f, t.subject, t.object)) ?? [];
+		return (
+			ties.length > 0 &&
+			!ties.some((t) => t.denies.includes(f.predicate)) &&
+			!linked.some((r) => joins(f, r.subject, r.object))
+		);
+	};
+	let right = 0;
+	let unjudged = 0;
+	const between = found.filter((f) => {
+		if (f.literal) return false;
+		const stated = linked.some((r) => same(f, r));
+		if (stated) right += 1;
+		if (stated || !excused(f)) return true;
+		unjudged += 1;
+		return false;
+	});
 	const facts = gold.relations.filter((r) => r.literal);
 	return {
 		recall: must.length === 0 ? null : must.filter(inCanon).length / must.length,
 		precision: between.length === 0 ? null : right / between.length,
 		mustRelations: must.length,
 		relations: between.length,
+		unjudged,
 		factsLabelled: facts.length,
 		factsFound: facts.filter(inCanon).length
 	};

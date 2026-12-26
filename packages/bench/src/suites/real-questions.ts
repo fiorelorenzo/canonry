@@ -6,7 +6,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
 import { corporaRoot } from '../corpora.js';
-import { labelsFile, readLabels } from '../labels.js';
+import { labelsFile, readLabels, labelStatus } from '../labels.js';
 
 const CORPUS = 'onenote-luca';
 
@@ -19,7 +19,7 @@ const question = z.object({
 	pages: z.array(z.string()),
 	unanswerable: z.boolean(),
 	/** A label a person has read. Absent is a draft. */
-	status: z.enum(['draft', 'checked']).default('draft')
+	status: labelStatus.default('draft')
 });
 export type RealQuestion = z.infer<typeof question>;
 

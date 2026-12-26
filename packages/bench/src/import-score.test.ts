@@ -55,6 +55,30 @@ describe('scoreEntries', () => {
 });
 
 describe('scoreRelations', () => {
+	it('excuses a tie between an otherTies pair, unless the text denies it or labels the pair', () => {
+		const tie = (subject: string, predicate: string, object: string) => ({
+			subject,
+			predicate,
+			object,
+			literal: false
+		});
+		const relations = scoreRelations(
+			[
+				tie('Old Mole', 'part_of', 'The Salt Guild'),
+				tie('Old Mole', 'ally_of', 'The Salt Guild'),
+				tie('The Salt Guild', 'member_of', 'Ada Neri')
+			],
+			{
+				...gold,
+				otherTies: [
+					{ subject: 'The Salt Guild', object: 'Old Mole', denies: ['ally_of'] },
+					{ subject: 'Ada Neri', object: 'The Salt Guild', denies: [] }
+				]
+			}
+		);
+		expect(relations).toMatchObject({ precision: 0, relations: 2, unjudged: 1 });
+	});
+
 	it('holds a relation to its ends and its predicate, and counts values apart', () => {
 		const relations = scoreRelations(
 			[
@@ -70,6 +94,7 @@ describe('scoreRelations', () => {
 			precision: 2 / 3,
 			mustRelations: 2,
 			relations: 3,
+			unjudged: 0,
 			factsLabelled: 1,
 			factsFound: 1
 		});

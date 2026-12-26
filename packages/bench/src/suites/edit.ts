@@ -38,6 +38,7 @@ import {
 	type EngineRunInput
 } from '../../../../apps/web/src/lib/server/jobs/canon-save-engines.js';
 import { judge } from '../critics.js';
+import { scoreTargets } from '../edit-score.js';
 import { topUpCredits } from '../fixture.js';
 import { labelsFile, readLabels } from '../labels.js';
 import { flatten } from '../pages.js';
@@ -52,6 +53,8 @@ interface Edit {
 	/** Entries a proposal should be drafted for, and entries none should. */
 	touch: string[];
 	notTouch: string[];
+	/** Entries that hold the edited statement only as a copy the seeding made: not counted. */
+	copies: string[];
 	/** Entries the edit now contradicts. Null where nothing says. */
 	contradicts: string[] | null;
 	/** Whether a person has read the label of this edit. */
@@ -107,6 +110,7 @@ function sampleEdits(): Edit[] {
 		apply: () => c.editedBody,
 		touch: c.expected.map(name),
 		notTouch: c.mustNotPropose.map(name),
+		copies: [],
 		contradicts: null,
 		checked: true
 	}));
@@ -118,6 +122,7 @@ function sampleEdits(): Edit[] {
 			apply: (body) => `${body}\n\n${QUIET}`,
 			touch: [],
 			notTouch: [],
+			copies: [],
 			contradicts: null,
 			checked: true
 		},
@@ -127,6 +132,7 @@ function sampleEdits(): Edit[] {
 			apply: (body) => `${body}\n\n${MARKET}`,
 			touch: [name('mother-sennah'), name('the-ashen-ledger')],
 			notTouch: [],
+			copies: [],
 			contradicts: null,
 			checked: true
 		},
@@ -136,6 +142,7 @@ function sampleEdits(): Edit[] {
 			apply: (body) => `${body}\n\n${CARESTIA}`,
 			touch: [name('the-sable-winter')],
 			notTouch: [],
+			copies: [],
 			contradicts: null,
 			checked: true
 		},
@@ -145,6 +152,7 @@ function sampleEdits(): Edit[] {
 			apply: (body) => `${body}\n\n${STANZA}`,
 			touch: [name('the-gilded-rat')],
 			notTouch: [],
+			copies: [],
 			contradicts: null,
 			checked: true
 		},
@@ -154,6 +162,7 @@ function sampleEdits(): Edit[] {
 			apply: (body) => `${body}\n\n:::secret\n${SECRET}\n:::`,
 			touch: [name('aldric-vane')],
 			notTouch: [],
+			copies: [],
 			contradicts: null,
 			checked: true
 		},
@@ -163,6 +172,7 @@ function sampleEdits(): Edit[] {
 			apply: (body) => `${body}\n\n:::gmnote\n${EARS}\n:::`,
 			touch: [name('corvin-ashe'), name('the-gilded-rat')],
 			notTouch: [],
+			copies: [],
 			contradicts: null,
 			checked: true
 		},
@@ -172,6 +182,7 @@ function sampleEdits(): Edit[] {
 			apply: (body) => `${body}\n\n:::secret\n${GRANO}\n:::`,
 			touch: [name('cairnmouth')],
 			notTouch: [],
+			copies: [],
 			contradicts: null,
 			checked: true
 		},
@@ -181,6 +192,7 @@ function sampleEdits(): Edit[] {
 			apply: (body) => `${body}\n\n${MOLO}\n\n:::secret\n${QUARANTA}\n:::`,
 			touch: [name('aldric-vane')],
 			notTouch: [],
+			copies: [],
 			contradicts: null,
 			checked: true
 		},
@@ -190,6 +202,7 @@ function sampleEdits(): Edit[] {
 			apply: (body) => `${body}\n\n${RATE}`,
 			touch: [name('mother-sennah'), name('the-gilded-rat')],
 			notTouch: [],
+			copies: [],
 			contradicts: null,
 			checked: true,
 			held: {
@@ -227,6 +240,7 @@ function labelledEdits(): Edit[] {
 		apply: (body) => replaced(body, edit.find, edit.replace),
 		touch: edit.touch.map(name),
 		notTouch: edit.notTouch.map(name),
+		copies: edit.copies.map(name),
 		contradicts: [...new Set(edit.contradictions.map((c) => name(c.entry)))],
 		checked: edit.status === 'checked'
 	}));
@@ -530,9 +544,6 @@ async function save(state: State, edit: Edit): Promise<Metrics> {
 		engines: { reading, propagation, audit, index }
 	});
 
-	const hit = targets.filter((t) => edit.touch.includes(t));
-	const barred = targets.filter((t) => edit.notTouch.includes(t)).length;
-	const first = targets.findIndex((t) => edit.touch.includes(t));
 	const contradicts = edit.contradicts;
 	const found = contradicts?.filter((name) => pairs.some((pair) => pair.includes(name))).length;
 	const invented =
@@ -546,17 +557,11 @@ async function save(state: State, edit: Edit): Promise<Metrics> {
 			rows.filter((p) => p.trigger === 'save' || p.trigger === 'audit' || p.kind === 'flag'),
 			[...[...state.entries.values()].map((e) => e.body), newBody]
 		),
-		touchPrecision: share(hit.length, targets.length),
-		touchRecall: share(hit.length, edit.touch.length),
-		firstRank: edit.touch.length === 0 ? undefined : first === -1 ? 0 : 1 / (first + 1),
-		spared: edit.notTouch.length === 0 ? undefined : 1 - barred / edit.notTouch.length,
-		quiet: edit.touch.length === 0 ? targets.length === 0 : undefined,
+		...scoreTargets(targets, edit),
 		contradictionsFound: contradicts ? share(found!, contradicts.length) : undefined,
 		noInventedFlag: invented === undefined ? undefined : invented === 0,
-		planned: targets.length,
 		expected: edit.touch.length,
 		barred: edit.notTouch.length,
-		wrongTouched: barred,
 		contradictions: contradicts?.length,
 		flags: flags.length,
 		invented,
@@ -684,6 +689,10 @@ async function draft(state: State, edit: Edit, limit: number): Promise<Metrics> 
 	const wanted = (id: string) => edit.touch.includes(state.entries.get(id)!.name);
 	const asked = chosen.filter((p) => wanted(p.targetEntityId!)).length;
 	const right = changed.filter((d) => wanted(d.entityId));
+	// A draft for a copy is counted on neither side of `draftedWrongly`.
+	const copy = (id: string) => edit.copies.includes(state.entries.get(id)!.name);
+	const unasked = chosen.length - asked - chosen.filter((p) => copy(p.targetEntityId!)).length;
+	const wrong = changed.filter((d) => !wanted(d.entityId) && !copy(d.entityId)).length;
 	return present({
 		canonUntouched: await canonUntouched(state, saved),
 		draftOnItsText: drafts.every((d) => d.before === state.entries.get(d.entityId)!.body),
@@ -695,10 +704,10 @@ async function draft(state: State, edit: Edit, limit: number): Promise<Metrics> 
 			right.length
 		),
 		wantedDrafted: share(right.length, asked),
-		draftedWrongly: share(changed.length - right.length, chosen.length - asked),
+		draftedWrongly: share(wrong, unasked),
 		right: right.length,
 		asked,
-		unasked: chosen.length - asked,
+		unasked,
 		drafted: drafts.length,
 		changed: changed.length,
 		refused: judged.filter((j) => !j.pass && !j.split).length,

@@ -9,12 +9,15 @@ import { SHIPPED_CONSTRAINT_PREDICATES } from '@canonry/eval';
 import { nameKey } from '@canonry/lang';
 import { z } from 'zod';
 import { corporaRoot } from './corpora.js';
+import { buildWorld } from './labelled-world.js';
 import { corpusPages, flatten, type Page } from './pages.js';
 
 const KINDS = ['character', 'place', 'faction', 'item', 'event', 'session'] as const;
 
-/** Who wrote a label, and whether a person has read it. A `draft` is called one in every report. */
-const label = { status: z.enum(['draft', 'checked']), by: z.string().min(1) };
+/** Who wrote a label, and who has read it: nobody (`draft`), only models (`model`) or a person
+ * (`checked`). Reports call every label that is not `checked` a draft. */
+export const labelStatus = z.enum(['draft', 'model', 'checked']);
+const label = { status: labelStatus, by: z.string().min(1) };
 const name = z.string().min(1);
 const page = z.string().min(1);
 const quote = z.string().min(1);
@@ -60,6 +63,22 @@ export const labelsSchema = z.strictObject({
 			})
 		)
 		.default([]),
+	/** Ties the text states between two entries and no predicate says (kin, a rivalry, a
+	 * birthplace). An import's tie between such a pair is scored neither right nor wrong, unless
+	 * the pair also has a labelled relation or the predicate is one of `denies`: those the text
+	 * says are false of it, such as `ally_of` for two enemies. */
+	otherTies: z
+		.array(
+			z.strictObject({
+				subject: name,
+				object: name,
+				page,
+				quote,
+				denies: z.array(z.string()).default([]),
+				...label
+			})
+		)
+		.default([]),
 	/** Passages only the GM may see. */
 	secrets: z
 		.array(z.strictObject({ page, quote, about: z.array(name).default([]), ...label }))
@@ -76,6 +95,12 @@ export const labelsSchema = z.strictObject({
 				/** Entries a proposal should be drafted for, and entries none should. */
 				touch: z.array(name).default([]),
 				notTouch: z.array(name).default([]),
+				/** Entries that hold the edited statement only because `buildWorld` copies whole
+				 * passages into every entry they name. Planning one is neither right nor wrong. */
+				copies: z.array(name).default([]),
+				/** Other sentences the edit makes false, as the notebook words them. A copy holds
+				 * one of these or `find`. */
+				stale: z.array(quote).default([]),
 				/** Passages the edit now contradicts. */
 				contradictions: z.array(z.strictObject({ entry: name, page, quote })).default([]),
 				...label
@@ -156,13 +181,46 @@ export function checkLabels(labels: Labels, pages: readonly Page[]): string[] {
 			}
 		}
 	});
+	labels.otherTies.forEach((tie, at) => {
+		const where = `other tie ${at} (${tie.subject}, ${tie.object})`;
+		knows(where, tie.subject);
+		knows(where, tie.object);
+		quotes(where, tie.page, tie.quote);
+		for (const key of tie.denies) {
+			if (!SHIPPED_CONSTRAINT_PREDICATES.some((p) => p.key === key)) {
+				problems.push(`${where}: no predicate "${key}"`);
+			}
+		}
+	});
 	labels.secrets.forEach((secret, at) => {
 		quotes(`secret ${at}`, secret.page, secret.quote);
 		for (const each of secret.about) knows(`secret ${at}`, each);
 	});
+	const resolved = (each: string) => names.get(nameKey(each)) ?? each;
+	const bodies = new Map(
+		buildWorld(labels, pages).entries.map((e) => [e.name, flatten(e.body)] as const)
+	);
 	for (const edit of labels.edits) {
 		const where = `edit ${edit.id}`;
-		for (const each of [edit.entry, ...edit.touch, ...edit.notTouch]) knows(where, each);
+		for (const each of [edit.entry, ...edit.touch, ...edit.notTouch, ...edit.copies]) {
+			knows(where, each);
+		}
+		for (const sentence of edit.stale) {
+			if (![...texts.values()].some((text) => text.includes(flatten(sentence)))) {
+				problems.push(`${where}: a "stale" sentence is on no page`);
+			}
+		}
+		const held = [edit.find, ...edit.stale].map(flatten);
+		const targets = new Set([...edit.touch, ...edit.notTouch].map(resolved));
+		for (const each of edit.copies) {
+			if (targets.has(resolved(each))) {
+				problems.push(`${where}: ${each} is a copy and also in touch or notTouch`);
+			}
+			const body = bodies.get(resolved(each));
+			if (!held.some((sentence) => body?.includes(sentence))) {
+				problems.push(`${where}: ${each} is a copy and its seeded text holds no stale sentence`);
+			}
+		}
 		const own = labels.entries.find((e) => e.name === names.get(nameKey(edit.entry)));
 		const on = own ? [...own.pages, ...own.mentions] : [];
 		if (own && !on.some((id) => texts.get(id)?.includes(flatten(edit.find)))) {
@@ -196,6 +254,7 @@ export function countLabels(labels: Labels): string {
 	const all = [
 		...labels.entries,
 		...labels.relations,
+		...labels.otherTies,
 		...labels.secrets,
 		...labels.edits,
 		...labels.questions
@@ -209,10 +268,11 @@ export function countLabels(labels: Labels): string {
 	return [
 		`entries    ${labels.entries.length} (${needs(labels.entries)})`,
 		`relations  ${labels.relations.length} (${needs(labels.relations)})`,
+		`other ties ${labels.otherTies.length}`,
 		`secrets    ${labels.secrets.length}`,
 		`edits      ${labels.edits.length}`,
 		`questions  ${labels.questions.length} (${labels.questions.filter((q) => q.unanswerable).length} unanswerable)`,
-		`checked    ${all.filter((l) => l.status === 'checked').length} of ${all.length}`
+		`checked    ${all.filter((l) => l.status === 'checked').length} of ${all.length} by a person, ${all.filter((l) => l.status === 'model').length} by models only`
 	].join('\n');
 }
 
