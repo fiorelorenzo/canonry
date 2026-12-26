@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import type { DocumentExpectation, RenderedFile, Renderer, WorldEntity, WorldEntityType } from '../types.js';
 import { relationKey } from '../types.js';
+import { worldV1 } from '../valdoria-reach.js';
 
 /** A 1x1 transparent PNG, used only if a world entity names an image file that has not
  * been generated yet in packages/bench/corpus/assets/ (that folder is DocRenderers'
@@ -65,8 +66,17 @@ function entryHtml(entity: WorldEntity, idOfName: (name: string) => number | und
 
 export const renderKanka: Renderer = async (world) => {
 	// Entity ids from a sorted slug list: same world in, same ids out. Kanka's `entity.id` is
-	// unique across the campaign, the module's own `id` within its module.
-	const sorted = world.entities.map((e) => e.slug).sort();
+	// unique across the campaign, the module's own `id` within its module. An entry keeps its id
+	// from one export to the next, so what the first revision did not hold is numbered after it.
+	const first = worldV1.entities.map((e) => e.slug).sort();
+	const known = new Set(first);
+	const sorted = [
+		...first,
+		...world.entities
+			.map((e) => e.slug)
+			.filter((slug) => !known.has(slug))
+			.sort()
+	];
 	const entityIdOf = (slug: string): number => {
 		const i = sorted.indexOf(slug);
 		if (i === -1) throw new Error(`renderKanka: relation references unknown slug "${slug}"`);

@@ -29,6 +29,7 @@ import { DocxTooLargeError } from './docx.js';
 import type { JobDocument } from './driver.js';
 import { ImageDimensionsTooLargeError, ImageTooLargeError } from './images.js';
 import { kankaIndex, type KankaIndex } from './kanka.js';
+import type { SourceId } from './sources.js';
 import {
 	MhtmlLocationError,
 	MhtmlParseError,
@@ -358,6 +359,7 @@ export class UploadReader implements SourceReader {
 	oneNoteEnvelopes = 0;
 	oneStoreNotebooks = 0;
 	private index: KankaIndex | null = null;
+	private ids = new Map<string, SourceId>();
 	private child: ReaderChild | undefined;
 	/** Set once the upload has been opened. */
 	private opened = false;
@@ -418,6 +420,7 @@ export class UploadReader implements SourceReader {
 		}
 		this.opened = true;
 		this.index = opened.kanka && kankaIndex(opened.kanka);
+		this.ids = new Map(opened.sourceIds);
 		this.oneNoteEnvelopes = opened.oneNoteEnvelopes;
 		this.oneStoreNotebooks = opened.oneStoreNotebooks;
 	}
@@ -477,6 +480,10 @@ export class UploadReader implements SourceReader {
 
 	kanka(): KankaIndex | null {
 		return this.index;
+	}
+
+	sourceIds(): ReadonlyMap<string, SourceId> {
+		return this.ids;
 	}
 
 	/** Ends the process and gives back its place. Safe to call again. */

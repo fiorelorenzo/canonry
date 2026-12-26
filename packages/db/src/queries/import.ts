@@ -21,7 +21,8 @@ import {
 	ne,
 	notInArray,
 	or,
-	sql
+	sql,
+	type SQL
 } from 'drizzle-orm';
 import { aliasKey, aliasTexts, normalizeRelationLabel, splitSecretBlocks } from '@canonry/lang';
 import type { Db } from '../client.js';
@@ -1463,6 +1464,137 @@ export async function parsedTextFor(db: Db, entityId: string, key: string): Prom
 		}
 	}
 	return null;
+}
+
+/** Two pages of one title are told apart by a number in their paths (`Gate (2).htm`). */
+const NUMBERED_PATH = / \(\d+\)(\.[^./]*)?$/;
+
+/**
+ * LOR-2004: a record made under a file's path moves to the id the source gives the page, once a
+ * reader knows it, so that the next export follows the page through a rename. A path alone says
+ * which page a record is of only where one page has that title and one record is under it: with a
+ * numbered twin on either side nothing moves. A record already under the id keeps it. The cards
+ * accepted on a moved record's entry, and those of this source still waiting, learn the id too,
+ * which is how its page is found again once renamed.
+ */
+export async function adoptSourceKeys(
+	db: Db,
+	input: {
+		universeId: string;
+		sourceSystem: string;
+		/** Every file of the export, those known by their path too. */
+		files: { path: string; key: string }[];
+	}
+): Promise<void> {
+	const titled = (path: string) => path.replace(NUMBERED_PATH, '$1');
+	const claims = new Map<string, number>();
+	for (const file of input.files) {
+		claims.set(titled(file.path), (claims.get(titled(file.path)) ?? 0) + 1);
+	}
+	const movable = input.files.filter(
+		(file) => file.key !== file.path && claims.get(titled(file.path)) === 1
+	);
+	if (movable.length === 0) return;
+	const pairs = sql.join(
+		movable.map((file) => sql`(${file.path}::text, ${file.key}::text)`),
+		sql`, `
+	);
+	const untwinned = (column: SQL) =>
+		sql`regexp_replace(${column}, ${NUMBERED_PATH.source}, ${'\\1'})`;
+	await db.execute(sql`
+		with file(path, key) as (values ${pairs}),
+		moved as (
+			update ${entitySourceRef} as ref set external_id = file.key
+			from file
+			where ref.universe_id = ${input.universeId}
+				and ref.source_system = ${input.sourceSystem}
+				and ref.external_id = file.path
+				and not exists (
+					select 1 from ${entitySourceRef} as held
+					where held.universe_id = ref.universe_id
+						and held.source_system = ref.source_system
+						and (
+							held.external_id = file.key
+							or (held.id <> ref.id
+								and ${untwinned(sql`held.external_id`)} = ${untwinned(sql`ref.external_id`)})
+						)
+				)
+			returning file.path, file.key, ref.entity_id
+		)
+		update ${proposal} as card
+		set evidence = jsonb_set(card.evidence, '{sourceRef,externalId}', to_jsonb(moved.key))
+		from moved
+		where card.universe_id = ${input.universeId}
+			and card.evidence->'sourceRef'->>'path' = moved.path
+			and card.evidence->'sourceRef'->>'externalId' is null
+			and (
+				exists (
+					select 1 from ${revision} as rev
+					where rev.proposal_id = card.id and rev.entity_id = moved.entity_id
+				)
+				or (card.outcome = 'pending' and exists (
+					select 1 from ${proposalPlan} as plan
+					join ${importJob} as job on job.id = plan.import_job_id
+					where plan.id = card.plan_id and job.source_type = ${input.sourceSystem}
+				))
+			)
+	`);
+}
+
+export interface PageEntry {
+	id: string;
+	name: string;
+	/** The title the export gives the entry's page now. */
+	alias: string;
+	key: string;
+	/** The entry's kind and those above it. */
+	kinds: string[];
+	/** The entry no longer has the name its page last gave it. */
+	renamed: boolean;
+}
+
+/** LOR-2004: the entries made from the pages known by these keys, each page's own entry, with
+ * the title the export gives that page now. */
+export async function entriesByPageKey(
+	db: Db,
+	universeId: string,
+	pages: { key: string; title: string }[]
+): Promise<PageEntry[]> {
+	if (pages.length === 0) return [];
+	const titles = new Map(pages.map((page) => [page.key, page.title]));
+	const key = sql<string>`${proposal.evidence}->'sourceRef'->>'externalId'`;
+	const rows = await db
+		.select({
+			id: entity.id,
+			name: entity.name,
+			key,
+			given: revision.name,
+			own: sql<boolean>`coalesce(${proposal.evidence}->'sourceRef'->>'ownsFile' = 'true', false)`,
+			kinds: sql<string[]>`to_jsonb(array(
+				with recursive up(key, parent_id) as (
+					select k.key, k.parent_id from ${entityKind} as k where k.id = ${entity.kindId}
+					union all
+					select k.key, k.parent_id from ${entityKind} as k join up on k.id = up.parent_id
+				)
+				select key from up
+			))`
+		})
+		.from(revision)
+		.innerJoin(proposal, eq(proposal.id, revision.proposalId))
+		.innerJoin(entity, eq(entity.id, revision.entityId))
+		.where(and(eq(revision.universeId, universeId), inArray(key, [...titles.keys()])))
+		.orderBy(revision.createdAt);
+	const found = new Map<string, PageEntry & { own: boolean }>();
+	for (const { given, own, ...row } of rows) {
+		const at = `${row.id} ${row.key}`;
+		found.set(at, {
+			...row,
+			alias: titles.get(row.key)!,
+			renamed: row.name !== given,
+			own: own || (found.get(at)?.own ?? false)
+		});
+	}
+	return [...found.values()].filter((entry) => entry.own).map(({ own: _, ...entry }) => entry);
 }
 
 export interface FileRead {

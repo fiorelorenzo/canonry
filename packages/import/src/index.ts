@@ -53,6 +53,8 @@ export {
 export {
 	InMemorySourceReader,
 	SourceNotFoundError,
+	sourceKey,
+	type SourceId,
 	type SourceReader,
 	type SourceEntry,
 	type SourceReadResult,

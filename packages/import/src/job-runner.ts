@@ -93,6 +93,9 @@ import {
 	createProposalPlan,
 	parsedTextFor,
 	findEntityBySourceRef,
+	adoptSourceKeys,
+	entriesByPageKey,
+	type PageEntry,
 	fileImportedBefore,
 	universeGenerationOn,
 	entitiesByAliasIdentity,
@@ -178,7 +181,7 @@ import type {
 } from './driver.js';
 import { PARALLEL_DOCUMENTS } from './driver.js';
 import type { LoadedPlaybook } from './playbook.js';
-import type { SourceReader } from './sources.js';
+import { sourceKey, type SourceReader } from './sources.js';
 import type { ImageStore } from './images.js';
 import type { KankaDocument, KankaIndex } from './kanka.js';
 import { UploadReaderError } from './reader-process.js';
@@ -748,6 +751,29 @@ export class ImportJobRunner {
 		// Files a parser read and that have not changed since: a model may find more in them, but
 		// what they say about the entry they already made is left alone (SPEC §6.4).
 		const unchangedSinceParsed = new Set<string>();
+		// LOR-2004: each file with the key it is followed by and, where its source has one, its title.
+		const pages = params.documents.map((doc) => ({
+			path: doc.sourcePath,
+			key: sourceKey(params.sources, doc.sourcePath),
+			title:
+				params.sources.kanka?.()?.document(doc.sourcePath)?.name ??
+				params.sources.sourceIds?.()?.get(doc.sourcePath)?.name
+		}));
+		/** Once, and only when this job has read something: moves the records made by path to the
+		 * source's own ids, then says which entry each page made. */
+		let followed: Promise<PageEntry[]> | undefined;
+		const followPages = () =>
+			(followed ??= adoptSourceKeys(db, {
+				universeId: params.universeId,
+				sourceSystem: params.sourceSystem,
+				files: pages
+			}).then(() =>
+				entriesByPageKey(
+					db,
+					params.universeId,
+					pages.flatMap(({ key, title }) => (title ? [{ key, title }] : []))
+				)
+			));
 		const read = await filesReadInFull(db, {
 			universeId: params.universeId,
 			playbook: params.playbook.id,
@@ -771,9 +797,13 @@ export class ImportJobRunner {
 			const contentHash = reading === 'rules' ? `${PARSED_HASH_PREFIX}${fileHash}` : fileHash;
 			contentHashByDocument.set(doc.id, contentHash);
 			const key = sourceKey(params.sources, doc.sourcePath);
-			const existing = await findEntityBySourceRef(db, params.universeId, params.sourceSystem, key);
+			const recordOf = (externalId: string) =>
+				findEntityBySourceRef(db, params.universeId, params.sourceSystem, externalId);
+			// A record made by path has not moved to the source's id yet.
+			const existing =
+				(await recordOf(key)) ?? (key === doc.sourcePath ? null : await recordOf(doc.sourcePath));
 			const same = (hash: string | undefined) => hash === contentHash || hash === fileHash;
-			const before = read.get(key);
+			const before = read.get(key) ?? read.get(doc.sourcePath);
 			// SPEC.md §6.4: an unchanged file proposes nothing. One that an accepted card made an
 			// entry from, and that has no record any more, lost that entry: it is read again.
 			if (same(existing?.contentHash) || (same(before?.hash) && (existing || !before?.accepted))) {
@@ -842,7 +872,7 @@ export class ImportJobRunner {
 				proposalsEmitted: jobRow.proposalsEmitted,
 				...(leaseHolder ? { leaseHolder } : {})
 			});
-			await syncMissingAfterSettle(params, settled.job.status, params.dbJobId);
+			await syncMissingAfterSettle(params, settled.job.status, params.dbJobId, followPages);
 			return {
 				jobId: params.dbJobId,
 				finalStatus: settled.job.status as 'finished',
@@ -1015,6 +1045,7 @@ export class ImportJobRunner {
 						ownKeyDocuments,
 						platformDocuments,
 						unchangedSinceParsed,
+						followPages,
 						leftOut,
 						onDocumentSettled: (outcome) => {
 							outcomes.push(outcome);
@@ -1088,7 +1119,7 @@ export class ImportJobRunner {
 			proposalsEmitted: jobRow.proposalsEmitted + proposalsEmitted,
 			...(leaseHolder ? { leaseHolder } : {})
 		});
-		await syncMissingAfterSettle(params, settled.job.status, params.dbJobId);
+		await syncMissingAfterSettle(params, settled.job.status, params.dbJobId, followPages);
 
 		return { jobId: params.dbJobId, finalStatus, documents: outcomes, proposalsEmitted };
 	}
@@ -1111,11 +1142,25 @@ export class ImportJobRunner {
 async function syncMissingAfterSettle(
 	params: RunImportJobParams,
 	settledStatus: ImportJobRow['status'],
-	jobId: string
+	jobId: string,
+	followPages: () => Promise<unknown>
 ): Promise<void> {
 	if (settledStatus !== 'finished') return;
+	// A job that found every file unchanged has read them too.
+	await followPages();
+	// A file that is there marks no record gone: not one kept by its path, nor one under an id two
+	// files claim.
 	const touchedExternalIds = [
-		...new Set(params.documents.map((doc) => sourceKey(params.sources, doc.sourcePath)))
+		...new Set(
+			params.documents.flatMap(({ sourcePath }) => {
+				const claimed = params.sources.sourceIds?.()?.get(sourcePath)?.id;
+				return [
+					sourceKey(params.sources, sourcePath),
+					sourcePath,
+					...(claimed === undefined ? [] : [claimed])
+				];
+			})
+		)
 	];
 	await syncMissingEntitySourceRefs(params.db, {
 		universeId: params.universeId,
@@ -1154,6 +1199,7 @@ interface HandleEventContext {
 	 * `progress` event, onto that document's `DocumentOutcome.lostToolCallCount`. */
 	partialLossByDocument: Map<string, number>;
 	unchangedSinceParsed: Set<string>;
+	followPages: () => Promise<PageEntry[]>;
 	leftOut: LeftOut[];
 	/** issue #623: images this document's run refused on format grounds, keyed by
 	 * documentId, in the order they were skipped - accumulated across every
@@ -1320,7 +1366,10 @@ async function handleEvent(event: JobEvent, ctx: HandleEventContext): Promise<vo
 		}
 	};
 	const buffer = ctx.buffers.get(documentId);
-	if (buffer && (status === 'finished' || status === 'stopped_at_ceiling')) {
+	const wasRead = status === 'finished' || status === 'stopped_at_ceiling';
+	// Before anything is written of it, so that an accept records under the source's own id.
+	const pageEntries = wasRead ? await ctx.followPages() : [];
+	if (buffer && wasRead) {
 		const materialized = await materializeDocumentProposals(
 			ctx.params,
 			documentId,
@@ -1328,6 +1377,7 @@ async function handleEvent(event: JobEvent, ctx: HandleEventContext): Promise<vo
 			ctx.contentHashByDocument.get(documentId) ?? '',
 			status,
 			ctx.unchangedSinceParsed.has(documentId),
+			pageEntries,
 			settle
 		);
 		proposalsCreated = materialized.proposalsCreated;
@@ -1635,11 +1685,6 @@ async function readSourceTextsForContext(
 	return texts;
 }
 
-/** What re-imports know a file by: its path, or the id the export gives its entry. */
-function sourceKey(sources: SourceReader, path: string): string {
-	return sources.kanka?.()?.document(path)?.externalId ?? path;
-}
-
 /** A GM note holding `text`. A line of it that would end the note early is escaped. */
 function gmNote(text: string): string {
 	return `:::gmnote\n${text.replace(/^([ \t]*):::/gm, '$1\\:::')}\n:::`;
@@ -1903,6 +1948,8 @@ function declinedDocumentEarnsSourceRef(
 	);
 }
 
+/** An entry a page of this export made, under the title that page has now (LOR-2004). */
+
 /**
  * SPEC.md §6.1's "match against what already exists, merge, resolve conflicts - a
  * deterministic engine, this is where damage would happen, so no model decides it." Runs
@@ -1937,6 +1984,8 @@ async function materializeDocumentProposals(
 	/** A file a parser read before and that has not changed: what it says about an entry is
 	 * left alone. */
 	unchangedSinceParsed: boolean,
+	/** The entries made from this export's pages (LOR-2004). */
+	pageEntries: PageEntry[],
 	/** Records the document as done, inside the transaction of what is written for it. */
 	settle: (
 		db: Db,
@@ -1957,15 +2006,12 @@ async function materializeDocumentProposals(
 	const locale: Locale = params.locale ?? 'en';
 	const sourcePath = params.documents.find((doc) => doc.id === documentId)?.sourcePath;
 	// What makes a reason say "re-imported" rather than "imported".
+	const importedUnder = (externalId: string) =>
+		fileImportedBefore(db, params.universeId, params.sourceSystem, externalId, params.dbJobId);
 	const again =
 		sourcePath !== undefined &&
-		(await fileImportedBefore(
-			db,
-			params.universeId,
-			params.sourceSystem,
-			sourceKey(params.sources, sourcePath),
-			params.dbJobId
-		));
+		((await importedUnder(sourceKey(params.sources, sourcePath))) ||
+			(await importedUnder(sourcePath)));
 	const localIdToEntityId = new Map<string, string>();
 	// issue #613: the local ids whose entry this job is only *proposing*, and which of the
 	// two proposal shapes that is (`RelationEndpoint`'s own comment has both). A local id in
@@ -2057,6 +2103,44 @@ async function materializeDocumentProposals(
 	// entry's title, not a fact about the town.
 	const documentNames = proposedEntities.flatMap((payload) => [payload.name, ...payload.aliases]);
 
+	// LOR-2004: a page about one thing only mentions the others.
+	const titleOf = (path: string) =>
+		kanka?.document(path)?.name ?? params.sources.sourceIds?.()?.get(path)?.name;
+	const pageNames = (path: string) => fileNames(path, sourceTexts.get(path), titleOf(path));
+	const namedByPage = (payload: EntityProposalPayload) =>
+		pageNames(payload.sourceRef.path).includes(normalizeForMatching(payload.name));
+	const pageIsAboutOne = proposedEntities.some(namedByPage);
+	/** Whether this export gives the entry its text somewhere else: in another sighting of it
+	 * here, under the page's own name, or on another page of its own, one it was made from or one
+	 * titled by a name it goes by. */
+	const saidElsewhere = (
+		entry: { id: string; name: string; aliases: string[] },
+		payload: EntityProposalPayload,
+		key: string
+	) => {
+		const path = payload.sourceRef.path;
+		const madeFrom = pageEntries.filter((page) => page.id === entry.id);
+		const goesBy = new Set(
+			[entry.name, ...entry.aliases, ...madeFrom.map((page) => page.alias)].map(
+				normalizeForMatching
+			)
+		);
+		const isIts = (name: string) => goesBy.has(name);
+		if (madeFrom.some((page) => page.key === key) || pageNames(path).some(isIts)) {
+			return proposedEntities.some(
+				(other) =>
+					other !== payload && namedByPage(other) && isIts(normalizeForMatching(other.name))
+			);
+		}
+		return (
+			madeFrom.length > 0 ||
+			params.documents.some(
+				({ sourcePath }) =>
+					sourcePath !== path && fileNames(sourcePath, undefined, titleOf(sourcePath)).some(isIts)
+			)
+		);
+	};
+
 	// A Kanka export says what players may not see, and code holds to it (`kanka.ts`).
 	for (const [localId, payload] of buffer.entities) {
 		localIdToType.set(localId, payload.type);
@@ -2067,30 +2151,38 @@ async function materializeDocumentProposals(
 		const held = heldFromPlayers(kanka, payload, parsing, sourceTexts.get(payload.sourceRef.path));
 		// What the model wrote of it, wherever on the page it was.
 		const modelText = payload.summary || payload.secret!;
-		const byPath = await findEntityBySourceRef(db, params.universeId, params.sourceSystem, key);
-		// Only a file with no record yet: an entry that holds one keeps it, renamed or not. A Kanka
-		// file is one entry, the one by its name; a note is about the one it is named after.
-		if (
-			!byPath &&
-			(kanka?.document(payload.sourceRef.path)
-				? held.own
-				: isNamedAfterFile(payload, sourceTexts.get(payload.sourceRef.path), undefined))
-		) {
+		const recordOf = (externalId: string) =>
+			findEntityBySourceRef(db, params.universeId, params.sourceSystem, externalId);
+		const underKey = await recordOf(key);
+		// A record made by path that could not move to the source's id is still this file's.
+		const byPath =
+			underKey ?? (key === payload.sourceRef.path ? null : await recordOf(payload.sourceRef.path));
+		// Only a file with no record under its key yet: an entry that holds one keeps it, renamed or
+		// not. A Kanka file is one entry, the one by its name; a note is about the one it is named
+		// after.
+		if (!underKey && (kanka?.document(payload.sourceRef.path) ? held.own : namedByPage(payload))) {
 			payload.sourceRef = { ...payload.sourceRef, ownsFile: true };
 		}
 		/** The body the parser last proposed for this file into the entry its record is on. */
-		const recordedText = byPath ? await parsedTextFor(db, byPath.entityId, key) : null;
+		const recordedText = byPath
+			? await parsedTextFor(db, byPath.entityId, underKey ? key : payload.sourceRef.path)
+			: null;
+		// The entry this very page made, sighted under the title the page has now (LOR-2004).
+		const ownPage =
+			byPath !== null &&
+			namedByPage(payload) &&
+			pageEntries.some((page) => page.key === key && page.id === byPath.entityId);
 		const exact =
 			byPath &&
-			isRecordedEntry(payload, byPath, {
-				parsedFromFile: recordedText !== null,
-				parsing,
-				siblings: proposedEntities,
-				namesakes: existingIdentities,
-				unchangedSinceParsed,
-				source: sourceTexts.get(payload.sourceRef.path),
-				exportName: kanka?.document(payload.sourceRef.path)?.name
-			})
+			(ownPage ||
+				isRecordedEntry(payload, byPath, {
+					parsedFromFile: recordedText !== null,
+					parsing,
+					siblings: proposedEntities,
+					namesakes: existingIdentities,
+					unchangedSinceParsed,
+					named: namedByPage(payload)
+				}))
 				? byPath
 				: null;
 		const [candidatePool, pendingPool]: [MatchCandidatePool, MatchCandidatePool] = exact
@@ -2104,13 +2196,20 @@ async function materializeDocumentProposals(
 		// known, which is the direction that costs a question and never a false merge.
 		const aliasCandidates = exact
 			? []
-			: await entitiesByAliasIdentity(
-					db,
-					params.universeId,
-					payload.type,
-					[payload.name],
-					payload.language
-				);
+			: [
+					...(await entitiesByAliasIdentity(
+						db,
+						params.universeId,
+						payload.type,
+						[payload.name],
+						payload.language
+					)),
+					// The title a page has now is a name of the entry it made, of that kind, unless
+					// the entry has been renamed since. This page's own is no other entry's to claim.
+					...pageEntries.filter(
+						(page) => page.key !== key && !page.renamed && page.kinds.includes(payload.type)
+					)
+				];
 		// The tags this document's own frontmatter gives its aliases (a Canonry export carries
 		// them), read from the text and not from the model.
 		const aliasTags = aliasLanguagesFromFrontmatter(sourceTexts.get(payload.sourceRef.path));
@@ -2319,13 +2418,30 @@ async function materializeDocumentProposals(
 			// What the source keeps private is added to an entry players can read in a GM note,
 			// after what it says, unless the text adds nothing to it.
 			const gmAlone = target?.visibility === 'gm_only';
+			// LOR-2004: the page is about something else, or the record of it is, and the entry's
+			// text comes from elsewhere. An entry the export says nothing else of takes it from here.
+			const mentionOnly =
+				!parsing &&
+				!!target?.body &&
+				!namedByPage(payload) &&
+				(pageIsAboutOne ||
+					(byPath !== null &&
+						byPath.entityId !== decision.candidateId &&
+						pageNames(payload.sourceRef.path).includes(normalizeForMatching(byPath.name)))) &&
+				saidElsewhere(target, payload, key);
 			// What a page hides is added to the entry even where its open text may not replace it.
 			const replacement =
 				held.hiddenNote && bodyWriteVerdict(currentBody, held.intoExisting ?? '').loses
 					? null
 					: held.intoExisting;
-			const written =
-				gmAlone || currentBody === held.body
+			// A mention adds only what its page hides.
+			const hiddenAdded =
+				held.hiddenNote && !currentBody.includes(held.hiddenNote)
+					? `${currentBody}\n\n${held.hiddenNote}`
+					: currentBody;
+			const written = mentionOnly
+				? hiddenAdded
+				: gmAlone || currentBody === held.body
 					? held.body
 					: (replacement ??
 						(currentBody.includes(held.note)
@@ -2333,9 +2449,11 @@ async function materializeDocumentProposals(
 							: [currentBody, held.note].filter(Boolean).join('\n\n')));
 			const loses = bodyWriteVerdict(currentBody, written).loses;
 			// Unchanged at the source, the entry is left alone, whatever it says by now.
-			const writesBody = fromParsedFile
-				? written !== parsedBefore && written !== currentBody
-				: !loses;
+			const writesBody = mentionOnly
+				? written !== currentBody
+				: fromParsedFile
+					? written !== parsedBefore && written !== currentBody
+					: !loses && written !== currentBody;
 			// Changed at the source and edited here: both, side by side, for the GM to choose.
 			const conflict =
 				fromParsedFile &&
@@ -2355,18 +2473,22 @@ async function materializeDocumentProposals(
 			// A source that keeps something renames an entry players can read, or gives it another
 			// name, only by what it shows openly.
 			const shown = gmAlone ? null : held.shown;
-			const heldName = viaAlias || (shown !== null && !namedOpenly(shown, payload.name));
+			const heldName =
+				viaAlias || mentionOnly || (shown !== null && !namedOpenly(shown, payload.name));
 			const patchName = heldName ? (target?.name ?? payload.name) : payload.name;
-			const sighted = pruneForeignAliases(
-				patchName,
-				otherName ? [payload.name, ...payload.aliases] : payload.aliases,
-				foreignNamesFor(payload, proposedEntities, identityCandidates, decision.candidateId),
-				target?.aliases ?? []
-			);
+			// A mention leaves the entry's names as they are.
+			const sighted = mentionOnly
+				? []
+				: pruneForeignAliases(
+						patchName,
+						otherName ? [payload.name, ...payload.aliases] : payload.aliases,
+						foreignNamesFor(payload, proposedEntities, identityCandidates, decision.candidateId),
+						target?.aliases ?? []
+					);
 			const aliases =
 				shown === null ? sighted : sighted.filter((alias) => namedOpenly(shown, alias));
 			// The patch is the entry's next list, so one that holds back keeps the names it has.
-			const keepsNames = viaAlias || shown !== null;
+			const keepsNames = viaAlias || mentionOnly || shown !== null;
 			// SPEC.md §6.4's "field edited by the user, unchanged at the source: leave it
 			// alone", read at the level of the whole proposal (issue #479). Once a refused
 			// body write has taken `after` out, an update that repeats the entity's own name
@@ -2735,18 +2857,17 @@ function isRecordedEntry(
 		siblings: EntityProposalPayload[];
 		namesakes: IdentityCandidate[];
 		unchangedSinceParsed: boolean;
-		source: string | undefined;
 		parsedFromFile: boolean;
 		parsing: boolean;
-		/** The name the file's own export gives it, where its path does not say it (Kanka). */
-		exportName: string | undefined;
+		/** The sighting goes by the file's name: the entry may have been renamed since. */
+		named: boolean;
 	}
 ): boolean {
 	const own = new Set([entry.name, ...entry.aliases].map(normalizeForMatching));
 	const namesEntry = (sighting: EntityProposalPayload) =>
 		own.has(normalizeForMatching(sighting.name));
 	if (namesEntry(payload)) return true;
-	const namesFile = isNamedAfterFile(payload, file.source, file.exportName);
+	const namesFile = file.named;
 	// An entry the parser wrote from this file is the file, whoever else now has its old name. A
 	// model can name somebody else in it, so its one sighting has to carry the file's name.
 	if (file.parsedFromFile && (namesFile || (file.parsing && file.siblings.length === 1))) {
