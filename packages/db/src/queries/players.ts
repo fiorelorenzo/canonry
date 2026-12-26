@@ -771,18 +771,13 @@ export interface PublicMediaAssetRow {
 	mimeType: string;
 }
 
-/** #254's `GET /p/[universe]/media/[id]` route gate, and its own body-image resolver in
- * `apps/web/src/lib/server/players.ts`: the picture is one the entry had when it was last
- * revealed (LOR-1583), it is not `gm_only` now, neither is its entry, and the entry carries a
- * confirmed revelation. An unattached image fails the join structurally. Undefined for any leg
- * failing, which a caller renders identically. */
-export async function publicMediaAssetById(
-	db: Db,
-	universeId: string,
-	id: string
-): Promise<PublicMediaAssetRow | undefined> {
-	const [row] = await db
+/** #254's gate on a player's picture: it is one the entry had when it was last revealed
+ * (LOR-1583), it is not `gm_only` now, neither is its entry, and the entry carries a confirmed
+ * revelation. An unattached image fails the join structurally. */
+async function publicMediaAssets(db: Db, universeId: string, ids: readonly string[]) {
+	const rows = await db
 		.select({
+			id: mediaAsset.id,
 			path: mediaAsset.path,
 			mimeType: mediaAsset.mimeType,
 			revealed: revealedEntry.imageIds
@@ -792,16 +787,34 @@ export async function publicMediaAssetById(
 		.innerJoin(revealedEntry, eq(revealedEntry.entityId, entity.id))
 		.where(
 			and(
-				eq(mediaAsset.id, id),
+				inArray(mediaAsset.id, [...ids]),
 				eq(mediaAsset.universeId, universeId),
 				eq(mediaAsset.gmOnly, false),
 				publiclyVisible(entity.visibility),
 				entityRevealedExists(entity.id)
 			)
-		)
-		.limit(1);
-	if (!row || !row.revealed.includes(id)) return undefined;
-	return { path: row.path, mimeType: row.mimeType };
+		);
+	return rows.filter((row) => row.revealed.includes(row.id));
+}
+
+/** #254's `GET /p/[universe]/media/[id]`: undefined for any leg failing, which a caller renders
+ * identically. */
+export async function publicMediaAssetById(
+	db: Db,
+	universeId: string,
+	id: string
+): Promise<PublicMediaAssetRow | undefined> {
+	const [row] = await publicMediaAssets(db, universeId, [id]);
+	return row && { path: row.path, mimeType: row.mimeType };
+}
+
+/** Which of the pictures a body names a player may be shown, for its links. */
+export async function publicMediaAssetIds(
+	db: Db,
+	universeId: string,
+	ids: readonly string[]
+): Promise<Set<string>> {
+	return new Set((await publicMediaAssets(db, universeId, ids)).map((row) => row.id));
 }
 
 // -----------------------------------------------------------------------------------------

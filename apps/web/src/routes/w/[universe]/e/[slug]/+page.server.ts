@@ -34,7 +34,7 @@ import {
 } from '@canonry/db';
 import { isLocale, messages, toLocale } from '#lib/i18n/index.ts';
 import { ownKeyMessage, priceShown, providerFor } from '#lib/server/own-key.ts';
-import { ALIAS_LANGUAGE_PATTERN, type EntityAlias } from '@canonry/lang';
+import { ALIAS_LANGUAGE_PATTERN, mentionNames, type EntityAlias } from '@canonry/lang';
 import { ImageModelNotConfiguredError, resolveImageModel, resolveStyle } from '@canonry/media';
 import { AiDisabledError, completeEntry, EntryTooLongError, semanticDiff } from '@canonry/copilot';
 import { InsufficientCreditsError, UnknownProviderError } from '@canonry/ai';
@@ -59,7 +59,11 @@ import {
 	savePlanCandidates
 } from '#lib/server/entry-review.ts';
 import { flagView, openAuditFlagsForEntity } from '#lib/server/auditFlags.ts';
-import { loadPublicEntryPage, publicMentionTargetsFrom } from '#lib/server/players.ts';
+import {
+	loadPublicEntryPage,
+	publicMentionTargetsFrom,
+	targetsNamed
+} from '#lib/server/players.ts';
 import type { Actions, PageServerLoad } from './$types';
 import { entryOverLimit, overLimit } from '#lib/server/over-limit.ts';
 import { MAX_ENTRY_BODY_CHARS, MAX_NAME_CHARS } from '#lib/bounds.ts';
@@ -202,6 +206,11 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 
 	// C9 = B, #55: the badge's count and the aside's list read the same flags.
 	const auditFlags = openFlags.map((flag) => flagView(flag, locals.locale));
+	// LOR-1994: the names the page's text and new names use; writing fetches the rest.
+	const mentionTargets = targetsNamed(universeEntities, [
+		...mentionNames(current.body),
+		...review.newNames.map((name) => name.name)
+	]);
 
 	return {
 		universe: {
@@ -243,9 +252,9 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 			// already does.
 			revealedIn: revealedIn ?? null
 		},
-		mentionTargets: universeEntities,
+		mentionTargets,
 		// For the editor's own preview of the players' side of unsaved text.
-		publicMentionTargets: publicMentionTargetsFrom(universeEntities),
+		publicMentionTargets: publicMentionTargetsFrom(mentionTargets),
 		playersView: playersView ?? null,
 		olderVersion: olderVersions[0] ?? null,
 		markedSentences,

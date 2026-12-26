@@ -457,6 +457,7 @@ export {
 	listPublicEntities,
 	publicEntityBySlug,
 	publicMediaAssetById,
+	publicMediaAssetIds,
 	publicSessionDiary,
 	sessionDiscoveries,
 	revelationLogForUniverse,

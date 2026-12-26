@@ -47,6 +47,7 @@
 		type SectionOpenState
 	} from '#lib/components/entry/EntrySections.svelte';
 	import MarkdownEditor from '#lib/components/entry/MarkdownEditor.svelte';
+	import { fetchEntryNames, withPageNames, type EntryNames } from '#lib/entry-names.ts';
 	import LanguageControl from '#lib/components/entry/LanguageControl.svelte';
 	import SessionOrdinalControl from '#lib/components/entry/SessionOrdinalControl.svelte';
 	import {
@@ -76,6 +77,23 @@
 	/** RD11: the entry as the players see it, reached from the pane. */
 	let view = $state<'gm' | 'player'>('gm');
 	let writing = $derived(view === 'gm' && page.url.searchParams.has('write'));
+
+	// Every name of the world, for writing: fetched once the page is open, again when its data is,
+	// which is when a save or a new entry may have changed it, and as writing starts, which retries
+	// a reading that failed.
+	let names = $state.raw<(EntryNames & { readFor: unknown }) | null>(null);
+	$effect(() => {
+		void writing;
+		const readFor = data.mentionTargets;
+		void fetchEntryNames(data.universe.slug).then((read) => {
+			if (read) names = { ...read, readFor };
+		});
+	});
+	let fresh = $derived(names?.readFor === data.mentionTargets);
+	let writingNames = $derived(fresh ? names!.all : withPageNames(names?.all, data.mentionTargets));
+	let playerNames = $derived(
+		fresh ? names!.players : withPageNames(names?.players, data.publicMentionTargets)
+	);
 
 	const storageKey = () => draftKey((page.data.user as { id: string }).id, data.entity.id);
 
@@ -392,7 +410,8 @@
 						bind:this={editor}
 						inPlace
 						bind:value={body}
-						targets={data.mentionTargets}
+						targets={writingNames}
+						namesLoading={names === null}
 						selfSlug={data.entity.slug}
 						onpause={(at) => (paused = at)}
 						tint={(text) =>
@@ -412,7 +431,7 @@
 						}}
 						preview={{
 							universeSlug: data.universe.slug,
-							publicMentionTargets: data.publicMentionTargets
+							publicMentionTargets: playerNames
 						}}
 					/>
 					<form
@@ -590,7 +609,7 @@
 						names={review.newNames}
 						universeSlug={data.universe.slug}
 						entryName={data.entity.name}
-						entries={data.mentionTargets}
+						entries={writingNames}
 						locale={data.locale}
 					/>
 				{/if}
@@ -602,7 +621,7 @@
 						entitySlug={data.entity.slug}
 						entryName={data.entity.name}
 						saved={data.entity.body}
-						entries={data.mentionTargets}
+						entries={writingNames}
 						asked={review?.newNames.map((name) => name.name) ?? []}
 						locale={data.locale}
 						onLink={(name, sentence) => editor?.linkName(name, sentence) ?? false}

@@ -78,7 +78,7 @@
 	 * toggle. A preview that could disagree with the page would be worse than none, and
 	 * the only way to be sure it cannot is for it to be the page's component.
 	 */
-	import { onDestroy, onMount } from 'svelte';
+	import { onDestroy, onMount, untrack } from 'svelte';
 	import { decorateMarkdown, tintMarkdown } from './decorate';
 	import type { Paused } from '#lib/pause.ts';
 	import {
@@ -117,6 +117,7 @@
 	let {
 		value = $bindable(''),
 		targets,
+		namesLoading = false,
 		locale,
 		imageInsert,
 		preview,
@@ -127,6 +128,8 @@
 	}: {
 		value: string;
 		targets: MentionTarget[];
+		/** `targets` is not yet the world's whole list, so no name is marked or linked. */
+		namesLoading?: boolean;
 		locale: Locale;
 		/** Only the entry editor passes this (issue #253) - the works/node editor mounts
 		 * this same component with no entity behind it, so the toolbar's image button
@@ -188,7 +191,7 @@
 	let pendingImageSelection = { start: 0, end: 0 };
 
 	const names = $derived(buildNameIndex(targets));
-	const marks = $derived(nameMarks(value, names));
+	const marks = $derived(namesLoading ? [] : nameMarks(value, names));
 	let decorated = $derived(decorateMarkdown(value, targets, marks));
 	let tinted = $derived(tintMarkdown(value, tint?.(value) ?? []));
 	let tintEl: HTMLDivElement | undefined = $state();
@@ -213,6 +216,8 @@
 	let typedText: string | null = null;
 	let made: MadeLink[] = [];
 	let refused: number[] = [];
+	/** Where each character typed while the names were still on their way stands in the text. */
+	let unread: number[] = [];
 	let composing = false;
 	let writingLink = false;
 
@@ -251,6 +256,7 @@
 			const shift = shiftOffsets(typedText, text);
 			made = made.map((link) => ({ ...link, start: shift(link.start) }));
 			refused = refused.map(shift);
+			unread = unread.map(shift);
 		}
 		typedText = text;
 	}
@@ -260,14 +266,40 @@
 	function linkFinished(): void {
 		const area = textareaEl;
 		if (!linking || !area || area.selectionStart !== area.selectionEnd) return;
-		let caret = area.selectionStart;
+		const caret = area.selectionStart;
 		if (findActiveTrigger(area.value, caret)) return;
-		for (const { start, end } of linksAt(area.value, caret, names, selfSlug).reverse()) {
+		if (namesLoading) {
+			unread.push(caret - 1);
+			return;
+		}
+		linkAt(area, caret, caret);
+		settle(area);
+	}
+
+	/** Links the names the character before `at` finished, and answers where the caret is then. */
+	function linkAt(area: HTMLTextAreaElement, at: number, caret: number): number {
+		for (const { start, end } of linksAt(area.value, at, names, selfSlug).reverse()) {
 			if (refused.includes(start)) continue;
 			caret = link(area, start, area.value.slice(start, end), caret);
 		}
-		settle(area);
+		return caret;
 	}
+
+	// What was typed before the names arrived is linked as it would have been.
+	$effect(() => {
+		if (namesLoading) return;
+		untrack(() => {
+			const area = textareaEl;
+			// An edit goes to the focused field, so only while the GM is still in this one.
+			if (!area || unread.length === 0 || document.activeElement !== area) return;
+			moveOffsets(area.value);
+			let caret = area.selectionStart;
+			// By index: each link made moves the places still to be read.
+			for (let i = 0; i < unread.length; i += 1) caret = linkAt(area, unread[i]! + 1, caret);
+			unread = [];
+			settle(area);
+		});
+	});
 
 	/** LOR-1257: the link to the entry just made from a name, where it stands in the text.
 	 * Answers whether one was made. */
@@ -322,6 +354,7 @@
 		if (done) {
 			made = made.map((l) => (l.start > start ? { ...l, start: l.start + 4 } : l));
 			refused = refused.map((at) => (at > start ? at + 4 : at));
+			unread = unread.map((at) => (at > start ? at + 4 : at));
 			made.push({ start, words, caret: caret - start });
 			if (caret > start) caret += 4;
 			announced = t.entry.editor.names.linked(words);
