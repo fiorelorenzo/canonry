@@ -59,7 +59,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		universe: { slug: access.universe.slug, name: access.universe.name },
 		// Guardrail 4: no Loremaster is drawn over a run a parser does.
 		byParser: job.reading === 'rules',
-		proposals: await importFeed(job, proposals),
+		proposals: await importFeed(job, proposals, locals.locale),
 		resume: resume ? resumeOffer(resume, access.universe.aiEnabled) : null
 	};
 };

@@ -222,46 +222,58 @@ export const TYPED_NAME_RATIONALE: Record<Locale, (entry: string) => string> = {
 	it: (entry) => `L’hai nominata in "${entry}".`
 };
 
-export const IMPORT_RATIONALE_EXTRACTED: Record<Locale, (path: string) => string> = {
-	en: (path) => `Extracted from "${path}" as a new entity.`,
-	it: (path) => `Estratto da "${path}" come nuova voce.`
-};
+/** Why an import proposed something. Kept on the proposal's evidence as `reason`, so whoever reads
+ * it gets it in their own language, whatever the import ran in. `again` says the file had been
+ * imported into the world before; `conflict` is SPEC.md §6.4's, the file and the entry both changed;
+ * `hiddenTie` is a tie read from a passage players do not see. */
+export type ImportReason =
+	| { code: 'extracted' | 'conflict' | 'hiddenTie' }
+	| { code: 'matched' | 'tie'; again: boolean }
+	| { code: 'ambiguous'; count: number };
 
-/** The `create` candidate's rationale when the match is ambiguous rather than clean -
- * `job-runner.ts`'s `ask` outcome, `count` existing entities the GM has to choose
- * between. */
-export const IMPORT_RATIONALE_AMBIGUOUS: Record<Locale, (path: string, count: number) => string> = {
-	en: (path, count) =>
-		`Extracted from "${path}" - ambiguous match against ${count} existing entities, needs a human decision.`,
-	it: (path, count) =>
-		`Estratto da "${path}": corrispondenza ambigua con ${count} ${count === 1 ? 'voce esistente' : 'voci esistenti'}, serve una decisione umana.`
-};
+export function importRationale(reason: ImportReason, path: string, locale: Locale): string {
+	const it = locale === 'it';
+	switch (reason.code) {
+		case 'extracted':
+			return it
+				? `Estratto da "${path}" come nuova voce.`
+				: `Extracted from "${path}" as a new entity.`;
+		case 'ambiguous': {
+			const { count } = reason;
+			return it
+				? `Estratto da "${path}": corrispondenza ambigua con ${count} ${count === 1 ? 'voce esistente' : 'voci esistenti'}, serve una decisione umana.`
+				: `Extracted from "${path}" - ambiguous match against ${count} existing entities, needs a human decision.`;
+		}
+		case 'matched':
+			if (reason.again) {
+				return it
+					? `Reimportato da "${path}": corrisponde a una voce già esistente.`
+					: `Re-imported from "${path}" - matched an existing entity.`;
+			}
+			return it
+				? `Importato da "${path}": corrisponde a una voce già esistente.`
+				: `Imported from "${path}" - matched an existing entity.`;
+		case 'conflict':
+			return it
+				? `"${path}" è cambiato, e anche questa voce dopo l’importazione. Accettando, il testo del file sostituisce quello della voce.`
+				: `"${path}" changed, and so did this entry since it was imported. Accepting replaces the entry's text with the file's.`;
+		case 'tie':
+			if (reason.again) return it ? `Reimportato da "${path}".` : `Re-imported from "${path}".`;
+			return it ? `Importato da "${path}".` : `Imported from "${path}".`;
+		case 'hiddenTie':
+			return it
+				? `Letto in un passo di "${path}" che i giocatori non vedono, quindi il legame è segnato "Solo tu".`
+				: `Read from a passage of "${path}" that players do not see, so the link is marked "Only you".`;
+	}
+}
 
-/** The `update` candidate's rationale - a re-import that matched an entity already in
- * the universe. */
-export const IMPORT_RATIONALE_MATCHED: Record<Locale, (path: string) => string> = {
-	en: (path) => `Re-imported from "${path}" - matched an existing entity.`,
-	it: (path) => `Reimportato da "${path}": corrisponde a una voce già esistente.`
-};
-
-/** SPEC.md §6.4's conflict: the file changed and so did the entry, since the last import. */
-export const IMPORT_RATIONALE_CONFLICT: Record<Locale, (path: string) => string> = {
-	en: (path) =>
-		`"${path}" changed, and so did this entry since it was imported. Accepting replaces the entry's text with the file's.`,
-	it: (path) =>
-		`"${path}" è cambiato, e anche questa voce dopo l’importazione. Accettando, il testo del file sostituisce quello della voce.`
-};
-
-/** A relation proposal's rationale - always a re-import in the sense that the relation
- * itself carries no "new vs matched" distinction the way an entity does. */
-export const IMPORT_RATIONALE_RELATION: Record<Locale, (path: string) => string> = {
-	en: (path) => `Re-imported from "${path}".`,
-	it: (path) => `Reimportato da "${path}".`
-};
-
-export const IMPORT_RATIONALE_HIDDEN_RELATION: Record<Locale, (path: string) => string> = {
-	en: (path) =>
-		`Read from a passage of "${path}" that players do not see, so the link is marked "Only you".`,
-	it: (path) =>
-		`Letto in un passo di "${path}" che i giocatori non vedono, quindi il legame è segnato "Solo tu".`
-};
+/** The reason of an import proposal in the reader's language, or null for any other proposal. */
+export function importRationaleOf(evidence: unknown, locale: Locale): string | null {
+	const { reason, sourceRef } = (evidence ?? {}) as {
+		reason?: ImportReason;
+		sourceRef?: { path?: unknown };
+	};
+	return reason && typeof sourceRef?.path === 'string'
+		? importRationale(reason, sourceRef.path, locale)
+		: null;
+}

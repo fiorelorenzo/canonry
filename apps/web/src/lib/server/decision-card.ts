@@ -3,6 +3,7 @@
  * save made it), a flag, or a name no entry goes by. Universe-scoped: a proposal of another
  * universe reads as absent.
  */
+import { importRationaleOf } from '@canonry/copilot';
 import { eq, type Db } from '@canonry/db';
 import { entity } from '@canonry/db/schema';
 import type { FlagView } from '#lib/components/audit/flag-view.js';
@@ -66,7 +67,8 @@ export async function decisionCard(
 		};
 	}
 
-	const [candidate] = enrichCandidates(await resolveCandidates(db, [row]));
+	const rationale = importRationaleOf(row.evidence, locale) ?? row.rationale;
+	const [candidate] = enrichCandidates(await resolveCandidates(db, [{ ...row, rationale }]));
 	return {
 		type: 'change',
 		candidate: candidate!,

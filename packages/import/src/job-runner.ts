@@ -93,6 +93,7 @@ import {
 	createProposalPlan,
 	parsedTextFor,
 	findEntityBySourceRef,
+	fileImportedBefore,
 	universeGenerationOn,
 	entitiesByAliasIdentity,
 	entitiesByIdentity,
@@ -143,12 +144,8 @@ import {
 	resolveRelationType,
 	type Embedder,
 	type RelationTypeResolution,
-	IMPORT_RATIONALE_EXTRACTED,
-	IMPORT_RATIONALE_AMBIGUOUS,
-	IMPORT_RATIONALE_MATCHED,
-	IMPORT_RATIONALE_CONFLICT,
-	IMPORT_RATIONALE_RELATION,
-	IMPORT_RATIONALE_HIDDEN_RELATION
+	importRationale,
+	type ImportReason
 } from '@canonry/copilot';
 import {
 	sentenceKey,
@@ -1910,6 +1907,17 @@ async function materializeDocumentProposals(
 			await write(tx);
 		});
 	const locale: Locale = params.locale ?? 'en';
+	const sourcePath = params.documents.find((doc) => doc.id === documentId)?.sourcePath;
+	// What makes a reason say "re-imported" rather than "imported".
+	const again =
+		sourcePath !== undefined &&
+		(await fileImportedBefore(
+			db,
+			params.universeId,
+			params.sourceSystem,
+			sourceKey(params.sources, sourcePath),
+			params.dbJobId
+		));
 	const localIdToEntityId = new Map<string, string>();
 	// issue #613: the local ids whose entry this job is only *proposing*, and which of the
 	// two proposal shapes that is (`RelationEndpoint`'s own comment has both). A local id in
@@ -2287,21 +2295,23 @@ async function materializeDocumentProposals(
 				continue;
 			}
 			matches.set(decision.candidateId, 'update');
+			const reason: ImportReason = conflict ? { code: 'conflict' } : { code: 'matched', again };
 			resolved.push({
 				localId,
 				candidate: {
 					kind: 'update',
 					targetEntityId: decision.candidateId,
-					rationale: (conflict ? IMPORT_RATIONALE_CONFLICT : IMPORT_RATIONALE_MATCHED)[locale](
-						payload.sourceRef.path
-					),
-					evidence: matchEvidence(
-						documentId,
-						payload,
-						decision.outcome === 'match' ? decision.similarity : null,
-						[],
-						contentHash
-					),
+					rationale: importRationale(reason, payload.sourceRef.path, locale),
+					evidence: {
+						...matchEvidence(
+							documentId,
+							payload,
+							decision.outcome === 'match' ? decision.similarity : null,
+							[],
+							contentHash
+						),
+						reason
+					},
 					rank: resolved.length
 				},
 				patch: {
@@ -2340,6 +2350,10 @@ async function materializeDocumentProposals(
 				continue;
 			}
 			const ambiguousCandidateIds = decision.outcome === 'ask' ? decision.candidateIds : [];
+			const reason: ImportReason =
+				decision.outcome === 'ask'
+					? { code: 'ambiguous', count: ambiguousCandidateIds.length }
+					: { code: 'extracted' };
 			// issue #613: this document is proposing the entity, so a relation naming it is
 			// waiting on an accept rather than on nothing.
 			localIdToCandidate.set(localId, { kind: 'candidate', index: resolved.length });
@@ -2348,20 +2362,17 @@ async function materializeDocumentProposals(
 				candidate: {
 					kind: 'create',
 					targetEntityId: null,
-					rationale:
-						decision.outcome === 'ask'
-							? IMPORT_RATIONALE_AMBIGUOUS[locale](
-									payload.sourceRef.path,
-									ambiguousCandidateIds.length
-								)
-							: IMPORT_RATIONALE_EXTRACTED[locale](payload.sourceRef.path),
-					evidence: matchEvidence(
-						documentId,
-						payload,
-						decision.outcome === 'ask' ? decision.similarity : null,
-						ambiguousCandidateIds,
-						contentHash
-					),
+					rationale: importRationale(reason, payload.sourceRef.path, locale),
+					evidence: {
+						...matchEvidence(
+							documentId,
+							payload,
+							decision.outcome === 'ask' ? decision.similarity : null,
+							ambiguousCandidateIds,
+							contentHash
+						),
+						reason
+					},
 					rank: resolved.length
 				},
 				patch: {
@@ -2469,13 +2480,15 @@ async function materializeDocumentProposals(
 		const fromEnd = resolution.reversed ? to : from;
 		const toEnd = resolution.reversed ? from : to;
 
-		const rationale = (
-			relationPayload.hidden ? IMPORT_RATIONALE_HIDDEN_RELATION : IMPORT_RATIONALE_RELATION
-		)[locale](relationPayload.sourceRef.path);
+		const reason: ImportReason = relationPayload.hidden
+			? { code: 'hiddenTie' }
+			: { code: 'tie', again };
+		const rationale = importRationale(reason, relationPayload.sourceRef.path, locale);
 		const evidence: { alsoIn?: unknown[] } & Record<string, unknown> = {
 			documentId,
 			sourceRef: relationPayload.sourceRef,
 			evidenceSpan: relationPayload.evidenceSpan,
+			reason,
 			...(relationPayload.hidden ? { hidden: true } : {})
 		};
 
@@ -2548,7 +2561,6 @@ async function materializeDocumentProposals(
 		// today (tools.ts stamps it from the document context and the model cannot pass one),
 		// and reading it from the job's own document list is what keeps them the same string
 		// if that ever stops being true. No path, no key the skip could ever match, so no row.
-		const sourcePath = params.documents.find((doc) => doc.id === documentId)?.sourcePath;
 		const [entityId] = [...declined.ontoEntityIds];
 		await commit(0, async (tx) => {
 			// No candidates means no `candidate`-kind endpoint can exist either (there is nothing
@@ -2682,7 +2694,7 @@ function matchEvidence(
 	similarity: number | null,
 	ambiguousCandidateIds: string[],
 	contentHash: string
-): unknown {
+) {
 	return {
 		documentId,
 		sourceRef: payload.sourceRef,

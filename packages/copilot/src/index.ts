@@ -165,11 +165,8 @@ export { ONENOTE_RELATION_LABEL_CORPUS } from './relation-label-benchmark-corpus
 // strings have to come through the barrel like everything else here does - see
 // speech.ts's own doc comment on this export for why they are not model output.
 export {
-	IMPORT_RATIONALE_EXTRACTED,
-	IMPORT_RATIONALE_AMBIGUOUS,
-	IMPORT_RATIONALE_MATCHED,
-	TYPED_NAME_RATIONALE,
-	IMPORT_RATIONALE_CONFLICT,
-	IMPORT_RATIONALE_RELATION,
-	IMPORT_RATIONALE_HIDDEN_RELATION
+	importRationale,
+	importRationaleOf,
+	type ImportReason,
+	TYPED_NAME_RATIONALE
 } from './speech.js';

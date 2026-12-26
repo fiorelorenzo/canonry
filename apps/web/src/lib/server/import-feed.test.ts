@@ -9,21 +9,25 @@ import { importFeed } from './import-feed.ts';
 import { storeUpload, tempUploadPath, type ImportJobRow, type ProposalRow } from './onboarding.ts';
 
 /** Stores an upload and returns a way to ask the page's feed for the passage under it. */
-async function proposalFrom(fileName: string, content: string, end: number) {
+async function proposalFrom(fileName: string, content: string, end: number, start = 0) {
 	const { tempId } = await storeUpload(new TextEncoder().encode(content), fileName, 'reader');
 	return async () => {
-		const [shown] = await importFeed({ artefactPath: tempUploadPath(tempId) } as ImportJobRow, [
-			{
-				id: tempId,
-				evidence: { sourceRef: { path: fileName }, evidenceSpan: { start: 0, end } }
-			} as unknown as ProposalRow
-		]);
+		const [shown] = await importFeed(
+			{ artefactPath: tempUploadPath(tempId) } as ImportJobRow,
+			[
+				{
+					id: tempId,
+					evidence: { sourceRef: { path: fileName }, evidenceSpan: { start, end } }
+				} as unknown as ProposalRow
+			],
+			'en'
+		);
 		return { quote: shown!.quote, path: shown!.path };
 	};
 }
 
-const quoteFor = async (fileName: string, content: string, end: number) =>
-	(await proposalFrom(fileName, content, end))();
+const quoteFor = async (fileName: string, content: string, end: number, start = 0) =>
+	(await proposalFrom(fileName, content, end, start))();
 
 describe('the passage under an import proposal', () => {
 	it('finishes the word it stops in and says the source goes on', async () => {
@@ -35,6 +39,25 @@ describe('the passage under an import proposal', () => {
 		expect((await quoteFor('mill.md', source, source.length)).quote).toBe(
 			'Mill Row Mills run by the Millers Guild on the river.'
 		);
+	});
+
+	it('starts at a whole word and drops the marks of the list it was in', async () => {
+		const source = 'The warden is a sister of the Clergy. • Don Luca Rinucci • Antonio Sedda';
+		const from = async (at: string) =>
+			(await quoteFor('clergy.txt', source, source.length, source.indexOf(at))).quote;
+		expect(await from('rden is')).toBe(
+			'warden is a sister of the Clergy. Don Luca Rinucci; Antonio Sedda'
+		);
+		expect(await from('gy. •')).toBe('Don Luca Rinucci; Antonio Sedda');
+		expect(await from('• Antonio')).toBe('Antonio Sedda');
+	});
+
+	it('keeps the sentence a span begins in, and a rating made of dots', async () => {
+		const source = 'Aldo keeps the mill. • Bea sells rope.\nStrength ●●●○○';
+		const from = async (at: string) =>
+			(await quoteFor('mill.txt', source, source.length, source.indexOf(at))).quote;
+		expect(await from('ldo keeps')).toBe('Aldo keeps the mill. Bea sells rope. Strength ●●●○○');
+		expect(await from('rength')).toBe('Strength ●●●○○');
 	});
 
 	it('does not wait for a reader, and quotes once one is free', async () => {
