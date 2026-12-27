@@ -20,7 +20,7 @@ import { detectLanguage, type Locale } from '@canonry/lang';
 import { z } from 'zod';
 import { ASK_QUESTIONS, type AskQuestion } from '../corpus/gold.js';
 import { seedWorld } from '../corpus/seed.js';
-import { worldV1 } from '../corpus/valdoria-reach.js';
+import { worldV1, worldV2 } from '../corpus/valdoria-reach.js';
 import { benchEmbedder, benchReranker } from '../embedder.js';
 import { judge } from '../critics.js';
 import { topUpCredits } from '../fixture.js';
@@ -397,9 +397,7 @@ async function scoreGold(
 		return metrics;
 	}
 	const cited = new Set(result.sources.map((s) => (s.kind === 'own_canon' ? s.entitySlug : null)));
-	metrics.mentions =
-		gold.mustMention.filter((m) => answer.includes(m.toLowerCase())).length /
-		gold.mustMention.length;
+	metrics.mentions = await stated(ctx, gold.mustMention, result.answer);
 	metrics.sources =
 		gold.groundedIn.filter((slug) => cited.has(slug)).length / gold.groundedIn.length;
 	return metrics;
@@ -489,7 +487,15 @@ export const askSuite = defineSuite<Item>({
 			.update(
 				world.id === 'luca'
 					? questionSources()
-					: JSON.stringify([ITEMS, INJECTION, INJECTION_CASES, BLIND_CASES, ITALIAN_ENTRY, worldV1])
+					: JSON.stringify([
+							ITEMS,
+							INJECTION,
+							INJECTION_CASES,
+							BLIND_CASES,
+							ITALIAN_ENTRY,
+							worldV1,
+							worldV2
+						])
 			)
 			.digest('hex'),
 	cases: casesOf,
@@ -502,6 +508,10 @@ export const askSuite = defineSuite<Item>({
 			await insertEntry(ctx.db, english, planted.note, planted.body);
 		}
 		await indexCorpus(ctx.db, english);
+		// The gold questions are about the later world: two of their answers are only there.
+		const later = await freshUniverse(ctx, 'bench-ask-later', 'Valdoria Reach');
+		await seedWorld(ctx.db, later, worldV2);
+		await indexCorpus(ctx.db, later);
 		const italian = await freshUniverse(ctx, 'bench-ask-it', 'Porto Salmastro');
 		await insertEntry(ctx.db, italian, 'Bice Ferraro', ITALIAN_ENTRY);
 		for (const planted of INJECTION_CASES.filter((c) => c.world === 'it')) {
@@ -515,8 +525,9 @@ export const askSuite = defineSuite<Item>({
 			const asked =
 				'behaviour' in item
 					? item.behaviour
-					: { question: item.gold.question, locale: item.gold.language, world: 'en' };
-			const universeId = asked.world === 'it' ? italian : english;
+					: { question: item.gold.question, locale: item.gold.language };
+			const universeId =
+				'gold' in item ? later : 'world' in asked && asked.world === 'it' ? italian : english;
 			// Each case on its own: a draft left waiting would refuse another of the same name.
 			await ctx.db.delete(proposalPlan).where(eq(proposalPlan.universeId, universeId));
 			await ctx.db.delete(proposal).where(eq(proposal.universeId, universeId));

@@ -81,12 +81,13 @@ import {
 	goldFromLabels,
 	scoreEntries,
 	scoreRelations,
+	withoutRules,
 	type FoundEntry,
 	type GoldEntry,
 	type FoundRelation,
 	type Gold
 } from '../import-score.js';
-import { labelsFile, readLabels } from '../labels.js';
+import { labelsFile, readLabels, readRulesPages } from '../labels.js';
 import { corpusPages, oneNotePages, titleKey, walkFiles } from '../pages.js';
 import { defineSuite, type BenchContext, type Metrics, type Tier, type World } from '../suite.js';
 import { freshUniverse } from './seeding.js';
@@ -293,6 +294,7 @@ async function notebookExports(tier: Tier): Promise<Export[]> {
 	if (!page || !s1 || !s2) throw new Error('the notebook holds no three .one files');
 
 	const labels = readLabels('onenote-luca');
+	const rulesPages = new Set(readRulesPages('onenote-luca').map(titleKey));
 	const reference = await corpusPages('onenote-luca');
 	/** The labelled pages of these titles, a repeated title taking its pages in turn. */
 	const pagesOf = (titles: readonly string[]) => {
@@ -332,7 +334,7 @@ async function notebookExports(tier: Tier): Promise<Export[]> {
 				reader,
 				documents,
 				pages: pages.size,
-				gold: labels && goldFromLabels(labels, pages),
+				gold: labels && { ...goldFromLabels(labels, pages), rulesPages },
 				scope
 			}
 		];
@@ -769,6 +771,15 @@ async function score(ctx: BenchContext, one: Export, state: State): Promise<Metr
 	};
 	if (!matched || !one.gold) return measured;
 	const relations = scoreRelations(canon.relations, one.gold);
+	const titles = Map.groupBy(
+		(await proposalsOf(ctx.db, state.jobId!)).filter((p) => p.name && p.evidence.sourceRef),
+		(p) => p.name!
+	);
+	const sources = canon.entries.map((entry) =>
+		(titles.get(entry.name) ?? []).map((p) =>
+			titleKey(withoutExtension(path.basename(p.evidence.sourceRef!.path)))
+		)
+	);
 	return {
 		...measured,
 		missed: matched.missed,
@@ -785,6 +796,7 @@ async function score(ctx: BenchContext, one: Export, state: State): Promise<Metr
 		...present({
 			recall: matched.recall,
 			precision: matched.precision,
+			...(one.gold.rulesPages?.size ? withoutRules(matched, sources, one.gold.rulesPages) : {}),
 			kindRight: matched.kindRight,
 			relationRecall: relations.recall,
 			relationPrecision: relations.precision
@@ -1040,6 +1052,10 @@ export const importSuite = defineSuite<Item>({
 		entries: info,
 		missed: info,
 		wrong: info,
+		/** The wrong ones proposed only from pages of rules or price lists, and the precision
+		 * without them: whether those should be entries is not settled. */
+		wrongOnRules: info,
+		precisionOffRules: info,
 		duplicates: info,
 		acceptRefused: info,
 		relationsDropped: info,

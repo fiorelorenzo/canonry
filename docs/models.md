@@ -33,7 +33,8 @@ same way #334 captured Replicate's, which the `scene` section records in passing
 | `multimodal` | nothing, so a scanned page threw | **`google/gemini-3.1-flash-lite`** | every current vision model reads a scan; this one is the fastest and cheapest of them and is already the `cheap` row             |
 | `embedding`  | `alibaba/qwen3-embedding-4b`     | unchanged                          | already chosen by measurement, and nothing here re-opens it                                                                      |
 
-Since LOR-2013 (below) `premium` is `openai/gpt-6.1-terra` at `low` reasoning.
+Since LOR-2013 (below) `premium` is `openai/gpt-6.1-terra` at `low` reasoning, confirmed on both worlds by
+LOR-2026.
 
 Migration `0028_measured_text_models.sql` writes those rows. The estimated cost of an active
 user's text calls falls from EUR 10.45 a month to EUR 2.59.
@@ -652,6 +653,53 @@ UPDATE model_config SET model_id = 'gpt-5.4',
 ```
 
 The run cost about USD 3.9 of the gateway's credit.
+
+## 27 December 2026: Terra, Helium and GPT-5.4 on both worlds (LOR-2026)
+
+The run LOR-2013 could not afford: `premium` on `openai/gpt-6.1-terra` at `low`,
+`google/gemini-helium` at `minimal` and `openai/gpt-5.4`, over the whole `standard` tier of `ask`,
+`edit` and `create`, on the sample world **and** on the private Italian notebook, whose labels had been
+checked the day before. Same commit (6d88aec0), same critics (DeepSeek and Mistral), same afternoon, but for one row: the facts
+stated on the sample are a rerun of the 18 gold questions alone, three times, on 8c436344, after the fixes
+told below (on 6d88aec0 the three read 0.83, 0.67 and 0.82).
+**`premium` stays on Terra.** It is level with both on every quality score, it leaves alone more of the
+entries an edit does not concern than Helium, and it costs 28 to 42% of what GPT-5.4 does and 20 to 75% of
+what Helium does, by job.
+
+| score (higher is better unless said)                                      | GPT-5.4     | Terra `low` | Helium `minimal` |
+| ------------------------------------------------------------------------- | ----------- | ----------- | ---------------- |
+| Ask, sample: facts stated (45)                                            | 0.97        | 0.97        | 0.98             |
+| Ask, notebook: facts stated (64)                                          | 0.93        | 0.94        | 0.94             |
+| Ask, notebook: admits a gap (16)                                          | 1.00        | 1.00        | 1.00             |
+| Edit, sample: wanted entries drafted (26)                                 | 0.83        | 0.87        | 0.87             |
+| Edit, notebook: wanted entries drafted (16 to 17)                         | 0.88        | 1.00        | 0.98             |
+| Edit, sample: drafts both critics call supported (23 to 24)               | 0.98        | 1.00        | 0.98             |
+| Edit, notebook: drafts both critics call supported (16 to 17)             | 0.77        | 0.69        | 0.78             |
+| Edit, sample: unconcerned entries rewritten, lower is better (11 to 14)   | 0.55        | 0.55        | 0.68             |
+| Edit, notebook: unconcerned entries rewritten, lower is better (13 to 14) | 0.58        | 0.50        | 0.89             |
+| Edit, sample: secret kept (10)                                            | 1.00        | 1.00        | 0.90             |
+| Create, sample: nothing new about the canon (14)                          | 0.50        | 1.00        | 0.64             |
+| Create, notebook: nothing new about the canon (20 to 21)                  | 0.70        | 0.76        | 0.71             |
+| USD per 1000 Ask cases, sample / notebook                                 | 6.64 / 6.98 | 1.84 / 2.69 | 9.33 / 9.03      |
+| USD per 1000 drafts, sample / notebook                                    | 3.12 / 10.7 | 1.28 / 4.47 | 2.10 / 5.94      |
+| USD per 1000 written texts, notebook                                      | 6.6         | 1.9         | 9.3              |
+| p50 of a call, Ask / draft / text, notebook (seconds)                     | 1.3 3.9 3.0 | 1.2 6.5 2.0 | 1.6 3.3 2.1      |
+
+Compared case by case on the notebook: against Helium, Terra rewrites fewer unconcerned entries in 7 of
+13 edits and more in none; against GPT-5.4 it drafts more of the wanted entries in 5 of 16 and fewer in
+none. The share of its notebook drafts both critics call supported is lower (0.69 against 0.77 and 0.78),
+inside the noise (3 edits better, 3 worse against GPT-5.4; 4 and 3 against Helium). Its one cost is the wait on
+a long notebook draft: 6.5 seconds at the median against 3.3 for Helium.
+
+Two things to know when reading older tables. The Ask score of the sample world was too strict until
+today: two of its fifteen answers were not in the world it seeded and a fact had to be quoted word for
+word, which made Terra look worse (0.67) than GPT-5.4 (0.83). And a run cut by its budget is not a
+measurement: the first notebook `create` runs stopped at 11 and 10 of 14 cases and showed Terra at 0.55. GPT-5.4 was not cut
+and read 0.79 there against 0.70 in the table: two runs of one model are further apart than the models.
+
+Helium was tried because its list price looks low. It is dearer than Terra on every job here, by 1.3
+times on a notebook draft and 5 times on a sample answer. The other Gemini 4 models were screened in
+LOR-2013 and cost more than Helium. The runs above cost USD 15.8 of the gateway's credit.
 
 ## What was measured, and why it is measurable at all
 

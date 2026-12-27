@@ -35,6 +35,8 @@ export interface Gold {
 	checkedShare: number;
 	/** Passages only the GM may see, and who they are about. */
 	secrets?: Array<{ quote: string; about: string[] }>;
+	/** The titles (`titleKey`) of the pages that are mostly rules or price lists. */
+	rulesPages?: ReadonlySet<string>;
 }
 
 export interface FoundEntry {
@@ -134,6 +136,25 @@ export function scoreEntries(found: readonly FoundEntry[], gold: readonly GoldEn
 		precision: found.length === 0 ? null : right / found.length,
 		kindRight: right === 0 ? null : kinds / right,
 		matched
+	};
+}
+
+/** The precision with the wrong entries that come only from rules pages left out, and how many
+ * they are. `sources` gives the titles an entry was proposed from, by its position. */
+export function withoutRules(
+	score: EntryScore,
+	sources: readonly (readonly string[])[],
+	rulesPages: ReadonlySet<string>
+): { wrongOnRules: number; precisionOffRules: number | null } {
+	const wrongOnRules = score.matched.filter((entry, at) => {
+		const from = sources[at] ?? [];
+		const wrong = !entry || entry.need === 'must_not';
+		return wrong && from.length > 0 && from.every((title) => rulesPages.has(title));
+	}).length;
+	const judged = score.matched.length - wrongOnRules;
+	return {
+		wrongOnRules,
+		precisionOffRules: judged === 0 ? null : (score.matched.length - score.wrong) / judged
 	};
 }
 

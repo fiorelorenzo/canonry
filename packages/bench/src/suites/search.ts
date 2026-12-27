@@ -25,7 +25,7 @@ import { sourcesFromHits } from '@canonry/tools';
 import { ASK_QUESTIONS } from '../corpus/gold.js';
 import { seedWorld } from '../corpus/seed.js';
 import { ABSENT, DESCRIPTIONS, HELD_OUT } from '../corpus/table-queries.js';
-import { worldV1 } from '../corpus/valdoria-reach.js';
+import { worldV2 } from '../corpus/valdoria-reach.js';
 import { benchEmbedder, benchReranker } from '../embedder.js';
 import { indexCorpus } from '../index-corpus.js';
 import { indexVault } from '../index-vault.js';
@@ -177,13 +177,13 @@ export const searchSuite = defineSuite<Item>({
 	},
 	digest: (world) =>
 		createHash('sha256')
-			.update(world.id === 'luca' ? questionSources() : JSON.stringify([ITEMS, worldV1]))
+			.update(world.id === 'luca' ? questionSources() : JSON.stringify([ITEMS, worldV2]))
 			.digest('hex'),
 	cases: (_tier, world) => (world.id === 'luca' ? realItems() : ITEMS),
 	async prepare(ctx, world) {
 		if (world.id === 'luca') return realSearch(ctx, world);
 		const universeId = await freshUniverse(ctx, `bench-search-${world.id}`, 'Valdoria Reach');
-		const seeded = await seedWorld(ctx.db, universeId, worldV1);
+		const seeded = await seedWorld(ctx.db, universeId, worldV2);
 		const embedding = await resolveModel(ctx.db, 'embedding');
 		const { embeddingModel } = await resolveOwnCanon(ctx.db, universeId, embedding);
 		await indexCorpus(ctx.db, universeId);

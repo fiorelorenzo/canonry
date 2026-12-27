@@ -5,6 +5,7 @@ import {
 	goldFromLabels,
 	scoreEntries,
 	scoreRelations,
+	withoutRules,
 	type FoundEntry,
 	type Gold
 } from './import-score.js';
@@ -51,6 +52,21 @@ describe('scoreEntries', () => {
 		);
 		expect(score).toMatchObject({ found: 1, missed: 1, wrong: 3, recall: 0.5, precision: 0.4 });
 		expect(score.kindRight).toBe(0.5);
+	});
+});
+
+describe('withoutRules', () => {
+	it('leaves out only the wrong entries whose every source is a rules page', () => {
+		const score = scoreEntries(
+			[found('Ada Neri'), found('Backpack'), found('House rules'), found('Nobody'), found('Torch')],
+			gold.entries
+		);
+		const rules = new Set(['prices']);
+		const sources = [['prices'], ['prices'], ['prices', 'prices'], ['prices', 'town'], []];
+		expect(withoutRules(score, sources, rules)).toEqual({
+			wrongOnRules: 2,
+			precisionOffRules: 1 / 3
+		});
 	});
 });
 
