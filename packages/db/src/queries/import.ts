@@ -241,6 +241,8 @@ export interface ResumeImportJobInput {
 	locale: string;
 	/** As quoted to them. */
 	reading: 'model' | 'rules';
+	/** What the documents count as, with what this Continue leaves waiting (LOR-2077). */
+	documentPages?: Record<string, ImportDocumentPages>;
 }
 
 /** SPEC.md §6.7's "asks whether to continue": puts a job that stopped at its credit ceiling back
@@ -278,6 +280,7 @@ export async function resumeImportJob(
 				runBy: input.runBy,
 				locale: input.locale,
 				reading: input.reading,
+				...(input.documentPages ? { documentPages: input.documentPages } : {}),
 				leaseHolder: null,
 				leaseExpiresAt: null,
 				restarts: 0
@@ -2205,13 +2208,55 @@ export async function importJobsAhead(
 }
 
 /** Keeps what a job's documents count as, for one that did not get it at admission or whose
- * unchanged file was read after all. */
+ * unchanged file was read after all. `whileStopped` writes only to a job that is still to be
+ * continued, so that a second press does not overwrite what the first one started. */
 export async function setImportDocumentPages(
 	db: Db,
 	jobId: string,
-	documentPages: Record<string, ImportDocumentPages>
+	documentPages: Record<string, ImportDocumentPages>,
+	{ whileStopped = false } = {}
 ): Promise<void> {
-	await db.update(importJob).set({ documentPages }).where(eq(importJob.id, jobId));
+	await db
+		.update(importJob)
+		.set({ documentPages })
+		.where(
+			and(
+				eq(importJob.id, jobId),
+				whileStopped ? eq(importJob.status, 'stopped_at_ceiling') : undefined
+			)
+		);
+}
+
+/** What the imports of the same world from the same source, asked for after this one, have read
+ * (LOR-2077): the files by the key re-imports know them by, or by path where the run kept no
+ * key. Null when there is no later import. */
+export async function laterImportReads(
+	db: Db,
+	job: Pick<ImportJobRow, 'id' | 'universeId' | 'sourceType' | 'createdAt'>
+): Promise<Set<string> | null> {
+	const later = await db
+		.select({ checkpoint: importJob.checkpoint })
+		.from(importJob)
+		.where(
+			and(
+				eq(importJob.universeId, job.universeId),
+				eq(importJob.sourceType, job.sourceType),
+				ne(importJob.id, job.id),
+				gt(importJob.createdAt, job.createdAt)
+			)
+		);
+	if (later.length === 0) return null;
+	const read = new Set<string>();
+	for (const { checkpoint } of later) {
+		const { documents } = checkpoint as {
+			documents?: Record<string, { status: string; key?: string; path?: string }>;
+		};
+		for (const { status, key, path } of Object.values(documents ?? {})) {
+			const name = key ?? path;
+			if (name && (status === 'finished' || status === 'skipped_unchanged')) read.add(name);
+		}
+	}
+	return read;
 }
 
 /** What one job's charges are keyed by: one per document, however many runs read it. */

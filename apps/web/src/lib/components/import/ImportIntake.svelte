@@ -17,6 +17,7 @@
 	import { Label } from '#lib/components/ui/label/index.ts';
 	import { Notice } from '#lib/components/ui/notice/index.ts';
 	import PlaybookSelect from '#lib/components/onboarding/PlaybookSelect.svelte';
+	import ImportShortfall from './ImportShortfall.svelte';
 	import { MAX_IMPORT_UPLOAD_BYTES, MAX_IMPORT_UPLOAD_MB } from '#lib/upload-limits.ts';
 	import type { ImportPreview } from '#lib/server/import-flow.ts';
 	import { refusalToKeep } from './refusal-to-keep.ts';
@@ -52,6 +53,10 @@
 	const shown = $derived(dropped ? null : preview);
 	// The pages the quoted credits pay for.
 	const paid = $derived(shown && shown.estimatedCredits > 0 ? shown.pages - shown.freePages : 0);
+
+	// What can be read now of an import that costs more than there is (LOR-2077).
+	const part = $derived(shown?.short?.part ?? null);
+	const credits = (value: number) => t.upload.estimate.estimatedCredits(value);
 
 	let submitting = $state(false);
 	let dragging = $state(false);
@@ -261,27 +266,47 @@
 				<Notice tone="info">{t.upload.rulesOnly}</Notice>
 			{/if}
 
+			{#if shown.short}
+				<ImportShortfall
+					{locale}
+					short={shown.short}
+					lead={t.upload.short.over(
+						credits(shown.estimatedCredits),
+						credits(shown.short.creditsLeft)
+					)}
+					pages={shown.pages}
+				/>
+			{/if}
+
 			<form method="POST" action="?{query}/start" class="grid gap-3" use:enhance={submit}>
 				<input type="hidden" name="tempId" value={shown.tempId} />
 				<input type="hidden" name="playbookId" value={shown.playbookId} />
 				<input type="hidden" name="fileName" value={shown.fileName} />
 				<input type="hidden" name="fileBytes" value={shown.fileBytes} />
-				<input type="hidden" name="quoted" value={shown.estimatedCredits} />
+				<input type="hidden" name="quoted" value={part ? part.credits : shown.estimatedCredits} />
+				{#if part}
+					<input type="hidden" name="partial" value="1" />
+					<input type="hidden" name="pages" value={part.pages} />
+				{/if}
 				{@render startFields?.(shown)}
 				<Button
 					type="submit"
 					class="justify-self-start"
-					disabled={shown.blocked !== null}
+					disabled={shown.blocked !== null || (shown.short !== null && !part)}
 					busy={submitting}
 					busyLabel={t.upload.estimate.starting}
 				>
-					{shown.blocked
-						? t.upload.estimate.start
-						: shown.estimatedCredits === 0
-							? t.upload.estimate.startFree
-							: t.upload.estimate.startFor(
-									t.upload.estimate.estimatedCredits(shown.estimatedCredits)
-								)}
+					{#if part}
+						{part.credits === 0
+							? t.upload.short.readFree(part.pages)
+							: t.upload.short.read(part.pages, credits(part.credits))}
+					{:else}
+						{shown.blocked || shown.short
+							? t.upload.estimate.start
+							: shown.estimatedCredits === 0
+								? t.upload.estimate.startFree
+								: t.upload.estimate.startFor(credits(shown.estimatedCredits))}
+					{/if}
 				</Button>
 				<p class="text-meta text-muted">{t.upload.estimate.consent}</p>
 			</form>

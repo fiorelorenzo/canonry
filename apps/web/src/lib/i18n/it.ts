@@ -1776,6 +1776,8 @@ export const it: Messages = {
 				'L’importazione si è fermata prima della fine. Quello che ha proposto resta: decidilo prima di riavviarla, così niente viene proposto due volte.',
 			noCredits:
 				'I tuoi crediti non bastano più per questa importazione, che quindi non è andata avanti. Quello che ha letto resta: continuala quando i crediti coprono il resto.',
+			waiting: (documents, pages) =>
+				`Da leggere: ${documents} document${documents === 1 ? 'o' : 'i'}, ${pages} pagin${pages === 1 ? 'a' : 'e'}. Quello che ha letto resta: continua l’import quando i crediti ne coprono di più.`,
 			unchanged: (documents) =>
 				documents === 1
 					? "Nulla di cambiato: l'unico documento corrisponde a ciò che era già stato importato."
@@ -1794,6 +1796,14 @@ export const it: Messages = {
 				count === 1
 					? `${path} è lunga: la parte finale non è stata guardata per ciò che dice di altre voci`
 					: `${count} pagine sono lunghe, tra cui ${path}: la loro parte finale non è stata guardata per ciò che dicono di altre voci`,
+			readSince: (path, count) =>
+				count === 1
+					? `1 documento non è stato letto, perché un import successivo lo aveva già letto: ${path}`
+					: `${count} documenti non sono stati letti, perché un import successivo li aveva già letti, il primo è ${path}`,
+			passedOver: (path, count) =>
+				count === 1
+					? `1 documento non è stato letto, perché non rientra nel tuo piano: ${path}`
+					: `${count} documenti non sono stati letti, perché non rientrano nel tuo piano, il primo è ${path}`,
 			crowdedPages: (path, count) =>
 				count === 1
 					? `${path} nomina molte voci: di ciò che ne dice sono state guardate solo quelle che nomina di più`
@@ -1968,6 +1978,8 @@ export const it: Messages = {
 			errors: {
 				costWentUp: (credits) =>
 					`Questa importazione ora costa ${credits}, più di quanto diceva il pulsante, quindi non è partito niente. Premi di nuovo Avvia per accettare.`,
+				fewerPages: (pages) =>
+					`Ora si ${pages === 1 ? 'può leggere solo 1 pagina' : `possono leggere solo ${pages} pagine`}, meno di quante diceva il pulsante, quindi non è partito niente. Premi di nuovo per accettare.`,
 				chooseFile: 'Scegli un file da caricare.',
 				tooLarge: (maxMegabytes) =>
 					`Il file supera il limite di ${maxMegabytes} MB per un’importazione. Dividi l’esportazione o lascia fuori gli allegati più pesanti.`,
@@ -2006,6 +2018,22 @@ export const it: Messages = {
 					insufficientCredits: 'Import rifiutato: i crediti non bastano per il suo costo.'
 				}
 			},
+			short: {
+				over: (cost, left) => `Leggere tutto costa ${cost}; hai a disposizione ${left}.`,
+				canRead: (pages, total) =>
+					`Ora ${pages === 1 ? 'si può leggere 1 pagina' : `si possono leggere ${pages} pagine`} su ${total}.`,
+				waits: (pages, documents) =>
+					`In attesa, finché non continui l’import: ${pages} pagin${pages === 1 ? 'a' : 'e'}, in ${documents} document${documents === 1 ? 'o' : 'i'}.`,
+				passed: (names, count, more) =>
+					count === 1
+						? `${names} non rientra nel tuo piano: da solo richiede più crediti di quanti il piano ne dia in un mese, quindi non viene letto.`
+						: `${count} documenti non rientrano nel tuo piano: ciascuno da solo richiede più crediti di quanti il piano ne dia in un mese, quindi non vengono letti: ${names}${more > 0 ? ` e altri ${more}` : ''}.`,
+				rest: (credits) => `Leggere quello che aspetta costa ${credits} in più.`,
+				none: 'Quello che hai non copre nemmeno il primo documento, quindi ora non si può leggere niente.',
+				restarts: (date) => `I crediti inclusi ripartono il ${date}.`,
+				read: (pages, credits) => `Leggi ${pages} pagin${pages === 1 ? 'a' : 'e'}, ${credits}`,
+				readFree: (pages) => `Leggi ${pages} pagin${pages === 1 ? 'a' : 'e'}, senza crediti`
+			},
 			sizeLimit: (maxMegabytes) => `Fino a ${maxMegabytes} MB.`,
 			dropzone: {
 				heading: 'Trascina qui la tua esportazione',
@@ -2028,6 +2056,7 @@ export const it: Messages = {
 			headingTerminal: {
 				finished: 'Import completato',
 				stoppedAtCeiling: 'Import in pausa al tetto di credito',
+				waiting: 'Import in pausa: ci sono pagine in attesa',
 				switchedOff: 'Import in pausa: la generazione è stata disattivata',
 				cancelled: 'Import annullato',
 				failed: 'Import non riuscito'
@@ -2060,6 +2089,8 @@ export const it: Messages = {
 			cancelConfirm: 'Ferma l’import',
 			keepGoing: 'Lascia andare',
 			resumeFor: (credits) => `Continua, ${credits}`,
+			left: (pages, cost, left) =>
+				`Ancora da leggere: ${pages} pagin${pages === 1 ? 'a' : 'e'}, ${cost} in tutto; hai a disposizione ${left}.`,
 			resumeFree: 'Continua, senza crediti',
 			resuming: 'Riprendo…',
 			startAgain: 'Ricomincia l’import',
@@ -2073,6 +2104,8 @@ export const it: Messages = {
 				notResumable: 'Questo import non si può riprendere.',
 				fileGone: 'Il file caricato non si legge più. Ricomincia l’import con quello.',
 				noCredits: 'Non hai abbastanza crediti per continuare questo import.',
+				fewerPages: (pages) =>
+					`Ora si ${pages === 1 ? 'può leggere solo 1 pagina' : `possono leggere solo ${pages} pagine`}, meno di quante diceva il pulsante, quindi non è partito niente. Premi di nuovo per accettare.`,
 				costWentUp: (credits) =>
 					`Continuare ora costa ${credits}, più di quanto diceva il pulsante, quindi non è partito niente. Premi di nuovo Continua per accettare.`,
 				jobNotFound: 'Nessun import di questo tipo.',

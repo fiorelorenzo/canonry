@@ -114,7 +114,11 @@ export async function countImportDocuments(
 		const file = input.known?.[doc.id] ?? (await readFileForImport(input.sources, doc.sourcePath));
 		files[doc.id] = file;
 		const unchanged = lookUp ? (await lookUp(doc, file)).unchanged : false;
-		const counted = { pages: file.pages, ...(file.scan ? { scan: file.scan } : {}) };
+		const counted = {
+			pages: file.pages,
+			path: doc.sourcePath,
+			...(file.scan ? { scan: file.scan } : {})
+		};
 		documentPages[doc.id] = unchanged ? { ...counted, unchanged } : counted;
 	}
 	return { documentPages, files };

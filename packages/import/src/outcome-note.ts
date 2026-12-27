@@ -73,6 +73,8 @@ export type OutcomeNotePayload = (
 	| { kind: 'interrupted' }
 	/** A queued job whose turn came with fewer credits left than it was quoted. */
 	| { kind: 'no_credits' }
+	/** LOR-2077: an import read in part, what the credits covered. */
+	| { kind: 'waiting'; documents: number; pages: number }
 	| { kind: 'offender'; offender: OutcomeNoteOffender }
 ) & {
 	v: 1;
@@ -88,6 +90,10 @@ export type OutcomeNotePayload = (
 	cutPages?: OutcomeNoteLeftOut;
 	/** Pages naming more entries than one page is asked about. */
 	crowdedPages?: OutcomeNoteLeftOut;
+	/** Documents a later import of the world had already read (LOR-2077). */
+	readSince?: OutcomeNoteLeftOut;
+	/** Documents that alone take more than the plan gives in a month (LOR-2077). */
+	passedOver?: OutcomeNoteLeftOut;
 };
 
 export type ParsedOutcomeNote = OutcomeNotePayload | { kind: 'legacy'; text: string } | null;

@@ -101,10 +101,14 @@ import {
 	entitiesByIdentity,
 	entityUpdateTargetsByIds,
 	freeImportPagesLeft,
+	getBalance,
+	getSubscriptionPlan,
+	FREE_PLAN_SUBSCRIPTION_CREDITS,
 	importChargeKey,
 	paidImportDocuments,
 	importJobsAhead,
 	setImportDocumentPages,
+	laterImportReads,
 	chargeImportDocument,
 	relationEndpointTypesByIds,
 	foldEntitySightingIntoPendingProposal,
@@ -297,6 +301,27 @@ export interface ImportQuote {
 	credits: number;
 }
 
+/** What `userId` can count on for a job that holds nothing yet: the free imported pages left
+ * once the jobs ahead of it take theirs, and the pages those will pay for. */
+async function afterJobsAhead(
+	db: Db,
+	userId: string,
+	job?: Pick<ImportJobRow, 'id' | 'createdAt'>
+) {
+	let free = await freeImportPagesLeft(db, userId, job?.id);
+	let paidAhead = 0;
+	for (const ahead of await importJobsAhead(db, userId, job?.createdAt)) {
+		if (ahead.id === job?.id) continue;
+		const pages = await importPagesToPay(db, ahead);
+		const freed = Math.min(pages, Math.max(0, free));
+		free -= freed;
+		paidAhead += pages - freed;
+	}
+	return { free: Math.max(0, free), paidAhead };
+}
+
+const roundCredits = (credits: number) => Math.round(credits * 10_000) / 10_000;
+
 /**
  * LOR-2027: what reading `pages` pages takes from `userId`, which is what the GM reads, what
  * the balance is checked against and what the run charges: the price of `import.document` for
@@ -313,34 +338,147 @@ export async function quoteImport(
 	const nothing = { pages, freePages: 0, pagePrice, credits: 0 };
 	if (pages === 0 || pagePrice === 0) return nothing;
 	if ((await importCredits(db, input.userId, pagePrice)) === 0) return nothing;
-	let free = await freeImportPagesLeft(db, input.userId, job?.id);
-	for (const ahead of await importJobsAhead(db, input.userId, job?.createdAt)) {
-		if (free <= 0) break;
-		if (ahead.id !== job?.id) free -= await importPagesToPay(db, ahead);
-	}
-	const freePages = Math.min(pages, Math.max(0, free));
-	const credits = Math.round((pages - freePages) * pagePrice * 10_000) / 10_000;
+	const { free } = await afterJobsAhead(db, input.userId, job);
+	const freePages = Math.min(pages, free);
+	const credits = roundCredits((pages - freePages) * pagePrice);
 	return { pages, freePages, pagePrice, credits };
 }
 
-/** The pages of a job still to be charged: those of the documents not read, skipped as
- * unchanged or already charged by an earlier run. Counted from the rows, without reading the
- * upload. A job from before pages were counted has one page a document. */
-export async function importPagesToPay(db: Db, job: ImportJobRow): Promise<number> {
+/** LOR-2077: how much of an import the free pages and the balance cover now. */
+export interface ImportCover {
+	/** The documents that wait: the first that does not fit and every one after it. */
+	waiting: string[];
+	waitingPages: number;
+	/** What reading the waiting ones takes, after `now`. */
+	waitingCredits: number;
+	/** The documents that alone take more than the plan gives in a month, neither read nor
+	 * waited for. */
+	passed: string[];
+	/** What reading all of them takes. */
+	all: ImportQuote;
+	/** What reading the ones that fit takes: `all` when none waits. */
+	now: ImportQuote;
+	/** The credits there are for it: the balance less what is held for other work and what the
+	 * imports ahead of it will take. */
+	creditsLeft: number;
+}
+
+/**
+ * Takes the documents in the order they are read until the next one does not fit, never a part
+ * of one. One that does not fit and would not even if the month turned now is passed over, so
+ * that it does not hold back the ones after it.
+ */
+export async function coverImport(
+	db: Db,
+	input: {
+		userId: string;
+		documents: { id: string; pages: number }[];
+		job?: Pick<ImportJobRow, 'id' | 'createdAt'>;
+	}
+): Promise<ImportCover> {
+	const { userId, documents, job } = input;
+	const total = documents.reduce((sum, document) => sum + document.pages, 0);
+	const all = await quoteImport(db, { userId, pages: total, ...(job ? { job } : {}) });
+	const whole = { waiting: [], waitingPages: 0, waitingCredits: 0, passed: [], all, now: all };
+	if (all.credits === 0) return { ...whole, creditsLeft: 0 };
+	const { paidAhead } = await afterJobsAhead(db, userId, job);
+	const available = await availableCredits(db, userId, job?.id);
+	const creditsLeft = Math.max(0, roundCredits(available - paidAhead * all.pagePrice));
+	const reach = all.freePages + Math.floor(creditsLeft / all.pagePrice + 1e-9);
+	if (total <= reach) return { ...whole, creditsLeft };
+	const { plan } = await getBalance(db, userId);
+	const monthly =
+		getSubscriptionPlan(plan)?.subscriptionCreditsPerPeriod ?? FREE_PLAN_SUBSCRIPTION_CREDITS;
+	const monthPages = Math.floor(monthly / all.pagePrice + 1e-9);
+	let pages = 0;
+	let waitingPages = 0;
+	const waiting: string[] = [];
+	const passed: string[] = [];
+	for (const document of documents) {
+		if (waiting.length === 0 && pages + document.pages <= reach) {
+			pages += document.pages;
+		} else if (document.pages > Math.max(0, all.freePages - pages) + monthPages) {
+			passed.push(document.id);
+		} else {
+			waiting.push(document.id);
+			waitingPages += document.pages;
+		}
+	}
+	const freePages = Math.min(pages, all.freePages);
+	const credits = roundCredits((pages - freePages) * all.pagePrice);
+	const freeAfter = all.freePages - freePages;
+	return {
+		waiting,
+		waitingPages,
+		waitingCredits: roundCredits(Math.max(0, waitingPages - freeAfter) * all.pagePrice),
+		passed,
+		all,
+		now: { pages, freePages, pagePrice: all.pagePrice, credits },
+		creditsLeft
+	};
+}
+
+/** The documents of a job no run has finished, skipped as unchanged or charged. */
+async function documentsNotSettled(db: Db, job: ImportJobRow) {
 	const done = new Set(
 		Object.entries(readCheckpoint(job.checkpoint).documents)
 			.filter(([, { status }]) => status === 'finished' || status === 'skipped_unchanged')
 			.map(([id]) => id)
 	);
 	const paid = await paidImportDocuments(db, job);
-	const counted = Object.entries(job.documentPages);
-	if (counted.length === 0) {
-		return Math.max(0, job.documentCount - new Set([...done, ...paid]).size);
+	return (id: string) => !done.has(id) && !paid.has(id);
+}
+
+/** A document's id is `doc-<n>`, counted in the order they are read (documents.ts). */
+const documentNumber = (id: string) => Number(id.slice(id.indexOf('-') + 1));
+
+/** The documents of a job still to be charged, in the order they are read, those waiting or
+ * passed over included. Counted from the rows, without reading the upload. */
+export async function importDocumentsToPay(db: Db, job: ImportJobRow) {
+	const open = await documentsNotSettled(db, job);
+	return Object.entries(job.documentPages)
+		.filter(([id, { unchanged }]) => !unchanged && open(id))
+		.map(([id, { pages, path, waits, passed }]) => ({
+			id,
+			pages,
+			path,
+			/** Whether the job as it stands reads it. */
+			held: waits === true || passed === true
+		}))
+		.sort((a, b) => documentNumber(a.id) - documentNumber(b.id));
+}
+
+/** The pages the job will be charged for as it stands: those of `importDocumentsToPay` it
+ * reads. A job from before pages were counted has one page a document. */
+export async function importPagesToPay(db: Db, job: ImportJobRow): Promise<number> {
+	if (Object.keys(job.documentPages).length === 0) {
+		const open = await documentsNotSettled(db, job);
+		let pages = 0;
+		for (let n = 1; n <= job.documentCount; n += 1) if (open(`doc-${n}`)) pages += 1;
+		return pages;
 	}
-	return counted.reduce(
-		(sum, [id, { pages, unchanged }]) =>
-			unchanged || done.has(id) || paid.has(id) ? sum : sum + pages,
+	return (await importDocumentsToPay(db, job)).reduce(
+		(sum, document) => (document.held ? sum : sum + document.pages),
 		0
+	);
+}
+
+/** `documentPages` with these left waiting and passed over, and no other. */
+export function withUnread(
+	documentPages: Record<string, ImportDocumentPages>,
+	{ waiting, passed }: Pick<ImportCover, 'waiting' | 'passed'>
+): Record<string, ImportDocumentPages> {
+	const waits = new Set(waiting);
+	const over = new Set(passed);
+	return Object.fromEntries(
+		Object.entries(documentPages).map(([id, { waits: _, passed: __, ...counted }]) => [
+			id,
+			waits.has(id)
+				? { ...counted, waits: true }
+				: over.has(id)
+					? { ...counted, passed: true }
+					: counted
+		])
 	);
 }
 
@@ -693,19 +831,41 @@ function classifyOffenderDetail(detail: string): Omit<OutcomeNoteOffender, 'path
  * an absent key rather than an `undefined` one (`exactOptionalPropertyTypes`). */
 type OutcomeNoteSuffixes = Pick<
 	OutcomeNotePayload,
-	'lossy' | 'skippedImages' | 'embeds' | 'tooLong' | 'cutPages' | 'crowdedPages'
+	| 'lossy'
+	| 'skippedImages'
+	| 'embeds'
+	| 'tooLong'
+	| 'cutPages'
+	| 'crowdedPages'
+	| 'readSince'
+	| 'passedOver'
 >;
 
-/** Something a document holds that a parser did not propose (`left_out`), or a page not wholly
- * looked at for what it says of other entries: too long (`cut`), or naming too many (`crowded`). */
+/** Something a document holds that a parser did not propose (`left_out`), a page not wholly
+ * looked at for what it says of other entries, too long (`cut`) or naming too many (`crowded`),
+ * or a document not read: a later import had (`read_since`), or it does not fit the plan
+ * (`passed_over`). */
 interface LeftOut {
-	reason: 'embed' | 'too_long' | 'cut' | 'crowded';
+	reason: 'embed' | 'too_long' | 'cut' | 'crowded' | 'read_since' | 'passed_over';
 	path: string;
 }
 
-function leftOutSuffix(leftOut: LeftOut[], reason: LeftOut['reason']) {
-	const found = leftOut.filter((item) => item.reason === reason);
-	return found[0] ? { path: found[0].path, count: found.length } : null;
+function leftOutSuffixes(leftOut: LeftOut[]): OutcomeNoteSuffixes {
+	const suffixes: OutcomeNoteSuffixes = {};
+	const keys = {
+		embed: 'embeds',
+		too_long: 'tooLong',
+		cut: 'cutPages',
+		crowded: 'crowdedPages',
+		read_since: 'readSince',
+		passed_over: 'passedOver'
+	} as const;
+	for (const { reason, path } of leftOut) {
+		const found = suffixes[keys[reason]];
+		if (found) found.count += 1;
+		else suffixes[keys[reason]] = { path, count: 1 };
+	}
+	return suffixes;
 }
 
 /** issue #177, guardrail 7 ("the product says what did not add up, it never
@@ -743,10 +903,6 @@ function buildOutcomeNote(
 	// finishes, so the `finished` branch is exactly the one that has to say so.
 	const skipped = outcomes.flatMap((outcome) => outcome.skippedImages);
 	const [firstSkip] = skipped;
-	const embeds = leftOutSuffix(leftOut, 'embed');
-	const tooLong = leftOutSuffix(leftOut, 'too_long');
-	const cutPages = leftOutSuffix(leftOut, 'cut');
-	const crowdedPages = leftOutSuffix(leftOut, 'crowded');
 	const suffixes: OutcomeNoteSuffixes = {
 		...(lossyPayload ? { lossy: lossyPayload } : {}),
 		...(firstSkip
@@ -754,10 +910,7 @@ function buildOutcomeNote(
 					skippedImages: { path: firstSkip.path, format: firstSkip.format, count: skipped.length }
 				}
 			: {}),
-		...(embeds ? { embeds } : {}),
-		...(tooLong ? { tooLong } : {}),
-		...(cutPages ? { cutPages } : {}),
-		...(crowdedPages ? { crowdedPages } : {})
+		...leftOutSuffixes(leftOut)
 	};
 	const note = (payload: Record<string, unknown>) => JSON.stringify({ ...payload, ...suffixes });
 
@@ -841,9 +994,7 @@ export class ImportJobRunner {
 		const pages = params.documents.map((doc) => ({
 			path: doc.sourcePath,
 			key: sourceKey(params.sources, doc.sourcePath),
-			title:
-				params.sources.kanka?.()?.document(doc.sourcePath)?.name ??
-				params.sources.sourceIds?.()?.get(doc.sourcePath)?.name
+			title: titleOf(params, doc.sourcePath)
 		}));
 		/** Once, and only when this job has read something: moves the records made by path to the
 		 * source's own ids, then says which entry each page made. */
@@ -872,6 +1023,24 @@ export class ImportJobRunner {
 		// counted here, once, and keeps it.
 		const counted = { ...jobRow.documentPages };
 		let recounted = false;
+		const leftOut: LeftOut[] = [];
+		const readSince = await laterImportReads(db, jobRow);
+		/** A document this run does not hand to the driver, and which cost nothing. */
+		const skip = (doc: JobDocument, detail: string) =>
+			outcomes.push({
+				documentId: doc.id,
+				sourcePath: doc.sourcePath,
+				status: 'skipped_unchanged',
+				entityCount: 0,
+				relationCount: 0,
+				proposalsCreated: 0,
+				droppedRelations: newRelationDropLedger(),
+				truncatedPools: 0,
+				narrowedPools: 0,
+				lostToolCallCount: 0,
+				skippedImages: [],
+				detail
+			});
 		for (const doc of params.documents) {
 			const recorded = checkpoint.documents[doc.id]?.status;
 			// After a restart, a document that stopped short is not read again either: its
@@ -885,6 +1054,22 @@ export class ImportJobRunner {
 				statusesBefore.add(recorded);
 				continue;
 			}
+			// LOR-2077: passed over, it is not read by this job, which does not wait for it.
+			if (counted[doc.id]?.passed) {
+				leftOut.push({ reason: 'passed_over', path: doc.sourcePath });
+				continue;
+			}
+			// A later import holds this file as the GM has it now: reading this older copy would
+			// propose what has since been changed, and charge the page again (LOR-2077).
+			if (
+				readSince?.has(sourceKey(params.sources, doc.sourcePath)) ||
+				readSince?.has(doc.sourcePath)
+			) {
+				skip(doc, 'read by a later import');
+				checkpoint.documents[doc.id] = { status: 'skipped_unchanged', path: doc.sourcePath };
+				leftOut.push({ reason: 'read_since', path: doc.sourcePath });
+				continue;
+			}
 
 			const { pages, scan, fileHash, contentHash, key, existing, unchanged, owed } =
 				await lookUp(doc);
@@ -893,25 +1078,16 @@ export class ImportJobRunner {
 			if (!counted[doc.id] || (!unchanged && counted[doc.id]!.unchanged)) {
 				const before = counted[doc.id];
 				const file = before ?? { pages, scan };
-				counted[doc.id] = { pages: file.pages, ...(file.scan ? { scan: file.scan } : {}) };
+				counted[doc.id] = {
+					pages: file.pages,
+					...(before?.path ? { path: before.path } : {}),
+					...(file.scan ? { scan: file.scan } : {})
+				};
 				recounted = true;
 			}
 			// SPEC.md §6.4: an unchanged file proposes nothing.
 			if (unchanged) {
-				outcomes.push({
-					documentId: doc.id,
-					sourcePath: doc.sourcePath,
-					status: 'skipped_unchanged',
-					entityCount: 0,
-					relationCount: 0,
-					proposalsCreated: 0,
-					droppedRelations: newRelationDropLedger(),
-					truncatedPools: 0,
-					narrowedPools: 0,
-					lostToolCallCount: 0,
-					skippedImages: [],
-					detail: 'unchanged since the last import'
-				});
+				skip(doc, 'unchanged since the last import');
 				// Not `finished`: this document cost nothing, and `estimate.ts` divides a
 				// job's real spend by the documents that did cost something (issue #620).
 				// What an earlier job read and never asked about is asked here, the page not read
@@ -970,7 +1146,7 @@ export class ImportJobRunner {
 						: { v: 1, kind: 'no_documents' };
 			const settled = await settleImportJob(db, params.dbJobId, {
 				status: finalStatus,
-				outcomeNote: JSON.stringify(note),
+				outcomeNote: JSON.stringify({ ...note, ...leftOutSuffixes(leftOut) }),
 				proposalsEmitted: jobRow.proposalsEmitted,
 				...(leaseHolder ? { leaseHolder } : {})
 			});
@@ -1011,12 +1187,17 @@ export class ImportJobRunner {
 			});
 			return hold?.units ?? 0;
 		};
+		// LOR-2077: what a job asked for in part leaves for later is neither held for nor read.
+		const waiting = new Set(
+			documentsToRun.filter((doc) => counted[doc.id]!.waits).map((doc) => doc.id)
+		);
+		for (const id of waiting) unpaid.delete(id);
+		let documents = documentsToRun.filter((doc) => !waiting.has(doc.id));
 		// Nothing is held for an import that runs wholly on the GM's own keys (LOR-1695).
 		const platformPays =
 			userId !== null &&
 			unpaid.size > 0 &&
 			(await importCredits(db, userId, documentPrice.credits)) > 0;
-		let documents = documentsToRun;
 		const covered = platformPays ? await holdUnpaid() : 0;
 		let parallel = PARALLEL_DOCUMENTS;
 		if (platformPays && covered < unpaidPages()) {
@@ -1034,10 +1215,10 @@ export class ImportJobRunner {
 					if (reach < 0) beyond.add(id);
 				}
 				for (const id of beyond) unpaid.delete(id);
-				documents = documentsToRun.filter((doc) => !beyond.has(doc.id));
+				documents = documents.filter((doc) => !beyond.has(doc.id));
 			}
 		}
-		/** Some documents are left unread because the balance does not cover them. */
+		/** Some documents are left unread, waiting or beyond what the balance covers. */
 		const uncovered = documents.length < documentsToRun.length;
 		const job: ImportJob = {
 			id: params.dbJobId,
@@ -1109,7 +1290,6 @@ export class ImportJobRunner {
 		const skippedImagesByDocument = new Map<string, { path: string; format: string }[]>();
 		const modelMsByDocument = new Map<string, number>();
 		const lastModelCallIdByDocument = new Map<string, string>();
-		const leftOut: LeftOut[] = [];
 		let proposalsEmitted = 0;
 		// Guardrail 4: switched off under a model run, nothing new starts. Asked before the first
 		// call, and before every event, which includes materialising a finished document.
@@ -1210,7 +1390,8 @@ export class ImportJobRunner {
 						: 'go';
 				};
 				if (!asksStatements(params)) return;
-				const statements = await proposeStatements(params, checkpoint, mayAsk);
+				const unread = documentsToRun.filter((doc) => !documents.includes(doc));
+				const statements = await proposeStatements(params, checkpoint, unread, mayAsk);
 				proposalsEmitted += statements.filed;
 				statementsOwed = statements.owed;
 				leftOut.push(
@@ -1259,9 +1440,12 @@ export class ImportJobRunner {
 		// Stopped by the switch: paused, so it can be continued, with its own words.
 		// Out of credits, the unread documents have to stay readable: only this status continues.
 		const settledStatus = statusOf(statusesBefore, everyDocumentSettled);
-		// A job with pages still to ask about is left as one the GM can continue.
+		// A job with pages still to ask about is left as one the GM can continue, and so is one
+		// with documents waiting, whatever became of those it read (LOR-2077).
 		const finalStatus =
-			outOfCredits || (statementsOwed && settledStatus === 'finished')
+			outOfCredits ||
+			(statementsOwed && settledStatus === 'finished') ||
+			(waiting.size > 0 && settledStatus === 'failed')
 				? 'stopped_at_ceiling'
 				: settledStatus;
 		const noCredits = outOfCredits || (uncovered && finalStatus === 'stopped_at_ceiling');
@@ -1269,10 +1453,28 @@ export class ImportJobRunner {
 			documents: settledBefore + outcomes.length,
 			proposals: jobRow.proposalsEmitted + proposalsEmitted
 		};
+		/** LOR-2077: every document of a job read in part that is still to be read. */
+		const unreadNote = (): OutcomeNotePayload => {
+			const unread = documentsToRun.filter((doc) => {
+				const status = checkpoint.documents[doc.id]?.status;
+				return status !== 'finished' && status !== 'skipped_unchanged';
+			});
+			const pages = unread.reduce((sum, doc) => sum + counted[doc.id]!.pages, 0);
+			const suffixes = leftOutSuffixes(leftOut);
+			return { v: 1, kind: 'waiting', documents: unread.length, pages, ...suffixes };
+		};
 		const settled = await settleImportJob(db, params.dbJobId, {
 			status: finalStatus,
 			outcomeNote: noCredits
-				? JSON.stringify({ v: 1, kind: 'no_credits' } satisfies OutcomeNotePayload)
+				? JSON.stringify(
+						waiting.size > 0 && !outOfCredits
+							? unreadNote()
+							: ({
+									v: 1,
+									kind: 'no_credits',
+									...leftOutSuffixes(leftOut)
+								} satisfies OutcomeNotePayload)
+					)
 				: buildOutcomeNote(documentsToRun, outcomes, totals, finalStatus, leftOut, switchedOff),
 			// A resumed run adds to what the earlier one left (the row is 0 on a first run).
 			proposalsEmitted: jobRow.proposalsEmitted + proposalsEmitted,
@@ -1303,6 +1505,8 @@ type StatementsGate = 'go' | 'paused' | 'off' | 'cancelled';
 async function proposeStatements(
 	params: RunImportJobParams,
 	checkpoint: CheckpointShape,
+	/** The documents this run leaves unread. */
+	unread: JobDocument[],
 	mayAsk: (pageBegun: boolean) => Promise<StatementsGate>
 ): Promise<{ filed: number; owed: boolean; cut: string[]; crowded: string[] }> {
 	const waiting = params.documents.flatMap((document) => {
@@ -1314,11 +1518,22 @@ async function proposeStatements(
 	const cut: string[] = [];
 	const crowded: string[] = [];
 	let subjects: Subject[] | undefined;
+	// LOR-2077: the titles of the pages not read yet, whose entries are not there to add to.
+	const unreadTitles = unread.flatMap(({ sourcePath }) =>
+		fileNames(sourcePath, undefined, titleOf(params, sourcePath))
+	);
 	for (const { document, read } of waiting) {
 		let outcome: StatementsGate | 'failed' = 'go';
 		try {
 			subjects ??= await statementSubjects(params);
-			const page = await statementsOfPage(params, checkpoint, document, subjects, mayAsk);
+			const page = await statementsOfPage(
+				params,
+				checkpoint,
+				document,
+				subjects,
+				unreadTitles,
+				mayAsk
+			);
 			filed += page.filed;
 			if (page.cut) cut.push(document.sourcePath);
 			if (page.crowded) crowded.push(document.sourcePath);
@@ -1365,13 +1580,14 @@ interface Subject {
 	pages: string[];
 }
 
+/** The title a file's source gives it, where it has one. */
+const titleOf = (params: RunImportJobParams, path: string) =>
+	params.sources.kanka?.()?.document(path)?.name ?? params.sources.sourceIds?.()?.get(path)?.name;
+
 async function statementSubjects(params: RunImportJobParams): Promise<Subject[]> {
-	const kanka = params.sources.kanka?.() ?? null;
 	const titled = new Map<string, string[]>();
 	for (const { sourcePath } of params.documents) {
-		const title =
-			kanka?.document(sourcePath)?.name ?? params.sources.sourceIds?.()?.get(sourcePath)?.name;
-		for (const name of fileNames(sourcePath, undefined, title)) {
+		for (const name of fileNames(sourcePath, undefined, titleOf(params, sourcePath))) {
 			titled.set(name, [...(titled.get(name) ?? []), sourcePath]);
 		}
 	}
@@ -1396,6 +1612,7 @@ async function statementsOfPage(
 	checkpoint: CheckpointShape,
 	document: JobDocument,
 	subjects: Subject[],
+	unreadTitles: string[],
 	mayAsk: (pageBegun: boolean) => Promise<StatementsGate>
 ): Promise<{ filed: number; cut: boolean; crowded: boolean; outcome: StatementsGate }> {
 	const { db, universeId, driver } = params;
@@ -1413,6 +1630,10 @@ async function statementsOfPage(
 	);
 	const sentences = parts.flat();
 	const page = ` ${wordsOf(sentences.map((sentence) => sentence.text).join(' '))} `;
+	// Asked once the pages it names are read, or their entries would never hear of it.
+	if (unreadTitles.some((title) => page.includes(` ${wordsOf(title)} `))) {
+		return { filed: 0, cut: false, crowded: false, outcome: 'paused' };
+	}
 	const mentions = (entry: Subject) =>
 		[entry.name, ...entry.aliases].reduce(
 			(sum, name) => sum + page.split(` ${wordsOf(name)} `).length - 1,
@@ -1622,6 +1843,9 @@ async function syncMissingAfterSettle(
 	if (settledStatus !== 'finished') return;
 	// A job that found every file unchanged has read them too.
 	await followPages();
+	// A later import says better what the source holds now: an older one finishing after it marks
+	// nothing gone (LOR-2077).
+	if (await laterImportReads(params.db, await getImportJob(params.db, jobId))) return;
 	// A file that is there marks no record gone: not one kept by its path, nor one under an id two
 	// files claim.
 	const touchedExternalIds = [

@@ -18,6 +18,7 @@ import {
 	type ImportJobRow
 } from '@canonry/db';
 import { importPagesToPay, quoteImport } from '@canonry/import';
+import { chargeFor } from '@canonry/ai';
 import { universe } from '@canonry/db/schema';
 import {
 	reserveImportRun,
@@ -78,6 +79,14 @@ async function mayStart(database: Db, job: ImportJobRow): Promise<'start' | 'end
 	}
 	// A hold lasts as long as the work it is for, or expires: the balance decides then.
 	if ((await getBalance(database, job.runBy)).totalCredits >= needed) return 'waits';
+	// LOR-2077: one asked for in part reads what of that part still fits.
+	const { credits: page } = await chargeFor(database, 'import.document');
+	if (
+		Object.values(job.documentPages).some((counted) => counted.waits || counted.passed) &&
+		(await availableCredits(database, job.runBy, job.id)) >= page
+	) {
+		return 'start';
+	}
 	await settleStopped(database, job, 'stopped_at_ceiling', { v: 1, kind: 'no_credits' });
 	return 'ended';
 }

@@ -8,10 +8,12 @@
 	 */
 	import { untrack } from 'svelte';
 	import { enhance } from '$app/forms';
+	import { refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { messages } from '#lib/i18n/index.ts';
-	import { renderOutcomeNote, stoppedBySwitch } from '#lib/import/outcome-note.ts';
+	import { leftWaiting, renderOutcomeNote, stoppedBySwitch } from '#lib/import/outcome-note.ts';
 	import { pollEvery, pollNext } from '#lib/components/onboarding/poll.ts';
+	import ImportShortfall from '#lib/components/import/ImportShortfall.svelte';
 	import LiveProposalFeed from '#lib/components/onboarding/LiveProposalFeed.svelte';
 	import LoremasterFace from '#lib/components/loremaster/LoremasterFace.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
@@ -50,6 +52,8 @@
 			const body = await res!.json();
 			job = { ...job, ...body.job };
 			proposals = body.proposals;
+			// What continuing takes is the page's own to say, and it was read while this ran.
+			if (job.status === 'stopped_at_ceiling') await refreshAll();
 		});
 		return () => {
 			stopped = true;
@@ -71,10 +75,17 @@
 						job.status === 'stopped_at_ceiling'
 							? stoppedBySwitch(job.outcomeNote)
 								? 'switchedOff'
-								: 'stoppedAtCeiling'
+								: leftWaiting(job.outcomeNote)
+									? 'waiting'
+									: 'stoppedAtCeiling'
 							: (job.status as 'finished' | 'cancelled' | 'failed')
 					]
 	);
+
+	// What the credits cover of what is left, when not all of it (LOR-2077).
+	const short = $derived(job.status === 'stopped_at_ceiling' ? data.resume?.short : null);
+	const part = $derived(short?.part ?? null);
+	const credits = (value: number) => t.upload.estimate.estimatedCredits(value);
 
 	// Cancelling swaps the button for its question, and back: the focus goes with it.
 	let confirming = $state(false);
@@ -154,6 +165,19 @@
 			<Notice tone="warn">{t.job.errors.generationOff}</Notice>
 		{/if}
 
+		{#if short && !data.resume?.generationOff}
+			<ImportShortfall
+				locale={data.locale}
+				{short}
+				lead={t.job.left(
+					data.resume!.all.pages,
+					credits(data.resume!.all.credits),
+					credits(short.creditsLeft)
+				)}
+				pages={data.resume!.all.pages}
+			/>
+		{/if}
+
 		<div class="flex flex-wrap items-center gap-3">
 			{#if pending > 0}
 				<Button
@@ -166,10 +190,20 @@
 			{#if data.resume && !data.resume.generationOff && job.status === 'stopped_at_ceiling'}
 				<form method="POST" action="?/resume" use:enhance={submit}>
 					<input type="hidden" name="quoted" value={data.resume.credits} />
+					{#if part}
+						<input type="hidden" name="partial" value="1" />
+						<input type="hidden" name="pages" value={part.pages} />
+					{/if}
 					<Button type="submit" busy={submitting} busyLabel={t.job.resuming}>
-						{data.resume.credits === 0
-							? t.job.resumeFree
-							: t.job.resumeFor(t.upload.estimate.estimatedCredits(data.resume.credits))}
+						{#if part}
+							{data.resume.credits === 0
+								? t.upload.short.readFree(part.pages)
+								: t.upload.short.read(part.pages, credits(data.resume.credits))}
+						{:else}
+							{data.resume.credits === 0
+								? t.job.resumeFree
+								: t.job.resumeFor(credits(data.resume.credits))}
+						{/if}
 					</Button>
 				</form>
 			{/if}
