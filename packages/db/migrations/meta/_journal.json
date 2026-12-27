@@ -239,6 +239,13 @@
       "when": 1798365990910,
       "tag": "0033_plan_prices",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1798406569630,
+      "tag": "0034_rules_page",
+      "breakpoints": true
     }
   ]
 }

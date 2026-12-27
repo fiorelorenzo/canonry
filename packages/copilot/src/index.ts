@@ -104,6 +104,7 @@ export {
 	type AskSource,
 	type IndexedSource,
 	type OwnCanonSource,
+	type RulesPageSource,
 	type QueryEmbedder
 } from './ask.js';
 

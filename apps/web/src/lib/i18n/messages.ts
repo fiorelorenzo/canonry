@@ -2845,6 +2845,8 @@ export interface Messages {
 			};
 			ownCanonLabel: string;
 			indexedBadge: string;
+			/** LOR-2090: what marks a source that is one of the GM's rules pages. */
+			rulesPageLabel: string;
 			/** issue #346: what the source list actually is, said once above it. It used to be
 			 * rendered as a bare list of chips, which reads as "here is what backed each claim"
 			 * when what it is is the entries whose own wording matched the question. Issue #535

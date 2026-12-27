@@ -80,6 +80,13 @@ it has to be a difference, because the view also holds a connection's earlier un
 (the seed's own inserts showed up as the tool's); and a `prettier` run from the repo root finds
 no binary, so format with `npx prettier` from inside the package. A new package also needs its own `.prettierignore` (copy `packages/copilot`'s: `node_modules/`, `dist/`, `coverage/`), or `prettier --check .` reads a local `pnpm build`'s `dist/`. And when a card moves an export out of a package, grep every workspace package for the old import before the first preflight, `packages/bench` included: moving `splitIntoSentences` out of `@canonry/copilot` failed `typecheck` and `build` in `bench` alone, after a 25-minute run, because only copilot, lang and web had been checked by hand.
 
+**Rules pages are not entries, and are GM only (LOR-2090, `SPEC.md` 4.7).** `rules_page` is
+its own table. Their index points share `lore_point` under the url `canonry://rules/<id>`
+with no `entity_id`, and `@canonry/vector` reads them **only when a search passes
+`rulesPagesOf`**, so a new reader gets none unless it asks; a reader that asks has to have
+checked the caller is on the GM side first. `searchCanon`, Ask and `sourcesFromHits` are the
+readers today. `apps/web`'s `rules-index.ts` sweeps the pages the index is behind on.
+
 **One rule about `packages/import` that is easy to break and expensive to fix:** it
 exposes `startJob`/`cancel` and nothing outside it knows which driver runs behind
 that interface. `GatewayDriver` is the AI SDK loop; `SpoleDriver` will delegate to

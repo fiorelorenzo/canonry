@@ -63,4 +63,5 @@ export {
 	type EntrySource,
 	type PageSource
 } from './search/sources.js';
+export { lexicalRulesSearch, type RulesSource } from './search/rules.js';
 export { findEntry, findEntryNamed } from './queries/entries.js';

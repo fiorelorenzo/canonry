@@ -15,6 +15,9 @@
 import { Zip, ZipDeflate } from 'fflate';
 import {
 	countEntitiesForExport,
+	listRulesPages,
+	slugifyEntityName,
+	type RulesPageRow,
 	streamEntitiesForExport,
 	type Db,
 	type ExportEntityRow,
@@ -67,10 +70,30 @@ export function renderEntryMarkdown(entry: ExportEntityRow): string {
 	return `${frontmatter}\n\n${entry.body}`;
 }
 
+/** LOR-2090: where a rules page sits in the archive. Its own folder, and the start of its id in
+ * the name, so two pages of one title are two files. */
+export function rulesPageFilename(page: Pick<RulesPageRow, 'id' | 'title'>): string {
+	return `rules/${slugifyEntityName(page.title)}-${page.id.slice(0, 8)}.md`;
+}
+
+/** A rules page as written, under frontmatter that says what it is. */
+export function renderRulesPageMarkdown(page: RulesPageRow): string {
+	const frontmatter = [
+		'---',
+		frontmatterLine('canonry', 'rules_page'),
+		frontmatterLine('name', page.title),
+		frontmatterLine('created_at', page.createdAt.toISOString()),
+		frontmatterLine('updated_at', page.updatedAt.toISOString()),
+		'---'
+	].join('\n');
+	return `${frontmatter}\n\n${page.body}`;
+}
+
 export function renderReadme(
 	universe: UniverseExportMeta,
 	entryCount: number,
-	generatedAt: Date
+	generatedAt: Date,
+	rulesPageCount = 0
 ): string {
 	const dateLabel = generatedAt.toISOString().slice(0, 10);
 	const fileWord = entryCount === 1 ? 'file' : 'files';
@@ -79,9 +102,20 @@ export function renderReadme(
 Exported from Canonry on ${dateLabel}.
 
 This zip holds a flat markdown export of every entry in this universe: ${entryCount} ${fileWord},
-one per entry, each named after the entry's slug with a .md extension. There is no folder
-structure and no images here, just the entries themselves.
-
+one per entry, each named after the entry's slug with a .md extension. ${
+		rulesPageCount > 0
+			? 'Entries sit at the top level, and there are no images here.'
+			: 'There is no folder structure and no images here, just the entries themselves.'
+	}
+${
+	rulesPageCount > 0
+		? `
+The rules folder holds the rules pages (price lists, house rules, tables), ${rulesPageCount} in all,
+each as written, under a frontmatter block that says canonry: "rules_page". They are the GM's own
+and are not part of what the players see.
+`
+		: ''
+}
 Each file opens with a YAML frontmatter block (name, type, aliases, alias_languages, slug,
 visibility, created_at, updated_at), then the entry's body exactly as Canonry stores it, mentions
 written as [[Name]] and all. This is the GM's own copy, not the players' wiki: an entry
@@ -165,15 +199,25 @@ export function streamUniverseExportZip(
 
 			try {
 				const entryCount = await countEntitiesForExport(db, universe.id);
+				const rulesPages = await listRulesPages(db, universe.id);
 
 				const readme = new ZipDeflate('README.md');
 				zip.add(readme);
-				readme.push(encoder.encode(renderReadme(universe, entryCount, generatedAt)), true);
+				readme.push(
+					encoder.encode(renderReadme(universe, entryCount, generatedAt, rulesPages.length)),
+					true
+				);
 
 				for await (const entity of streamEntitiesForExport(db, universe.id)) {
 					const file = new ZipDeflate(`${entity.slug}.md`);
 					zip.add(file);
 					file.push(encoder.encode(renderEntryMarkdown(entity)), true);
+				}
+
+				for (const page of rulesPages) {
+					const file = new ZipDeflate(rulesPageFilename(page));
+					zip.add(file);
+					file.push(encoder.encode(renderRulesPageMarkdown(page)), true);
 				}
 
 				zip.end();

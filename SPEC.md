@@ -373,6 +373,22 @@ outcome, and the tokens and credits it consumed. It is what makes a run resumabl
 auditable and billable, and its playbook version is part of the fingerprint that
 decides whether a later run is an update or a no-op (§6.2, §6.4).
 
+### 4.7 Rules pages
+
+A `rules_page` is a price list, house rules, a weapon table: a title and Markdown text that
+belongs to a world, kept as written. **It is not canon and not an entry**: no kind, claims,
+readings, propagation, mentions or audit, and it counts in no number of entries. Nothing writes
+one from generated text. **It is GM only on every reader** (guardrail 6): players, public pages,
+assistants over MCP outside the GM side and a derived world reading its base never get one.
+
+It is found by its words with no model, and by meaning through the index under its own
+`canonry://rules/<id>` url (§11.3); a citation is the page and the row, list item or sentence.
+In a world that has rules pages, Ask answers a question about a rule, a price or a mechanic from
+its sources alone, rules pages and entries: when none of them states it, it says so, and fills in
+nothing from its knowledge of a game. A message that mentions the players is given no rules page unless it
+is clearly a question and orders no text.
+It is part of the world's Markdown archive and goes with the world.
+
 ## 5. The Loremaster
 
 One agent, four modes, one output shape — a `proposal`, so everything lands in the
@@ -1009,7 +1025,8 @@ The points are rows of one table, `lore_point`, in Canonry's Postgres with `pgve
 (`halfvec`, cosine), with text, breadcrumb, page title and url, timestamps, `universe_id`,
 `data_source_id`, the three extracted metadata fields and the words of the title, breadcrumb and
 text for full-text search (`fts`, a generated `tsvector` stemmed by the point's language, `simple`
-when it is neither English nor Italian). **Every read names a universe and an
+when it is neither English nor Italian). A rules page's points are read only by a search that
+names the world whose pages it wants (§4.7). **Every read names a universe and an
 embedding model**; cross-universe contamination is a bug. A point goes with its entry, its
 source and its world by cascade, and an entry's points are written in one transaction.
 

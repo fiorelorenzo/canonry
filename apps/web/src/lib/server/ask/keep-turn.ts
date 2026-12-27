@@ -11,6 +11,7 @@ import {
 	type Db,
 	type KeepAnswerSourceInput
 } from '@canonry/db';
+import { rulesPageUrl } from '@canonry/lang';
 import type { Locale } from '#lib/i18n/index.ts';
 
 export interface AskedTurn {
@@ -45,6 +46,17 @@ async function writtenBy(
 
 /** A citation is stored as a reference and the one sentence the answer was grounded on. */
 function citation(source: AskResult['sources'][number]): KeepAnswerSourceInput {
+	// LOR-2090: a rules page is kept as a source page under its own url, which the record reads
+	// back as a rules page.
+	if (source.kind === 'rules_page') {
+		return {
+			kind: 'indexed',
+			dataSourceId: null,
+			pageTitle: source.pageTitle,
+			url: rulesPageUrl(source.pageId),
+			statement: source.statement
+		};
+	}
 	return source.kind === 'own_canon'
 		? { kind: 'own_canon', entityId: source.entityId, statement: source.statement }
 		: {

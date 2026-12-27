@@ -216,7 +216,8 @@ export {
 	type EntityBrowserFilters,
 	type EntityBrowserCounts,
 	type EntityNeighbour,
-	type EntityNeighbours
+	type EntityNeighbours,
+	slugifyEntityName
 } from './queries/entities.js';
 export {
 	waitingCount,
@@ -813,3 +814,17 @@ export {
 	type RevealOfferPart
 } from './queries/reveal-choice.js';
 export type { ImportDocumentPages } from './schema/source.js';
+export {
+	createRulesPage,
+	deleteRulesPage,
+	getRulesPage,
+	hasRulesPages,
+	listRulesPages,
+	rulesPageHash,
+	rulesPagesToIndex,
+	updateRulesPage,
+	type CreateRulesPageInput,
+	type RulesPageRow,
+	type RulesPageToIndex
+} from './queries/rules-pages.js';
+export type { RulesPageOrigin } from './schema/rules-page.js';

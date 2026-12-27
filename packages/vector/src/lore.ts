@@ -10,9 +10,20 @@
  * answers well inside table mode's budget, and it cannot return fewer rows than it has
  * (docs/retrieval-store.md).
  */
-import { and, count, desc, eq, getTableColumns, sql, type SQL } from 'drizzle-orm';
+import {
+	and,
+	count,
+	desc,
+	eq,
+	getTableColumns,
+	like,
+	notLike,
+	or,
+	sql,
+	type SQL
+} from 'drizzle-orm';
 import { unionAll } from 'drizzle-orm/pg-core';
-import { lorePoint } from '@canonry/db/schema';
+import { lorePoint, RULES_PAGE_URL_PREFIX } from '@canonry/db/schema';
 import { similarity, type Executor, type VectorScope } from './scope.js';
 
 /**
@@ -137,7 +148,17 @@ export function urlMatchesPattern(url: string, pattern: string): boolean {
 	return new RegExp(`^${escaped}$`, 'i').test(url);
 }
 
-export interface LoreQuery extends VectorScope {
+/**
+ * What a search reads. **A rules page's points are read only when `rulesPagesOf` names the
+ * universe whose pages they are** (LOR-2090): they are GM only, so a reader that says nothing gets
+ * none of them. A `derived` universe reads its base universe's points and, through this, its own
+ * pages, never the base's.
+ */
+export interface SearchScope extends VectorScope {
+	rulesPagesOf?: string | undefined;
+}
+
+export interface LoreQuery extends SearchScope {
 	vector: number[];
 	/** issue #62: url patterns to drop from the result, applied to the ranked rows. */
 	excludedUrlPatterns?: string[];
@@ -180,7 +201,7 @@ export async function queryLore(db: Executor, query: LoreQuery): Promise<LoreHit
 	const rows = await db
 		.select({ ...hitColumns, score: similarity(lorePoint.embedding, query.vector).as('score') })
 		.from(lorePoint)
-		.where(scopeOf(query))
+		.where(searchOf(query))
 		.orderBy(desc(sql`score`), lorePoint.id)
 		.limit(query.limit ?? 10);
 	const threshold = query.scoreThreshold ?? -Infinity;
@@ -236,7 +257,7 @@ export async function queryLoreLegs(db: Executor, query: LegsQuery): Promise<Lor
 			rank: sql<number>`ts_rank_cd(${lorePoint.fts}, ${words}, 1)`.as('rank')
 		})
 		.from(lorePoint)
-		.where(and(scopeOf(query), sql`${lorePoint.fts} @@ ${words}`))
+		.where(and(searchOf(query), sql`${lorePoint.fts} @@ ${words}`))
 		.orderBy(desc(sql`rank`), lorePoint.id)
 		.limit(limit)
 		.as('matched');
@@ -250,7 +271,7 @@ export async function queryLoreLegs(db: Executor, query: LegsQuery): Promise<Lor
 			rank: sql<number | null>`null::real`.as('rank')
 		})
 		.from(lorePoint)
-		.where(scopeOf(query))
+		.where(searchOf(query))
 		.orderBy(desc(sql`score`), lorePoint.id)
 		.limit(limit);
 	const keyword = db
@@ -280,6 +301,19 @@ const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 const scopeOf = (scope: VectorScope): SQL =>
 	and(eq(lorePoint.universeId, scope.universeId), eq(lorePoint.embeddingModel, scope.model))!;
+
+const RULES_URL = `${RULES_PAGE_URL_PREFIX}%`;
+
+/** `scopeOf` for a search, which adds or leaves out rules pages (`SearchScope`). */
+const searchOf = ({ universeId, model, rulesPagesOf }: SearchScope): SQL => {
+	if (rulesPagesOf === universeId) return scopeOf({ universeId, model });
+	const others = and(scopeOf({ universeId, model }), notLike(lorePoint.url, RULES_URL))!;
+	if (rulesPagesOf === undefined) return others;
+	return or(
+		others,
+		and(scopeOf({ universeId: rulesPagesOf, model }), like(lorePoint.url, RULES_URL))
+	)!;
+};
 
 /** One data source's points, one page's (or one entry's) when `url` is named, optionally of one
  * kind. */
@@ -329,8 +363,12 @@ export async function findPageUpdatedAt(
 	return row?.updatedAt.toISOString() ?? null;
 }
 
-/** Whether this world has anything to search under this model. */
-export async function hasLorePoints(db: Executor, scope: VectorScope): Promise<boolean> {
-	const rows = await db.select({ id: lorePoint.id }).from(lorePoint).where(scopeOf(scope)).limit(1);
+/** Whether there is anything to search in this scope under this model. */
+export async function hasLorePoints(db: Executor, scope: SearchScope): Promise<boolean> {
+	const rows = await db
+		.select({ id: lorePoint.id })
+		.from(lorePoint)
+		.where(searchOf(scope))
+		.limit(1);
 	return rows.length > 0;
 }

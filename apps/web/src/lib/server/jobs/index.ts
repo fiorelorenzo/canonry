@@ -35,3 +35,4 @@ export {
 	type PreparationRunnerOptions
 } from './preparation.js';
 export { startPreparationWorker } from './preparation-worker.js';
+export { createRulesIndexer, startRulesIndexer } from './rules-index.js';

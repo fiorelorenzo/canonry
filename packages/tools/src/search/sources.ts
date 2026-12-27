@@ -11,6 +11,7 @@ import {
 	functionTokens,
 	jaccard,
 	quotedSentenceFromChunk,
+	rulesPageIdOfUrl,
 	sharedWithQuestion,
 	stripMentionSyntax,
 	type EntityAlias,
@@ -19,6 +20,7 @@ import {
 import type { LoreChunkPayload } from '@canonry/vector';
 import type { Audience, ToolContext } from '../context.js';
 import { entryRef } from '../queries/entries.js';
+import { rulesSourcesById, type RulesSource } from './rules.js';
 import type { EntryRef } from '../schemas.js';
 import { bodySentences, type Sentence } from './text.js';
 
@@ -90,7 +92,8 @@ function bestSentence(
 /**
  * The sources behind `hits`, in the order the index ranked them. The hits on one entry are one
  * source, its sentence taken from the entry as it is now and from what was matched where that is
- * still there; an entry with no text is named as blank, and one that is gone gives nothing. Only the GM's side reads an
+ * still there; an entry with no text is named as blank, and one that is gone gives nothing. A rules
+ * page of this world is one source, read the same way and for the GM's side alone. Only the GM's side reads an
  * entry's points at all: they hold its raw body, secrets included, and a passage cannot be checked
  * against the fence parser or the revelations. A page of an outside source stays as it is.
  * `outsideFences` is for a screen the players can see: a GM's side that quotes nothing a secret
@@ -101,9 +104,16 @@ export async function sourcesFromHits(
 	ctx: Pick<ToolContext, 'db' | 'universe'>,
 	hits: readonly RetrievalHit[],
 	where: { question: string; locale: Locale; audience: Audience; outsideFences?: boolean }
-): Promise<(EntrySource | BlankEntry | PageSource)[]> {
+): Promise<(EntrySource | BlankEntry | PageSource | RulesSource)[]> {
 	const matched = new Map<string, Set<string>>();
+	const rulesMatched = new Map<string, Set<string>>();
 	for (const hit of hits) {
+		const pageId = rulesPageIdOfUrl(hit.payload.url);
+		if (pageId && where.audience === 'gm') {
+			const texts = rulesMatched.get(pageId) ?? new Set();
+			texts.add(hit.payload.text);
+			rulesMatched.set(pageId, texts);
+		}
 		const id = OWN_CANON_URL.exec(hit.payload.url)?.[1];
 		if (!id || where.audience !== 'gm') continue;
 		const texts = matched.get(id) ?? new Set();
@@ -111,15 +121,26 @@ export async function sourcesFromHits(
 		matched.set(id, texts);
 	}
 	const entries = await entriesById(ctx, [...matched.keys()]);
+	const rules = await rulesSourcesById(ctx.db, ctx.universe.id, rulesMatched, where);
 	const pages = new Map<string, DataSourceRow | null>();
 	const dataSource = async (db: Db, id: string): Promise<DataSourceRow | null> => {
 		if (!pages.has(id)) pages.set(id, await getDataSource(db, id));
 		return pages.get(id)!;
 	};
 
-	const sources: (EntrySource | BlankEntry | PageSource)[] = [];
+	const sources: (EntrySource | BlankEntry | PageSource | RulesSource)[] = [];
 	const done = new Set<string>();
 	for (const { payload } of hits) {
+		const pageId = rulesPageIdOfUrl(payload.url);
+		if (pageId) {
+			// Only what was collected above for the GM and is still a page of this world.
+			const source = rules.get(pageId);
+			if (source && !done.has(pageId)) {
+				done.add(pageId);
+				sources.push(source);
+			}
+			continue;
+		}
 		const id = OWN_CANON_URL.exec(payload.url)?.[1];
 		const entry = id ? entries.get(id) : undefined;
 		if (id) {

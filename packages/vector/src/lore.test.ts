@@ -351,3 +351,42 @@ describe('the keyword leg (LOR-1260)', () => {
 		]);
 	});
 });
+
+describe('rules pages (LOR-2090)', () => {
+	const rules = (at: Parameters<typeof chunk>[0], similarity: number, name: string) =>
+		chunk(at, similarity, { url: `canonry://rules/${name}`, text: name });
+
+	it('are read only for the universe whose pages a search asks for, in both legs', async () => {
+		const base = await world();
+		const derived = await world();
+		await upsertLoreChunks(db, MODEL, [
+			chunk(base, 0.5, { text: 'base passage rat' }),
+			rules(base, 0.9, 'base rules rat'),
+			rules(derived, 0.8, 'own rules rat')
+		]);
+		const scope = { universeId: base.universeId, model: MODEL, vector: QUERY };
+		const found = async (rulesPagesOf?: string) => {
+			const legs = await queryLoreLegs(db, { ...scope, rulesPagesOf, text: 'rat' });
+			const dense = await queryLore(db, { ...scope, rulesPagesOf });
+			return [dense, legs.dense, legs.keyword].map((hits) =>
+				hits.map((hit) => hit.payload.text).sort()
+			);
+		};
+
+		expect(await found()).toEqual(Array(3).fill(['base passage rat']));
+		expect(await found(base.universeId)).toEqual(
+			Array(3).fill(['base passage rat', 'base rules rat'])
+		);
+		expect(await found(derived.universeId)).toEqual(
+			Array(3).fill(['base passage rat', 'own rules rat'])
+		);
+		expect(await hasLorePoints(db, { universeId: derived.universeId, model: MODEL })).toBe(false);
+		expect(
+			await hasLorePoints(db, {
+				universeId: derived.universeId,
+				model: MODEL,
+				rulesPagesOf: derived.universeId
+			})
+		).toBe(true);
+	});
+});

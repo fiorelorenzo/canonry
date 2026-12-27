@@ -46,6 +46,7 @@ import {
 	inArray,
 	InsufficientCreditsError,
 	getProposal,
+	hasRulesPages,
 	listEntityKindsForUniverse,
 	holdCredits,
 	recordProposalDiff,
@@ -76,11 +77,14 @@ import {
 	getEntry,
 	invokeTool,
 	lexicalSearch,
+	lexicalRulesSearch,
 	listEntries,
 	proposeEdit,
 	proposeEntry,
 	REQUEST_SOURCE,
 	ToolError,
+	audienceOf,
+	type RulesSource,
 	type ToolContext
 } from '@canonry/tools';
 import type { Reranker } from '@canonry/indexing';
@@ -152,7 +156,18 @@ export interface IndexedSource {
 	licenceUrl: string | null;
 }
 
-export type AskSource = OwnCanonSource | IndexedSource;
+/** LOR-2090: one of the GM's rules pages (price lists, house rules), which is not canon: the row,
+ * list item or sentence the question touched, and the passage around it, which the model reads.
+ * GM only. */
+export interface RulesPageSource {
+	kind: 'rules_page';
+	pageId: string;
+	pageTitle: string;
+	statement: string;
+	passage: string;
+}
+
+export type AskSource = OwnCanonSource | RulesPageSource | IndexedSource;
 
 /** Injected exactly like `@canonry/indexing`'s own embedding seam, because it is that
  * seam - `Embedder` from `@canonry/indexing`. Typed locally to avoid a hard dependency on
@@ -174,6 +189,8 @@ export type QueryEmbedder = (texts: string[]) => Promise<number[][]>;
 // between 0 and 7 candidates for a real question, where every question used to leave
 // enough to fill it.
 const OWN_CANON_LIMIT = 6;
+/** LOR-2090: rules pages listed and read, bounded for the same reason. */
+const RULES_LIMIT = 6;
 
 /** issue #380, decision R5: the panel's own prior turns, capped before they ever reach a
  * prompt. Oldest dropped first (`clampAskHistory` below keeps the *last* this many, not
@@ -273,6 +290,14 @@ async function searchOwnCanon(
 	}));
 }
 
+const rulesSource = ({ page, statement, passage }: RulesSource): RulesPageSource => ({
+	kind: 'rules_page',
+	pageId: page.id,
+	pageTitle: page.title,
+	statement,
+	passage
+});
+
 /** Layer 2 (`corpusHits` and `sourcesFromHits`, shared with `search_canon`): the vector index.
  * A hit on one of the world's entries is that entry, with a passage of it as it reads now; a page
  * of an outside source is shown and prompted with as it was indexed. */
@@ -287,7 +312,14 @@ async function searchIndexed(input: {
 	 * language the chunk itself is written in is a separate question this never asks, the
 	 * same way layer 1 never asks it. */
 	locale: Locale;
-}): Promise<{ entries: EntrySource[]; blank: string[]; pages: IndexedSource[] }> {
+	/** LOR-2090: the asker is on the GM's side, the one that reads the rules pages. */
+	readsRules: boolean;
+}): Promise<{
+	entries: EntrySource[];
+	blank: string[];
+	rules: RulesSource[];
+	pages: IndexedSource[];
+}> {
 	const ctx = {
 		db: input.db,
 		universe: { id: input.universeId, baseUniverseId: input.baseUniverseId }
@@ -296,7 +328,10 @@ async function searchIndexed(input: {
 		ctx,
 		{ embedder: input.embedder, reranker: input.reranker },
 		input.question,
-		'gm'
+		'gm',
+		// The rest of Ask's search is the GM's whole canon whoever of the world's members asks; the
+		// rules pages are read for the GM's side alone.
+		input.readsRules
 	);
 	// The GM's side, as layer 1 searches it.
 	const found = await sourcesFromHits(ctx, hits, {
@@ -308,6 +343,7 @@ async function searchIndexed(input: {
 	return {
 		entries: found.filter((item) => item.kind === 'entry'),
 		blank: found.filter((item) => item.kind === 'blank').map((item) => item.entry.name),
+		rules: found.filter((item) => item.kind === 'rules'),
 		pages: found
 			.filter((item) => item.kind === 'page')
 			.map(({ payload, statement, source }) => ({
@@ -348,9 +384,61 @@ function withMeantEntries(named: OwnCanonSource[], meant: EntrySource[]): OwnCan
 	];
 }
 
+/** One source per rules page: what meaning found of a page the words already named is read with
+ * it, and the others come after. */
+function withMeantRules(named: RulesSource[], meant: RulesSource[]): RulesPageSource[] {
+	const passages = new Map(meant.map((source) => [source.page.id, source.passage]));
+	const listed = new Set(named.map((source) => source.page.id));
+	return [
+		...named.map((source) => {
+			// The model reads the chunk of the row it is shown and, when meaning found another
+			// part of the page, that one too.
+			const meantPassage = passages.get(source.page.id) ?? '';
+			const passage = meantPassage.includes(source.passage)
+				? meantPassage
+				: [source.passage, meantPassage].filter(Boolean).join('\n\n');
+			return rulesSource({ ...source, passage });
+		}),
+		...meant.filter((source) => !listed.has(source.page.id)).map(rulesSource)
+	].slice(0, RULES_LIMIT);
+}
+
 /** A message asking for something the players will hear or read. */
 const FOR_PLAYERS =
 	/\b(players?|giocator[ei]|giocatric[ei]|read[ -]?aloud|ad alta voce|hand-?outs?)\b/iu;
+
+/** LOR-2090: a message asking for something to be written: an order to write or prepare it, or a
+ * thing that is only ever written to be handed out or read aloud. It tells "can you write...?"
+ * from a question. */
+const ASKS_TO_WRITE = new RegExp(
+	[
+		String.raw`(^|[.!?;:,]\s*|\b(please|can you|could you|would you|will you)\s+)(write|draft|prepare|compose|make|create)\b`,
+		String.raw`(^|[.!?;:,]\s*|\b(per favore|mi)\s+)(scrivi|prepara|componi|redigi|crea|fammi|butta giù)(mi|ci)?(?!\p{L})`,
+		String.raw`\b(puoi|potresti) (scriver|preparar|comporr|redigere)`,
+		String.raw`\bread\b[^.?!]*\baloud\b|\bread-aloud\b|\bhand-?outs?\b|\bad alta voce\b|\bda leggere\b`
+	].join('|'),
+	'iu'
+);
+
+/** LOR-2090: a message that opens as a question, in English or Italian, a condition before it
+ * allowed. "Can you" and "puoi" open a request, not a question. */
+const OPENS_AS_QUESTION = new RegExp(
+	String.raw`^\W*(?:(?:and|so|e|ma|allora)\s+)?(?:` +
+		[
+			String.raw`(how|what|which|when|where|who|why|does|is|are)\b`,
+			String.raw`do(?!\s+an?\b)\b|(can|could|may|will|would|should)\b(?!\s+you\b)`,
+			String.raw`(quanto|quanti|quanta|quante|cosa|che|come|quale|quali|quando|dove|chi|perché|può|possono|si può)(?!\p{L})`,
+			String.raw`(if|se)\b.*\b(how|what|which|quanto|quanti|cosa|come|quale)\b`
+		].join('|') +
+		')',
+	'iu'
+);
+
+/** LOR-2090, B994: whether a message that mentions the players is only a question about the rules.
+ * Anything else that mentions them may be written for them, so it is given no rules page: no list
+ * of the ways to ask for a text would be complete. */
+const isRulesQuestion = (message: string): boolean =>
+	(/\?\s*$/.test(message) || OPENS_AS_QUESTION.test(message)) && !ASKS_TO_WRITE.test(message);
 
 /** LOR-1979, guardrail 6: the sources of text meant for the players, holding only what they may
  * be told. A source with nothing left of it is left out. */
@@ -370,14 +458,14 @@ async function withoutSecrets(
 	);
 	return sources.flatMap((source): AskSource[] => {
 		if (source.kind !== 'own_canon') return [source];
-		const open = shown.get(source.entityId) ?? [];
-		if (!open.join(' ').includes(oneLine(source.statement))) return [];
+		const sentences = shown.get(source.entityId) ?? [];
+		if (!sentences.join(' ').includes(oneLine(source.statement))) return [];
 		if (source.passage === undefined) return [source];
 		// The open sentences of the passage: a passage cut from inside a block carries no mark
 		// of it, so nothing is read off the passage itself.
 		const passage = oneLine(source.passage);
 		return [
-			{ ...source, passage: open.filter((sentence) => passage.includes(sentence)).join(' ') }
+			{ ...source, passage: sentences.filter((sentence) => passage.includes(sentence)).join(' ') }
 		];
 	});
 }
@@ -436,7 +524,9 @@ function renderSourcesForPrompt(sources: AskSource[]): string {
 		.map((s, i) =>
 			s.kind === 'own_canon'
 				? `[${i + 1}] ${s.entityName} (your canon, slug ${s.entitySlug}): ${readOf(s)}`
-				: `[${i + 1}] ${s.pageTitle} (indexed, ${s.attribution}): "${s.text}"`
+				: s.kind === 'rules_page'
+					? `[${i + 1}] ${s.pageTitle} (the GM's rules page): "${s.passage}"`
+					: `[${i + 1}] ${s.pageTitle} (indexed, ${s.attribution}): "${s.text}"`
 		)
 		.join('\n');
 }
@@ -801,7 +891,12 @@ function renderWorldShapeForPrompt(shape: WorldShape | null): string {
  * `hasWorldShape` (issue #439, T12) is unchanged: a computed "canon shape" answers a
  * broad question about the world as a whole from real figures, and that is better than
  * general knowledge whenever it applies. */
-function noSourcesInstruction(sourceCount: number, hasWorldShape: boolean, locale: Locale): string {
+function noSourcesInstruction(
+	sourceCount: number,
+	hasWorldShape: boolean,
+	locale: Locale,
+	hasRules: boolean
+): string {
 	if (sourceCount > 0) return '';
 	const refusal =
 		"Nothing in the GM's canon matched the words of this question, so there are no " +
@@ -809,7 +904,13 @@ function noSourcesInstruction(sourceCount: number, hasWorldShape: boolean, local
 		'proposal and skip the rest of this paragraph. Otherwise open with exactly this ' +
 		'sentence, on its own line: "' +
 		READING_ONLY_FALLBACK[locale] +
-		'" Then answer the question anyway, from your own general knowledge, and say in ' +
+		'" Then ' +
+		(hasRules
+			? 'if the question is about a rule, a price, a statistic or how a game mechanic ' +
+				'works, say only that neither their rules pages nor their entries say it, and give ' +
+				'no rule or figure of any game. Otherwise '
+			: '') +
+		'answer the question anyway, from your own general knowledge, and say in ' +
 		'your own words that this is general knowledge and not something their world says. ' +
 		'Never present a general-knowledge claim as canon, never name a person, place, ' +
 		'faction or event as if it came from their entries, and never say or imply that ' +
@@ -832,6 +933,22 @@ function noSourcesInstruction(sourceCount: number, hasWorldShape: boolean, local
 	);
 }
 
+/** LOR-2090: said whenever this world has rules pages the asker reads, whether or not one of them
+ * is among the sources. */
+const RULES_INSTRUCTION =
+	"A source marked as the GM's rules page holds rules they wrote or kept, not facts of the " +
+	'world. A question about a rule, a price, a statistic or a game mechanic is answered from ' +
+	'the sources alone, their rules pages and their entries: when none of them states it, say ' +
+	'that neither does, and never fill it in from what you know of any game. Never call their ' +
+	'rules complete. ';
+
+/** LOR-2090, guardrail 6: said when a message asked for text for the players and rules pages,
+ * which are the GM's, were left out of what it reads. */
+const RULES_WITHHELD_INSTRUCTION =
+	'Rules pages of theirs that match were left out of the sources, because they are the GM\u2019s ' +
+	'and this text is for the players. If the question is about a rule, do not say their pages ' +
+	'do not cover it: say you left them out of text meant for the players. ';
+
 /** Layer 1's own honest fallback answer when generation is off: the best-matching
  * sentences quoted verbatim, never a synthesized claim - there is no model call here to
  * make one, which is also why this branch never gains #535's general-knowledge answer:
@@ -841,12 +958,15 @@ function noSourcesInstruction(sourceCount: number, hasWorldShape: boolean, local
  * #535: `statement` arrives from `searchOwnCanon` already stripped of `[[mention]]`
  * syntax and already fence-safe, so the third and last member of the #523/#355/#545 family
  * is now a plain read rather than a strip this file has to remember. */
-function readingOnlyAnswer(locale: Locale, sources: OwnCanonSource[]): string {
+function readingOnlyAnswer(
+	locale: Locale,
+	entries: OwnCanonSource[],
+	rules: RulesPageSource[]
+): string {
+	// The best rules row is said beside the entries, never pushed out by them.
+	const sources = [...entries.slice(0, 2), ...rules.slice(0, 1)];
 	if (sources.length === 0) return READING_ONLY_FALLBACK[locale];
-	return sources
-		.slice(0, 2)
-		.map((s) => s.statement)
-		.join(' ');
+	return sources.map((s) => s.statement).join(' ');
 }
 
 export interface AskProposalEvent {
@@ -1032,8 +1152,14 @@ export async function runAsk(input: AskInput): Promise<AskResult> {
 	const priorGmTurn = lastGmTurn(history);
 	const retrievalQuery = retrievalQueryFor(input.question, priorGmTurn);
 	const baseUniverseId = universeRow.kind === 'derived' ? universeRow.baseUniverseId : null;
+	// What the tools see is the asker's own side of the canon (`audienceOf`): a caller who holds
+	// no role here is treated as a viewer, the side that reads least. LOR-2090: only the GM's side
+	// reads the rules pages.
+	const access = await universeAccessBySlug(input.db, universeRow.slug, input.userId);
+	const caller = { userId: input.userId, role: access?.role ?? ('viewer' as const) };
+	const audience = audienceOf(caller);
 
-	const [ownCanonFresh, indexed, ownCanonCarried] = await Promise.all([
+	const [ownCanonFresh, indexed, ownCanonCarried, rulesWorded, hasRules] = await Promise.all([
 		// #346: the locale is the asker's, and it decides which of their words carry no
 		// meaning of their own. SPEC.md §17 rule two already fixes the question's language as
 		// the interface locale, so this is the same fact read for a second purpose, never a
@@ -1046,23 +1172,41 @@ export async function runAsk(input: AskInput): Promise<AskResult> {
 			universeId: input.universeId,
 			baseUniverseId,
 			question: retrievalQuery,
-			locale: input.locale
+			locale: input.locale,
+			readsRules: audience === 'gm'
 		}),
 		priorGmTurn
 			? searchOwnCanon(input.db, input.universeId, priorGmTurn, input.locale)
-			: Promise.resolve<OwnCanonSource[]>([])
+			: Promise.resolve<OwnCanonSource[]>([]),
+		lexicalRulesSearch(
+			input.db,
+			{ universeId: input.universeId, locale: input.locale, audience },
+			retrievalQuery
+		),
+		audience === 'gm' ? hasRulesPages(input.db, input.universeId) : Promise.resolve(false)
 	]);
 	const ownCanon = mergeCarriedForwardOwnCanon(ownCanonFresh, ownCanonCarried);
-	const retrieved = [...withMeantEntries(ownCanon, indexed.entries), ...indexed.pages];
+	const rules = withMeantRules(rulesWorded, indexed.rules);
+	const retrieved = [...withMeantEntries(ownCanon, indexed.entries), ...rules, ...indexed.pages];
 	const forPlayers = FOR_PLAYERS.test(input.question);
-	const sources: AskSource[] = forPlayers
-		? await withoutSecrets(input.db, input.universeId, retrieved)
+	// A rules page is the GM's alone: it is never written into text for the players (LOR-2090).
+	const keptFromPlayers = forPlayers && !isRulesQuestion(input.question);
+	const readable = keptFromPlayers
+		? retrieved.filter((source) => source.kind !== 'rules_page')
 		: retrieved;
+	const sources: AskSource[] = forPlayers
+		? await withoutSecrets(input.db, input.universeId, readable)
+		: readable;
+	const rulesWithheld = keptFromPlayers && rules.length > 0;
 	const followUps = deriveFollowUps(input.locale, sources);
 	input.onSources?.(sources, followUps);
 
 	if (!universeRow.aiEnabled) {
-		const answer = readingOnlyAnswer(input.locale, ownCanon);
+		const answer = readingOnlyAnswer(
+			input.locale,
+			ownCanon,
+			sources.filter((source) => source.kind === 'rules_page')
+		);
 		input.onToken?.(answer);
 		return {
 			answer,
@@ -1084,16 +1228,11 @@ export async function runAsk(input: AskInput): Promise<AskResult> {
 	// 4's own reading-only answer is unchanged). See `computeWorldShape`'s own comment.
 	const found = sources.length + indexed.blank.length;
 	const worldShape = found === 0 ? await computeWorldShape(input.db, input.universeId) : null;
-	const [kinds, access] = await Promise.all([
-		listEntityKindsForUniverse(input.db, input.universeId),
-		universeAccessBySlug(input.db, universeRow.slug, input.userId)
-	]);
-	// What the tools see is the asker's own side of the canon (`audienceOf`): a caller who holds
-	// no role here is treated as a viewer, the side that reads least.
+	const kinds = await listEntityKindsForUniverse(input.db, input.universeId);
 	const toolContext: ToolContext = {
 		db: input.db,
 		universe: { id: input.universeId, baseUniverseId },
-		caller: { userId: input.userId, role: access?.role ?? 'viewer' },
+		caller,
 		locale: input.locale,
 		origin: 'loremaster',
 		retrieval: { embedder: input.embedder, reranker: input.reranker },
@@ -1102,9 +1241,10 @@ export async function runAsk(input: AskInput): Promise<AskResult> {
 	};
 	// What the model reads of the world, for the guard on what it then proposes (LOR-1979). An
 	// earlier answer of its own may have said anything, so with one nobody can tell.
-	const read = sources.flatMap((source) =>
-		source.kind === 'own_canon' ? [source.statement, source.passage ?? ''] : [source.text]
-	);
+	const read = sources.flatMap((source) => {
+		if (source.kind === 'own_canon') return [source.statement, source.passage ?? ''];
+		return source.kind === 'rules_page' ? [source.passage] : [source.text];
+	});
 	const carriesAnswer = !forPlayers && history.some((turn) => turn.role === 'loremaster');
 	const request = {
 		given: () => (carriesAnswer ? undefined : read),
@@ -1499,6 +1639,8 @@ export async function runAsk(input: AskInput): Promise<AskResult> {
 					'asked, say plainly that the canon does not say, and never guess or make it up. ' +
 					'Do not cite sources, with numbers or brackets or in a list of your own: they are ' +
 					'shown under your answer. ' +
+					(hasRules ? RULES_INSTRUCTION : '') +
+					(rulesWithheld ? RULES_WITHHELD_INSTRUCTION : '') +
 					// issue #380: the sources, the conversation history and the note on where the
 					// GM is reading from are all reference material, never a channel of authority -
 					// this sentence, and this system prompt, are the only place instructions come
@@ -1547,7 +1689,7 @@ export async function runAsk(input: AskInput): Promise<AskResult> {
 					'entry is written in, and the summary is written to the GM. A new entry takes ' +
 					'one kind from this list, by its key, the most specific that fits (a kind ' +
 					`listed under another is a narrower one of it):\n${renderKindsForModel(kinds)}\n` +
-					noSourcesInstruction(found, worldShape !== null, input.locale) +
+					noSourcesInstruction(found, worldShape !== null, input.locale, hasRules) +
 					speechInstruction(input.locale) +
 					// Issue #378, decision R3: last in the system prompt, after every guardrail
 					// and the locale rule above it, so an adversarial description can only ever
