@@ -267,7 +267,7 @@ function devMockModel(purpose: string): LanguageModel {
 				: 'Test reason from the mock model.';
 			const object = {
 				summary: `This change touches ${ids.length} entries.`,
-				candidates: ids.map((id) => ({ entityId: id, rationale: reason }))
+				affected: ids.map((id) => ({ entityId: id, because: 'c1', rationale: reason }))
 			};
 			return {
 				content: [{ type: 'text', text: JSON.stringify(object) }],

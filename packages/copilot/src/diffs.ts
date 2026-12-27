@@ -49,8 +49,6 @@ export interface WriteEntityDiffInput {
 	universeId: string;
 	targetEntityName: string;
 	targetEntityBody: string;
-	/** Why this candidate is on the plan at all (issue #50's per-candidate rationale). */
-	planRationale: string;
 	/** Guardrail 3's evidence: what this diff has to be able to point at. */
 	evidence: CandidateEvidence[];
 	/** The relation paths said in the open (`openLinks`). The writer of open text is told of no
@@ -92,7 +90,9 @@ const OPEN_SYSTEM =
 	'record, visit, habit or knowledge the sentences do not give it: when the change reaches ' +
 	'it only through the other one, say it of the other one. Change an existing sentence only ' +
 	'where the change contradicts it, and only that part: a new date or length of one thing ' +
-	'changes only what states that date or length. When the change concerns what this entry ' +
+	'changes only what states that date or length. A change that gives a person or a thing ' +
+	'another name is a rename: use the new name wherever this entry uses the old one, in past ' +
+	'events too. When the change concerns what this entry ' +
 	'is about, say it, in a sentence naming who or what it is about if nothing needs ' +
 	'rewording. When it does not, or the entry already says it, return the body exactly as ' +
 	'it is: that is a good answer. ' +
@@ -141,7 +141,8 @@ function describeEvidence(
 /** issue #51: drafts one entry's full proposed new body. Guardrail 3 is enforced by what
  * the prompt is given, not by validating the response after the fact - the model only
  * ever sees the entity's real current body plus the evidence retrieval already found, so
- * it has nothing else to draw the new text from.
+ * it has nothing else to draw the new text from. The plan's words are not among it: the
+ * planner reads the candidates' secrets (LOR-1978).
  *
  * LOR-1979, guardrail 6: the open text and the secrets are written apart. The writer of the
  * entry's text is given no fenced sentence, of the edit, of the entry or of the evidence, so it
@@ -235,9 +236,7 @@ export async function writeEntityDiff(input: WriteEntityDiffInput): Promise<Writ
 					`Entry to update: ${input.targetEntityName}\n\n` +
 					`Current body:\n${mask.masked}\n\n` +
 					`Why this entry is affected:\n${describe(openEvidence)}\n\n` +
-					`What changed on the entry about ${input.editedEntityName}:\n${asText(openChanges)}` +
-					// The planner read the whole edit, so its words are left out beside a secret.
-					(secretChanges.length === 0 ? `\n\nPlan rationale: ${input.planRationale}` : '')
+					`What changed on the entry about ${input.editedEntityName}:\n${asText(openChanges)}`
 			});
 			count(usage);
 			after = mask.restore(object.after);
@@ -252,8 +251,7 @@ export async function writeEntityDiff(input: WriteEntityDiffInput): Promise<Writ
 					`Entry: ${input.targetEntityName}\n\n` +
 					`Its current body, secrets included:\n${after}\n\n` +
 					`Why this entry is affected:\n${describe(input.evidence)}\n\n` +
-					`What changed in the secrets of ${input.editedEntityName}:\n${asText(secretChanges)}` +
-					(openChanges.length === 0 ? `\n\nPlan rationale: ${input.planRationale}` : '')
+					`What changed in the secrets of ${input.editedEntityName}:\n${asText(secretChanges)}`
 			});
 			count(usage);
 			const addition = object.addition.replace(/^[ \t]*:::.*$/gm, '');

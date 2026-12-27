@@ -20,7 +20,7 @@ const AFTER = 'Founded long ago. It is part of One now. Zed arrived.';
 
 /** One answer every schema of the three engines can parse. */
 function answerFor(prompt: string): string {
-	const candidates = prompt.split('Candidate entries (id: name):\n')[1] ?? '';
+	const candidates = prompt.split('Candidate entries:\n')[1] ?? '';
 	const reading = prompt.includes('The sentences to read:');
 	return JSON.stringify({
 		summary: 'A change.',
@@ -38,8 +38,9 @@ function answerFor(prompt: string): string {
 				]
 			: [],
 		names: [],
-		candidates: Array.from(candidates.matchAll(/^- ([0-9a-f-]{36}):/gm), (m) => ({
+		affected: Array.from(candidates.matchAll(/^- ([0-9a-f-]{36}):/gm), (m) => ({
 			entityId: m[1],
+			because: 'c1',
 			rationale: 'Named.'
 		}))
 	});
@@ -209,8 +210,8 @@ describe('the cost of a save', () => {
 		const large = await cost(3000);
 
 		expect(large.reading).toMatchObject({ status: 'applied', added: 1 });
-		// One, Two, Mentioner and Zed.
-		expect(large.planned).toBe(4);
+		// One, Mentioner and Zed: Two is two claims away and says nothing of the entry.
+		expect(large.planned).toBe(3);
 		expect([large.queries, large.rows]).toEqual([small.queries, small.rows]);
 		expect(large.rows).toBeLessThan(300);
 	}, 60_000);

@@ -29,7 +29,7 @@ const OWN = 'sk-editor-own-key';
 
 /** One answer every schema of the copilot can parse: unknown keys are dropped. */
 function answerFor(prompt: string): string {
-	const candidates = prompt.split('Candidate entries (id: name):\n')[1] ?? '';
+	const candidates = prompt.split('Candidate entries:\n')[1] ?? '';
 	return JSON.stringify({
 		summary: 'A change.',
 		after: 'A new body.',
@@ -46,8 +46,9 @@ function answerFor(prompt: string): string {
 		newEntries: 1,
 		edits: 'rewrite',
 		pointsBack: false,
-		candidates: Array.from(candidates.matchAll(/^- ([0-9a-f-]{36}):/gm), (m) => ({
+		affected: Array.from(candidates.matchAll(/^- ([0-9a-f-]{36}):/gm), (m) => ({
 			entityId: m[1],
+			because: 'c1',
 			rationale: 'Named.'
 		}))
 	});

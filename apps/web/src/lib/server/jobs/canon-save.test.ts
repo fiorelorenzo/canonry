@@ -154,7 +154,11 @@ function combinedCheapModel(delayMs = 0): LanguageModel {
 			const ids = Array.from(new Set(Array.from(promptText.matchAll(UUID_RE)).map((m) => m[0])));
 			const object = {
 				summary: `This change touches ${ids.length} entries.`,
-				candidates: ids.map((id) => ({ entityId: id, rationale: 'Because it is affected.' }))
+				affected: ids.map((id) => ({
+					entityId: id,
+					because: 'c1',
+					rationale: 'Because it is affected.'
+				}))
 			};
 			return {
 				content: [{ type: 'text', text: JSON.stringify(object) }],
@@ -540,7 +544,7 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 							],
 							names: []
 						}
-					: { summary: 'Nothing else.', candidates: [], disagree: false, topic: '' };
+					: { summary: 'Nothing else.', affected: [], disagree: false, topic: '' };
 				return {
 					content: [{ type: 'text', text: JSON.stringify(object) }],
 					finishReason: { unified: 'stop', raw: undefined },

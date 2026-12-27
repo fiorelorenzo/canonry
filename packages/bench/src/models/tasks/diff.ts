@@ -95,7 +95,6 @@ export const diffTask: BenchTask = {
 			universeId: fixture.universeId,
 			targetEntityName: targetEntity.name,
 			targetEntityBody: targetEntity.body,
-			planRationale: edit.planRationale,
 			evidence,
 			editedEntityName: edited.name,
 			diff,
