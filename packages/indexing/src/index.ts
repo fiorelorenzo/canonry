@@ -88,3 +88,13 @@ export {
 	type IndexEntityResult,
 	type OwnCanon
 } from './entity-pipeline.js';
+
+export {
+	chunkRulesPage,
+	rulesBlocks,
+	type RulesBlock,
+	type RulesChunk,
+	type RulesUnit
+} from './rules-text.js';
+
+export { indexRulesPage, type IndexRulesPageDeps } from './rules-pipeline.js';

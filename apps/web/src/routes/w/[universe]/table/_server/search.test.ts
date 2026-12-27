@@ -107,6 +107,19 @@ describe('fastLaneSearch', () => {
 		return { universeId, sourceId: source.id, point, index, search };
 	}
 
+	// LOR-2090: how this screen reaches a rule is LOR-2092's; until then it reads none.
+	it('shows no row for a rules page, however near its points are', async () => {
+		const w = await world();
+		await w.index([
+			w.point(`canonry://rules/${randomUUID()}`, 0.99),
+			w.point('https://wiki/a', 0.9)
+		]);
+
+		const result = await w.search('zzz');
+
+		expect(urls(result.hits)).toEqual(['https://wiki/a']);
+	});
+
 	it("shows an entry's own point as the entry, with a sentence of its text", async () => {
 		const { universeId, point, index, search } = await world();
 		const [entry] = await db

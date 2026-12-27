@@ -140,12 +140,16 @@ export async function fastLaneSearch(
 		queryVector: vector,
 		candidateLimit: TABLE_SEARCH_CANDIDATES
 	});
-	const sources = await sourcesFromHits(
-		// The table searches this world's own points, so there is no base universe to read.
-		{ db: deps.db, universe: { id: universeId, baseUniverseId: null } },
-		hits.filter((hit) => hit.score >= sent.floor),
-		{ question: query, locale: deps.locale, audience: 'gm', outsideFences: true }
-	);
+	// No rules page is searched here (`searchNearest` reads none unless asked): this screen is
+	// LOR-2092's to give them a place on. The filter says so to the type as well.
+	const sources = (
+		await sourcesFromHits(
+			// The table searches this world's own points, so there is no base universe to read.
+			{ db: deps.db, universe: { id: universeId, baseUniverseId: null } },
+			hits.filter((hit) => hit.score >= sent.floor),
+			{ question: query, locale: deps.locale, audience: 'gm', outsideFences: true }
+		)
+	).filter((found) => found.kind !== 'rules');
 
 	// Best first. The builder gives an entry once; a page comes once per chunk, and the list is
 	// keyed by url, so its first chunk is its row.

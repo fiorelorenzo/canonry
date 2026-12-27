@@ -247,7 +247,10 @@ export const searchSuite = defineSuite<Item>({
 				hits.filter((hit) => hit.score >= sent.floor),
 				{ question: item.query, locale: item.language, audience: 'gm', outsideFences: true }
 			);
-			const rows = sources.map((s) => (s.kind === 'page' ? s.payload.url : s.entry.slug));
+			// No rules page is searched: nothing asked for them.
+			const rows = sources.flatMap((s) =>
+				s.kind === 'rules' ? [] : [s.kind === 'page' ? s.payload.url : s.entry.slug]
+			);
 			return [...new Set(rows)].slice(0, TABLE_SEARCH_ROWS);
 		}
 

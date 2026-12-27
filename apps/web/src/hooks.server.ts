@@ -46,7 +46,11 @@ import { withSecurityHeaders } from '#lib/server/security-headers.ts';
 import { withinBodyLimit } from '#lib/server/body-limit.ts';
 import { auth } from '#lib/server/auth.ts';
 import { requireProductionOrigin } from '#lib/server/require-origin.ts';
-import { startCanonSaveJobWorker, startPreparationWorker } from '#lib/server/jobs/index.ts';
+import {
+	startCanonSaveJobWorker,
+	startPreparationWorker,
+	startRulesIndexer
+} from '#lib/server/jobs/index.ts';
 import { db } from '#lib/server/db.ts';
 import { LOCALE_COOKIE } from '#lib/i18n/index.ts';
 import { isPublicReaderPath } from '#lib/publicSurface.ts';
@@ -70,6 +74,7 @@ import { guardMailSendingRequest, mailSendingAuthPaths } from '#lib/server/mail/
 if (!building) {
 	startCanonSaveJobWorker();
 	startPreparationWorker();
+	startRulesIndexer();
 }
 
 /** Runs as the built server starts, before it listens, so a throw here ends the process. */

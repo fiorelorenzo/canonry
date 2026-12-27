@@ -76,7 +76,19 @@ const indexedSourceSchema = z.object({
 	licenceUrl: z.string().nullable()
 });
 
-const askSourceSchema = z.discriminatedUnion('kind', [ownCanonSourceSchema, indexedSourceSchema]);
+/** LOR-2090: one of the GM's rules pages. */
+const rulesPageSourceSchema = z.object({
+	kind: z.literal('rules_page'),
+	pageId: z.string(),
+	pageTitle: z.string(),
+	statement: z.string()
+});
+
+const askSourceSchema = z.discriminatedUnion('kind', [
+	ownCanonSourceSchema,
+	rulesPageSourceSchema,
+	indexedSourceSchema
+]);
 
 /** issue #256: a proposal `runAsk` drafted from a tool call the model made. */
 const askProposalSchema = z.object({

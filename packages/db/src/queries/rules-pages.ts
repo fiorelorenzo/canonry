@@ -1,0 +1,168 @@
+/**
+ * The rules pages of a world (LOR-2090): create, read, edit, delete, list, and what the search
+ * index owes them. Every query names the universe. Who may call them is the caller's check: a
+ * rules page is GM only, and no function here knows who is asking.
+ */
+import { createHash } from 'node:crypto';
+import { rulesPageUrl } from '@canonry/lang';
+import { and, asc, eq, inArray, notInArray, sql } from 'drizzle-orm';
+import type { Db } from '../client.js';
+import { rulesPage, type RulesPageOrigin } from '../schema/rules-page.js';
+import { dataSource } from '../schema/source.js';
+import { universe } from '../schema/universe.js';
+import { lorePoint } from '../schema/vector.js';
+import { OWN_CANON_DATA_SOURCE_NAME } from './sources.js';
+
+export type RulesPageRow = typeof rulesPage.$inferSelect;
+
+/** What an import's write of a page hashes to: its title and its text as stored. */
+export function rulesPageHash(title: string, body: string): string {
+	return createHash('sha256')
+		.update(JSON.stringify([title, body]))
+		.digest('hex');
+}
+
+const inUniverse = (universeId: string, id: string) =>
+	and(eq(rulesPage.universeId, universeId), eq(rulesPage.id, id));
+
+export interface CreateRulesPageInput {
+	universeId: string;
+	title: string;
+	body: string;
+	origin: RulesPageOrigin;
+	sourceSystem?: string;
+	externalId?: string;
+}
+
+export async function createRulesPage(
+	db: Pick<Db, 'insert'>,
+	input: CreateRulesPageInput
+): Promise<RulesPageRow> {
+	const now = new Date();
+	const [row] = await db
+		.insert(rulesPage)
+		.values({
+			universeId: input.universeId,
+			title: input.title,
+			body: input.body,
+			origin: input.origin,
+			sourceSystem: input.sourceSystem ?? null,
+			externalId: input.externalId ?? null,
+			importHash: input.origin === 'import' ? rulesPageHash(input.title, input.body) : null,
+			createdAt: now,
+			updatedAt: now
+		})
+		.returning();
+	if (!row) throw new Error('createRulesPage: insert returned no row');
+	return row;
+}
+
+export async function getRulesPage(
+	db: Pick<Db, 'select'>,
+	universeId: string,
+	id: string
+): Promise<RulesPageRow | null> {
+	const [row] = await db.select().from(rulesPage).where(inUniverse(universeId, id)).limit(1);
+	return row ?? null;
+}
+
+/** The GM's edit. Null when the world has no such page. */
+export async function updateRulesPage(
+	db: Pick<Db, 'update'>,
+	universeId: string,
+	id: string,
+	change: { title: string; body: string }
+): Promise<RulesPageRow | null> {
+	const [row] = await db
+		.update(rulesPage)
+		.set({ title: change.title, body: change.body, updatedAt: new Date() })
+		.where(inUniverse(universeId, id))
+		.returning();
+	return row ?? null;
+}
+
+/** The page and what the search index holds of it. False when the world has no such page. */
+export async function deleteRulesPage(db: Db, universeId: string, id: string): Promise<boolean> {
+	return db.transaction(async (tx) => {
+		// The page first: its row lock waits for an indexing run that holds it, whose points the
+		// next statement then sees.
+		const gone = await tx
+			.delete(rulesPage)
+			.where(inUniverse(universeId, id))
+			.returning({ id: rulesPage.id });
+		if (gone.length === 0) return false;
+		await tx
+			.delete(lorePoint)
+			.where(and(eq(lorePoint.universeId, universeId), eq(lorePoint.url, rulesPageUrl(id))));
+		return true;
+	});
+}
+
+export async function listRulesPages(
+	db: Pick<Db, 'select'>,
+	universeId: string
+): Promise<RulesPageRow[]> {
+	return db
+		.select()
+		.from(rulesPage)
+		.where(eq(rulesPage.universeId, universeId))
+		.orderBy(asc(rulesPage.title), asc(rulesPage.id));
+}
+
+export async function hasRulesPages(db: Pick<Db, 'select'>, universeId: string): Promise<boolean> {
+	const rows = await db
+		.select({ id: rulesPage.id })
+		.from(rulesPage)
+		.where(eq(rulesPage.universeId, universeId))
+		.limit(1);
+	return rows.length > 0;
+}
+
+/** A page whose text the index does not hold under a model, and who pays nothing to index it. */
+export interface RulesPageToIndex {
+	id: string;
+	universeId: string;
+	ownerUserId: string;
+}
+
+/**
+ * The pages with no point of their current text under `model`: new, edited since, written while no
+ * model was configured, or indexed under another one. Oldest change first.
+ */
+export async function rulesPagesToIndex(
+	db: Pick<Db, 'select'>,
+	model: string,
+	options: { limit: number; except?: string[]; only?: string[] | undefined }
+): Promise<RulesPageToIndex[]> {
+	return db
+		.select({
+			id: rulesPage.id,
+			universeId: rulesPage.universeId,
+			ownerUserId: universe.ownerUserId
+		})
+		.from(rulesPage)
+		.innerJoin(universe, eq(universe.id, rulesPage.universeId))
+		.leftJoin(
+			dataSource,
+			and(
+				eq(dataSource.universeId, rulesPage.universeId),
+				eq(dataSource.name, OWN_CANON_DATA_SOURCE_NAME)
+			)
+		)
+		.where(
+			and(
+				options.except?.length ? notInArray(rulesPage.id, options.except) : undefined,
+				options.only ? inArray(rulesPage.universeId, options.only) : undefined,
+				sql`not exists (
+					select 1 from ${lorePoint} p
+					where p.universe_id = ${rulesPage.universeId}
+						and p.embedding_model = ${model}
+						and p.data_source_id = ${dataSource.id}
+						and p.url = ${rulesPageUrl('')}::text || ${rulesPage.id}::text
+						and p.page_updated_at >= ${rulesPage.updatedAt}
+				)`
+			)
+		)
+		.orderBy(asc(rulesPage.updatedAt))
+		.limit(options.limit);
+}

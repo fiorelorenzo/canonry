@@ -23,6 +23,7 @@ export {
 	type LorePointKind,
 	type LoreQuery,
 	type LegsQuery,
+	type SearchScope,
 	type LoreLegHits,
 	type LoreHit
 } from './lore.js';

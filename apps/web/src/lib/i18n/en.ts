@@ -2752,6 +2752,7 @@ export const en: Messages = {
 			},
 			ownCanonLabel: 'your canon',
 			indexedBadge: 'indexed',
+			rulesPageLabel: 'your rules page',
 			sourcesNote:
 				'The sentences the answer was written from, quoted from the entries they are in. The Loremaster was given these and nothing else.',
 			sourcesEmpty: "Your canon doesn't answer this yet: the answer above is general knowledge.",

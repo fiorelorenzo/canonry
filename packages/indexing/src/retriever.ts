@@ -153,6 +153,9 @@ export interface SearchLoreOptions {
 	 * they live under a different universe id than the points being read).
 	 */
 	policyUniverseId?: string;
+	/** LOR-2090: whose rules pages are read, which only the GM's side asks for
+	 * (`SearchScope` of `@canonry/vector`). Unset reads none. */
+	rulesPagesOf?: string | undefined;
 }
 
 /** What each leg found, best first, exclusions applied, each passage with its similarity to the
@@ -177,6 +180,7 @@ async function legQuery(options: SearchNearestOptions) {
 	// filtering mechanism to build or keep in sync with the first.
 	return {
 		universeId: options.universeId,
+		rulesPagesOf: options.rulesPagesOf,
 		model: options.embeddingModel,
 		vector: options.queryVector,
 		excludedUrlPatterns: [...exclusionPatterns, ...supersededUrls],

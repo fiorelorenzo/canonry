@@ -25,6 +25,9 @@ export interface SourceRef {
 	/** Set for a page of an indexed source, with who it is credited to. */
 	url: string | null;
 	credit: string | null;
+	/** LOR-2090: one of the GM's rules pages, which has no screen to open yet (LOR-2092 gives it
+	 * `/w/<slug>/rules/<id>`). */
+	rulesPage: boolean;
 }
 
 export interface Turn {
@@ -89,8 +92,15 @@ function creditOf(attribution: string | null, licence: string | null): string {
 	return [attribution, named ? null : licence].filter(Boolean).join(', ');
 }
 
+function rulesRef(key: string, title: string, statement: string): SourceRef {
+	return { key, statement, name: title, slug: null, url: null, credit: null, rulesPage: true };
+}
+
 export function liveSource(source: AskSource, index: number): SourceRef {
 	const statement = stripMentionSyntax(source.statement);
+	if (source.kind === 'rules_page') {
+		return rulesRef(`${source.pageId}-${index}`, source.pageTitle, statement);
+	}
 	return source.kind === 'own_canon'
 		? {
 				key: `${source.entityId}-${index}`,
@@ -98,7 +108,8 @@ export function liveSource(source: AskSource, index: number): SourceRef {
 				name: source.entityName,
 				slug: source.entitySlug,
 				url: null,
-				credit: null
+				credit: null,
+				rulesPage: false
 			}
 		: {
 				key: `${source.url}-${index}`,
@@ -106,12 +117,16 @@ export function liveSource(source: AskSource, index: number): SourceRef {
 				name: source.pageTitle,
 				slug: null,
 				url: source.url,
-				credit: creditOf(source.attribution, source.licence)
+				credit: creditOf(source.attribution, source.licence),
+				rulesPage: false
 			};
 }
 
 export function keptSource(source: AskSourceView, index: number): SourceRef {
 	const statement = stripMentionSyntax(source.statement);
+	if (source.kind === 'rules_page') {
+		return rulesRef(`rules-${index}`, source.pageTitle, statement);
+	}
 	return source.kind === 'own_canon'
 		? {
 				key: `${source.entity?.slug ?? 'gone'}-${index}`,
@@ -119,7 +134,8 @@ export function keptSource(source: AskSourceView, index: number): SourceRef {
 				name: source.entity?.name ?? null,
 				slug: source.entity?.slug ?? null,
 				url: null,
-				credit: null
+				credit: null,
+				rulesPage: false
 			}
 		: {
 				key: `${source.url}-${index}`,
@@ -127,7 +143,8 @@ export function keptSource(source: AskSourceView, index: number): SourceRef {
 				name: source.pageTitle,
 				slug: null,
 				url: source.url,
-				credit: creditOf(source.attribution, source.licence)
+				credit: creditOf(source.attribution, source.licence),
+				rulesPage: false
 			};
 }
 

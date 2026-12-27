@@ -144,3 +144,5 @@ export {
 	tokenize,
 	type SentenceSpan
 } from './sentences.js';
+// LOR-2090: the url a rules page is indexed and cited under.
+export { RULES_PAGE_URL_PREFIX, rulesPageIdOfUrl, rulesPageUrl } from './rules-url.js';

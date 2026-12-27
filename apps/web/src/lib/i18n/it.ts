@@ -2815,6 +2815,7 @@ export const it: Messages = {
 			},
 			ownCanonLabel: 'il tuo canone',
 			indexedBadge: 'indicizzata',
+			rulesPageLabel: 'la tua pagina di regole',
 			sourcesNote:
 				'Le frasi da cui è scritta la risposta, citate dalle voci in cui si trovano. Il Loremaster ha avuto queste e nient’altro.',
 			sourcesEmpty:

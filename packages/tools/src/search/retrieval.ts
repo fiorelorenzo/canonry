@@ -164,14 +164,15 @@ export async function lexicalSearch(
  * The vector index's hits for a question (`@canonry/indexing`'s `retrieveForUniverse`, with its own
  * top-k and threshold: they are measured there and stated nowhere else). SPEC.md §4.1: a `derived`
  * universe reads its base universe's points, with its own exclusions and supersessions still
- * governing it. `not_indexed` covers both a deployment with no embedding model configured and a
+ * governing it, and this world's own rules pages for the GM (LOR-2090). `not_indexed` covers both a deployment with no embedding model configured and a
  * world with nothing indexed yet, which are normal states and not failures.
  */
 export async function corpusHits(
 	ctx: Pick<ToolContext, 'db' | 'universe'>,
 	retrieval: ToolRetrieval,
 	query: string,
-	audience: Audience
+	audience: Audience,
+	rulesPages: boolean = audience === 'gm'
 ): Promise<{ status: 'searched' | 'not_indexed'; hits: RetrievalHit[] }> {
 	let model;
 	try {
@@ -182,7 +183,9 @@ export async function corpusHits(
 	}
 	const targetUniverseId = ctx.universe.baseUniverseId ?? ctx.universe.id;
 	const embeddingModel = embeddingModelKey(model);
-	if (!(await hasLorePoints(ctx.db, { universeId: targetUniverseId, model: embeddingModel }))) {
+	const rulesPagesOf = rulesPages ? ctx.universe.id : undefined;
+	const scope = { universeId: targetUniverseId, model: embeddingModel, rulesPagesOf };
+	if (!(await hasLorePoints(ctx.db, scope))) {
 		return { status: 'not_indexed', hits: [] };
 	}
 	const [queryVector] = await retrieval.embedder([query]);
@@ -193,6 +196,7 @@ export async function corpusHits(
 		embeddingModel,
 		universeId: targetUniverseId,
 		policyUniverseId: ctx.universe.id,
+		rulesPagesOf,
 		queryVector,
 		queryText: query,
 		topK: DEFAULT_TOP_K,
