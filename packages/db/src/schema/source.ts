@@ -28,6 +28,14 @@ export interface ImportDocumentPages {
 	scan?: { textChars: number; scanned: number };
 	/** An earlier import of the world had read it unchanged when this one was asked for. */
 	unchanged?: boolean;
+	/** Where the document is in the upload, which names it on a screen. */
+	path?: string;
+	/** LOR-2077: left unread by the start or Continue that asked for a part of the import, until
+	 * a Continue asks for it. */
+	waits?: boolean;
+	/** LOR-2077: on its own it takes more than the account's plan gives in a month, so the part
+	 * was read without it and nothing waits for it. */
+	passed?: boolean;
 }
 
 // SPEC.md §4.6: one run of the import agent, which is what makes a run resumable,

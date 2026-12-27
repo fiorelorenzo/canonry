@@ -11,13 +11,17 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { availableCredits, resumeImportJob, type ImportJobRow } from '@canonry/db';
 import {
+	coverImport,
+	importDocumentsToPay,
 	importPagesToPay,
 	quoteImport,
 	UploadReaderBusyError,
-	uploadRefusalReason
+	uploadRefusalReason,
+	withUnread
 } from '@canonry/import';
 import { messages } from '#lib/i18n/index.ts';
 import { db } from '#lib/server/db.ts';
+import { importShortfall } from '#lib/server/import-flow.ts';
 import { importFeed } from '#lib/server/import-feed.ts';
 import { takeStoredRead } from '#lib/server/large-work.ts';
 import {
@@ -33,16 +37,45 @@ import { interrupted, startQueuedImports } from '#lib/server/import-queue.ts';
 import { requireJobAccess } from './job-access.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-/** What continuing takes: the credits the documents left will be charged (LOR-2027), nothing
- * when rules alone read them, or generation back on. */
+/**
+ * What continuing takes: the credits the documents left will be charged (LOR-2027), nothing
+ * when rules alone read them, or generation back on. When the credits do not cover all of them,
+ * `short` says what they do cover (LOR-2077).
+ */
 async function resumeOffer(job: ImportJobRow, userId: string, generation: boolean) {
 	const path = importPath(job.sourceType as KnownPlaybookId, generation);
-	const credits =
-		path === 'rules'
-			? 0
-			: (await quoteImport(db(), { userId, pages: await importPagesToPay(db(), job), job }))
-					.credits;
-	return { credits, generationOff: path === 'generation_off' };
+	const nothing = {
+		credits: 0,
+		generationOff: path === 'generation_off',
+		/** The pages still to be read and what they all take. */
+		all: { pages: 0, credits: 0 },
+		short: null,
+		unread: { waiting: [], passed: [] }
+	};
+	if (path === 'rules') return nothing;
+	// A job from before pages were counted has no documents to take a part of yet.
+	if (Object.keys(job.documentPages).length === 0) {
+		const pages = await importPagesToPay(db(), job);
+		const { credits } = await quoteImport(db(), { userId, pages, job });
+		return { ...nothing, credits };
+	}
+	const documents = await importDocumentsToPay(db(), job);
+	const cover = await coverImport(db(), { userId, documents, job });
+	const short = await importShortfall(
+		db(),
+		userId,
+		cover,
+		documents.length,
+		(id) => job.documentPages[id]?.path ?? id
+	);
+	return {
+		...nothing,
+		// With nothing to read now, the button is for what waits.
+		credits: !short ? cover.all.credits : short.part ? short.part.credits : short.waiting.credits,
+		all: { pages: cover.all.pages, credits: cover.all.credits },
+		short,
+		unread: cover
+	};
 }
 
 export const load: PageServerLoad = async ({ params, locals }) => {
@@ -83,8 +116,13 @@ export const actions: Actions = {
 	},
 
 	resume: async ({ request, params, locals }) => {
-		// The credits the button said: Continue never takes more than that.
-		const quoted = Number((await request.formData()).get('quoted'));
+		// The credits the button said: Continue never takes more than that. `partial` is the
+		// button that reads what fits and leaves the rest waiting.
+		const form = await request.formData();
+		const quoted = Number(form.get('quoted'));
+		const partial = form.get('partial') === '1';
+		// The pages that button said.
+		const pages = Number(form.get('pages'));
 		const { job, access, userId } = await signedInJob(locals, params.job);
 		const t = messages(locals.locale).import.job.errors;
 		if (job.status !== 'stopped_at_ceiling') return fail(409, { error: t.notResumable });
@@ -110,6 +148,12 @@ export const actions: Actions = {
 			access.universe.aiEnabled
 		);
 		if (offer.generationOff) return fail(409, { error: t.generationOff });
+		// A part is read only by the button that says so, and never fewer pages than it said.
+		const { short } = offer;
+		if (short?.part ? !partial : short && short.waiting.documents > 0)
+			return fail(400, { error: t.noCredits });
+		if (short?.part && short.part.pages < pages)
+			return fail(409, { error: t.fewerPages(short.part.pages) });
 		if (offer.credits > quoted) {
 			const { estimatedCredits } = messages(locals.locale).import.upload.estimate;
 			return fail(409, { error: t.costWentUp(estimatedCredits(offer.credits)) });
@@ -120,7 +164,8 @@ export const actions: Actions = {
 			remainingBudgetCredits: plan.budgetCredits,
 			runBy: userId,
 			locale: locals.locale,
-			reading: access.universe.aiEnabled ? 'model' : 'rules'
+			reading: access.universe.aiEnabled ? 'model' : 'rules',
+			documentPages: withUnread(plan.documentPages, offer.unread)
 		});
 		if (!resumed) return fail(409, { error: t.notResumable });
 		await startQueuedImports(db());

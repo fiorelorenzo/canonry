@@ -431,6 +431,34 @@ describe('LOR-2011: what another page says of an entry with its own page', () =>
 		).toMatchObject([{ id: update!.id, outcome: 'rejected' }]);
 	});
 
+	// LOR-2077: an import read in part asks nothing about a page whose entry is still to be read.
+	it('waits to ask a page that names one not read yet, and asks it on Continue', async () => {
+		const at = await world();
+		const jobId = await admit(at, [session, scardo]);
+		const { documents } = await vault([session, scardo]);
+		const waits = documents.find((doc) => doc.sourcePath === scardo.path)!.id;
+		await db
+			.update(importJob)
+			.set({ documentPages: { [waits]: { pages: 1, waits: true } } })
+			.where(eq(importJob.id, jobId));
+		const first = await runJob(at, jobId, [session, scardo], { read: [session] });
+		expect(first.asked).toEqual([]);
+		expect((await jobOf(jobId)).status).toBe('stopped_at_ceiling');
+
+		await resumeImportJob(db, jobId, {
+			remainingBudgetCredits: 1000,
+			runBy: at.userId,
+			locale: 'en',
+			reading: 'model',
+			documentPages: { [waits]: { pages: 1 } }
+		});
+		await runJob(at, jobId, [session, scardo], { read: [scardo] });
+		expect((await cardsOf(at.universeId)).map((row) => [row.kind, bodyOf(row)])).toEqual([
+			['create', `A smuggler of the harbour.\n\n${death}`]
+		]);
+		expect((await jobOf(jobId)).status).toBe('finished');
+	});
+
 	it('asks at the next import what it could not ask, without reading the page again', async () => {
 		const at = await world();
 		await importExport(at, [scardo], { accept: true });

@@ -1726,6 +1726,8 @@ export const en: Messages = {
 				'This import stopped before the end. What it proposed is kept: decide it before you start the import again, so nothing is proposed twice.',
 			noCredits:
 				'Your credits no longer cover this import, so it did not go on. What it read is kept: continue it once your credits cover the rest.',
+			waiting: (documents, pages) =>
+				`${documents} document${documents === 1 ? '' : 's'}, ${pages} page${pages === 1 ? '' : 's'}, still to be read. What was read is kept: continue the import when your credits cover more.`,
 			unchanged: (documents) =>
 				`Nothing changed: all ${documents} document${documents === 1 ? '' : 's'} matched what was already imported.`,
 			stoppedNoOffender: (documents, proposals) =>
@@ -1742,6 +1744,14 @@ export const en: Messages = {
 				count === 1
 					? `${path} is long: its end was not looked at for what it says of other entries`
 					: `${count} pages are long, ${path} among them: their ends were not looked at for what they say of other entries`,
+			readSince: (path, count) =>
+				count === 1
+					? `1 document was not read, since a later import had already read it: ${path}`
+					: `${count} documents were not read, since a later import had already read them, the first being ${path}`,
+			passedOver: (path, count) =>
+				count === 1
+					? `1 document was not read, since it does not fit your plan: ${path}`
+					: `${count} documents were not read, since they do not fit your plan, the first being ${path}`,
 			crowdedPages: (path, count) =>
 				count === 1
 					? `${path} names many entries: only those it names most were looked at for what it says of them`
@@ -1913,6 +1923,8 @@ export const en: Messages = {
 			errors: {
 				costWentUp: (credits) =>
 					`This import now costs ${credits}, more than the button said, so nothing was started. Press Start again to accept it.`,
+				fewerPages: (pages) =>
+					`Only ${pages} page${pages === 1 ? '' : 's'} can be read now, fewer than the button said, so nothing was started. Press again to accept it.`,
 				chooseFile: 'Choose a file to upload.',
 				tooLarge: (maxMegabytes) =>
 					`This file is over the ${maxMegabytes} MB limit for an import. Split the export, or leave the largest attachments out.`,
@@ -1951,6 +1963,21 @@ export const en: Messages = {
 					insufficientCredits: 'This import was refused: not enough credits for what it costs.'
 				}
 			},
+			short: {
+				over: (cost, left) => `Reading all of it takes ${cost}, and you have ${left} left.`,
+				canRead: (pages, total) => `${pages} of the ${total} pages can be read now.`,
+				waits: (pages, documents) =>
+					`Left waiting until you continue the import: ${pages} page${pages === 1 ? '' : 's'}, in ${documents} document${documents === 1 ? '' : 's'}.`,
+				passed: (names, count, more) =>
+					count === 1
+						? `${names} does not fit your plan: on its own it takes more credits than the plan gives in a month, so it is not read.`
+						: `${count} documents do not fit your plan: each on its own takes more credits than the plan gives in a month, so they are not read: ${names}${more > 0 ? ` and ${more} more` : ''}.`,
+				rest: (credits) => `Reading what waits takes ${credits} more.`,
+				none: 'What you have does not cover even the first document, so none of it can be read now.',
+				restarts: (date) => `Your included credits start again on ${date}.`,
+				read: (pages, credits) => `Read ${pages} page${pages === 1 ? '' : 's'}, ${credits}`,
+				readFree: (pages) => `Read ${pages} page${pages === 1 ? '' : 's'}, no credits`
+			},
 			sizeLimit: (maxMegabytes) => `Up to ${maxMegabytes} MB.`,
 			dropzone: {
 				heading: 'Drop your export here',
@@ -1973,6 +2000,7 @@ export const en: Messages = {
 			headingTerminal: {
 				finished: 'Import finished',
 				stoppedAtCeiling: 'Import paused at its credit ceiling',
+				waiting: 'Import paused: some pages are waiting',
 				switchedOff: 'Import paused: generation was switched off',
 				cancelled: 'Import cancelled',
 				failed: 'Import failed'
@@ -2004,6 +2032,8 @@ export const en: Messages = {
 			cancelConfirm: 'Stop the import',
 			keepGoing: 'Keep going',
 			resumeFor: (credits) => `Continue, ${credits}`,
+			left: (pages, cost, left) =>
+				`Still to be read: ${pages} page${pages === 1 ? '' : 's'}, ${cost} in all. You have ${left} left.`,
 			resumeFree: 'Continue, no credits',
 			resuming: 'Continuing…',
 			startAgain: 'Start the import again',
@@ -2017,6 +2047,8 @@ export const en: Messages = {
 				notResumable: 'This import cannot be continued.',
 				fileGone: 'The uploaded file is no longer readable. Start the import again with it.',
 				noCredits: 'You do not have enough credits to continue this import.',
+				fewerPages: (pages) =>
+					`Only ${pages} page${pages === 1 ? '' : 's'} can be read now, fewer than the button said, so nothing was started. Press again to accept it.`,
 				costWentUp: (credits) =>
 					`Continuing now costs ${credits}, more than the button said, so nothing was started. Press Continue again to accept it.`,
 				jobNotFound: 'No such import job.',

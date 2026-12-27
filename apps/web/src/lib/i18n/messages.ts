@@ -1885,12 +1885,17 @@ export interface Messages {
 			noDocuments: string;
 			interrupted: string;
 			noCredits: string;
+			/** LOR-2077: an import read in part, what the credits covered. */
+			waiting: (documents: number, pages: number) => string;
 			unchanged: (documents: number) => string;
 			stoppedNoOffender: (documents: number, proposals: number) => string;
 			generationOff: (documents: number, proposals: number) => string;
 			embeds: (path: string, count: number) => string;
 			tooLong: (path: string, count: number) => string;
 			cutPages: (path: string, count: number) => string;
+			/** LOR-2077: documents not read by a run. */
+			readSince: (path: string, count: number) => string;
+			passedOver: (path: string, count: number) => string;
 			crowdedPages: (path: string, count: number) => string;
 			offenderReason: Record<
 				Exclude<OutcomeNoteOffenderReason, 'model_call_failed' | 'loop_guard' | 'other'>,
@@ -1982,6 +1987,8 @@ export interface Messages {
 			errors: {
 				/** LOR-2027: the start would take more than its button said, so it did not. */
 				costWentUp: (credits: string) => string;
+				/** LOR-2077: a part would read fewer pages than its button said, so none. */
+				fewerPages: (pages: number) => string;
 				chooseFile: string;
 				tooLarge: (maxMegabytes: number) => string;
 				refusedFile: (fileName: string, reason: UploadRefusalReason) => string;
@@ -2008,6 +2015,20 @@ export interface Messages {
 			 * `/onboarding/import` still opens on the plain `uploadButton` form above and has
 			 * no use for this. */
 			/** Said under the file input, before the upload. */
+			/** LOR-2077: an import that costs more than there is, and the part of it that can
+			 * be read now. */
+			short: {
+				over: (cost: string, left: string) => string;
+				canRead: (pages: number, total: number) => string;
+				waits: (pages: number, documents: number) => string;
+				/** `names` are the first few, `more` how many beyond them. */
+				passed: (names: string, count: number, more: number) => string;
+				rest: (credits: string) => string;
+				none: string;
+				restarts: (date: string) => string;
+				read: (pages: number, credits: string) => string;
+				readFree: (pages: number) => string;
+			};
 			sizeLimit: (maxMegabytes: number) => string;
 			dropzone: {
 				heading: string;
@@ -2032,6 +2053,7 @@ export interface Messages {
 			headingTerminal: {
 				finished: string;
 				stoppedAtCeiling: string;
+				waiting: string;
 				switchedOff: string;
 				cancelled: string;
 				failed: string;
@@ -2058,6 +2080,8 @@ export interface Messages {
 			cancelConfirm: string;
 			keepGoing: string;
 			resumeFor: (credits: string) => string;
+			/** LOR-2077: what is left when the credits do not cover all of it. */
+			left: (pages: number, cost: string, left: string) => string;
 			resumeFree: string;
 			resuming: string;
 			startAgain: string;
@@ -2069,6 +2093,7 @@ export interface Messages {
 				notResumable: string;
 				fileGone: string;
 				noCredits: string;
+				fewerPages: (pages: number) => string;
 				costWentUp: (credits: string) => string;
 				jobNotFound: string;
 				signInRequired: string;

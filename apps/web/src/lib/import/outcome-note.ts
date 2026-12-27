@@ -45,6 +45,12 @@ export function stoppedBySwitch(raw: string): boolean {
 	return parseOutcomeNote(raw)?.kind === 'generation_off';
 }
 
+/** Whether a run read a part of its import and left the rest waiting for credits, which the
+ * heading says instead of the credit ceiling. */
+export function leftWaiting(raw: string): boolean {
+	return parseOutcomeNote(raw)?.kind === 'waiting';
+}
+
 export function renderOutcomeNote(locale: Locale, raw: string): string | null {
 	const parsed = parseOutcomeNote(raw);
 	if (parsed === null) return null;
@@ -57,13 +63,20 @@ export function renderOutcomeNote(locale: Locale, raw: string): string | null {
 			base = t.finished(parsed.documents, parsed.proposals);
 			break;
 		case 'no_documents':
-			return t.noDocuments;
+			base = t.noDocuments;
+			break;
 		case 'interrupted':
-			return t.interrupted;
+			base = t.interrupted;
+			break;
 		case 'no_credits':
-			return t.noCredits;
+			base = t.noCredits;
+			break;
+		case 'waiting':
+			base = t.waiting(parsed.documents, parsed.pages);
+			break;
 		case 'unchanged':
-			return t.unchanged(parsed.documents);
+			base = t.unchanged(parsed.documents);
+			break;
 		case 'stopped_no_offender':
 			base = t.stoppedNoOffender(parsed.documents, parsed.proposals);
 			break;
@@ -107,6 +120,12 @@ export function renderOutcomeNote(locale: Locale, raw: string): string | null {
 	if (parsed.cutPages) suffixes.push(t.cutPages(parsed.cutPages.path, parsed.cutPages.count));
 	if (parsed.crowdedPages) {
 		suffixes.push(t.crowdedPages(parsed.crowdedPages.path, parsed.crowdedPages.count));
+	}
+	if (parsed.readSince) {
+		suffixes.push(t.readSince(parsed.readSince.path, parsed.readSince.count));
+	}
+	if (parsed.passedOver) {
+		suffixes.push(t.passedOver(parsed.passedOver.path, parsed.passedOver.count));
 	}
 	if (suffixes.length === 0) return base;
 	return [base, ...suffixes].join('; ');

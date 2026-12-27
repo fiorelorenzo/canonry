@@ -30,6 +30,7 @@ import { readParsedNote } from '#lib/server/parsed-note.ts';
 import { importRoot } from '#lib/server/stored-uploads.ts';
 
 import {
+	sourceKey,
 	bandedSimilarity,
 	DbModelSelector,
 	EMBEDDING_MATCH_THRESHOLDS,
@@ -84,6 +85,7 @@ import type { OutcomeNotePayload } from '@canonry/import/outcome-note';
 import {
 	eq,
 	ImportLeaseLostError,
+	laterImportReads,
 	setImportDocumentPages,
 	settleImportJob,
 	type Db
@@ -1485,33 +1487,50 @@ export async function uploadStored(job: ImportJobRow): Promise<boolean> {
 }
 
 /**
- * What is left of a job that stopped at its ceiling: how many documents no run has finished, and
- * the ceiling on what reading them, and asking the pages already read what they say of other
- * entries (LOR-2011), may cost us. What the GM pays is `importPagesToPay`. Reads the upload.
+ * What is left of a job that stopped at its ceiling: how many documents no run has finished,
+ * what they count as, and the ceiling on what reading them, and asking the pages already read
+ * what they say of other entries (LOR-2011), may cost us. What the GM pays is
+ * `importPagesToPay`. Reads the upload, and keeps what it counted on the job.
  */
 export async function resumePlan(database: Db, job: ImportJobRow) {
 	const playbookId = job.sourceType as KnownPlaybookId;
 	const reader = await openArtefact(job.artefactPath, { owner: job.createdBy ?? job.id });
 	let documents;
-	let { documentPages } = job;
+	const documentPages = { ...job.documentPages };
 	try {
 		documents = await documentsForPlaybook(playbookId, reader);
-		// A job from before pages were counted, or one that counted only some, gets the rest here,
-		// so the offer is exact. What was counted at admission stays.
-		if (documents.some((doc) => !documentPages[doc.id])) {
-			const { documentPages: counted } = await countImportDocuments(database, {
-				sourceSystem: playbookId,
-				playbook: playbookId,
-				sources: reader,
-				documents,
-				reading: 'model'
-			});
-			documentPages = { ...counted, ...documentPages };
-			await setImportDocumentPages(database, job.id, documentPages);
+		// A file another import of this world read meanwhile is not read again, so the offer
+		// does not count it (LOR-2077). What a document counts as stays as it was taken at
+		// admission; a job from before pages were counted gets it here.
+		const { documents: read } = job.checkpoint as {
+			documents?: Record<string, { status: string }>;
+		};
+		const left = documents.filter((doc) => {
+			const status = read?.[doc.id]?.status;
+			return status !== 'finished' && status !== 'skipped_unchanged';
+		});
+		const readSince = await laterImportReads(database, job);
+		const { documentPages: now } = await countImportDocuments(database, {
+			universeId: job.universeId,
+			jobId: job.id,
+			sourceSystem: playbookId,
+			playbook: job.playbook,
+			sources: reader,
+			documents: left,
+			reading: 'model'
+		});
+		for (const { id, sourcePath } of left) {
+			const counted = { ...(documentPages[id] ?? now[id]!), path: sourcePath };
+			const newer = readSince?.has(sourceKey(reader, sourcePath)) || readSince?.has(sourcePath);
+			if (now[id]!.unchanged || newer) counted.unchanged = true;
+			else delete counted.unchanged;
+			documentPages[id] = counted;
 		}
 	} finally {
 		reader.close();
 	}
+	// Kept, so that the page offers what Continue counted here.
+	await setImportDocumentPages(database, job.id, documentPages, { whileStopped: true });
 	const { unread, pages } = importJobWorkLeft(job.checkpoint, documents, documentPages);
 	const averages = await estimateAveragesFor(database, playbookId);
 	return {

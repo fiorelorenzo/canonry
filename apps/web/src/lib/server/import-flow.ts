@@ -12,19 +12,21 @@
  * Which driver runs stays behind `#lib/server/onboarding.ts` and `packages/import`.
  */
 import { createHash } from 'node:crypto';
-import { eq, type Db, type ImportDocumentPages } from '@canonry/db';
+import { eq, getBalance, type Db, type ImportDocumentPages } from '@canonry/db';
 import { universe } from '@canonry/db/schema';
 import {
 	countImportDocuments,
+	coverImport,
 	createImportJobWithinQuota,
 	documentsForPlaybook,
 	openUploadReader,
-	quoteImport,
 	type SourceReader,
 	type UploadReader,
 	UploadReaderBusyError,
 	uploadRefusalReason,
-	type UploadRefusalReason
+	type UploadRefusalReason,
+	withUnread,
+	type ImportCover
 } from '@canonry/import';
 import {
 	messages,
@@ -81,10 +83,48 @@ export interface ImportPreview {
 	freePages: number;
 	/** The price of a page. */
 	pagePrice: number;
+	/** LOR-2077: set when the credits do not cover all of it. */
+	short: ImportShortfall | null;
 	/** The world has generation switched off: what can be read is read by rules alone. */
 	generationOff: boolean;
 	blocked: PreviewBlockedReason | null;
 	error?: string;
+}
+
+export interface ImportShortfall {
+	creditsLeft: number;
+	/** When the account's included credits start again. */
+	restartsOn: Date | null;
+	/** What can be read now, whole documents in their order; null when nothing can. */
+	part: { pages: number; credits: number } | null;
+	/** What waits for credits, and what reading it takes after the part. */
+	waiting: { documents: number; pages: number; credits: number };
+	/** The documents that alone take more than the plan gives in a month, by path. */
+	passed: string[];
+}
+
+/** What a screen says when the credits do not cover all of an import; null when they do.
+ * `documents` are those the cover was taken over, `pathOf` names one of them. */
+export async function importShortfall(
+	database: Db,
+	userId: string,
+	cover: ImportCover,
+	documents: number,
+	pathOf: (id: string) => string
+): Promise<ImportShortfall | null> {
+	if (cover.waiting.length === 0 && cover.passed.length === 0) return null;
+	const read = documents - cover.waiting.length - cover.passed.length;
+	return {
+		creditsLeft: cover.creditsLeft,
+		restartsOn: (await getBalance(database, userId)).periodEnd,
+		part: read === 0 ? null : { pages: cover.now.pages, credits: cover.now.credits },
+		waiting: {
+			documents: cover.waiting.length,
+			pages: cover.waitingPages,
+			credits: cover.waitingCredits
+		},
+		passed: cover.passed.map(pathOf)
+	};
 }
 
 export type ImportStep =
@@ -121,7 +161,12 @@ async function preview(input: {
 	userId: string;
 	universeId: string | undefined;
 	generation: boolean;
-}): Promise<{ shown: ImportPreview; documentPages: Record<string, ImportDocumentPages> }> {
+}): Promise<{
+	shown: ImportPreview;
+	documentPages: Record<string, ImportDocumentPages>;
+	/** What an import of the part leaves unread. */
+	unread: Pick<ImportCover, 'waiting' | 'passed'>;
+}> {
 	const documents = await documentsForPlaybook(input.playbookId, input.reader);
 	const path = importPath(input.playbookId, input.generation);
 	const byRules = path === 'rules';
@@ -154,8 +199,25 @@ async function preview(input: {
 	const counted = Object.values(documentPages);
 	const unchangedCount = counted.filter((one) => one.unchanged).length;
 	const pages = counted.reduce((sum, one) => sum + (one.unchanged ? 0 : one.pages), 0);
-	const quote =
-		byRules || blocked ? null : await quoteImport(db(), { userId: input.userId, pages });
+	// In the order they are read, which is what a part of them is taken in.
+	const toRead = documents.flatMap(({ id }) => {
+		const one = documentPages[id];
+		return one && !one.unchanged ? [{ id, pages: one.pages }] : [];
+	});
+	const cover =
+		byRules || blocked
+			? null
+			: await coverImport(db(), { userId: input.userId, documents: toRead });
+	const quote = cover?.all ?? null;
+	const short = cover
+		? await importShortfall(
+				db(),
+				input.userId,
+				cover,
+				toRead.length,
+				(id) => documentPages[id]!.path!
+			)
+		: null;
 	const { estimatedMinutes } = await estimateFor(
 		input.playbookId,
 		documents.length - unchangedCount
@@ -176,10 +238,11 @@ async function preview(input: {
 		pages,
 		freePages: quote?.freePages ?? 0,
 		pagePrice: quote?.pagePrice ?? 0,
+		short,
 		generationOff: !input.generation,
 		blocked
 	};
-	return { shown, documentPages };
+	return { shown, documentPages, unread: cover ?? { waiting: [], passed: [] } };
 }
 
 /** Who is importing, in which language, and whether the world they import into has
@@ -311,7 +374,11 @@ function storedUpload(form: FormData) {
 		fileName: String(form.get('fileName') ?? 'upload'),
 		fileBytes: Number(form.get('fileBytes') ?? 0),
 		/** The credits the start button said, which the start never takes more than. */
-		quoted: Number(form.get('quoted'))
+		quoted: Number(form.get('quoted')),
+		/** The button asked for what can be read now rather than all of it (LOR-2077). */
+		partial: form.get('partial') === '1',
+		/** The pages that button said, which the start never reads fewer than. */
+		pages: Number(form.get('pages'))
 	};
 }
 
@@ -420,7 +487,7 @@ async function admitStored(
 ): Promise<Started> {
 	const t = messages(input.locale).import.upload.errors;
 	const { tempId, playbookId } = stored;
-	const { shown, documentPages } = await preview({
+	const { shown, documentPages, unread } = await preview({
 		...stored,
 		confident: true,
 		detail: null,
@@ -442,12 +509,17 @@ async function admitStored(
 		);
 	}
 
-	// Another import, or a change of price, may have moved the figure since the button was drawn.
-	if (shown.estimatedCredits > stored.quoted) {
+	// A part asked for when everything fits now is all of it.
+	const part = stored.partial && shown.short ? shown.short.part : undefined;
+	if (part === null) return refused(t.refused.insufficientCredits);
+	const credits = part ? part.credits : shown.estimatedCredits;
+
+	// Another import may have taken free pages or credits since the button was drawn.
+	if (part && part.pages < stored.pages) return refused(t.fewerPages(part.pages));
+	// Or a change of price moved the figure.
+	if (credits > stored.quoted) {
 		return refused(
-			t.costWentUp(
-				messages(input.locale).import.upload.estimate.estimatedCredits(shown.estimatedCredits)
-			)
+			t.costWentUp(messages(input.locale).import.upload.estimate.estimatedCredits(credits))
 		);
 	}
 
@@ -473,12 +545,12 @@ async function admitStored(
 			artefactBytes: bytes.byteLength,
 			artefactSha256: createHash('sha256').update(bytes).digest('hex'),
 			documentCount: shown.documentCount,
-			documentPages,
+			documentPages: part ? withUnread(documentPages, unread) : documentPages,
 			budgetCredits,
 			estimate: {
 				documentCount: shown.documentCount,
 				estimatedMinutes: shown.estimatedMinutes,
-				estimatedCredits: shown.estimatedCredits
+				estimatedCredits: credits
 			}
 		});
 	} catch (err) {
