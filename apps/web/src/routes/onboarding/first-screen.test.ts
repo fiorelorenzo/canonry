@@ -189,7 +189,7 @@ describe('the first screen and import progress', () => {
 		expect(accepted.location).toMatch(/^\/onboarding\/import\//);
 	});
 
-	async function jobFixture(userId: string) {
+	async function jobFixture(userId: string, state: Partial<typeof importJob.$inferInsert>) {
 		const [world] = await db
 			.insert(universe)
 			.values({
@@ -200,17 +200,22 @@ describe('the first screen and import progress', () => {
 			})
 			.returning();
 		const { tempId } = await storeUpload(NOTES, 'mill-row.md', userId);
-		return createImportJob(db, {
-			universeId: world!.id,
-			createdBy: userId,
-			sourceType: 'generic',
-			playbook: 'generic',
-			playbookVersion: 1,
-			artefactPath: tempUploadPath(tempId),
-			artefactBytes: NOTES.byteLength,
-			artefactSha256: randomUUID(),
-			documentCount: 1,
-			budgetCredits: 1
+		// Never seen queued: another test file's queue would start it first.
+		return db.transaction(async (tx) => {
+			const created = await createImportJob(tx as unknown as Db, {
+				universeId: world!.id,
+				createdBy: userId,
+				sourceType: 'generic',
+				playbook: 'generic',
+				playbookVersion: 1,
+				artefactPath: tempUploadPath(tempId),
+				artefactBytes: NOTES.byteLength,
+				artefactSha256: randomUUID(),
+				documentCount: 1,
+				budgetCredits: 1
+			});
+			await tx.update(importJob).set(state).where(eq(importJob.id, created.id));
+			return created;
 		});
 	}
 
@@ -219,11 +224,10 @@ describe('the first screen and import progress', () => {
 
 	it('continues a job stopped at its ceiling and runs it to the end', async () => {
 		const userId = await account();
-		const { id } = await jobFixture(userId);
-		await settleImportJob(db, id, {
+		const { id } = await jobFixture(userId, {
 			status: 'stopped_at_ceiling',
-			outcomeNote: '',
-			proposalsEmitted: 0
+			finishedAt: new Date(),
+			outcomeNote: ''
 		});
 
 		const { result } = await run(jobActions.resume, userId, {}, { params: { job: id } });
@@ -237,7 +241,12 @@ describe('the first screen and import progress', () => {
 
 	it('keeps a cancelled job cancelled: it cannot be continued or settled again', async () => {
 		const userId = await account();
-		const { id } = await jobFixture(userId);
+		const { id } = await jobFixture(userId, {
+			status: 'running',
+			startedAt: new Date(),
+			leaseHolder: 'elsewhere',
+			leaseExpiresAt: new Date(Date.now() + 60_000)
+		});
 
 		await run(jobActions.cancel, userId, {}, { params: { job: id } });
 		expect((await job(id)).status).toBe('cancelled');
