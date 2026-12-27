@@ -128,6 +128,15 @@ export function labelsFile(corpus: string, root = corporaRoot()): string {
 	return path.join(root, corpus, 'labels.json');
 }
 
+/** The pages of a corpus that are mostly rules or price lists (`<corpora>/<id>/rules-pages.json`,
+ * page ids). Whether such a page should give entries is not settled, so the `import` suite says
+ * how many of its wrong entries come from them. Beside the labels and not in them: it changes no
+ * score, so it must not make a baseline stale. */
+export function readRulesPages(corpus: string, root = corporaRoot()): string[] {
+	const file = path.join(root, corpus, 'rules-pages.json');
+	return existsSync(file) ? z.array(page).parse(JSON.parse(readFileSync(file, 'utf8'))) : [];
+}
+
 /** Everything wrong with these labels, one line each. They name entries, pages and predicates
  * that exist, and quote their page word for word. */
 export function checkLabels(labels: Labels, pages: readonly Page[]): string[] {

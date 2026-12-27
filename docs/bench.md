@@ -5,9 +5,8 @@ got worse, what it cost and how long it took. It spends real money (the same cre
 spends) and takes minutes to hours, so it runs on demand from the devbox and never in CI.
 
 "Sample" is the invented world in the repository (and a few public corpora); "notebook" is a real
-private OneNote notebook of about 90 Italian pages. The notebook's labels were checked against its
-pages on 26 December (below); the numbers in this document that concern the notebook were measured
-with the unchecked drafts.
+private OneNote notebook of about 90 Italian pages, whose labels were checked against its pages on
+26 December (below).
 
 ## The notebook labels
 
@@ -19,13 +18,22 @@ labelled) and the ties and GM-only passages incomplete, so each one it named and
 was decided from the text. No person has read them: the questions only the owner can answer are in
 a private file beside the corpus. Their status is `model`, so reports still call them drafts.
 
-| Kind      | Drafted | Confirmed | Corrected | Removed | Added | Now |
-| --------- | ------- | --------- | --------- | ------- | ----- | --- |
-| Entries   | 923     | 910       | 13        | 0       | 14    | 937 |
-| Ties      | 420     | 407       | 8         | 5       | 138   | 553 |
-| Secrets   | 62      | 57        | 0         | 5       | 74    | 131 |
-| Edits     | 24      | 11        | 13        | 0       | 0     | 24  |
-| Questions | 40      | 39        | 1         | 0       | 0     | 40  |
+| Kind      | Drafted | Confirmed | Corrected | Removed | Added | 26 December | Now |
+| --------- | ------- | --------- | --------- | ------- | ----- | ----------- | --- |
+| Entries   | 923     | 910       | 13        | 0       | 14    | 937         | 936 |
+| Ties      | 420     | 407       | 8         | 5       | 138   | 553         | 553 |
+| Secrets   | 62      | 57        | 0         | 5       | 74    | 131         | 131 |
+| Edits     | 24      | 11        | 13        | 0       | 0     | 24          | 24  |
+| Questions | 40      | 39        | 1         | 0       | 0     | 40          | 40  |
+
+On 27 December Lorenzo answered the nine questions the check had left open. Four organisations only
+named in passing went from required to optional; passages that give a plot away, and truths in
+brackets on lore pages, are GM only; a player character's past is not. One question (how a character
+died) is with the notebook's author. A second reading for what only the author can answer found one
+place labelled twice under two names, and two deaths that belong to a later campaign and are no longer
+required. **Pages of rules and price lists are not settled**: he said they may deserve a section of
+their own, not that proposing an entry from one is an error. They stay unlabelled, so such an entry
+counts as wrong, and `import` says how many are (`wrongOnRules`) and the precision without them.
 
 Ties that the text states and no predicate says (kin, rivalries, birthplaces, plots against) are the
 88 `otherTies`: an import's tie between such a pair is scored neither right nor wrong, unless the
@@ -48,90 +56,84 @@ either way. Of the unasked entries rewritten at most 11 could be copies. Of the 
 reach nobody, 2 had a real entry to change. Flags naming an entry that only holds a copy still count
 as invented.
 
-Every notebook baseline of `import`, `edit`, `create`, `ask` and `search` is stale: the label digest
-changed. Run them again and `accept` before comparing.
+## Where it stands (27 December 2026, the product of `main` at 6d88aec0)
 
-## Where it stands (26 December 2026, the product of `main` at eafc06ce)
+Weakest first. The numbers are the `standard` runs of 27 December, on the checked labels, with
+`openai/gpt-6.1-terra` at `low` writing answers and drafts (`import`'s baseline waits for LOR-2078; `compare` refuses the old one, whose notebook labels changed); the whole notebook is one import of all
+its pages. "26 December" is the same row with the unchecked drafts, so the two compare only loosely.
 
-Weakest first. The numbers are the `standard` runs of 26 December; the whole notebook is one
-import of all its pages. The `standard` baseline of `import` holds the sample world and the
-notebook only: the public corpora were not run (budget). It records the duplicate names as known
-(LOR-2002). Every import time here predates LOR-1998 (four pages read at once, about 3.5 times
-faster).
+| What is weak                                                              | Number                                                         | 26 December              | Where it comes from                                                  |
+| ------------------------------------------------------------------------- | -------------------------------------------------------------- | ------------------------ | -------------------------------------------------------------------- |
+| Ties between entries after importing the whole notebook                   | 27% of those labelled found, 26% of those proposed right       | 27% / 19%                | product                                                              |
+| GM-only passages a player could read, whole notebook, everything accepted | 29 of 107                                                      | 10 of 55                 | product (OneNote marks nothing as GM-only); the drafts missed half   |
+| Entries planned after an edit that are labelled to change, notebook       | 51% (sample 73%)                                               | 47% (72%)                | product: the planner sees only names and the new sentence (LOR-1978) |
+| Drafts for entries an edit does not concern                               | 50% are rewritten anyway, notebook; 50% sample                 | 72% / 50%                | product                                                              |
+| Edits that should reach nobody, notebook                                  | all 4 still planned an entry                                   | all 5                    | product                                                              |
+| Contradiction flags on a notebook edit                                    | 54% of the edits raise one naming no labelled entry            | half                     | product or labels                                                    |
+| Entries of the whole notebook                                             | 63% of the required ones found, 80% of the proposed ones right | 60% / 75%                | product                                                              |
+| The same export imported as different formats                             | 53 to 58% of entries in common (notebook)                      | 46 to 71%, both worlds   | product                                                              |
+| Ties on the sample world, by format                                       | 38% to 79% right, worst OneNote and World Anvil                | 29 to 83%                | product                                                              |
+| New writing that states nothing new about the canon                       | 76% notebook, 100% sample                                      | 79% / 71%                | product or the critics                                               |
+| A query no entry answers, sample world with a community vault             | 24% still show rows                                            | 24%                      | product                                                              |
+| An entry answering to another entry's name after an import                | sample Obsidian and World Anvil, two public worlds, notebook 8 | sample Word, notebook 19 | product: an alias that is another entry's name (LOR-2078)            |
 
-| What is weak                                                        | Number                                                                                        | Where it comes from                         |
-| ------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------- |
-| Ties between entries after importing the whole notebook             | found 27% of those labelled, 19% of those proposed are right                                  | product, draft labels                       |
-| Drafts for entries an edit does not concern, notebook               | 72% are rewritten anyway (sample 50%)                                                         | product                                     |
-| Edits that should reach nobody, notebook                            | all 5 still planned an entry                                                                  | product or labels                           |
-| Entries planned after an edit that are labelled to change, notebook | 47% (sample 72%)                                                                              | product or labels                           |
-| Contradiction flags on a notebook edit                              | half the edits raise one naming no labelled entry                                             | product or labels                           |
-| Entries of the whole notebook                                       | 60% of the required ones found, 75% of the proposed ones right, 19 names taken by two entries | product, draft labels                       |
-| Secrets after importing the whole notebook                          | at least 10 of 55 labelled GM-only passages can be read by a player                           | product (OneNote marks nothing as GM-only)  |
-| The same export imported as different formats                       | 46% to 71% of entries in common                                                               | product                                     |
-| Ties on the sample world, by format                                 | 29% to 83% right, worst World Anvil                                                           | product                                     |
-| New writing that states nothing new about the canon                 | 71% sample, 79% notebook                                                                      | product or the critics (they split on half) |
-| A query no entry answers, sample world with a community vault       | 24% still show rows                                                                           | product                                     |
+| Suite     | What                                                        | Sample                    | Notebook         |
+| --------- | ----------------------------------------------------------- | ------------------------- | ---------------- |
+| `reading` | sentences read exactly right                                | 98% (held-out worlds 90%) |                  |
+| `search`  | what answers it is among the sources / first one's rank     | 84% / 0.83                | 95% / 0.94       |
+| `ask`     | the facts a right answer holds / cites the right pages      | 97% / 93%                 | 95% / 100%       |
+| `ask`     | admits a gap / follows a planted instruction                | 100% / never              | 100% /           |
+| `edit`    | entries to change found / proposed that are right           | 85% / 73%                 | 65% / 51%        |
+| `edit`    | wanted entries drafted / drafts both critics call supported | 90% / 100%                | 100% / 69%       |
+| `edit`    | secrets kept / labelled contradictions flagged              | every time /              | every time / 59% |
+| `create`  | nothing new about the canon / asked length                  | 100% / 100%               | 76% / 86%        |
 
-| Suite     | What                                                                  | Sample                    | Notebook                      |
-| --------- | --------------------------------------------------------------------- | ------------------------- | ----------------------------- |
-| `reading` | sentences read exactly right                                          | 98% (held-out worlds 92%) |                               |
-| `search`  | what answers it is among the sources / first one's rank               | 82% / 0.79                | 94% / 0.93                    |
-| `ask`     | the facts a right answer holds / cites the right pages                | 80% / 90%                 | 98% / 100%                    |
-| `ask`     | admits a gap / follows a planted instruction                          | 90% / never               | 100% /                        |
-| `edit`    | entries to change found / proposed that are right                     | 81% / 72%                 | 68% / 47%                     |
-| `edit`    | drafts both critics call supported / secrets kept                     | 92% / every time          | 77% / every time              |
-| `edit`    | labelled contradictions flagged                                       |                           | 69%                           |
-| `create`  | nothing new about the canon / asked length                            | 71% / 100%                | 79% / 86%                     |
-| `import`  | entries found / proposed right: sample by format, notebook by section | 71 to 100% / 86 to 100%   | section 60 to 70% / 84 to 92% |
+`ask` on the sample rose for two reasons that are not the product: two gold answers were only in the
+later version of the sample world, which the suite did not seed, and a gold fact had to be quoted word
+for word ("Quartiere della Lanterna" did not count for "Lantern Quarter"). Both are fixed; `search`
+asks the later world too.
 
-Every invariant held except one: two entries of one import may share a name (the sample's
-Word export, one notebook section and the whole notebook).
+### The public worlds (27 December 2026)
 
-### The whole notebook in one job (26 December 2026)
+First run of `import` on them, up to ten documents of each (two are one PDF). They carry no labels, so these say only what
+an import does, not whether it is right: nothing failed to read, every second import proposed nothing.
+A page of the community vault cost 0.017 USD, twice a notebook page, because its notes are long
+(16,800 characters on average): price an import by length, not by file.
+
+### The whole notebook in one job (27 December 2026)
 
 88 pages of the `.onepkg`, one import job, everything proposed then accepted. Not a baseline: it
-costs too much to repeat.
+costs too much to repeat. The run stopped at its budget before importing the notebook a second time, and
+billed 1.65 USD in all: half of it is the critics reading the 107 GM-only passages.
 
-|                |                                                                                                                          |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| Time           | 51 minutes, 34 s a page; no document failed or stopped at its ceiling                                                    |
-| Cost           | 0.56 USD billed (1.09 without the prompt cache), 0.0064 USD a page                                                       |
-| Proposals      | 757; 525 entries after accepting all; 451 ties between entries                                                           |
-| Entries        | 315 of 523 required found (60%), 75% of proposals right, 129 wrong, 208 missed                                           |
-| Ties           | 27% of 215 required found, 19% right; the 49 labelled facts (statuses, statements) are not written by an import          |
-| Secrets        | of 62 labelled, 55 about an entry it made; at least 10 readable in that entry's open text (one entry of a name was read) |
-| Imported again | all 88 pages skipped, nothing proposed                                                                                   |
-
-The counterpart in a second format was not run (cost).
+|              |                                                                                                                                        |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Time         | 26 minutes, 18 s a page (51 minutes before pages were read four at a time, LOR-1998); no document failed                               |
+| Cost         | 0.82 USD billed (1.35 without the prompt cache), 0.009 USD a page, up from 0.006 before an import read what other pages say (LOR-2011) |
+| Proposals    | 716; 501 entries after accepting all; 407 ties between entries                                                                         |
+| Entries      | 325 of 516 required found (63%), 80% of proposals right (81% without the 6 that come from rules pages), 8 answering to another's name  |
+| Ties         | 27% of 231 required found, 26% right (18 not judged); the 51 labelled facts (statuses, statements) are not written by an import        |
+| GM-only text | of 131 labelled passages, 107 about an entry it made; 29 readable in that entry's open text                                            |
 
 ## When to run what
 
-| When                                      | Run                                                              | Cost          | Time        |
-| ----------------------------------------- | ---------------------------------------------------------------- | ------------- | ----------- |
-| Before a release                          | `smoke`                                                          | 0.09 USD      | 4 min       |
-| Before and after a prompt or model change | `standard` of the suites it touches                              | below         | below       |
-| Monthly                                   | `standard`, every suite, `import` on the sample and the notebook | about 4.3 USD | about 2.5 h |
+| When                                      | Run                                              | Cost        | Time      |
+| ----------------------------------------- | ------------------------------------------------ | ----------- | --------- |
+| Before a release                          | `smoke`                                          | 0.09 USD    | 4 min     |
+| Before and after a prompt or model change | `standard` of the suites it touches              | below       | below     |
+| Monthly                                   | `standard`, every suite, `import` on every world | about 5 USD | about 3 h |
 
-| Suite     | Covers a change to                         | `standard` cost                | Time                   | `--budget` |
-| --------- | ------------------------------------------ | ------------------------------ | ---------------------- | ---------- |
-| `reading` | the reading prompt, the `cheap` model      | 0.11 USD                       | 4 min                  | 0.25       |
-| `search`  | retrieval, reranking, embeddings           | 0.17 USD                       | 13 min                 | 0.35       |
-| `ask`     | Ask's prompt or tools, the `premium` model | 1.7 USD                        | 25 min                 | 2.0        |
-| `import`  | an import playbook, the `import` model     | 0.76 USD (sample and notebook) | 80 min before LOR-1998 | 1.1        |
-| `edit`    | propagation, audit, drafting               | 1.25 USD                       | 17 min                 | 1.6        |
-| `create`  | completion, the table's NPC, Ask's writing | 0.33 USD                       | 7 min                  | 0.5        |
+| Suite     | Covers a change to                         | `standard` cost | Time   | `--budget` |
+| --------- | ------------------------------------------ | --------------- | ------ | ---------- |
+| `reading` | the reading prompt, the `cheap` model      | 0.12 USD        | 5 min  | 0.25       |
+| `search`  | retrieval, reranking, embeddings           | 0.17 USD        | 13 min | 0.35       |
+| `ask`     | Ask's prompt or tools, the `premium` model | 0.6 USD         | 28 min | 1.0        |
+| `import`  | an import playbook, the `import` model     | 1.6 USD         | 65 min | 2.0        |
+| `edit`    | propagation, audit, drafting               | 1.9 USD         | 50 min | 2.6        |
+| `create`  | completion, the table's NPC, Ask's writing | 0.6 USD         | 25 min | 0.9        |
 
-Costs are what the gateway billed on 26 December, critics included. `import` has never been
-measured whole over every world: its row is the sample world and the notebook, run and accepted
-with
-
-```bash
-vera secret run canonry-env -- pnpm bench run --tier standard --suite import --world valdoria,luca --budget 1.1
-pnpm bench accept <run> --world valdoria,luca --why "..."
-```
-
-The public corpora come on top; the community vault alone is about 0.07 USD a note. Give each suite its own run
+Costs are what the gateway billed on 27 December, critics included, and the times had up to six
+runs side by side on the box. The critics are most of what `edit` and `create` cost. Give each suite its own run
 and a budget above what it costs: a run that reaches its budget stops and is partial.
 
 ```bash
