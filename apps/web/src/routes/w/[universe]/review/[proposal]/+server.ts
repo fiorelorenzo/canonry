@@ -27,6 +27,7 @@ import {
 	widenRelationType,
 	type Db
 } from '@canonry/db';
+import { leftOffNotice } from '@canonry/copilot';
 import { messages, type Locale } from '#lib/i18n/index.ts';
 import { db } from '#lib/server/db.ts';
 import { decisionCard } from '#lib/server/decision-card.ts';
@@ -150,7 +151,13 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 		// Issue #703: keep the index in step with a body this accept just rewrote. Index
 		// engine only, so an accepted AI write still never triggers propagation.
 		await scheduleIndexAfterAccept(conn, accepted, { userId, locale: locals.locale });
-		return Response.json({ id: accepted.id, outcome: accepted.outcome });
+		// LOR-2078: the card the GM read may have had a name this accept left off.
+		const notice = leftOffNotice(row.evidence, accepted.evidence, locals.locale);
+		return Response.json({
+			id: accepted.id,
+			outcome: accepted.outcome,
+			...(notice ? { notice } : {})
+		});
 	};
 
 	try {

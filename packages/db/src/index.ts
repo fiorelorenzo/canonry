@@ -106,6 +106,7 @@ export {
 	entriesWriting,
 	type ReadableName
 } from './queries/entry-names.js';
+export { NAME_TAKEN } from './queries/taken-names.js';
 export {
 	relationTypesForUniverse,
 	listRelationTypesForUniverse,
@@ -249,6 +250,7 @@ export {
 	rejectedProposalsFor,
 	acceptProposal,
 	rejectProposal,
+	lockImportCards,
 	setRejectReason,
 	undoAcceptedProposal,
 	readEntityCreatePatch,
@@ -585,6 +587,7 @@ export {
 	pendingImportUpdate,
 	refreshImportUpdate,
 	SOURCE_CHANGED,
+	leaveOffTakenNames,
 	additionSubject,
 	additionSubjects,
 	addStatements,

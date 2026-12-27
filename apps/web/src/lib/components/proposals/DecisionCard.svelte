@@ -195,6 +195,7 @@
 			{t.proposals.queue.acceptedToast(
 				decisions.rows.find((item) => item.id === decisions.undoable)?.title ?? null
 			)}
+			{decisions.undoableNotice}
 		</Toast>
 	{/if}
 

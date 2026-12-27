@@ -360,4 +360,34 @@ describe('/w/[universe]/review/[proposal] (#345)', () => {
 			await db.update(entity).set({ body: BEFORE_BODY }).where(eq(entity.id, target.id));
 		}
 	});
+
+	it('says which name the accept left off, when the card the GM read still had it', async () => {
+		const taken = await makeEntry();
+		const [holder] = await db.select().from(entity).where(eq(entity.id, taken.id));
+		const name = holder!.name;
+		const [card] = await db
+			.insert(proposal)
+			.values({
+				universeId,
+				trigger: 'import',
+				kind: 'create',
+				patch: {
+					type: 'place',
+					name: unique('Salt Stair'),
+					slug: unique('salt-stair'),
+					aliases: [name],
+					body: 'Steps down to the water.'
+				},
+				rationale: 'Read from a page.',
+				evidence: {}
+			})
+			.returning();
+
+		const response = await POST(event(card!.id));
+
+		expect(await response.json()).toMatchObject({
+			outcome: 'accepted',
+			notice: `"${name}" was not added as another name: another entry was called "${name}".`
+		});
+	});
 });

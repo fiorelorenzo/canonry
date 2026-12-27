@@ -72,6 +72,8 @@ export class Decisions<Row extends DecisionRow> {
 	rejectChipsFor = $state<string | null>(null);
 	/** The last accept, which `u` and the toast take back after the list has moved on. */
 	undoable = $state<string | null>(null);
+	/** What that accept did not write of what its card had (LOR-2078). */
+	undoableNotice = $state<string | null>(null);
 	#undoTimer: ReturnType<typeof setTimeout> | undefined;
 	#arrivedAt: number | null = null;
 	#hooks: DecisionHooks<Row>;
@@ -155,9 +157,10 @@ export class Decisions<Row extends DecisionRow> {
 		return id;
 	}
 
-	#offerUndo(id: string | null): void {
+	#offerUndo(id: string | null, notice: string | null = null): void {
 		clearTimeout(this.#undoTimer);
 		this.undoable = id;
+		this.undoableNotice = notice;
 		if (id) this.#undoTimer = setTimeout(() => (this.undoable = null), UNDO_MS);
 	}
 
@@ -244,7 +247,7 @@ export class Decisions<Row extends DecisionRow> {
 			);
 			await tick();
 			this.#hooks.focus?.();
-			this.#offerUndo(outcome === 'accepted' ? target.id : null);
+			this.#offerUndo(outcome === 'accepted' ? target.id : null, answer.notice ?? null);
 			if (outcome === 'accepted') noteAccept(slug);
 			else void refreshLoremaster(slug);
 			this.#hooks.decided?.(action, target);

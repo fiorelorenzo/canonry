@@ -123,6 +123,8 @@ import {
 	listEntityKindsForUniverse,
 	importCards,
 	addStatements,
+	leaveOffTakenNames,
+	lockImportCards,
 	rewriteAdditions,
 	additionSubject,
 	additionSubjects,
@@ -2292,6 +2294,16 @@ function foreignNamesFor(
 	];
 }
 
+/** The aliases of a sighting its card does not carry, which `leaveOffTakenNames` says on the
+ * card where one is another entry's name, and `rejectProposal` may give back. One that differs
+ * from the entry's name only in its number is another entry whatever happens (B710). */
+function prunedOf(name: string, sighted: string[], kept: readonly string[]) {
+	const prunedAliases = withoutNumberedSiblings(name, sighted).filter(
+		(alias) => !kept.includes(alias)
+	);
+	return prunedAliases.length > 0 ? { prunedAliases } : {};
+}
+
 /**
  * What one document's sightings did when the engine declined them (issue #573), kept so
  * the end of `materializeDocumentProposals` can tell "the engine looked and deliberately
@@ -2474,14 +2486,13 @@ async function materializeOnce(
 	const commit = (proposals: number, write: (tx: Db) => Promise<void>, recordAs?: string) =>
 		db.transaction(async (handle) => {
 			const tx = handle as unknown as Db;
-			// One import of a world writes its cards at a time (LOR-2006).
-			await tx.execute(
-				sql`select pg_advisory_xact_lock(hashtext('import_cards'), hashtext(${params.universeId}))`
-			);
+			await lockImportCards(tx, params.universeId);
 			if (check && (await moved(tx))) throw new CardsMovedError();
 			await settle(tx, proposals, matchList(matches), recordAs);
 			for (const [proposalId, evidence] of restated) await addTieEvidence(tx, proposalId, evidence);
 			await write(tx);
+			// LOR-2078: after every card this document wrote or added to, under the same lock.
+			await leaveOffTakenNames(tx, params.universeId);
 		});
 	const locale: Locale = params.locale ?? 'en';
 	const sourcePath = params.documents.find((doc) => doc.id === documentId)?.sourcePath;
@@ -2723,37 +2734,38 @@ async function materializeOnce(
 				documentNames
 			});
 		/** What a card for a new entry made of this sighting would hold. */
-		const newCard = () => ({
-			patch: {
-				type: payload.type,
-				name: payload.name,
-				slug: slugify(payload.name),
-				aliases: tagAliasesFromSource(
-					pruneForeignAliases(
-						payload.name,
-						payload.aliases,
-						foreignNamesFor(payload, proposedEntities, identityCandidates, null)
-					).filter(
-						// An entry players can read gets no name from a passage they cannot.
-						(alias) => payload.summary || held.gmOnly || namedOpenly(held.shown ?? '', alias)
-					),
-					aliasTags
-				),
-				body: held.body,
-				language: payload.language,
-				...(held.gmOnly ? { visibility: 'gm_only' as const } : {})
-			},
-			evidence: {
-				// The page's own words, apart from what other pages add to the card.
-				ownText: held.body,
-				// An alias only a hidden passage states is no proof for a later page.
-				...(held.shown === null
-					? {}
-					: {
-							hiddenAliases: payload.aliases.filter((alias) => !namedOpenly(held.shown!, alias))
-						})
-			}
-		});
+		const newCard = () => {
+			const own = pruneForeignAliases(
+				payload.name,
+				payload.aliases,
+				foreignNamesFor(payload, proposedEntities, identityCandidates, null)
+			);
+			// An entry players can read gets no name from a passage they cannot.
+			const open = (alias: string) =>
+				payload.summary || held.gmOnly || namedOpenly(held.shown ?? '', alias);
+			return {
+				patch: {
+					type: payload.type,
+					name: payload.name,
+					slug: slugify(payload.name),
+					aliases: tagAliasesFromSource(own.filter(open), aliasTags),
+					body: held.body,
+					language: payload.language,
+					...(held.gmOnly ? { visibility: 'gm_only' as const } : {})
+				},
+				evidence: {
+					...prunedOf(payload.name, payload.aliases.filter(open), own),
+					// The page's own words, apart from what other pages add to the card.
+					ownText: held.body,
+					// An alias only a hidden passage states is no proof for a later page.
+					...(held.shown === null
+						? {}
+						: {
+								hiddenAliases: payload.aliases.filter((alias) => !namedOpenly(held.shown!, alias))
+							})
+				}
+			};
+		};
 		// LOR-2006: an earlier import's card of this very page is brought up to date, never filed
 		// again.
 		const waiting = exact
@@ -3074,13 +3086,21 @@ async function materializeOnce(
 			const heldName =
 				viaAlias || mentionOnly || (shown !== null && !namedOpenly(shown, payload.name));
 			const patchName = heldName ? (target?.name ?? payload.name) : payload.name;
+			// A name the entry has is its own, whoever else is called that (LOR-2078).
+			const has = new Set((target?.aliases ?? []).map(normalizeForMatching));
+			const named = otherName ? [payload.name, ...payload.aliases] : payload.aliases;
 			// A mention leaves the entry's names as they are.
 			const sighted = mentionOnly
 				? []
 				: pruneForeignAliases(
 						patchName,
-						otherName ? [payload.name, ...payload.aliases] : payload.aliases,
-						foreignNamesFor(payload, proposedEntities, identityCandidates, decision.candidateId),
+						named,
+						foreignNamesFor(
+							payload,
+							proposedEntities,
+							identityCandidates,
+							decision.candidateId
+						).filter((name) => !has.has(normalizeForMatching(name))),
 						target?.aliases ?? []
 					);
 			const aliases =
@@ -3136,7 +3156,14 @@ async function materializeOnce(
 					[],
 					contentHash
 				),
-				reason
+				reason,
+				...(mentionOnly
+					? {}
+					: prunedOf(
+							patchName,
+							shown === null ? named : named.filter((alias) => namedOpenly(shown, alias)),
+							sighted
+						))
 			};
 			const patch = {
 				// LOR-1689: what this update was drafted against.

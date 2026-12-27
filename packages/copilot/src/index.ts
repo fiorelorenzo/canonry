@@ -167,6 +167,7 @@ export { ONENOTE_RELATION_LABEL_CORPUS } from './relation-label-benchmark-corpus
 export {
 	importRationale,
 	importRationaleOf,
+	leftOffNotice,
 	type ImportReason,
 	TYPED_NAME_RATIONALE
 } from './speech.js';

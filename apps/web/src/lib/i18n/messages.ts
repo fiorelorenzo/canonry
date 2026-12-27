@@ -1654,6 +1654,7 @@ export interface Messages {
 			supersededEndpoint: string;
 			/** LOR-2006: an import withdrew its own update, the page no longer saying it. */
 			supersededSource: string;
+			supersededName: string;
 			/** LOR-2002: "is this new entry one you already have?" */
 			sameAs: {
 				question: string;

@@ -2,8 +2,10 @@
 // proposal - "nothing else in the codebase may write canon from a proposal" - so every
 // path that turns a proposal's outcome into a change lives here, in one transaction each,
 // never split across a caller and this file.
-import { and, eq, desc, inArray, isNull, or, sql } from 'drizzle-orm';
+import { and, eq, desc, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import {
+	aliasKey,
+	bareNameKey,
 	entriesNamed,
 	mergeAliasTexts,
 	normalizeAliases,
@@ -22,9 +24,18 @@ import {
 	readingDraftSource,
 	restoreReadings
 } from './readings.js';
-import { entriesGoingBy } from './entry-names.js';
+import {
+	NAME_TAKEN,
+	rawAliasesOf,
+	textOfAlias,
+	withLeftOff,
+	withoutTakenAliases,
+	type LeftOffAlias
+} from './taken-names.js';
+import { bareKeyOf, entriesGoingBy } from './entry-names.js';
 import { keepPatch } from './kept.js';
 import { entity } from '../schema/entity.js';
+import { importJob } from '../schema/source.js';
 import { entityKind, entityKindAdmitted } from '../schema/entity-kind.js';
 import { validateClaim, type ClaimViolation } from '../schema/claim-rules.js';
 import { validateClaimInterval, type ClaimIntervalViolation } from '../schema/claim-interval.js';
@@ -1352,6 +1363,14 @@ async function acceptProposalTx(db: Db, input: AcceptProposalInput): Promise<Pro
 
 		let appliedRevisionId: string | null = null;
 		const author = acceptedAuthor(existing, input.decidedBy);
+		/** LOR-2078: the aliases this accept did not write, being another entry's name by now. */
+		const leftOff: LeftOffAlias[] = [];
+		const ownNamesOnly = async (entry: Parameters<typeof withoutTakenAliases>[2]) => {
+			if (existing.trigger !== 'import') return entry.aliases;
+			const checked = await withoutTakenAliases(tx, existing.universeId, entry);
+			leftOff.push(...checked.leftOff);
+			return checked.aliases;
+		};
 		/** The entry a reading's draft turned out to be about, which the accept writes nothing into. */
 		let standsFor: string | undefined;
 		if (isReadingDraft(existing)) {
@@ -1391,7 +1410,13 @@ async function acceptProposalTx(db: Db, input: AcceptProposalInput): Promise<Pro
 					const base = await draftBase(tx, existing, current);
 					const next = base && applyDraft(base, patch, current);
 					if (!next) throw new ProposalStaleError(existing.id, current.body);
-					return { ...next, language: patch.language };
+					const aliases = await ownNamesOnly({
+						id: existing.targetEntityId,
+						name: next.name,
+						aliases: next.aliases,
+						has: current.aliases
+					});
+					return { ...next, aliases, language: patch.language };
 				}
 			});
 		} else if (input.onto && (existing.kind === 'create' || existing.kind === 'draft_entity')) {
@@ -1403,11 +1428,16 @@ async function acceptProposalTx(db: Db, input: AcceptProposalInput): Promise<Pro
 				author,
 				resolve: async (current) => ({
 					name: current.name,
-					aliases: mergeAliasTexts(
-						current.aliases,
-						[...current.aliases, { text: patch.name, language: null }, ...patch.aliases],
-						current.name
-					),
+					aliases: await ownNamesOnly({
+						id: input.onto!,
+						name: current.name,
+						aliases: mergeAliasTexts(
+							current.aliases,
+							[...current.aliases, { text: patch.name, language: null }, ...patch.aliases],
+							current.name
+						),
+						has: current.aliases
+					}),
 					// What the card said of it is added after what the entry says, never over it.
 					body: current.body.includes(patch.body)
 						? current.body
@@ -1443,6 +1473,11 @@ async function acceptProposalTx(db: Db, input: AcceptProposalInput): Promise<Pro
 				(isReadingDraft(existing) ||
 					patch.visibility === 'gm_only' ||
 					!(await takesCreate(tx, holder, patch.body)));
+			const aliases = await ownNamesOnly({
+				id: null,
+				name: patch.name,
+				aliases: normalizeAliases(patch.aliases, patch.name)
+			});
 			const [createdEntity] = await tx
 				.insert(entity)
 				.values({
@@ -1450,7 +1485,7 @@ async function acceptProposalTx(db: Db, input: AcceptProposalInput): Promise<Pro
 					kindId,
 					name: patch.name,
 					slug: beside ? await uniqueEntitySlug(tx, existing.universeId, patch.name) : patch.slug,
-					aliases: normalizeAliases(patch.aliases, patch.name),
+					aliases,
 					body: patch.body,
 					...(patch.visibility ? { visibility: patch.visibility } : {}),
 					language: createdLanguage.language,
@@ -1688,7 +1723,15 @@ async function acceptProposalTx(db: Db, input: AcceptProposalInput): Promise<Pro
 				decidedAt: new Date(),
 				decidedBy: input.decidedBy ?? null,
 				appliedRevisionId,
-				...(standsFor ? { targetEntityId: standsFor } : {})
+				...(standsFor ? { targetEntityId: standsFor } : {}),
+				...(leftOff.length > 0
+					? {
+							evidence: {
+								...(existing.evidence as Record<string, unknown>),
+								leftOffAliases: withLeftOff(existing.evidence, leftOff)
+							}
+						}
+					: {})
 			})
 			.where(eq(proposal.id, existing.id))
 			.returning();
@@ -1746,21 +1789,33 @@ async function foldCreateProposalOntoExistingSlug(
 			return null;
 		}
 
+		let leftOff: LeftOffAlias[] = [];
 		const appliedRevisionId = await writeEntityUpdateRevision(tx, {
 			universeId: existing.universeId,
 			entityId: target.id,
 			proposalId: existing.id,
 			author: acceptedAuthor(existing, input.decidedBy),
-			resolve: async (current) => ({
-				name: current.name,
-				aliases: mergeAliasTexts(
+			resolve: async (current) => {
+				let aliases = mergeAliasTexts(
 					current.aliases,
 					[...current.aliases, ...patch.aliases],
 					current.name
-				),
-				body: current.body || patch.body,
-				language: patch.language
-			})
+				);
+				if (existing.trigger === 'import') {
+					({ aliases, leftOff } = await withoutTakenAliases(tx, existing.universeId, {
+						id: target.id,
+						name: current.name,
+						aliases,
+						has: current.aliases
+					}));
+				}
+				return {
+					name: current.name,
+					aliases,
+					body: current.body || patch.body,
+					language: patch.language
+				};
+			}
 		});
 
 		// Issue #613: this accept still produced the entry the waiting relations named, it
@@ -1779,7 +1834,15 @@ async function foldCreateProposalOntoExistingSlug(
 				// Kind stays 'create' - it is honest history that this was proposed as a new
 				// entity - but the target is now recorded, since it did land as an update onto
 				// an entity that turned out to already exist by the time this was accepted.
-				targetEntityId: target.id
+				targetEntityId: target.id,
+				...(leftOff.length > 0
+					? {
+							evidence: {
+								...(existing.evidence as Record<string, unknown>),
+								leftOffAliases: withLeftOff(existing.evidence, leftOff)
+							}
+						}
+					: {})
 			})
 			.where(eq(proposal.id, existing.id))
 			.returning();
@@ -1805,8 +1868,150 @@ export interface RejectProposalInput {
  * all. Rejecting an already-rejected proposal is a no-op - "never re-ask about a proposal
  * already rejected" is explicit in the decision, and the row lock here makes a concurrent
  * double-reject safe the same way `acceptProposal`'s does. */
+/** One import of a world writes its cards at a time (LOR-2006), and what moves names between
+ * waiting cards takes its turn with it (LOR-2078). Taken before any card's row. */
+export async function lockImportCards(db: Pick<Db, 'execute'>, universeId: string): Promise<void> {
+	await db.execute(
+		sql`select pg_advisory_xact_lock(hashtext('import_cards'), hashtext(${universeId}))`
+	);
+}
+
+/** Whether an update withdrawn for a name would still add one to its entry, and was drafted from
+ * its page as the page is now: no import since has read that file with other content. */
+async function stillToAdd(
+	tx: Queryable,
+	card: ProposalRow,
+	aliases: readonly unknown[]
+): Promise<boolean> {
+	const [entry] = await tx
+		.select({ universeId: entity.universeId, aliases: entity.aliases })
+		.from(entity)
+		.where(eq(entity.id, card.targetEntityId!))
+		.limit(1);
+	const has = new Set(entry?.aliases.map((one) => aliasKey(one.text)));
+	if (aliases.every((one) => has.has(aliasKey(textOfAlias(one))))) return false;
+	const { sourceRef, contentHash } = card.evidence as {
+		sourceRef?: { path?: string; externalId?: string };
+		contentHash?: string;
+	};
+	const [changed] = await tx.execute(sql`
+		select 1 from ${importJob}, jsonb_each(${importJob.checkpoint} -> 'documents') as seen(id, document)
+		where ${importJob.universeId} = ${card.universeId}
+			and ${importJob.createdAt} > (
+				select ${proposal.createdAt} from ${proposal} where ${proposal.id} = ${card.id}
+			)
+			and seen.document ->> 'key' = ${sourceRef?.externalId ?? sourceRef?.path ?? null}
+			and seen.document ->> 'hash' <> ${contentHash ?? null}
+		limit 1
+	`);
+	return changed === undefined;
+}
+
+/**
+ * LOR-2078: gives the waiting cards back the names they left off for one the GM has now turned
+ * down, unless another entry or card still has it: on the card, never at accept, so the GM reads
+ * what would be written. An update withdrawn for that name waits again. Under `lockImportCards`
+ * and before any plan estimate moves, the cards locked in one order. Answers the plans an update
+ * is back in.
+ */
+async function restoreLeftOffNames(
+	tx: Queryable,
+	rejected: { id: string; universeId: string; name: string }
+): Promise<string[]> {
+	const key = bareNameKey(rejected.name);
+	const cards = await tx
+		.select()
+		.from(proposal)
+		.where(
+			and(
+				eq(proposal.universeId, rejected.universeId),
+				eq(proposal.trigger, 'import'),
+				inArray(proposal.kind, ['create', 'draft_entity', 'update']),
+				or(
+					eq(proposal.outcome, 'pending'),
+					and(eq(proposal.outcome, 'superseded'), eq(proposal.rejectReason, NAME_TAKEN))
+				),
+				ne(proposal.id, rejected.id),
+				sql`exists (
+					select 1 from jsonb_array_elements(${proposal.evidence} -> 'leftOffAliases') as off(one)
+					where ${bareKeyOf(sql`off.one ->> 'alias'`)} = ${key}
+				)`
+			)
+		)
+		.orderBy(proposal.id)
+		.for('update');
+	if (cards.length === 0) return [];
+	const holders = await tx.execute<{ holder: string }>(sql`
+		select ${entity.id} as holder from ${entity}
+		where ${entity.universeId} = ${rejected.universeId} and ${bareKeyOf(entity.name)} = ${key}
+		union
+		select coalesce(${proposal.targetEntityId}, ${proposal.id}) from ${proposal}
+		where ${proposal.universeId} = ${rejected.universeId} and ${proposal.trigger} = 'import'
+			and ${proposal.outcome} = 'pending' and ${proposal.id} <> ${rejected.id}
+			and ${proposal.kind} in ('create', 'draft_entity', 'update')
+			and ${proposal.patch} ->> 'name' is distinct from ${proposal.patch} ->> 'beforeName'
+			and ${bareKeyOf(sql`${proposal.patch} ->> 'name'`)} = ${key}
+	`);
+	const plans: string[] = [];
+	for (const card of cards) {
+		if ([...holders].some(({ holder }) => holder !== (card.targetEntityId ?? card.id))) continue;
+		const evidence = card.evidence as Record<string, unknown>;
+		const leftOff = withLeftOff(evidence, []);
+		// Never onto a card players may read a name only a hidden passage says.
+		const hidden = new Set(
+			(card.patch as { visibility?: string }).visibility === 'gm_only'
+				? []
+				: ((evidence.hiddenAliases as string[] | undefined) ?? []).map(bareNameKey)
+		);
+		const given = leftOff.filter(
+			(one) => bareNameKey(one.alias) === key && !one.unstated && !hidden.has(key)
+		);
+		if (given.length === 0) continue;
+		const aliases = rawAliasesOf(card.patch);
+		const has = new Set(aliases.map((one) => bareNameKey(textOfAlias(one))));
+		const back = given
+			.filter(() => !has.has(key))
+			.map(({ alias, language }) => (language ? { text: alias, language } : alias));
+		const withdrawn = card.outcome === 'superseded';
+		if (withdrawn) {
+			// Its entry was deleted meanwhile.
+			if (!card.targetEntityId) continue;
+			if (!(await stillToAdd(tx, card, [...aliases, ...back]))) continue;
+			// A later import may have filed the entry another update meanwhile: one waits, not two.
+			const [other] = await tx
+				.select({ id: proposal.id })
+				.from(proposal)
+				.where(
+					and(
+						eq(proposal.trigger, 'import'),
+						eq(proposal.kind, 'update'),
+						eq(proposal.outcome, 'pending'),
+						eq(proposal.targetEntityId, card.targetEntityId)
+					)
+				)
+				.limit(1);
+			if (other) continue;
+		}
+		await tx
+			.update(proposal)
+			.set({
+				patch: { ...(card.patch as Record<string, unknown>), aliases: [...aliases, ...back] },
+				evidence: {
+					...evidence,
+					leftOffAliases: leftOff.filter((one) => bareNameKey(one.alias) !== key),
+					version: cardVersion(evidence) + 1
+				},
+				...(withdrawn ? { outcome: 'pending', rejectReason: null, decidedAt: null } : {})
+			})
+			.where(eq(proposal.id, card.id));
+		if (withdrawn && card.planId) plans.push(card.planId);
+	}
+	return plans;
+}
+
 export async function rejectProposal(db: Db, input: RejectProposalInput): Promise<ProposalRow> {
 	return db.transaction(async (tx) => {
+		await lockImportCards(tx, input.universeId);
 		const [existing] = await tx
 			.select()
 			.from(proposal)
@@ -1831,6 +2036,13 @@ export async function rejectProposal(db: Db, input: RejectProposalInput): Promis
 			.returning();
 		if (!updated) throw new Error('rejectProposal: update returned no row');
 
+		// LOR-2078: a name this card took from others goes back to them.
+		const { name, beforeName } = (existing.patch ?? {}) as { name?: string; beforeName?: string };
+		const restored =
+			existing.trigger === 'import' && name && name !== beforeName
+				? await restoreLeftOffNames(tx, { id: existing.id, universeId: input.universeId, name })
+				: [];
+
 		// Issue #613: nothing is ever going to create the entry this proposal named, so a
 		// relation waiting on it can never resolve. Left alone it would sit `pending`
 		// forever, refusing every accept with no way for the GM to see why, which is the
@@ -1842,6 +2054,7 @@ export async function rejectProposal(db: Db, input: RejectProposalInput): Promis
 		// early return above for an already-rejected row is what keeps a double reject from
 		// taking its price off twice.
 		if (existing.planId) await shiftPlanEstimate(tx, existing.planId, -1);
+		for (const planId of restored) await shiftPlanEstimate(tx, planId, 1);
 		return updated;
 	});
 }

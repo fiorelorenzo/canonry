@@ -322,8 +322,8 @@
 	byGm={writtenByGm}
 	data-proposal-id={candidate.id}
 >
-	<header class="mb-2 flex items-start justify-between gap-3">
-		<div>
+	<header class="mb-2 flex flex-wrap items-start justify-between gap-3">
+		<div class="min-w-0 flex-1 basis-40">
 			{#if candidate.targetSlug}
 				<a
 					href={resolve(`w/${universeSlug}/e/${candidate.targetSlug}`)}
@@ -388,6 +388,8 @@
 			<Badge icon={CircleSlashIcon}>{t.diffCard.supersededEndpoint}</Badge>
 		{:else if candidate.outcome === 'superseded' && candidate.rejectReason === 'source_changed'}
 			<Badge icon={CircleSlashIcon}>{t.diffCard.supersededSource}</Badge>
+		{:else if candidate.outcome === 'superseded' && candidate.rejectReason === 'name_taken'}
+			<Badge icon={CircleSlashIcon}>{t.diffCard.supersededName}</Badge>
 		{:else if candidate.outcome === 'superseded' && candidate.rejectReason === 'same_as'}
 			<Badge variant="ok">{t.diffCard.sameAs.joined}</Badge>
 		{/if}
