@@ -309,8 +309,11 @@ export {
 	type EntityUpdatePatchShape
 } from './queries/draft-base.js';
 export {
+	FREE_IMPORT_PAGES,
 	FREE_PLAN_SUBSCRIPTION_CREDITS,
 	FREE_PLAN_WARM_BUDGET_CREDITS,
+	chargeImportDocument,
+	freeImportPagesLeft,
 	ensureBilling,
 	getBalance,
 	availableCredits,
@@ -648,6 +651,10 @@ export {
 	type AcceptRelationTypeProposalResult,
 	addTieEvidence,
 	filesReadInFull,
+	importChargeKey,
+	paidImportDocuments,
+	importJobsAhead,
+	setImportDocumentPages,
 	adoptSourceKeys,
 	entriesByPageKey,
 	type PageEntry,
@@ -801,3 +808,4 @@ export {
 	type RevealOfferClaim,
 	type RevealOfferPart
 } from './queries/reveal-choice.js';
+export type { ImportDocumentPages } from './schema/source.js';

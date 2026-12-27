@@ -110,9 +110,9 @@ and changed at the source on 2026-07-28.
 
 ## Money
 
-Included quota **2,400 of 5,000 credits** this month. Warm budget **180 of 600**,
-counted separately. This import cost **0.42 EUR / 41 credits**. Portrait: 3
-credits. Ambient pack: 3 credits per generated layer.
+Included quota **640 of 1,200 credits** this month. Warm budget **180 of 600**,
+counted separately. This import cost **28 credits** (214 pages: 200 free, 14 at 2).
+Portrait: 3 credits. Ambient pack: 12 credits per generated layer.
 
 ## Numbers that are real constraints, not fixture
 

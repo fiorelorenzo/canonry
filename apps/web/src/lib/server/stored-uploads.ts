@@ -1,6 +1,7 @@
 /**
  * Where an uploaded import sits on disk, and when it goes (LOR-1702). `storeUpload` writes
- * `<id>.upload`, `<id>.name` and `<id>.owner` here; a job points at the first, and nothing else does.
+ * `<id>.upload`, `<id>.name` and `<id>.owner` here, and a preview adds `<id>.read`, what it read
+ * of the files; a job points at the first, and nothing else does.
  */
 import { readdir, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
@@ -21,7 +22,7 @@ export const UNCLAIMED_UPLOAD_KEPT_MS = DAY_MS;
 export const ENDED_JOB_UPLOAD_KEPT_MS = 7 * DAY_MS;
 
 const STORED_FILE =
-	/^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.(upload|name|owner)$/;
+	/^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.(upload|name|owner|read)$/;
 
 /** Deletes the stored uploads no job needs any more, and answers how many files went. */
 export async function sweepStoredUploads(db: Db): Promise<number> {

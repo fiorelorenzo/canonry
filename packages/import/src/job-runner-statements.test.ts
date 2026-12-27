@@ -494,7 +494,7 @@ describe('LOR-2011: what another page says of an entry with its own page', () =>
 		// What the app's Continue does: a budget for the pages left and for those owed.
 		const { documents } = await vault(pages);
 		const work = importJobWorkLeft((await jobOf(paused.jobId)).checkpoint, documents);
-		expect(work).toEqual({ unread: 0, unasked: 2 });
+		expect(work).toEqual({ unread: 0, unasked: 2, pages: 2 });
 		const { resumed } = await resumeImportJob(db, paused.jobId, {
 			remainingBudgetCredits: deriveJobBudget(
 				{ avgCreditsPerDocument: 1, avgSecondsPerDocument: 1 },

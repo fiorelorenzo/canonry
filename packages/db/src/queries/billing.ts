@@ -18,8 +18,12 @@ import type { ModelCallAgent, WarmArtifactKind } from '../schema/enums.js';
 // moment it exists. This is the number a brand new free account gets; it has nothing to
 // do with what a paid plan grants later (that is #91's subscription issue), it only has
 // to be real and finite so quota enforcement has something to check from request one.
-export const FREE_PLAN_SUBSCRIPTION_CREDITS = 200;
+export const FREE_PLAN_SUBSCRIPTION_CREDITS = 100;
 export const FREE_PLAN_WARM_BUDGET_CREDITS = 50;
+/** LOR-1323: the imported pages an account is not charged for, once, whatever its plan. A
+ * document of an import counts one page for every started 10,000 characters of its text, a PDF
+ * page with none counting as 2,500. */
+export const FREE_IMPORT_PAGES = 200;
 
 export interface Balance {
 	userId: string;
@@ -32,47 +36,62 @@ export interface Balance {
 	warmBudgetCredits: number;
 	warmBudgetSpent: number;
 	warmBudgetRemaining: number;
+	/** What is left of the free imported pages (`FREE_IMPORT_PAGES`). */
+	freeImportPages: number;
 	plan: string;
 	periodEnd: Date | null;
 	/** LOR-2014: the account's switch for preparing material ahead of play. */
 	prepareEnabled: boolean;
 }
 
-/** A free account is never renewed, so its monthly preparation line starts again with the
- * calendar month (UTC). A paid one starts again when its subscription renews. */
-function warmLineElapsed(row: typeof userBilling.$inferSelect, now = new Date()): boolean {
-	return (
-		row.plan === 'free' &&
-		row.warmResetAt.getTime() < Date.UTC(now.getUTCFullYear(), now.getUTCMonth())
-	);
-}
-
-/** The locked row with its preparation line started again, when a new month has begun. */
-async function openWarmLine(
+/** A free account is never renewed, so its included credits and its preparation line start again
+ * with the calendar month (UTC). A paid one starts again when its subscription renews. */
+async function openMonth(
 	tx: Queryable,
-	locked: typeof userBilling.$inferSelect
+	row: typeof userBilling.$inferSelect
 ): Promise<typeof userBilling.$inferSelect> {
-	if (!warmLineElapsed(locked)) return locked;
+	const now = new Date();
+	const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth()));
+	if (row.plan !== 'free' || row.linesResetAt >= monthStart) return row;
 	const [updated] = await tx
 		.update(userBilling)
-		.set({ warmBudgetSpent: 0, warmResetAt: new Date() })
-		.where(eq(userBilling.userId, locked.userId))
+		.set({
+			subscriptionCredits: FREE_PLAN_SUBSCRIPTION_CREDITS,
+			warmBudgetCredits: FREE_PLAN_WARM_BUDGET_CREDITS,
+			warmBudgetSpent: 0,
+			linesResetAt: now
+		})
+		.where(
+			and(
+				eq(userBilling.userId, row.userId),
+				eq(userBilling.plan, 'free'),
+				lt(userBilling.linesResetAt, monthStart)
+			)
+		)
 		.returning();
-	return updated!;
+	if (updated) return updated;
+	// Somebody else opened the month between the read and this write.
+	const [opened] = await tx.select().from(userBilling).where(eq(userBilling.userId, row.userId));
+	return opened!;
 }
 
 export function toBalance(row: typeof userBilling.$inferSelect): Balance {
-	const warmBudgetSpent = warmLineElapsed(row) ? 0 : row.warmBudgetSpent;
+	const now = new Date();
 	return {
 		userId: row.userId,
 		subscriptionCredits: row.subscriptionCredits,
 		purchasedCredits: row.purchasedCredits,
 		totalCredits: row.subscriptionCredits + row.purchasedCredits,
 		warmBudgetCredits: row.warmBudgetCredits,
-		warmBudgetSpent,
-		warmBudgetRemaining: row.warmBudgetCredits - warmBudgetSpent,
+		warmBudgetSpent: row.warmBudgetSpent,
+		warmBudgetRemaining: row.warmBudgetCredits - row.warmBudgetSpent,
+		freeImportPages: row.freeImportPages,
 		plan: row.plan,
-		periodEnd: row.periodEnd,
+		// A free account's period is the calendar month (`openMonth`).
+		periodEnd:
+			row.plan === 'free'
+				? new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1))
+				: row.periodEnd,
 		prepareEnabled: row.prepareEnabled
 	};
 }
@@ -83,7 +102,7 @@ export function toBalance(row: typeof userBilling.$inferSelect): Balance {
 type Queryable = Pick<Db, 'select' | 'insert' | 'update' | 'delete'>;
 
 /** Inserts the free-plan default row for a user who has none yet, or returns the row
- * that is already there. Shared by every function below that needs a `user_billing`
+ * that is already there, its month opened. Shared by every function below that needs a `user_billing`
  * row to exist before it reads or writes one - ensureBilling, the free-credit path in
  * recordAndCharge, and the locked read in recordAndCharge/spendCredits/spendWarmBudget
  * all go through here, so "what a brand new account starts with" is defined in exactly
@@ -115,7 +134,7 @@ async function loadOrCreateBillingRow(
 	const [existing] = await (lock ? query.for('update') : query).limit(1);
 	if (!existing)
 		throw new Error(`loadOrCreateBillingRow: no user_billing row for ${userId} after insert raced`);
-	return existing;
+	return openMonth(tx, existing);
 }
 
 /** True when a 'spend' credit_transaction already exists for `idempotencyKey` - the
@@ -233,6 +252,36 @@ export async function availableCredits(db: Db, userId: string, except?: string):
 	return toCredits(balance.totalCredits - (await heldCredits(db, userId, false, except)));
 }
 
+/** The free imported pages other running work has set aside. */
+async function heldFreePages(tx: Queryable, userId: string, except?: string): Promise<number> {
+	const [row] = await tx
+		.select({ held: sql<number>`coalesce(sum(${creditHold.freePages}), 0)::int` })
+		.from(creditHold)
+		.where(
+			and(
+				eq(creditHold.userId, userId),
+				gt(creditHold.expiresAt, new Date()),
+				except ? ne(creditHold.id, except) : undefined
+			)
+		);
+	return row?.held ?? 0;
+}
+
+/** The free imported pages new work can count on. `except` leaves one hold out: a job's own.
+ * Writes nothing: a quote is read before anything is asked for. */
+export async function freeImportPagesLeft(
+	db: Db,
+	userId: string,
+	except?: string
+): Promise<number> {
+	const [row] = await db
+		.select({ pages: userBilling.freeImportPages })
+		.from(userBilling)
+		.where(eq(userBilling.userId, userId));
+	const pages = row?.pages ?? FREE_IMPORT_PAGES;
+	return Math.max(0, pages - (await heldFreePages(db, userId, except)));
+}
+
 export interface HoldInput {
 	userId: string;
 	operation: string;
@@ -243,6 +292,9 @@ export interface HoldInput {
 	/** A caller's own id for the hold, which replaces any hold already under it: an import job,
 	 * whose restarted run takes over what the dead one held. */
 	id?: string;
+	/** The units are imported pages: the account's free ones are set aside first, and credits
+	 * for the rest. */
+	freePages?: boolean;
 }
 
 export interface CreditHold {
@@ -254,7 +306,7 @@ export interface CreditHold {
 /**
  * LOR-1972: sets credits aside before a model runs, under the account's row lock, so parallel
  * requests are admitted one at a time against what is left. Holds as many whole units as the
- * available balance covers; null when it covers none.
+ * free pages (`freePages`) and the available balance cover; null when they cover none.
  *
  * Nothing is deducted: the charge does that (`recordAndCharge`, `spendCredits`), taking its
  * amount out of the hold, and `releaseHold` drops the rest.
@@ -272,11 +324,21 @@ export async function holdUnits(db: Db, input: HoldInput): Promise<CreditHold | 
 						: lt(creditHold.expiresAt, new Date())
 				)
 			);
-		const free =
+		const available =
 			locked.subscriptionCredits +
 			locked.purchasedCredits -
 			(await heldCredits(tx, input.userId, false));
-		const units = Math.min(input.units, Math.floor(toCredits(free) / input.credits + 1e-9));
+		const freeUnits = input.freePages
+			? Math.min(
+					input.units,
+					Math.max(0, locked.freeImportPages - (await heldFreePages(tx, input.userId)))
+				)
+			: 0;
+		const paidUnits = Math.max(
+			0,
+			Math.min(input.units - freeUnits, Math.floor(toCredits(available) / input.credits + 1e-9))
+		);
+		const units = freeUnits + paidUnits;
 		if (units < 1) return null;
 		const [row] = await tx
 			.insert(creditHold)
@@ -284,7 +346,8 @@ export async function holdUnits(db: Db, input: HoldInput): Promise<CreditHold | 
 				...(input.id ? { id: input.id } : {}),
 				userId: input.userId,
 				operation: input.operation,
-				credits: toCredits(input.credits * units),
+				credits: toCredits(input.credits * paidUnits),
+				freePages: freeUnits,
 				expiresAt: new Date(Date.now() + CREDIT_HOLD_TTL_MS)
 			})
 			.returning({ id: creditHold.id });
@@ -320,7 +383,7 @@ export async function holdWarmCredits(
 	allows: (line: { total: number; remaining: number }) => boolean
 ): Promise<string | null> {
 	return db.transaction(async (tx) => {
-		const locked = await openWarmLine(tx, await loadOrCreateBillingRow(tx, input.userId, true));
+		const locked = await loadOrCreateBillingRow(tx, input.userId, true);
 		await tx
 			.delete(creditHold)
 			.where(and(eq(creditHold.userId, input.userId), lt(creditHold.expiresAt, new Date())));
@@ -358,14 +421,19 @@ export async function releaseHold(db: Db, id: string | null | undefined): Promis
 	if (id) await db.delete(creditHold).where(eq(creditHold.id, id));
 }
 
-/** A charge taken out of its hold, in the charge's own transaction, so the same credits are
- * never both spent and held. */
-async function useHold(tx: Queryable, id: string, credits: number): Promise<void> {
+/** A charge taken out of its hold, in the charge's own transaction, so the same credits (or
+ * free pages) are never both spent and held. */
+async function useHold(tx: Queryable, id: string, credits: number, freePages = 0): Promise<void> {
 	await tx
 		.update(creditHold)
-		.set({ credits: sql`${creditHold.credits} - ${credits}` })
+		.set({
+			credits: sql`${creditHold.credits} - ${credits}`,
+			freePages: sql`greatest(${creditHold.freePages} - ${freePages}, 0)`
+		})
 		.where(eq(creditHold.id, id));
-	await tx.delete(creditHold).where(and(eq(creditHold.id, id), lte(creditHold.credits, 0)));
+	await tx
+		.delete(creditHold)
+		.where(and(eq(creditHold.id, id), lte(creditHold.credits, 0), lte(creditHold.freePages, 0)));
 }
 
 /** Read-only check that the available balance covers `credits`, for a path that records a call
@@ -580,6 +648,71 @@ export async function spendCredits(db: Db, input: SpendCreditsInput): Promise<Sp
 	});
 }
 
+export interface ImportChargeInput {
+	userId: string;
+	universeId: string;
+	operation: string;
+	/** The price of one page. */
+	pricePerPage: number;
+	/** How many pages the document counts as. */
+	pages: number;
+	idempotencyKey: string;
+	modelCallId: string | null;
+	/** The job's hold. */
+	holdId: string;
+}
+
+/** LOR-1323: the charge of one imported document. Its pages come out of the account's free
+ * imported pages while it has any that no other work holds, and the rest out of the balance,
+ * so a document may be partly free. One spend is written either way, of nothing when every
+ * page was free, under the key that makes a retry charge nothing again. */
+export async function chargeImportDocument(
+	db: Db,
+	input: ImportChargeInput
+): Promise<SpendCreditsResult> {
+	if (input.pricePerPage <= 0) {
+		return { balance: await getBalance(db, input.userId), alreadyCharged: false };
+	}
+
+	return db.transaction(async (tx) => {
+		if (await hasSpentIdempotencyKey(tx, input.idempotencyKey)) {
+			return {
+				balance: toBalance(await loadOrCreateBillingRow(tx, input.userId, false)),
+				alreadyCharged: true
+			};
+		}
+
+		const locked = await loadOrCreateBillingRow(tx, input.userId, true);
+		const freeLeft = locked.freeImportPages - (await heldFreePages(tx, input.userId, input.holdId));
+		const free = Math.min(input.pages, Math.max(0, freeLeft));
+		const credits = toCredits((input.pages - free) * input.pricePerPage);
+		let updated = locked;
+		if (free > 0) {
+			const [row] = await tx
+				.update(userBilling)
+				.set({ freeImportPages: locked.freeImportPages - free, updatedAt: new Date() })
+				.where(eq(userBilling.userId, input.userId))
+				.returning();
+			updated = row!;
+		}
+		if (credits > 0) updated = await deductInteractiveBalance(tx, updated, credits);
+		await useHold(tx, input.holdId, credits, free);
+
+		await tx.insert(creditTransaction).values({
+			userId: input.userId,
+			universeId: input.universeId,
+			kind: 'spend',
+			credits: credits > 0 ? -credits : 0,
+			operation: input.operation,
+			modelCallId: input.modelCallId,
+			idempotencyKey: input.idempotencyKey,
+			...(free > 0 ? { note: `${free} free imported pages` } : {})
+		});
+
+		return { balance: toBalance(updated), alreadyCharged: false };
+	});
+}
+
 export interface WarmSpendInput {
 	userId: string;
 	universeId: string | null;
@@ -615,7 +748,7 @@ export async function spendWarmBudget(db: Db, input: WarmSpendInput): Promise<Ba
 			return toBalance(await loadOrCreateBillingRow(tx, input.userId, false));
 		}
 
-		const locked = await openWarmLine(tx, await loadOrCreateBillingRow(tx, input.userId, true));
+		const locked = await loadOrCreateBillingRow(tx, input.userId, true);
 
 		const remaining = locked.warmBudgetCredits - locked.warmBudgetSpent;
 		if (remaining < input.credits) {

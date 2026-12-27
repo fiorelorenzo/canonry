@@ -28,7 +28,6 @@ import { operationPrice, proposal, proposalPlan, universe, user } from '@canonry
 import {
 	admitAndCreateImportJob,
 	ArchiveSourceReader,
-	estimateImportJob,
 	ImportJobRunner,
 	InMemoryImageStore,
 	lexicalTrigramSimilarity,
@@ -126,11 +125,7 @@ describe('a generic upload of HTML and CSV imports and proposes (issue #305)', (
 
 		const playbook = await loadBuiltinPlaybook('generic');
 		const { userId, universeId } = await universeFor('generic-mixed');
-		const estimate = estimateImportJob({
-			documentCount: documents.length,
-			avgCreditsPerDocument: 1,
-			avgSecondsPerDocument: 1
-		});
+		const estimate = { documentCount: documents.length, estimatedMinutes: 1, estimatedCredits: 0 };
 		const admitted = await admitAndCreateImportJob(db, {
 			universeId,
 			createdBy: userId,
@@ -213,11 +208,7 @@ describe('a generic upload of HTML and CSV imports and proposes (issue #305)', (
 			artefactSha256: '1'.repeat(64),
 			documentCount: 0,
 			budgetCredits: 1000,
-			estimate: estimateImportJob({
-				documentCount: 0,
-				avgCreditsPerDocument: 1,
-				avgSecondsPerDocument: 1
-			}),
+			estimate: { documentCount: 0, estimatedMinutes: 1, estimatedCredits: 0 },
 			concurrencyLimit: 20
 		});
 		expect(admitted.admitted).toBe(true);

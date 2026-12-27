@@ -19,6 +19,17 @@ import { entity } from './entity.js';
 import { dataSourceStatusEnum, dataSourceTypeEnum, importJobStatusEnum } from './enums.js';
 import { universe } from './universe.js';
 
+/** One document of an import as it is counted (LOR-1323). */
+export interface ImportDocumentPages {
+	/** One for every started 10,000 characters of its readable text, at least one. */
+	pages: number;
+	/** A PDF with pages that have no text: the characters of the others, and how many have none.
+	 * Such a page is charged only once a model has looked at it. */
+	scan?: { textChars: number; scanned: number };
+	/** An earlier import of the world had read it unchanged when this one was asked for. */
+	unchanged?: boolean;
+}
+
 // SPEC.md §4.6: one run of the import agent, which is what makes a run resumable,
 // auditable and billable. The playbook version is part of the fingerprint that decides
 // whether a later run is an update or a no-op (§6.2, §6.4).
@@ -38,6 +49,12 @@ export const importJob = pgTable(
 		artefactBytes: integer('artefact_bytes').notNull().default(0),
 		artefactSha256: text('artefact_sha256').notNull(),
 		documentCount: integer('document_count').notNull().default(0),
+		// LOR-2027: what each document counts as, by document id, taken at admission and never
+		// counted differently after: the quote, the hold and the charge all read it here.
+		documentPages: jsonb('document_pages')
+			.$type<Record<string, ImportDocumentPages>>()
+			.notNull()
+			.default({}),
 		// SPEC.md §6.7: a per-job ceiling, an estimate before the run, and a clean stop when
 		// it is reached with the proposals so far intact.
 		budgetCredits: numeric('budget_credits', { precision: 12, scale: 4, mode: 'number' })

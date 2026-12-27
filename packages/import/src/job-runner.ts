@@ -13,9 +13,9 @@
  * Six responsibilities, one per acceptance criterion of this wave (the sixth added by
  * issue #133):
  *
- * - **Admission** (issue #30): `estimateImportJob` and `admitAndCreateImportJob` check
- *   the queue's global concurrency limit and the per-user quota (jobs, documents,
- *   currency) before a job ever touches the driver.
+ * - **Admission** (issue #30): `admitAndCreateImportJob` checks the queue's global
+ *   concurrency limit and the per-user quota (jobs, documents, currency) before a job ever
+ *   touches the driver. The currency is what `quoteImport` says the job will take (LOR-2027).
  * - **Lifecycle and timeout** (issue #26): `run` owns a wall-clock timeout independent of
  *   whatever HTTP request or browser tab kicked it off, calls `cancel` itself when it
  *   fires, and settles the job exactly once through `settleImportJob`.
@@ -45,7 +45,7 @@
  *   `model_call` row (agent `'import'`, operation naming the step's purpose) via
  *   `@canonry/ai`'s `recordCall` - real tokens and real euro cost, but zero credits,
  *   since the user is charged once per document below rather than once per call. The
- *   one real charge (`spendCredits`, `operation: 'import.document'`, unchanged from
+ *   one real charge (`chargeImportDocument`, `operation: 'import.document'`, unchanged from
  *   before this issue) now points its `credit_transaction` row at the document's most
  *   recent `model_call` row instead of leaving `model_call_id` null.
  *
@@ -81,7 +81,6 @@
  * relation without ever proposing an entity for it), and both ends landing on the *same*
  * entry (issue #160), which `relation_from_ne_to` would refuse anyway.
  */
-import { createHash } from 'node:crypto';
 import {
 	acceptAnyImportProposal as dbAcceptAnyImportProposal,
 	acceptImportProposal as dbAcceptImportProposal,
@@ -101,15 +100,20 @@ import {
 	entitiesByAliasIdentity,
 	entitiesByIdentity,
 	entityUpdateTargetsByIds,
-	filesReadInFull,
+	freeImportPagesLeft,
+	importChargeKey,
+	paidImportDocuments,
+	importJobsAhead,
+	setImportDocumentPages,
+	chargeImportDocument,
 	relationEndpointTypesByIds,
 	foldEntitySightingIntoPendingProposal,
 	getImportJob,
+	ImportJobNotFoundError,
 	ImportLeaseLostError,
 	InsufficientCreditsError,
 	holdUnits,
 	listByoKeys,
-	hasSpentIdempotencyKey,
 	releaseHold,
 	renewHold,
 	availableCredits,
@@ -135,13 +139,13 @@ import {
 	recordProposalDiff,
 	listRelationTypesForUniverse,
 	settleImportJob,
-	spendCredits,
 	statedTies,
 	tieKeys,
 	syncMissingEntitySourceRefs,
 	updateImportJobCheckpoint,
 	type AcceptImportProposalInput,
 	type CreateImportJobInput,
+	type ImportDocumentPages,
 	type CreateProposalPlanCandidate,
 	type Db,
 	type ImportJobRow,
@@ -201,7 +205,8 @@ import type {
 } from './driver.js';
 import { PARALLEL_DOCUMENTS } from './driver.js';
 import type { LoadedPlaybook } from './playbook.js';
-import { sourceKey, type SourceReader } from './sources.js';
+import { SCANNED_PAGE_CHARS, sourceKey, type SourceReader } from './sources.js';
+import { fileHistory, pagesOf, readFileForImport, PARSED_HASH_PREFIX } from './file-history.js';
 import type { ImageStore } from './images.js';
 import type { KankaDocument, KankaIndex } from './kanka.js';
 import { UploadReaderError } from './reader-process.js';
@@ -228,34 +233,13 @@ import type { OutcomeNoteLossy, OutcomeNoteOffender, OutcomeNotePayload } from '
 // Estimate (issue #30: "an estimate before the run covering size, time and cost").
 // ---------------------------------------------------------------------------
 
-export interface EstimateImportJobInput {
-	documentCount: number;
-	/** Historical average, supplied by the caller (e.g. read off recent import_job rows
-	 * for the same playbook) - never invented here. */
-	avgCreditsPerDocument: number;
-	/** One document's own reading, not its share of the time of several read at once. */
-	avgSecondsPerDocument: number;
-}
-
-/** How many times sooner a job ends than with its documents read one at a time (LOR-1998):
- * measured on the bench, less than `PARALLEL_DOCUMENTS` because cards are written one
- * document at a time and a slow document holds the rest back. */
-const PARALLEL_SPEEDUP = 3;
-
+/** What the GM is told a job will take before it starts (issue #30). */
 export interface ImportEstimate {
 	documentCount: number;
 	estimatedMinutes: number;
+	/** The credits the job will take from the balance (`quoteImport`), which admission checks
+	 * it against. Not what reading it costs us, which only sizes the job's ceiling. */
 	estimatedCredits: number;
-}
-
-export function estimateImportJob(input: EstimateImportJobInput): ImportEstimate {
-	// The first document is read alone, the rest at once.
-	const rest = Math.max(0, input.documentCount - 1);
-	const inTurn =
-		Math.min(input.documentCount, 1) + rest / Math.max(1, Math.min(rest, PARALLEL_SPEEDUP));
-	const estimatedMinutes = Math.max(1, Math.ceil((inTurn * input.avgSecondsPerDocument) / 60));
-	const estimatedCredits = Math.ceil(input.documentCount * input.avgCreditsPerDocument);
-	return { documentCount: input.documentCount, estimatedMinutes, estimatedCredits };
 }
 
 // ---------------------------------------------------------------------------
@@ -299,6 +283,63 @@ export async function importCredits(db: Db, userId: string, estimated: number): 
 		if (!(await hasOwnKey(db, userId, provider))) return estimated;
 	}
 	return 0;
+}
+
+export interface ImportQuote {
+	/** The pages that will be read (`countImportDocuments`). */
+	pages: number;
+	/** How many of them are free imported pages. */
+	freePages: number;
+	/** The price of `import.document`. */
+	pagePrice: number;
+	credits: number;
+}
+
+/**
+ * LOR-2027: what reading `pages` pages takes from `userId`, which is what the GM reads, what
+ * the balance is checked against and what the run charges: the price of `import.document` for
+ * each, less the free imported pages, and nothing on the account's own keys. The free pages a
+ * running import holds, or one waiting or not yet holding will take, are not counted on.
+ * `job` is the job being quoted, when it exists already.
+ */
+export async function quoteImport(
+	db: Db,
+	input: { userId: string; pages: number; job?: Pick<ImportJobRow, 'id' | 'createdAt'> }
+): Promise<ImportQuote> {
+	const { pages, job } = input;
+	const { credits: pagePrice } = await chargeFor(db, 'import.document');
+	const nothing = { pages, freePages: 0, pagePrice, credits: 0 };
+	if (pages === 0 || pagePrice === 0) return nothing;
+	if ((await importCredits(db, input.userId, pagePrice)) === 0) return nothing;
+	let free = await freeImportPagesLeft(db, input.userId, job?.id);
+	for (const ahead of await importJobsAhead(db, input.userId, job?.createdAt)) {
+		if (free <= 0) break;
+		if (ahead.id !== job?.id) free -= await importPagesToPay(db, ahead);
+	}
+	const freePages = Math.min(pages, Math.max(0, free));
+	const credits = Math.round((pages - freePages) * pagePrice * 10_000) / 10_000;
+	return { pages, freePages, pagePrice, credits };
+}
+
+/** The pages of a job still to be charged: those of the documents not read, skipped as
+ * unchanged or already charged by an earlier run. Counted from the rows, without reading the
+ * upload. A job from before pages were counted has one page a document. */
+export async function importPagesToPay(db: Db, job: ImportJobRow): Promise<number> {
+	const done = new Set(
+		Object.entries(readCheckpoint(job.checkpoint).documents)
+			.filter(([, { status }]) => status === 'finished' || status === 'skipped_unchanged')
+			.map(([id]) => id)
+	);
+	const paid = await paidImportDocuments(db, job);
+	const counted = Object.entries(job.documentPages);
+	if (counted.length === 0) {
+		return Math.max(0, job.documentCount - new Set([...done, ...paid]).size);
+	}
+	return counted.reduce(
+		(sum, [id, { pages, unchanged }]) =>
+			unchanged || done.has(id) || paid.has(id) ? sum : sum + pages,
+		0
+	);
 }
 
 /**
@@ -432,20 +473,24 @@ interface CheckpointShape {
 
 /** The documents of an import a model still has something to do with: those no run has read to
  * the end, and those read and still to be asked about (LOR-2011). A continued job's budget and
- * time are for both; only the first cost the GM anything. */
+ * time are for both, by their pages; only the first cost the GM anything. */
 export function importJobWorkLeft(
 	checkpoint: unknown,
-	documents: JobDocument[]
-): { unread: number; unasked: number } {
+	documents: JobDocument[],
+	documentPages: Record<string, ImportDocumentPages> = {}
+): { unread: number; unasked: number; pages: number } {
 	const recorded = readCheckpoint(checkpoint).documents;
 	let unread = 0;
 	let unasked = 0;
+	let pages = 0;
 	for (const { id } of documents) {
 		const read = recorded[id];
 		if (read?.status !== 'finished' && read?.status !== 'skipped_unchanged') unread += 1;
 		else if (read.unasked) unasked += 1;
+		else continue;
+		pages += documentPages[id]?.pages ?? 1;
 	}
-	return { unread, unasked };
+	return { unread, unasked, pages };
 }
 
 /** The notes of a job that turned out to be entries the world already had, by path. A note that
@@ -464,22 +509,9 @@ function readCheckpoint(value: unknown): CheckpointShape {
 	return { documents: documents as Record<string, CheckpointDocument> };
 }
 
-/** What a parser read is remembered as read by rules (B199): a parser re-import skips it, and a
- * model re-import, which can read more from the same file, does not. */
-const PARSED_HASH_PREFIX = 'parsed:';
-
 /** Whether two recorded hashes are of the same file, however it was read. */
 const sameContent = (a: string | null | undefined, b: string) =>
 	a?.replace(PARSED_HASH_PREFIX, '') === b.replace(PARSED_HASH_PREFIX, '');
-
-async function hashOf(sources: SourceReader, path: string): Promise<string> {
-	const { content } = await sources.read(path);
-	const hash = createHash('sha256').update(content);
-	// What the reader does not show is still part of the entry: a change to it is a change.
-	const file = sources.kanka?.()?.document(path);
-	if (file) hash.update(`\0${file.gmText}\0${file.isPrivate}`);
-	return hash.digest('hex');
-}
 
 export interface RunImportJobParams {
 	db: Db;
@@ -826,11 +858,18 @@ export class ImportJobRunner {
 					pages.flatMap(({ key, title }) => (title ? [{ key, title }] : []))
 				)
 			));
-		const read = await filesReadInFull(db, {
+		const lookUp = await fileHistory(db, {
 			universeId: params.universeId,
+			sourceSystem: params.sourceSystem,
 			playbook: params.playbook.id,
-			jobId: params.dbJobId
+			jobId: params.dbJobId,
+			sources: params.sources,
+			reading
 		});
+		// What each document counts as, taken at admission; a job that did not get it then is
+		// counted here, once, and keeps it.
+		const counted = { ...jobRow.documentPages };
+		let recounted = false;
 		for (const doc of params.documents) {
 			const recorded = checkpoint.documents[doc.id]?.status;
 			// After a restart, a document that stopped short is not read again either: its
@@ -845,20 +884,18 @@ export class ImportJobRunner {
 				continue;
 			}
 
-			const fileHash = await hashOf(params.sources, doc.sourcePath);
-			const contentHash = reading === 'rules' ? `${PARSED_HASH_PREFIX}${fileHash}` : fileHash;
+			const { pages, scan, fileHash, contentHash, key, existing, unchanged, owed } =
+				await lookUp(doc);
 			contentHashByDocument.set(doc.id, contentHash);
-			const key = sourceKey(params.sources, doc.sourcePath);
-			const recordOf = (externalId: string) =>
-				findEntityBySourceRef(db, params.universeId, params.sourceSystem, externalId);
-			// A record made by path has not moved to the source's id yet.
-			const existing =
-				(await recordOf(key)) ?? (key === doc.sourcePath ? null : await recordOf(doc.sourcePath));
-			const same = (hash: string | undefined) => hash === contentHash || hash === fileHash;
-			const before = read.get(key) ?? read.get(doc.sourcePath);
-			// SPEC.md §6.4: an unchanged file proposes nothing. One that an accepted card made an
-			// entry from, and that has no record any more, lost that entry: it is read again.
-			if (same(existing?.contentHash) || (same(before?.hash) && (existing || !before?.accepted))) {
+			// A file unchanged at admission and read after all (its entry went) is paid for.
+			if (!counted[doc.id] || (!unchanged && counted[doc.id]!.unchanged)) {
+				const before = counted[doc.id];
+				const file = before ?? { pages, scan };
+				counted[doc.id] = { pages: file.pages, ...(file.scan ? { scan: file.scan } : {}) };
+				recounted = true;
+			}
+			// SPEC.md §6.4: an unchanged file proposes nothing.
+			if (unchanged) {
 				outcomes.push({
 					documentId: doc.id,
 					sourcePath: doc.sourcePath,
@@ -877,11 +914,11 @@ export class ImportJobRunner {
 				// job's real spend by the documents that did cost something (issue #620).
 				// What an earlier job read and never asked about is asked here, the page not read
 				// again (LOR-2011). A parser asks nothing, and leaves it owed.
-				const owed = asksStatements(params) && same(before?.hash) ? before?.unasked : undefined;
+				const unasked = asksStatements(params) ? owed : undefined;
 				checkpoint.documents[doc.id] = {
 					status: 'skipped_unchanged',
 					path: doc.sourcePath,
-					...(owed ? { key, hash: contentHash, unasked: owed } : {}),
+					...(unasked ? { key, hash: contentHash, unasked } : {}),
 					...(existing ? { matched: [{ entityId: existing.entityId, outcome: 'unchanged' }] } : {})
 				};
 				continue;
@@ -898,6 +935,7 @@ export class ImportJobRunner {
 			outputTokensDelta: 0,
 			...(leaseHolder ? { leaseHolder } : {})
 		});
+		if (recounted) await setImportDocumentPages(db, params.dbJobId, counted);
 
 		/** How the job ends once every document is settled, counting the earlier runs'. */
 		const statusOf = (seen: ReadonlySet<CheckpointDocumentStatus>, everySettled: boolean) =>
@@ -945,19 +983,20 @@ export class ImportJobRunner {
 
 		const documentPrice = await chargeFor(db, 'import.document');
 		const { userId } = params;
-		// LOR-1972: the documents this account still has to pay for. A resumed job has charged
-		// some already, and reading those again costs it nothing.
-		const unpaid = new Set<string>();
+		// LOR-1972: the documents this account still has to pay for, with their pages. A resumed
+		// job has charged some already, and reading those again costs it nothing.
+		const unpaid = new Map<string, number>();
 		// What is held again (`holdUnpaid`) is the price of these alone.
 		if (userId && documentPrice.credits > 0) {
+			const paid = await paidImportDocuments(db, jobRow);
 			for (const doc of documentsToRun) {
-				if (!(await hasSpentIdempotencyKey(db, documentChargeKey(params.dbJobId, doc.id)))) {
-					unpaid.add(doc.id);
-				}
+				if (!paid.has(doc.id)) unpaid.set(doc.id, counted[doc.id]!.pages);
 			}
 		}
-		/** Sets aside the price of the unpaid documents, as many as the balance covers, under the
-		 * job's own id: taken again, by a restart or a later call, it replaces what was held. */
+		const unpaidPages = () => [...unpaid.values()].reduce((sum, pages) => sum + pages, 0);
+		/** Sets aside the price of the unpaid pages, as many as the free pages and the balance
+		 * cover, under the job's own id: taken again, by a restart or a later call, it replaces
+		 * what was held. Answers how many. */
 		const holdUnpaid = async (): Promise<number> => {
 			if (!userId || unpaid.size === 0) return 0;
 			const hold = await holdUnits(db, {
@@ -965,7 +1004,8 @@ export class ImportJobRunner {
 				userId,
 				operation: 'import.document',
 				credits: documentPrice.credits,
-				units: unpaid.size
+				units: unpaidPages(),
+				freePages: true
 			});
 			return hold?.units ?? 0;
 		};
@@ -977,14 +1017,20 @@ export class ImportJobRunner {
 		let documents = documentsToRun;
 		const covered = platformPays ? await holdUnpaid() : 0;
 		let parallel = PARALLEL_DOCUMENTS;
-		if (platformPays && covered < unpaid.size) {
+		if (platformPays && covered < unpaidPages()) {
 			// A key of the GM's own may carry what the balance does not cover: then every document
 			// is read, and each call that would be ours is refused as it comes (`beforeOurs`). Which
 			// ones the balance reaches is then known only call by call, so one at a time.
 			if (ownTextKeysEnabled() && (await listByoKeys(db, userId)).some((key) => key.active)) {
 				parallel = 1;
 			} else {
-				const beyond = new Set([...unpaid].slice(covered));
+				// In the job's order, as far as the pages held reach: a document is read whole.
+				let reach = covered;
+				const beyond = new Set<string>();
+				for (const [id, pages] of unpaid) {
+					reach -= pages;
+					if (reach < 0) beyond.add(id);
+				}
 				for (const id of beyond) unpaid.delete(id);
 				documents = documentsToRun.filter((doc) => !beyond.has(doc.id));
 			}
@@ -1028,14 +1074,29 @@ export class ImportJobRunner {
 		const platformDocuments = new Set<string>();
 		/** LOR-1972: documents a model read on our account that are not charged yet. */
 		const unbilled = new Set<string>();
+		/** The pages of each PDF a model has looked at. */
+		const looked = new Map<string, Set<number>>();
 		const chargeDocument = async (conn: Db, documentId: string): Promise<void> => {
 			if (!userId) return;
-			await spendCredits(conn, {
+			// A scanned page nobody looked at was not read: a document stopped at its step ceiling
+			// is charged for its text and the pages it got to, never more than was quoted.
+			const { pages, scan } = counted[documentId]!;
+			const read = scan
+				? Math.min(
+						pages,
+						pagesOf(
+							scan.textChars +
+								Math.min(looked.get(documentId)?.size ?? 0, scan.scanned) * SCANNED_PAGE_CHARS
+						)
+					)
+				: pages;
+			await chargeImportDocument(conn, {
 				userId,
 				universeId: params.universeId,
 				operation: 'import.document',
-				credits: documentPrice.credits,
-				idempotencyKey: documentChargeKey(params.dbJobId, documentId),
+				pricePerPage: documentPrice.credits,
+				pages: read,
+				idempotencyKey: importChargeKey(params.dbJobId, documentId),
 				modelCallId: lastModelCallIdByDocument.get(documentId) ?? null,
 				holdId: params.dbJobId
 			});
@@ -1067,7 +1128,9 @@ export class ImportJobRunner {
 				// with nothing held at the start, every other that may be being read beside it.
 				beforeOurs: async () => {
 					const reading = platformPays ? 1 : Math.min(unpaid.size, parallel);
-					if (!userId || unpaid.size === 0 || (await holdUnpaid()) >= reading) return;
+					// The pages of the documents that may be being read, in the job's order.
+					const needed = [...unpaid.values()].slice(0, reading).reduce((sum, n) => sum + n, 0);
+					if (!userId || unpaid.size === 0 || (await holdUnpaid()) >= needed) return;
 					outOfCredits = true;
 					throw new InsufficientCreditsError(
 						userId,
@@ -1096,6 +1159,7 @@ export class ImportJobRunner {
 						chargeDocument,
 						unbilled,
 						unpaid,
+						looked,
 						platformPays,
 						timedOut: () => timedOut,
 						contentHashByDocument,
@@ -1156,9 +1220,15 @@ export class ImportJobRunner {
 		} finally {
 			clearTimeout(timeoutHandle);
 			if (userId) {
-				const now = await getImportJob(db, params.dbJobId);
+				// A job whose world was deleted under it has no row left, and nothing to charge: its
+				// hold is let go all the same.
+				const now = await getImportJob(db, params.dbJobId).catch((error: unknown) => {
+					if (error instanceof ImportJobNotFoundError) return null;
+					throw error;
+				});
+				if (!now) await releaseHold(db, params.dbJobId);
 				// A job another process took over is that process's to charge and to hold for.
-				if (!leaseHolder || now.leaseHolder === leaseHolder) {
+				else if (!leaseHolder || now.leaseHolder === leaseHolder) {
 					// Stopped by the GM, the job or the switch, under a document a model was
 					// reading: it was read. A run that broke, or ran out of time, was our failure.
 					// Only the document the writing was at: what was read ahead of it is our cost,
@@ -1266,7 +1336,8 @@ async function proposeStatements(
 				sourceSystem: params.sourceSystem,
 				externalId: sourceKey(params.sources, document.sourcePath),
 				sourceUrl: null,
-				contentHash: read.hash ?? (await hashOf(params.sources, document.sourcePath)),
+				contentHash:
+					read.hash ?? (await readFileForImport(params.sources, document.sourcePath)).hash,
 				lastImportJobId: params.dbJobId
 			});
 		}
@@ -1442,7 +1513,7 @@ async function statementsOfPage(
 	if (after === 'off' || after === 'cancelled') return stop(after);
 
 	const key = sourceKey(params.sources, path);
-	const contentHash = await hashOf(params.sources, path);
+	const { hash: contentHash } = await readFileForImport(params.sources, path);
 	const locale: Locale = params.locale ?? 'en';
 	const reason: ImportReason = { code: 'addition' };
 	let filed = 0;
@@ -1580,11 +1651,12 @@ interface HandleEventContext {
 	/** Documents a model read on our account that are not charged yet. */
 	unbilled: Set<string>;
 	/** Documents whose price the job still holds for. */
-	unpaid: Set<string>;
+	unpaid: Map<string, number>;
+	looked: Map<string, Set<number>>;
 	/** This account pays for the run, rather than its own keys. */
 	platformPays: boolean;
 	timedOut: () => boolean;
-	/** Populated once per document in `run()`, from the same `hashOf` call that already
+	/** Populated once per document in `run()`, from the same read of the file that already
 	 * decides whether to skip it. Threaded down to `matchEvidence` so a later accept
 	 * (`acceptImportProposal`, called from the review UI, not from this file) can record
 	 * `entity_source_ref.content_hash` without re-reading the source document - the review
@@ -1612,7 +1684,7 @@ interface HandleEventContext {
 	 * one written per `usage` event as it arrives (real per-call tokens and cost, agent
 	 * 'import', zero credits since the user is charged once per document below, never per
 	 * call). Read once, at the terminal `progress` event, so the flat per-document
-	 * `spendCredits` charge points at a real row from this document's own run instead of
+	 * `chargeImportDocument` charge points at a real row from this document's own run instead of
 	 * leaving `credit_transaction.model_call_id` null. */
 	lastModelCallIdByDocument: Map<string, string>;
 	/** LOR-1695: a document is free when every call of it ran on the GM's own key. */
@@ -1620,10 +1692,6 @@ interface HandleEventContext {
 	platformDocuments: Set<string>;
 	onDocumentSettled: (outcome: DocumentOutcome) => void;
 }
-
-/** One charge per job and document, however many runs read it. */
-const documentChargeKey = (jobId: string, documentId: string) =>
-	`import-document:${jobId}:${documentId}`;
 
 const DOCUMENT_TERMINAL_STATUSES: readonly DocumentStatus[] = [
 	'finished',
@@ -1668,7 +1736,7 @@ async function handleEvent(event: JobEvent, ctx: HandleEventContext): Promise<vo
 			inputTokens: event.inputTokens,
 			outputTokens: event.outputTokens,
 			embeddingTokens: 0,
-			// Never charged individually - see spendCredits's modelCallId doc comment for
+			// Never charged individually - see SpendCreditsInput's modelCallId doc comment for
 			// why the flat per-document charge below stays the only real spend. Real cost
 			// still lands on costEur, computed the same computeCost path every other agent
 			// uses (gateway-driver.ts), so the margin question stays answerable per call.
@@ -1700,6 +1768,12 @@ async function handleEvent(event: JobEvent, ctx: HandleEventContext): Promise<vo
 
 	if (event.type === 'left_out') {
 		ctx.leftOut.push({ reason: event.reason, path: event.path });
+		return;
+	}
+
+	if (event.type === 'page_looked') {
+		const pages = ctx.looked.get(event.documentId) ?? new Set<number>();
+		ctx.looked.set(event.documentId, pages.add(event.page));
 		return;
 	}
 

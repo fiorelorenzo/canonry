@@ -11,6 +11,7 @@ import {
 	createImportJob,
 	eq,
 	getBalance,
+	priceOf,
 	settleImportJob,
 	type Db
 } from '@canonry/db';
@@ -146,7 +147,7 @@ describe('the first screen and import progress', () => {
 		await getBalance(db, userId);
 		await db
 			.update(userBilling)
-			.set({ subscriptionCredits: 0, purchasedCredits: 0 })
+			.set({ subscriptionCredits: 0, purchasedCredits: 0, freeImportPages: 0 })
 			.where(eq(userBilling.userId, userId));
 		const { tempId } = await storeUpload(NOTES, 'mill-row.md', userId);
 
@@ -161,6 +162,31 @@ describe('the first screen and import progress', () => {
 		expect(isActionFailure(result)).toBe(true);
 		expect(result?.data).toMatchObject({ stage: 'preview' });
 		expect(await worlds(userId)).toEqual([]);
+	});
+
+	it('starts nothing that costs more than its button said', async () => {
+		const userId = await account();
+		await getBalance(db, userId);
+		await db.update(userBilling).set({ freeImportPages: 0 }).where(eq(userBilling.userId, userId));
+		const { credits: price } = await priceOf(db, 'import.document');
+		const { tempId } = await storeUpload(NOTES, 'mill-row.md', userId);
+		// The button said no credits: another import took the free pages since.
+		const fields = {
+			tempId,
+			playbookId: 'generic',
+			fileName: 'mill-row.md',
+			fileBytes: String(NOTES.byteLength),
+			worldName: 'Mill Row',
+			quoted: '0'
+		};
+
+		const refused = await run(actions.start, userId, fields);
+
+		expect(refused.result?.data).toMatchObject({ stage: 'preview', estimatedCredits: price });
+		expect(await worlds(userId)).toEqual([]);
+
+		const accepted = await run(actions.start, userId, { ...fields, quoted: String(price) });
+		expect(accepted.location).toMatch(/^\/onboarding\/import\//);
 	});
 
 	async function jobFixture(userId: string) {

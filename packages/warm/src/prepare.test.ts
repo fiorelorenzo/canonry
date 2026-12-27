@@ -124,7 +124,7 @@ describe('prepare', () => {
 			].toSorted()
 		);
 		expect((await getBalance(db, w.userId)).warmBudgetSpent).toBe(4);
-		expect((await getBalance(db, w.userId)).totalCredits).toBe(200);
+		expect((await getBalance(db, w.userId)).totalCredits).toBe(100);
 		const drafts = await db.select().from(proposal).where(eq(proposal.universeId, w.universeId));
 		expect(drafts.map((row) => [row.kind, row.outcome])).toEqual([['draft_entity', 'pending']]);
 		expect(drafts[0]!.patch).toMatchObject({ slug: 'wim' });
@@ -162,7 +162,7 @@ describe('prepare', () => {
 		await getBalance(db, w.userId);
 		await db
 			.insert(userBilling)
-			.values({ userId: w.userId, subscriptionCredits: 200, warmBudgetCredits: 2, plan: 'free' })
+			.values({ userId: w.userId, warmBudgetCredits: 2, plan: 'free' })
 			.onConflictDoUpdate({ target: userBilling.userId, set: { warmBudgetCredits: 2 } });
 		const { generator, written } = writer();
 
@@ -170,7 +170,7 @@ describe('prepare', () => {
 
 		expect(written).toHaveLength(2);
 		const balance = await getBalance(db, w.userId);
-		expect([balance.warmBudgetSpent, balance.totalCredits]).toEqual([2, 200]);
+		expect([balance.warmBudgetSpent, balance.totalCredits]).toEqual([2, 100]);
 	});
 
 	it('starts a free account over with a new month', async () => {
@@ -178,7 +178,7 @@ describe('prepare', () => {
 		await run(input(w.universeId, w.place), writer().generator);
 		await db
 			.update(userBilling)
-			.set({ warmBudgetSpent: 50, warmResetAt: new Date('2020-01-31T00:00:00Z') })
+			.set({ warmBudgetSpent: 50, linesResetAt: new Date('2020-01-31T00:00:00Z') })
 			.where(eq(userBilling.userId, w.userId));
 
 		expect((await getBalance(db, w.userId)).warmBudgetRemaining).toBe(50);

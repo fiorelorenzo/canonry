@@ -176,10 +176,10 @@ describe('generateAmbientPack (#68)', () => {
 		expect(result.layers).toHaveLength(3);
 		expect(result.layers.map((l) => l.loopType)).toEqual(['continuous', 'oneshot', 'interval']);
 		expect(result.layers.every((l) => l.generated)).toBe(true);
-		// operation_price's real seeded audio.layer price (3 credits per generated layer,
+		// operation_price's real seeded audio.layer price (12 credits per generated layer,
 		// SPEC.md §8.1's cost anchor), once per layer.
-		expect(result.layers.map((l) => l.credits)).toEqual([3, 3, 3]);
-		expect(result.totalCredits).toBeCloseTo(9, 6);
+		expect(result.layers.map((l) => l.credits)).toEqual([12, 12, 12]);
+		expect(result.totalCredits).toBeCloseTo(36, 6);
 		expect(audio.calls).toHaveLength(3);
 
 		// Every layer is a real, stored, decodable WAV file - not a fabricated row.

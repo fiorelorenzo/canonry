@@ -91,7 +91,7 @@ describe('receiveWebhook against a fake provider', () => {
 		expect(outcome.result?.applied).toBe(true);
 
 		const [row] = await db.select().from(userBilling).where(eq(userBilling.userId, userId));
-		expect(row?.subscriptionCredits).toBe(5000);
+		expect(row?.subscriptionCredits).toBe(1200);
 	});
 
 	it('an unrelated event type reports handled: false and touches nothing', async () => {
@@ -115,7 +115,7 @@ describe('receiveWebhook against a fake provider', () => {
 			expect(second.result?.alreadyProcessed).toBe(true);
 
 			const [row] = await db.select().from(userBilling).where(eq(userBilling.userId, freshUser));
-			expect(row?.subscriptionCredits).toBe(5000);
+			expect(row?.subscriptionCredits).toBe(1200);
 
 			const grants = await db
 				.select()
@@ -153,7 +153,7 @@ describe('receiveWebhook against a fake provider', () => {
 
 			const [row] = await db.select().from(userBilling).where(eq(userBilling.userId, freshUser));
 			expect(row?.periodStart.toISOString()).toBe('2026-06-01T00:00:00.000Z');
-			expect(row?.subscriptionCredits).toBe(5000);
+			expect(row?.subscriptionCredits).toBe(1200);
 		} finally {
 			await db.delete(user).where(eq(user.id, freshUser));
 		}

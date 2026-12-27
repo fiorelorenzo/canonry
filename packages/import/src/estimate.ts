@@ -16,7 +16,6 @@
  */
 import { and, count, desc, eq, inArray, type Db } from '@canonry/db';
 import { importJob } from '@canonry/db/schema';
-import { estimateImportJob, type ImportEstimate } from './job-runner.js';
 
 /**
  * Issue #606 measured the six rows this table used to infer. The history is worth keeping,
@@ -498,18 +497,16 @@ async function coldStartBasis(
  * costs nothing when the estimate is right, because an accurate estimate never approaches
  * the ceiling. Lower this again once #271 makes cost predictable, not before.
  *
- * What keeps headroom from turning into an overcharge is unchanged: `checkImportQuota`
- * (`packages/db/src/queries/import.ts`) still gates admission on the un-headroomed
- * `estimate.estimatedCredits`, so headroom never admits a job the GM's balance could not
- * cover at the number they saw, and the run holds the price of each document it reads
- * (`holdUnits`, job-runner.ts) and reads none the balance cannot cover, headroom or not. */
+ * Headroom never turns into an overcharge: this ceiling is what reading may cost us, while the
+ * GM is charged the price of each document (`quoteImport`), holds it before it is read
+ * (`holdUnits`, job-runner.ts) and reads none the balance cannot cover. */
 export const IMPORT_BUDGET_HEADROOM_MULTIPLIER = 6;
 
 export function budgetCreditsForEstimate(
-	estimate: Pick<ImportEstimate, 'estimatedCredits'>,
+	costCredits: number,
 	headroomMultiplier: number = IMPORT_BUDGET_HEADROOM_MULTIPLIER
 ): number {
-	return Math.ceil(estimate.estimatedCredits * headroomMultiplier);
+	return Math.ceil(costCredits * headroomMultiplier);
 }
 
 /**
@@ -537,32 +534,49 @@ export const IMPORT_TIMEOUT_HEADROOM_MULTIPLIER = 3;
 export const IMPORT_TIMEOUT_FLOOR_MS = 5 * 60_000;
 
 export function timeoutMsForEstimate(
-	estimate: Pick<ImportEstimate, 'estimatedMinutes'>,
+	estimatedMinutes: number,
 	headroomMultiplier: number = IMPORT_TIMEOUT_HEADROOM_MULTIPLIER
 ): number {
-	const fromEstimate = estimate.estimatedMinutes * 60_000 * headroomMultiplier;
+	const fromEstimate = estimatedMinutes * 60_000 * headroomMultiplier;
 	return Math.max(IMPORT_TIMEOUT_FLOOR_MS, Math.ceil(fromEstimate));
 }
 
+/** How many times sooner a job ends than with its documents read one at a time (LOR-1998):
+ * measured on the bench, less than `PARALLEL_DOCUMENTS` because cards are written one
+ * document at a time and a slow document holds the rest back. */
+const PARALLEL_SPEEDUP = 3;
+
+export function estimateImportMinutes(
+	documentCount: number,
+	avgSecondsPerDocument: number
+): number {
+	// The first document is read alone, the rest at once.
+	const rest = Math.max(0, documentCount - 1);
+	const inTurn = Math.min(documentCount, 1) + rest / Math.max(1, Math.min(rest, PARALLEL_SPEEDUP));
+	return Math.max(1, Math.ceil((inTurn * avgSecondsPerDocument) / 60));
+}
+
 /**
- * Composes the steps above into the limits every real admission needs: `estimateImportJob`'s
- * own job-level estimate, then the headroomed credit ceiling, then the headroomed wall-clock
- * timeout. All three come from here so a caller (the onboarding routes, the bench harness)
- * cannot quietly skip one, the way the bench used to skip the whole derivation and the way
- * the onboarding route used to hardcode a five-minute timeout beside a correctly derived
- * budget. Takes averages rather than a database, so it is trivially unit-testable without a
- * live Postgres connection - `estimate.test.ts` pins its exact arithmetic. */
+ * Composes the steps above into the limits every real admission needs: the time shown, what the
+ * reading is expected to cost us, the headroomed credit ceiling and the headroomed wall-clock
+ * timeout. All come from here so a caller (the onboarding routes, the bench harness) cannot
+ * quietly skip one, the way the bench used to skip the whole derivation and the way the
+ * onboarding route used to hardcode a five-minute timeout beside a correctly derived budget.
+ * None of it is what the GM pays (`quoteImport`). Takes averages rather than a database, so it
+ * is trivially unit-testable without a live Postgres connection - `estimate.test.ts` pins its
+ * exact arithmetic. */
 export function deriveJobBudget(
 	averages: { avgCreditsPerDocument: number; avgSecondsPerDocument: number },
 	documentCount: number
-): { estimate: ImportEstimate; budgetCredits: number; timeoutMs: number } {
-	const estimate = estimateImportJob({ documentCount, ...averages });
+): { estimatedMinutes: number; costCredits: number; budgetCredits: number; timeoutMs: number } {
+	const costCredits = Math.ceil(documentCount * averages.avgCreditsPerDocument);
 	// The clock is allowed for the documents read one at a time, which is what a provider that
 	// refuses calls, or a balance that reaches one document at a time, brings a job back to.
 	const oneAtATime = Math.ceil((documentCount * averages.avgSecondsPerDocument) / 60);
 	return {
-		estimate,
-		budgetCredits: budgetCreditsForEstimate(estimate),
-		timeoutMs: timeoutMsForEstimate({ estimatedMinutes: Math.max(1, oneAtATime) })
+		estimatedMinutes: estimateImportMinutes(documentCount, averages.avgSecondsPerDocument),
+		costCredits,
+		budgetCredits: budgetCreditsForEstimate(costCredits),
+		timeoutMs: timeoutMsForEstimate(Math.max(1, oneAtATime))
 	};
 }

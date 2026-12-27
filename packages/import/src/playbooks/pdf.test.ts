@@ -97,6 +97,11 @@ describe('pdf playbook (issue #39, SPEC.md §6.6)', () => {
 			]
 		});
 
+		// What a scanned page is charged by: it was looked at.
+		expect(events.filter((e) => e.type === 'page_looked')).toEqual([
+			expect.objectContaining({ documentId: 'doc-1', page: 2 })
+		]);
+
 		const entityProposals = events.filter(
 			(e) => e.type === 'proposal' && e.proposal.kind === 'entity'
 		);

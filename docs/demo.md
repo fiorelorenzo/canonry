@@ -25,7 +25,7 @@ Demonstrable end to end, verified by clicking through it:
 
 One caveat on that last one. It works, and I measured it working, but it took three fixes
 landed in this same branch to get there and a fourth is still open (#273), so the OneNote
-*run* remains fragile even though OneNote *detection* is the best part of the story. Use the
+_run_ remains fragile even though OneNote _detection_ is the best part of the story. Use the
 Obsidian archive for the run and the OneNote archive to show detection. The "Import" beat
 below says which numbers to trust.
 
@@ -63,8 +63,9 @@ Three things about that account, all verified on 2026-08-19:
   Forgotten Realms and Sword Coast (ours) derived from it, the same fixture the local runbook
   uses. Preview had no universes at all before this.
 
-The account is on the free plan: 200 credits, 50 of warm budget. A full run through the beats
-below spends roughly 45, so two runs fit and a third is tight once images are involved. Check
+The account is on the free plan: 100 credits a month, 50 of warm budget, and the first 200
+imported documents free. A full run through the beats below spends roughly 25, more with
+ambient sound at 12 credits a layer, so two or three runs fit. Check
 what is left in the shell at the bottom of the sidebar before you start, and if a rehearsal
 has eaten the balance, rehearse locally instead and keep preview for the real thing.
 
@@ -80,7 +81,7 @@ STAFF_EMAILS=lorenzo@canonry.invalid \
 DATABASE_URL=postgres://canonry:canonry@127.0.0.1:55432/canonry_demo \
 pnpm --filter web dev --port 5196 --host 127.0.0.1 --strictPort
 
-scripts/demo-reset.sh            # about ten seconds, and a fresh 200 credits
+scripts/demo-reset.sh            # about ten seconds, and a fresh 100 credits
 ```
 
 The local demo runs against its own database, `canonry_demo`, never the shared `canonry` dev
@@ -112,9 +113,9 @@ pays for its first database connection.
   second dev server on `localhost` shares this session and whoever signed in last wins.
   Stay on `127.0.0.1:5196` and do not sign in to a sibling worktree's server.
 - **Two demos cannot share one browser profile.** Same reason.
-- **Credits are real.** The free plan is 200 credits a month and a run through the beats
+- **Credits are real.** The free plan is 100 credits a month and a run through the beats
   below spends about 25. The reset does not reset the quota, since billing is per account
-  and the reset creates a new one, so each reset starts from 200 again.
+  and the reset creates a new one, so each reset starts from 100 again.
 
 ## The beats, in order
 
@@ -245,15 +246,14 @@ Ambient audio is generated live through ElevenLabs and takes a few seconds a lay
 room has no audio output the player still renders and the browser's audio context sits
 suspended with a resume button, so say what it would sound like rather than fighting it.
 
-### 8. Import a world (3 minutes, about 20 credits)
+### 8. Import a world (3 minutes, no credits on a fresh account)
 
 This one now finishes, but it took four stacked fixes to get there and one of them is still
 open, so read the numbers before you commit to it on stage.
 
 **Run it with the Obsidian vault**, `.data/small/demo-corpus-obsidian.zip`. Measured, end to
-end: 3 notes, 35 proposals, 125 seconds, 19.37 credits actually spent against an estimate of
-9 and a ceiling of 54, and it ends on "Import finished, 3 document(s) processed, 35
-proposal(s) emitted". Start it, then talk over it: the job runs server-side and does not need
+end: 3 notes, 35 proposals, 125 seconds, and it ends on "Import finished, 3 document(s)
+processed, 35 proposal(s) emitted". Start it, then talk over it: the job runs server-side and does not need
 the tab, so you can walk away and come back.
 
 **Show the OneNote archive for detection**, `.data/small/demo-corpus-onenote.zip`. Upload it
@@ -262,16 +262,14 @@ and the product says it detected OneNote, found three exported pages and their s
 because the folder tree is what carries a subpage's parent and no other source gives us
 that. Then point at the estimate screen: size, time and cost before a credit is spent.
 
-The OneNote *run* is the one I would not bet on live. It hit the same truncation wall the
+The OneNote _run_ is the one I would not bet on live. It hit the same truncation wall the
 Obsidian run did and I have only fixed that by raising a cap, not by making the loop retry a
 truncated step, which is #273. Obsidian is the better-travelled playbook and the one I
 measured finishing.
 
-Two things worth saying out loud while the queue fills. The estimate is honest about being an
-estimate and is currently about half of what a job really costs, because per-document cost is
-driven by the loop resending its transcript rather than by the size of what it read (#271):
-850,578 input tokens against 7,576 output on that run. And every one of those 35 proposals is
-pending: the import wrote nothing into canon by itself.
+Two things worth saying out loud while the queue fills. The cost shown before the start is what
+is charged: a price per document, whatever reading it costs us. And every one of those 35
+proposals is pending: the import wrote nothing into canon by itself.
 
 In the review queue, filter by type with the chips, then accept two and reject one. Each card
 shows the entry it would create, its type, its prose, and which document and which sentence

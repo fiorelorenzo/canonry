@@ -86,8 +86,9 @@
 	let submitting = $state(false);
 	const submit = () => {
 		submitting = true;
-		return async ({ update }: { update: () => Promise<void> }) => {
-			await update();
+		return async ({ update }: { update: (options: { refreshAll: boolean }) => Promise<void> }) => {
+			// A refusal too: it carries a new figure, which the Continue button has to send next.
+			await update({ refreshAll: true });
 			submitting = false;
 			confirming = false;
 		};
@@ -164,6 +165,7 @@
 			{/if}
 			{#if data.resume && !data.resume.generationOff && job.status === 'stopped_at_ceiling'}
 				<form method="POST" action="?/resume" use:enhance={submit}>
+					<input type="hidden" name="quoted" value={data.resume.credits} />
 					<Button type="submit" busy={submitting} busyLabel={t.job.resuming}>
 						{data.resume.credits === 0
 							? t.job.resumeFree

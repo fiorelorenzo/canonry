@@ -34,7 +34,17 @@
 						note: quotaT.warmPopoverBody,
 						remaining: data.balance.warmBudgetRemaining,
 						total: data.balance.warmBudgetCredits
-					}
+					},
+					...(data.balance.freeImportPages > 0
+						? [
+								{
+									label: t.freeImports.heading,
+									note: t.freeImports.note(data.freeImportPages),
+									remaining: data.balance.freeImportPages,
+									total: data.freeImportPages
+								}
+							]
+						: [])
 				]
 			: []
 	);
@@ -57,14 +67,16 @@
 			{t.currentPlan(data.plan?.name ?? data.balance.plan)}
 		</h2>
 		<p class="mt-1 text-body text-ink-2">
-			{#if data.balance.periodEnd}
+			{#if data.balance.plan === 'free'}
+				{t.freeRenews}
+			{:else if data.balance.periodEnd}
 				{t.renews(periodFormat.format(new Date(data.balance.periodEnd)))}
 			{:else}
 				{t.noRenewalDate}
 			{/if}
 		</p>
 
-		<dl class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
+		<dl class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
 			{#each meters as meter (meter.label)}
 				<div>
 					<dt class="text-meta text-muted">{meter.label}</dt>
@@ -168,7 +180,7 @@
 
 					{#if current}
 						<span class="mt-4 text-meta font-medium text-ink-2">{t.currentPlanBadge}</span>
-					{:else if plan.id !== 'free'}
+					{:else if plan.id !== 'free' && data.onSale}
 						<form
 							method="POST"
 							action="?/checkout"
@@ -197,6 +209,9 @@
 			{/each}
 		</div>
 
+		{#if !data.onSale}
+			<p class="mt-3 text-body text-ink-2">{t.notOnSale}</p>
+		{/if}
 		{#if form?.error}
 			<p class="mt-3 text-body text-danger">{form.error}</p>
 		{/if}

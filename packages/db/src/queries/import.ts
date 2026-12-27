@@ -18,8 +18,10 @@ import {
 	inArray,
 	isNotNull,
 	isNull,
+	like,
 	lt,
 	ne,
+	notExists,
 	notInArray,
 	or,
 	sql,
@@ -54,8 +56,8 @@ import { inverseTargetFor, predicateShapeOf, RelationTypeInvalidError } from './
 import { proposal, proposalPlan } from '../schema/proposal.js';
 import { revision } from '../schema/revision.js';
 import { PARSED_IMPORT_MODEL_ID } from '../schema/proposal-origin.js';
-import { entitySourceRef, importJob } from '../schema/source.js';
-import { userBilling } from '../schema/billing.js';
+import { entitySourceRef, importJob, type ImportDocumentPages } from '../schema/source.js';
+import { creditHold, creditTransaction, userBilling } from '../schema/billing.js';
 import { universe } from '../schema/universe.js';
 import { ensureBilling } from './billing.js';
 import {
@@ -103,6 +105,8 @@ export interface CreateImportJobInput {
 	artefactBytes: number;
 	artefactSha256: string;
 	documentCount: number;
+	/** What each of them counts as (LOR-2027). */
+	documentPages?: Record<string, ImportDocumentPages>;
 	budgetCredits: number;
 }
 
@@ -638,7 +642,11 @@ export function checkImportQuota(input: ImportQuotaCheckInput): ImportQuotaCheck
 	) {
 		return { allowed: false, reason: 'documents_quota' };
 	}
-	if (input.availableCredits < input.estimate.estimatedCredits) {
+	// Nothing to take is never refused, whatever the balance stands at.
+	if (
+		input.estimate.estimatedCredits > 0 &&
+		input.availableCredits < input.estimate.estimatedCredits
+	) {
 		return { allowed: false, reason: 'insufficient_credits' };
 	}
 	return { allowed: true };
@@ -1939,7 +1947,8 @@ export interface FileRead {
  * (`skipped_unchanged`, with its key) says whether that is still owed. */
 export async function filesReadInFull(
 	db: Db,
-	input: { universeId: string; playbook: string; jobId: string }
+	/** `jobId` leaves out the job asking, when it is one already. */
+	input: { universeId: string; playbook: string; jobId?: string }
 ): Promise<Map<string, FileRead>> {
 	const jobs = await db
 		.select({ id: importJob.id, checkpoint: importJob.checkpoint })
@@ -1948,7 +1957,7 @@ export async function filesReadInFull(
 			and(
 				eq(importJob.universeId, input.universeId),
 				eq(importJob.playbook, input.playbook),
-				ne(importJob.id, input.jobId)
+				input.jobId ? ne(importJob.id, input.jobId) : undefined
 			)
 		)
 		.orderBy(desc(importJob.createdAt));
@@ -1995,6 +2004,70 @@ export async function filesReadInFull(
 			return [key, { hash, accepted: accepted.has(reading), ...(unasked ? { unasked } : {}) }];
 		})
 	);
+}
+
+/** The imports of an account a model will read and that hold nothing yet: the ones waiting,
+ * asked for before `before` when given (the queue starts them oldest first), and the ones
+ * running that have not set their pages aside. */
+export async function importJobsAhead(
+	db: Db,
+	userId: string,
+	before?: Date
+): Promise<ImportJobRow[]> {
+	const holding = db
+		.select({ id: creditHold.id })
+		.from(creditHold)
+		.where(and(eq(creditHold.id, importJob.id), gt(creditHold.expiresAt, new Date())));
+	return db
+		.select()
+		.from(importJob)
+		.where(
+			and(
+				eq(importJob.runBy, userId),
+				eq(importJob.reading, 'model'),
+				or(
+					and(eq(importJob.status, 'queued'), before ? lt(importJob.createdAt, before) : undefined),
+					and(eq(importJob.status, 'running'), notExists(holding))
+				)
+			)
+		);
+}
+
+/** Keeps what a job's documents count as, for one that did not get it at admission or whose
+ * unchanged file was read after all. */
+export async function setImportDocumentPages(
+	db: Db,
+	jobId: string,
+	documentPages: Record<string, ImportDocumentPages>
+): Promise<void> {
+	await db.update(importJob).set({ documentPages }).where(eq(importJob.id, jobId));
+}
+
+/** What one job's charges are keyed by: one per document, however many runs read it. */
+export const importChargeKey = (jobId: string, documentId: string) =>
+	`import-document:${jobId}:${documentId}`;
+
+/** The documents of a job already charged, a free imported page included. The accounts and the
+ * time narrow the read to their own spends. */
+export async function paidImportDocuments(
+	db: Db,
+	job: { id: string; createdBy: string | null; runBy: string | null; createdAt: Date }
+): Promise<Set<string>> {
+	const accounts = [job.createdBy, job.runBy].filter((id) => id !== null);
+	if (accounts.length === 0) return new Set();
+	const prefix = importChargeKey(job.id, '');
+	const rows = await db
+		.select({ key: creditTransaction.idempotencyKey })
+		.from(creditTransaction)
+		.where(
+			and(
+				inArray(creditTransaction.userId, accounts),
+				gte(creditTransaction.createdAt, job.createdAt),
+				eq(creditTransaction.kind, 'spend'),
+				like(creditTransaction.idempotencyKey, `${prefix}%`)
+			)
+		);
+	return new Set(rows.map((row) => row.key!.slice(prefix.length)));
 }
 
 export interface RecordEntitySourceRefInput {

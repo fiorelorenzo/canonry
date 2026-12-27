@@ -250,10 +250,10 @@ describe('generateImages (#64-#67, #71)', () => {
 		expect(images.calls[0]?.count).toBe(1);
 		expect(images.calls[0]?.aspectRatio).toBe('16:9');
 		// The real seeded image.scene price, which is what makes this a priced operation
-		// rather than a feature quietly charging somebody else's. Four credits and not the
+		// rather than a feature quietly charging somebody else's. Six credits and not the
 		// portrait's three: the model the bench chose costs six times as much per image
-		// (migration 0042, docs/models.md).
-		expect(result.assets[0]?.credits).toBeCloseTo(4, 6);
+		// (docs/models.md).
+		expect(result.assets[0]?.credits).toBeCloseTo(6, 6);
 	});
 
 	// #366: a cover's shape comes from the entity type, which a per-feature row cannot

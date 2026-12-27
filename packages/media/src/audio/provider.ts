@@ -461,7 +461,7 @@ async function generateSound(params: {
 
 /**
  * The real path (#68, #70). Charges and previews the spend up front (one credited call
- * per layer, SPEC.md §8.1's "3 credits per generated layer" anchor), calls ElevenLabs
+ * per layer, at `operation_price`'s 'audio.layer'), calls ElevenLabs
  * directly gated by the 'elevenlabs' concurrency slot (SPEC.md §8.1's "3 concurrent
  * requests" fixture, reusing ../concurrency.ts's ProviderLimiter rather than a second
  * one), and records the model_call row on success or failure - now with the account's

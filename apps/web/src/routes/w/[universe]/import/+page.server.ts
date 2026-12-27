@@ -62,6 +62,7 @@ async function importer(locals: App.Locals, slug: string) {
 	const { universe: world } = await requireMembership(locals.user?.id, slug);
 	return {
 		world,
+		universeId: world.id,
 		userId: locals.user!.id,
 		locale: locals.locale,
 		generation: world.aiEnabled

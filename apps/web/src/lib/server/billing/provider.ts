@@ -41,6 +41,12 @@ function requireEnv(env: NodeJS.ProcessEnv, name: string): string {
 	return value;
 }
 
+/** Whether this deployment can take a payment at all: without both values a checkout cannot
+ * start, so no page offers one. */
+export function paymentsConfigured(env: NodeJS.ProcessEnv): boolean {
+	return Boolean(env.STRIPE_SECRET_KEY && env.STRIPE_WEBHOOK_SECRET);
+}
+
 export function readStripeCredentials(env: NodeJS.ProcessEnv = process.env): StripeCredentials {
 	return {
 		secretKey: requireEnv(env, 'STRIPE_SECRET_KEY'),

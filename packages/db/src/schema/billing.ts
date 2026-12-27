@@ -56,9 +56,12 @@ export const userBilling = pgTable('user_billing', {
 	/** LOR-2014: the GM's switch for preparing material ahead of play (their own preparation line,
 	 * every world of theirs). */
 	prepareEnabled: boolean('prepare_enabled').notNull().default(true),
-	/** When `warm_budget_spent` last started from zero. A free account has no renewal event, so
-	 * its monthly line starts again on the first spend or read of a new calendar month. */
-	warmResetAt: timestamp('warm_reset_at', { withTimezone: true }).notNull().defaultNow(),
+	/** When the included credits and the preparation line last started over. A free account has
+	 * no renewal event, so they start again on the first spend or read of a new calendar month. */
+	linesResetAt: timestamp('lines_reset_at', { withTimezone: true }).notNull().defaultNow(),
+	/** LOR-1323: what is left of the imported pages the account is not charged for
+	 * (`FREE_IMPORT_PAGES`), once per account: no renewal and no deleted world gives any back. */
+	freeImportPages: integer('free_import_pages').notNull().default(200),
 	periodStart: timestamp('period_start', { withTimezone: true }).notNull().defaultNow(),
 	periodEnd: timestamp('period_end', { withTimezone: true }),
 	plan: text('plan').notNull().default('free'),
@@ -80,6 +83,8 @@ export const creditHold = pgTable(
 		credits: numeric('credits', { precision: 12, scale: 4, mode: 'number' }).notNull(),
 		/** LOR-1985: held on the warm line (`warm_budget_credits`) rather than on the balance. */
 		warm: boolean('warm').notNull().default(false),
+		/** LOR-1323: free imported pages set aside, beside the credits for the pages to pay. */
+		freePages: integer('free_pages').notNull().default(0),
 		expiresAt: timestamp('expires_at', { withTimezone: true }).notNull()
 	},
 	(t) => [index('credit_hold_user_idx').on(t.userId)]

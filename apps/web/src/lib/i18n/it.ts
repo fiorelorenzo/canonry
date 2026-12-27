@@ -266,7 +266,14 @@ export const it: Messages = {
 			currentPlan: (planName) => `Piano attuale: ${planName}`,
 			renews: (date) => `Si rinnova il ${date}`,
 			noRenewalDate: 'Nessuna data di rinnovo registrata.',
+			freeRenews: 'I crediti inclusi ripartono il primo di ogni mese.',
 			purchased: 'Acquistato (non scade)',
+			freeImports: {
+				heading: 'Pagine importate gratis',
+				note: (total) =>
+					`Quelle che restano delle prime ${total} pagine che un account importa, senza crediti. Un documento lungo conta una pagina ogni 10.000 caratteri, e una pagina scansionata ne vale 2.500.`
+			},
+			notOnSale: 'Plus e Pro non sono ancora in vendita.',
 			creditsCount: (count) => {
 				const n = numberFormat('it', { maximumFractionDigits: 0, useGrouping: 'always' }).format(
 					count
@@ -278,8 +285,8 @@ export const it: Messages = {
 			planCeiling: (free, credits, tablePrep) => {
 				const n = (value: number) => value.toLocaleString('it', { useGrouping: 'always' });
 				return free
-					? `${n(credits)} crediti inclusi ogni mese, di cui ${n(tablePrep)} per la preparazione al tavolo. Leggere, cercare e trovare le frasi di una risposta è sempre gratis.`
-					: `${n(credits)} crediti inclusi a ogni periodo, di cui ${n(tablePrep)} per la preparazione al tavolo. Finiti quelli, non si genera più fino al periodo dopo o a una ricarica.`;
+					? `${n(credits)} crediti inclusi ogni mese, più ${n(tablePrep)} a parte per la preparazione al tavolo. Leggere, cercare e trovare le frasi di una risposta è sempre gratis.`
+					: `${n(credits)} crediti inclusi ogni mese, più ${n(tablePrep)} a parte per la preparazione al tavolo. Finiti quelli, non si genera più fino al periodo dopo.`;
 			},
 			perMonth: '/mese',
 			currentPlanBadge: 'Piano attuale',
@@ -1767,7 +1774,7 @@ export const it: Messages = {
 			interrupted:
 				'L’importazione si è fermata prima della fine. Quello che ha proposto resta: decidilo prima di riavviarla, così niente viene proposto due volte.',
 			noCredits:
-				'I tuoi crediti non bastano più per questa importazione, che quindi non è andata avanti. Aggiungi crediti, poi continuala.',
+				'I tuoi crediti non bastano più per questa importazione, che quindi non è andata avanti. Quello che ha letto resta: continuala quando i crediti coprono il resto.',
 			unchanged: (documents) =>
 				documents === 1
 					? "Nulla di cambiato: l'unico documento corrisponde a ciò che era già stato importato."
@@ -1934,18 +1941,32 @@ export const it: Messages = {
 				estimatedMinutes: (minutes) => `circa ${minutes} minut${minutes === 1 ? 'o' : 'i'}`,
 				costLabel: 'Costo',
 				estimatedCredits: (credits) => {
-					const n = numberFormat('it', { maximumFractionDigits: 0, useGrouping: 'always' }).format(
+					const n = numberFormat('it', { maximumFractionDigits: 2, useGrouping: 'always' }).format(
 						credits
 					);
-					const form = pluralRules('it').select(Math.round(credits));
-					return form === 'one' ? `${n} credito` : `${n} crediti`;
+					return pluralRules('it').select(credits) === 'one' ? `${n} credito` : `${n} crediti`;
 				},
-				startFor: (credits) => `Avvia l’import, circa ${credits}`,
+				paidPages: (count, price) =>
+					count === 1 ? `1 pagina a ${price}.` : `${count} pagine a ${price} ciascuna.`,
+				freePages: (count) =>
+					count === 1
+						? '1 pagina è gratis, una delle prime che il tuo account importa.'
+						: `${count} pagine sono gratis, tra le prime che il tuo account importa.`,
+				pageRule:
+					'Un documento lungo conta più di una pagina: una ogni 10.000 caratteri, e una pagina scansionata ne vale 2.500.',
+				unchangedDocuments: (count) =>
+					count === 1
+						? '1 documento non è cambiato dall’ultimo import e non viene riletto.'
+						: `${count} documenti non sono cambiati dall’ultimo import e non vengono riletti.`,
+				start: 'Avvia l’import',
+				startFor: (credits) => `Avvia l’import, ${credits}`,
 				startFree: 'Avvia l’import, senza crediti',
 				consent: 'Niente parte e niente viene speso finché non lo premi.',
 				starting: 'Avvio import…'
 			},
 			errors: {
+				costWentUp: (credits) =>
+					`Questa importazione ora costa ${credits}, più di quanto diceva il pulsante, quindi non è partito niente. Premi di nuovo Avvia per accettare.`,
 				chooseFile: 'Scegli un file da caricare.',
 				tooLarge: (maxMegabytes) =>
 					`Il file supera il limite di ${maxMegabytes} MB per un’importazione. Dividi l’esportazione o lascia fuori gli allegati più pesanti.`,
@@ -1981,7 +2002,7 @@ export const it: Messages = {
 				refused: {
 					jobsQuota: 'Import rifiutato: hai raggiunto il tuo limite di import.',
 					documentsQuota: 'Import rifiutato: questo import ha troppi documenti per il tuo piano.',
-					insufficientCredits: 'Import rifiutato: crediti insufficienti per il costo stimato.'
+					insufficientCredits: 'Import rifiutato: i crediti non bastano per il suo costo.'
 				}
 			},
 			sizeLimit: (maxMegabytes) => `Fino a ${maxMegabytes} MB.`,
@@ -2037,7 +2058,7 @@ export const it: Messages = {
 				'Fermare l’import adesso? Quello che ha già proposto resta da rivedere. Un import annullato non si può riprendere.',
 			cancelConfirm: 'Ferma l’import',
 			keepGoing: 'Lascia andare',
-			resumeFor: (credits) => `Continua, circa ${credits}`,
+			resumeFor: (credits) => `Continua, ${credits}`,
 			resumeFree: 'Continua, senza crediti',
 			resuming: 'Riprendo…',
 			startAgain: 'Ricomincia l’import',
@@ -2051,6 +2072,8 @@ export const it: Messages = {
 				notResumable: 'Questo import non si può riprendere.',
 				fileGone: 'Il file caricato non si legge più. Ricomincia l’import con quello.',
 				noCredits: 'Non hai abbastanza crediti per continuare questo import.',
+				costWentUp: (credits) =>
+					`Continuare ora costa ${credits}, più di quanto diceva il pulsante, quindi non è partito niente. Premi di nuovo Continua per accettare.`,
 				jobNotFound: 'Nessun import di questo tipo.',
 				signInRequired: 'Accesso richiesto.'
 			}

@@ -52,7 +52,7 @@
 	const face = $derived(messages(locale).loremaster);
 	const sources = $derived(turn.record ?? turn.sources.map(liveSource));
 	const resumes = $derived(
-		periodEnd ? dateFormat(locale, { dateStyle: 'long' }).format(periodEnd) : null
+		periodEnd ? dateFormat(locale, { dateStyle: 'long', timeZone: 'UTC' }).format(periodEnd) : null
 	);
 </script>
 

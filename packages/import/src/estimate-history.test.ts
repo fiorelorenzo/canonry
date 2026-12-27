@@ -27,6 +27,7 @@ import {
 import type { LanguageModel } from 'ai';
 import { MockLanguageModelV4 } from 'ai/test';
 import {
+	deriveJobBudget,
 	estimateAveragesForPlaybook,
 	UNMEASURED_PLAYBOOK_ESTIMATE,
 	type PlaybookEstimateBasis
@@ -34,7 +35,6 @@ import {
 import {
 	acceptImportProposal,
 	admitAndCreateImportJob,
-	estimateImportJob,
 	ImportJobRunner,
 	type RunImportJobParams
 } from './job-runner.js';
@@ -665,18 +665,10 @@ One document.
 
 		// What the estimate screen used to say for the next two-document upload of this
 		// playbook: the cold-start row, because the job above installed no history.
-		const before = estimateImportJob({
-			documentCount: 2,
-			avgCreditsPerDocument: UNMEASURED_PLAYBOOK_ESTIMATE.avgCreditsPerDocument,
-			avgSecondsPerDocument: UNMEASURED_PLAYBOOK_ESTIMATE.avgSecondsPerDocument
-		});
+		const before = deriveJobBudget(UNMEASURED_PLAYBOOK_ESTIMATE, 2);
 
 		const averages = await estimateAveragesForPlaybook(db, playbookName);
-		const after = estimateImportJob({
-			documentCount: 2,
-			avgCreditsPerDocument: averages.avgCreditsPerDocument,
-			avgSecondsPerDocument: averages.avgSecondsPerDocument
-		});
+		const after = deriveJobBudget(averages, 2);
 
 		// Both documents ran, so the whole job is the measurement and its own two documents
 		// are the denominator. The two literals are what `docs/loop-cost.md`'s #610 section
@@ -685,8 +677,8 @@ One document.
 		expect(averages.basis.source).toBe('history');
 		expect(averages.basis.documentsPooled).toBe(2);
 		expect(averages.avgCreditsPerDocument).toBeCloseTo(4, 10);
-		expect(before.estimatedCredits).toBe(3);
-		expect(after.estimatedCredits).toBe(8);
+		expect(before.costCredits).toBe(3);
+		expect(after.costCredits).toBe(8);
 	});
 });
 
@@ -948,12 +940,6 @@ One document.
 		expect(averages.basis.jobsPooled).toBe(2);
 		expect(averages.basis.documentsPooled).toBe(3);
 		expect(averages.avgCreditsPerDocument).toBeCloseTo(4, 10);
-		expect(
-			estimateImportJob({
-				documentCount: 2,
-				avgCreditsPerDocument: averages.avgCreditsPerDocument,
-				avgSecondsPerDocument: averages.avgSecondsPerDocument
-			}).estimatedCredits
-		).toBe(8);
+		expect(deriveJobBudget(averages, 2).costCredits).toBe(8);
 	});
 });

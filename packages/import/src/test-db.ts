@@ -64,8 +64,8 @@ export function openTestDb(): Db {
  *    id or slug, so two files never address the same row. This is what the package has always
  *    relied on and it holds.
  *  - `operation_price`: five files insert `import.document` with `onConflictDoNothing`, and
- *    every one of those inserts is inert, because migration 0004 already seeds that row at
- *    0.1916 credits. Identical values would make it harmless anyway; nothing lands at all.
+ *    every one of those inserts is inert, because the migrations already seed that row.
+ *    Identical values would make it harmless anyway; nothing lands at all.
  *    A future file wanting a *different* price for an operation is where #193's shape would
  *    arrive here, and that is the case for an advisory lock rather than for a bigger number.
  *  - `relation_type`: the shipped catalogue is the one row set here that is global, since

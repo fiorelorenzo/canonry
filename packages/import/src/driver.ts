@@ -156,6 +156,15 @@ export type JobEvent =
 			path: string;
 	  }
 	| {
+			/** A page of the document rendered for the model to look at. A scanned page is charged
+			 * once it has been (LOR-1323). */
+			type: 'page_looked';
+			jobId: string;
+			documentId: string;
+			step: number;
+			page: number;
+	  }
+	| {
 			/** issue #623: an image in the export whose format Canonry does not store. The
 			 * document keeps running: a picture it cannot keep is not a reason to abandon the
 			 * text around it. Guardrail 7's habit applies to an image as much as to a

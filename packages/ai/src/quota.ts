@@ -42,7 +42,7 @@ export type WarmTier = 'media' | 'draft' | 'text';
 
 // SPEC.md §4.5: "warm_artifact holds pre-computed material: brief, npc_draft,
 // ambient_pack, portrait, context_pack". Media (audio/image) is the expensive, unbounded
-// line item SPEC.md §8.1 calls out by name (ambient packs at 3 credits per layer); drafts
+// line item SPEC.md §8.1 calls out by name (ambient packs, priced per layer); drafts
 // are the proposals table mode pre-generates; the two text kinds are the cheap two-line
 // briefs and context packs that should be the last thing to stop.
 const WARM_TIER_BY_KIND: Record<WarmArtifactKind, WarmTier> = {

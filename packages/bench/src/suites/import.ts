@@ -496,7 +496,7 @@ async function newJob(
 	const playbook = await loadBuiltinPlaybook(one.playbook);
 	const averages = await estimateAveragesForPlaybook(ctx.db, one.playbook);
 	// The ceiling and the timeout an upload of this many documents gets.
-	const { estimate, budgetCredits, timeoutMs } = deriveJobBudget(averages, documents);
+	const { estimatedMinutes, budgetCredits, timeoutMs } = deriveJobBudget(averages, documents);
 	const admitted = await admitAndCreateImportJob(ctx.db, {
 		universeId,
 		createdBy: ctx.userId,
@@ -508,7 +508,8 @@ async function newJob(
 		artefactSha256: 'bench',
 		documentCount: documents,
 		budgetCredits,
-		estimate,
+		// The bench's own balance, not a GM's quote: nothing to check it against.
+		estimate: { documentCount: documents, estimatedMinutes, estimatedCredits: 0 },
 		concurrencyLimit: 100
 	});
 	if (!admitted.admitted) throw new Error('the import job was queued behind another');

@@ -69,11 +69,11 @@ describe('PLAYBOOK_COLD_START_ESTIMATE (issue #272): every shipped playbook, not
 		for (const id of BUILTIN_PLAYBOOK_IDS) {
 			const job = measured[id];
 			expect(job, `"${id}" has no recorded measurement`).toBeDefined();
-			const { estimate, timeoutMs } = deriveJobBudget(
+			const { costCredits, timeoutMs } = deriveJobBudget(
 				PLAYBOOK_COLD_START_ESTIMATE[id]!,
 				job!.documents
 			);
-			expect(estimate.estimatedCredits, `"${id}" quote`).toBeGreaterThanOrEqual(job!.spentCredits);
+			expect(costCredits, `"${id}" cost`).toBeGreaterThanOrEqual(job!.spentCredits);
 			// And the wall clock it derives covers the run it came from, which is the failure
 			// `timeoutMsForEstimate` exists for: a job killed one minute after its own estimate.
 			expect(timeoutMs, `"${id}" timeout`).toBeGreaterThan(job!.seconds * 1000);
@@ -133,9 +133,12 @@ describe('PLAYBOOK_COLD_START_ESTIMATE (issue #272): every shipped playbook, not
 
 describe('deriveJobBudget / budgetCreditsForEstimate (issue #261 item 3, #272)', () => {
 	it('a 3-document onenote-shaped job quotes 4 credits / 1 minute and budgets 24', () => {
-		const { estimate, budgetCredits } = deriveJobBudget(PLAYBOOK_COLD_START_ESTIMATE.onenote!, 3);
-		expect(estimate.estimatedCredits).toBe(4);
-		expect(estimate.estimatedMinutes).toBe(1);
+		const { costCredits, estimatedMinutes, budgetCredits } = deriveJobBudget(
+			PLAYBOOK_COLD_START_ESTIMATE.onenote!,
+			3
+		);
+		expect(costCredits).toBe(4);
+		expect(estimatedMinutes).toBe(1);
 		// The real three-note Obsidian job that motivated the multiplier spent 16.8720 on two
 		// of its three documents, so a budget of 18 could not finish it. This was 54 before
 		// #330 and is 24 after. [INFERENCE] Those 16.8720 credits were billed before #313
@@ -146,9 +149,12 @@ describe('deriveJobBudget / budgetCreditsForEstimate (issue #261 item 3, #272)',
 	});
 
 	it('a 14-document onenote-shaped job quotes 17 credits / 3 minutes and budgets 102', () => {
-		const { estimate, budgetCredits } = deriveJobBudget(PLAYBOOK_COLD_START_ESTIMATE.onenote!, 14);
-		expect(estimate.estimatedCredits).toBe(17);
-		expect(estimate.estimatedMinutes).toBe(3);
+		const { costCredits, estimatedMinutes, budgetCredits } = deriveJobBudget(
+			PLAYBOOK_COLD_START_ESTIMATE.onenote!,
+			14
+		);
+		expect(costCredits).toBe(17);
+		expect(estimatedMinutes).toBe(3);
 		expect(budgetCredits).toBe(102);
 	});
 
@@ -156,9 +162,12 @@ describe('deriveJobBudget / budgetCreditsForEstimate (issue #261 item 3, #272)',
 		// The measurement behind the constant: 70 documents, 75.8718 credits, read off
 		// `import_job`. The number the GM consents to has to cover that, which is the property
 		// the pre-#330 constant had by being 2.5x too high and this one has to hold honestly.
-		const { estimate, budgetCredits } = deriveJobBudget(PLAYBOOK_COLD_START_ESTIMATE.onenote!, 70);
-		expect(estimate.estimatedCredits).toBe(81);
-		expect(estimate.estimatedCredits).toBeGreaterThan(75.8718);
+		const { costCredits, estimatedMinutes, budgetCredits } = deriveJobBudget(
+			PLAYBOOK_COLD_START_ESTIMATE.onenote!,
+			70
+		);
+		expect(costCredits).toBe(81);
+		expect(costCredits).toBeGreaterThan(75.8718);
 		expect(budgetCredits).toBe(486);
 	});
 
@@ -166,18 +175,19 @@ describe('deriveJobBudget / budgetCreditsForEstimate (issue #261 item 3, #272)',
 		// This was 41 / 12 / 246 while obsidian carried onenote's number. #606 imported the
 		// corpus's own 35-document vault and it billed 30.3658, so the quote covers it by 0.63
 		// of a credit and the budget by six times that.
-		const { estimate, budgetCredits } = deriveJobBudget(PLAYBOOK_COLD_START_ESTIMATE.obsidian!, 35);
-		expect(estimate.estimatedCredits).toBe(31);
-		expect(estimate.estimatedCredits).toBeGreaterThan(30.3658);
-		expect(estimate.estimatedMinutes).toBe(8);
+		const { costCredits, estimatedMinutes, budgetCredits } = deriveJobBudget(
+			PLAYBOOK_COLD_START_ESTIMATE.obsidian!,
+			35
+		);
+		expect(costCredits).toBe(31);
+		expect(costCredits).toBeGreaterThan(30.3658);
+		expect(estimatedMinutes).toBe(8);
 		expect(budgetCredits).toBe(186);
 	});
 
 	it('budgetCreditsForEstimate always derives from the estimate - never a free-floating number a caller could substitute', () => {
-		expect(budgetCreditsForEstimate({ estimatedCredits: 10 })).toBe(
-			Math.ceil(10 * IMPORT_BUDGET_HEADROOM_MULTIPLIER)
-		);
-		expect(budgetCreditsForEstimate({ estimatedCredits: 7 }, 3)).toBe(21);
+		expect(budgetCreditsForEstimate(10)).toBe(Math.ceil(10 * IMPORT_BUDGET_HEADROOM_MULTIPLIER));
+		expect(budgetCreditsForEstimate(7, 3)).toBe(21);
 	});
 });
 
@@ -185,32 +195,39 @@ describe('timeoutMsForEstimate: the wall clock a job is allowed, derived not fix
 	it('gives the fourteen-document job that used to be cancelled mid-step room to finish', () => {
 		// The real failure: quoted "about four minutes" on the estimate screen, killed at
 		// exactly 300 seconds with 71 proposals emitted and 44.20 of 240 credits spent.
-		const { estimate, timeoutMs } = deriveJobBudget(PLAYBOOK_COLD_START_ESTIMATE.onenote!, 14);
-		expect(estimate.estimatedMinutes).toBe(3);
+		const { estimatedMinutes, timeoutMs } = deriveJobBudget(
+			PLAYBOOK_COLD_START_ESTIMATE.onenote!,
+			14
+		);
+		expect(estimatedMinutes).toBe(3);
 		expect(timeoutMs).toBe(21 * 60_000);
 		expect(timeoutMs).toBeGreaterThan(IMPORT_TIMEOUT_FLOOR_MS);
 	});
 
 	it('never drops below the floor a small job already had', () => {
-		const { estimate, timeoutMs } = deriveJobBudget(PLAYBOOK_COLD_START_ESTIMATE.onenote!, 1);
-		expect(estimate.estimatedMinutes).toBe(1);
+		const { estimatedMinutes, timeoutMs } = deriveJobBudget(
+			PLAYBOOK_COLD_START_ESTIMATE.onenote!,
+			1
+		);
+		expect(estimatedMinutes).toBe(1);
 		// Three times one minute is under the floor, so the floor wins. Measured runs of
 		// this size took 44 seconds (OneNote) and 125 (Obsidian), well inside it.
 		expect(timeoutMs).toBe(IMPORT_TIMEOUT_FLOOR_MS);
 	});
 
 	it('scales with the estimate for a large job rather than staying flat', () => {
-		const { estimate, timeoutMs } = deriveJobBudget(PLAYBOOK_COLD_START_ESTIMATE.obsidian!, 35);
-		expect(estimate.estimatedMinutes).toBe(8);
+		const { estimatedMinutes, timeoutMs } = deriveJobBudget(
+			PLAYBOOK_COLD_START_ESTIMATE.obsidian!,
+			35
+		);
+		expect(estimatedMinutes).toBe(8);
 		// 63 minutes against the 814.8 seconds #606's own 35-document vault took, which is the
 		// margin the 3x multiplier is for: that run was 20 documents wide on a loaded box.
 		expect(timeoutMs).toBe(63 * 60_000);
 	});
 
 	it('always derives from the estimate, so no caller can substitute a flat number', () => {
-		expect(timeoutMsForEstimate({ estimatedMinutes: 10 })).toBe(
-			10 * 60_000 * IMPORT_TIMEOUT_HEADROOM_MULTIPLIER
-		);
-		expect(timeoutMsForEstimate({ estimatedMinutes: 10 }, 1)).toBe(10 * 60_000);
+		expect(timeoutMsForEstimate(10)).toBe(10 * 60_000 * IMPORT_TIMEOUT_HEADROOM_MULTIPLIER);
+		expect(timeoutMsForEstimate(10, 1)).toBe(10 * 60_000);
 	});
 });

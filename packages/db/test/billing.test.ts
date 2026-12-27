@@ -65,6 +65,33 @@ describe('ensureBilling and getBalance', () => {
 		expect(balance.plan).toBe('free');
 	});
 
+	it('starts a free account over with a new month, and gives back no free imported page', async () => {
+		const [free, paid] = [await insertUser(db), await insertUser(db)];
+		for (const [owner, plan] of [
+			[free, 'free'],
+			[paid, 'plus']
+		] as const) {
+			await ensureBilling(db, owner.id);
+			await db
+				.update(userBilling)
+				.set({
+					plan,
+					subscriptionCredits: 3,
+					purchasedCredits: 7,
+					freeImportPages: 40,
+					linesResetAt: new Date('2020-01-31T00:00:00Z')
+				})
+				.where(eq(userBilling.userId, owner.id));
+		}
+
+		expect(await getBalance(db, free.id)).toMatchObject({
+			subscriptionCredits: FREE_PLAN_SUBSCRIPTION_CREDITS,
+			purchasedCredits: 7,
+			freeImportPages: 40
+		});
+		expect(await getBalance(db, paid.id)).toMatchObject({ subscriptionCredits: 3 });
+	});
+
 	it('is idempotent - calling it again never resets a balance that already moved', async () => {
 		const owner = await insertUser(db);
 		await ensureBilling(db, owner.id);
