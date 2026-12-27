@@ -236,15 +236,25 @@ function documentHost(ctx: DocumentRunContext, deps: CreateImportToolsDeps): Imp
 		}),
 		source_read: guarded('source_read', async (input) => {
 			try {
-				const read = await deps.sources.read(input.path);
-				return { ok: true, ...read, content: shown(ctx, deps.sources, input.path, read.content) };
+				const { content, truncated } = await deps.sources.read(input.path);
+				return { ok: true, content: shown(ctx, deps.sources, input.path, content), truncated };
 			} catch (cause) {
 				return failed(cause);
 			}
 		}),
 		page_image: guarded('page_image', async (input) => {
 			try {
-				return { ok: true, ...(await deps.sources.renderPage(input.path, input.page)) };
+				const rendered = await deps.sources.renderPage(input.path, input.page);
+				if (input.path === ctx.sourcePath) {
+					ctx.pending.push({
+						type: 'page_looked',
+						jobId: ctx.jobId,
+						documentId: ctx.documentId,
+						step: ctx.step,
+						page: input.page
+					});
+				}
+				return { ok: true, ...rendered };
 			} catch (cause) {
 				return failed(cause);
 			}

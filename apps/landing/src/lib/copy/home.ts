@@ -121,9 +121,9 @@ const en = {
 	price: {
 		heading: 'Reading is free, generating is paid',
 		text: 'Search, entries and relations do not draw on your quota. Drafts, images and imports cost credits.',
-		ceilingLabel: 'Monthly ceiling of the included plan',
-		notDecided: 'Not decided yet',
-		link: 'What is decided and what is not'
+		ceilingLabel: 'The free plan, each month',
+		ceiling: '100 credits',
+		link: 'Plans and prices'
 	},
 
 	closing: {
@@ -253,9 +253,9 @@ const it: typeof en = {
 	price: {
 		heading: 'Leggere è gratis, generare si paga',
 		text: 'Ricerca, voci e relazioni non toccano la tua quota. Bozze, immagini e importazioni costano crediti.',
-		ceilingLabel: 'Tetto mensile del piano incluso',
-		notDecided: 'Non ancora deciso',
-		link: 'Cosa è deciso e cosa no'
+		ceilingLabel: 'Il piano gratuito, ogni mese',
+		ceiling: '100 crediti',
+		link: 'Piani e prezzi'
 	},
 
 	closing: {

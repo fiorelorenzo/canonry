@@ -48,7 +48,7 @@ export interface AmbientLayerResult {
 	 * active pack on a same-scene suppression - true only for a layer that actually
 	 * called the provider this request. */
 	generated: boolean;
-	/** 3 for a freshly generated layer (operation_price's 'audio.layer'), 0 for a cache
+	/** The price of 'audio.layer' for a freshly generated layer, 0 for a cache
 	 * hit or a carried-over layer - nothing was spent producing this row this call. */
 	credits: number;
 }

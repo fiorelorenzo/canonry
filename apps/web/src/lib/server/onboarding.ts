@@ -33,13 +33,14 @@ import {
 	bandedSimilarity,
 	DbModelSelector,
 	EMBEDDING_MATCH_THRESHOLDS,
-	estimateImportJob,
 	GatewayDriver,
 	ImportJobRunner,
 	ImportQuotaExceededError,
 	InMemoryImageStore,
 	documentsForPlaybook,
 	importJobWorkLeft,
+	countImportDocuments,
+	type ImportFile,
 	KANKA_KIND,
 	isOneNoteHtml,
 	isUnreadableUploadFormat,
@@ -80,11 +81,17 @@ import {
 import { detectLanguage, stripMentionSyntax, type Locale } from '@canonry/lang';
 import type { DetectedDetail, DetectedNotice } from '#lib/i18n/index.ts';
 import type { OutcomeNotePayload } from '@canonry/import/outcome-note';
-import { eq, ImportLeaseLostError, settleImportJob, type Db } from '@canonry/db';
+import {
+	eq,
+	ImportLeaseLostError,
+	setImportDocumentPages,
+	settleImportJob,
+	type Db
+} from '@canonry/db';
 import { importJob, proposal, proposalPlan, universe } from '@canonry/db/schema';
 import type { ShippedEntityKind } from '@canonry/db/schema';
 
-export { loadBuiltinPlaybook, estimateImportJob, ImportQuotaExceededError };
+export { loadBuiltinPlaybook, ImportQuotaExceededError };
 
 // ---------------------------------------------------------------------------------------
 // Universe creation (issue #108's other half: there is no creation UI anywhere yet).
@@ -233,7 +240,36 @@ export async function removeUpload(artefactPath: string): Promise<void> {
 	if (path.dirname(artefactPath) !== importRoot() || !artefactPath.endsWith('.upload')) return;
 	const base = artefactPath.slice(0, -'.upload'.length);
 	await Promise.all(
-		['.upload', '.name', '.owner'].map((suffix) => rm(`${base}${suffix}`, { force: true }))
+		['.upload', '.name', '.owner', '.read'].map((suffix) => rm(`${base}${suffix}`, { force: true }))
+	);
+}
+
+/** What reading an upload's files as one playbook's documents said (`countImportDocuments`),
+ * kept beside it so that the same bytes are not read again; null when they were not read so. */
+export async function readUploadFiles(
+	tempId: string,
+	playbookId: KnownPlaybookId
+): Promise<Record<string, ImportFile> | null> {
+	const kept = await readFile(path.join(importRoot(), `${tempId}.read`), 'utf8').catch(
+		(err: NodeJS.ErrnoException) => {
+			if (err.code === 'ENOENT') return null;
+			throw err;
+		}
+	);
+	if (!kept) return null;
+	const read = JSON.parse(kept) as { playbookId: string; files: Record<string, ImportFile> };
+	return read.playbookId === playbookId ? read.files : null;
+}
+
+export async function keepUploadFiles(
+	tempId: string,
+	playbookId: KnownPlaybookId,
+	files: Record<string, ImportFile>
+): Promise<void> {
+	await writeFile(
+		path.join(importRoot(), `${tempId}.read`),
+		JSON.stringify({ playbookId, files }),
+		'utf8'
 	);
 }
 
@@ -1345,10 +1381,10 @@ export async function startImportRun(database: Db, job: ImportJobRow): Promise<v
 		// below what the estimate the GM agreed to implies. It used to be a flat five minutes
 		// here, one minute past what a fourteen-document job was quoted, which cancelled it
 		// mid-step with its proposals already emitted.
-		const work = importJobWorkLeft(job.checkpoint, documents);
+		const work = importJobWorkLeft(job.checkpoint, documents, job.documentPages);
 		const { timeoutMs } = deriveJobBudget(
 			await estimateAveragesFor(database, playbookId),
-			work.unread + work.unasked
+			work.pages
 		);
 		const similarityContext = { userId, universeId: job.universeId };
 		const { driver, similarity, thresholds, embedRelationLabel } = byModel
@@ -1443,33 +1479,46 @@ export function documentsSettled(checkpoint: unknown): number {
 	}).length;
 }
 
-/** What continuing a stopped job would cost, or null when its upload is gone. */
-export async function resumeEstimate(database: Db, job: ImportJobRow) {
-	const stored = await stat(job.artefactPath).catch(() => null);
-	if (!stored) return null;
-	const playbookId = job.sourceType as KnownPlaybookId;
-	const remaining = Math.max(0, job.documentCount - documentsSettled(job.checkpoint));
-	const averages = await estimateAveragesFor(database, playbookId);
-	return { playbookId, remaining, ...deriveJobBudget(averages, remaining) };
+/** Whether the job's upload is still on disk, so that it can be read again. */
+export async function uploadStored(job: ImportJobRow): Promise<boolean> {
+	return (await stat(job.artefactPath).catch(() => null)) !== null;
 }
 
 /**
- * What is left of a job that stopped at its ceiling: how many documents no run has finished, what
- * reading those costs, estimated the way a new import is, and the budget for them and for the
- * pages read and still to be asked what they say of other entries, which cost the GM nothing
- * more (LOR-2011). Reads the upload.
+ * What is left of a job that stopped at its ceiling: how many documents no run has finished, and
+ * the ceiling on what reading them, and asking the pages already read what they say of other
+ * entries (LOR-2011), may cost us. What the GM pays is `importPagesToPay`. Reads the upload.
  */
 export async function resumePlan(database: Db, job: ImportJobRow) {
 	const playbookId = job.sourceType as KnownPlaybookId;
 	const reader = await openArtefact(job.artefactPath, { owner: job.createdBy ?? job.id });
-	const documents = await documentsForPlaybook(playbookId, reader).finally(() => reader.close());
-	const { unread, unasked } = importJobWorkLeft(job.checkpoint, documents);
+	let documents;
+	let { documentPages } = job;
+	try {
+		documents = await documentsForPlaybook(playbookId, reader);
+		// A job from before pages were counted, or one that counted only some, gets the rest here,
+		// so the offer is exact. What was counted at admission stays.
+		if (documents.some((doc) => !documentPages[doc.id])) {
+			const { documentPages: counted } = await countImportDocuments(database, {
+				sourceSystem: playbookId,
+				playbook: playbookId,
+				sources: reader,
+				documents,
+				reading: 'model'
+			});
+			documentPages = { ...counted, ...documentPages };
+			await setImportDocumentPages(database, job.id, documentPages);
+		}
+	} finally {
+		reader.close();
+	}
+	const { unread, pages } = importJobWorkLeft(job.checkpoint, documents, documentPages);
 	const averages = await estimateAveragesFor(database, playbookId);
 	return {
 		playbookId,
 		remaining: unread,
-		estimate: deriveJobBudget(averages, unread).estimate,
-		budgetCredits: deriveJobBudget(averages, unread + unasked).budgetCredits
+		documentPages,
+		budgetCredits: deriveJobBudget(averages, pages).budgetCredits
 	};
 }
 

@@ -6,10 +6,16 @@
  */
 import { fail, redirect } from '@sveltejs/kit';
 import { ownTextKeysEnabled } from '@canonry/ai';
-import { preparationSpend, setPreparationEnabled, SUBSCRIPTION_PLANS } from '@canonry/db';
+import {
+	FREE_IMPORT_PAGES,
+	preparationSpend,
+	setPreparationEnabled,
+	SUBSCRIPTION_PLANS
+} from '@canonry/db';
 import { db } from '#lib/server/db.ts';
 import { billingSummaryFor, startCheckout } from '#lib/server/billing/subscription.ts';
-import { MissingStripeEnvError } from '#lib/server/billing/provider.ts';
+import { MissingStripeEnvError, paymentsConfigured } from '#lib/server/billing/provider.ts';
+import { env } from '#lib/server/runtime-env.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, url }) => {
@@ -20,6 +26,8 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		signedIn: true as const,
 		ownTextKeys: ownTextKeysEnabled(),
 		plans: SUBSCRIPTION_PLANS,
+		onSale: paymentsConfigured(env),
+		freeImportPages: FREE_IMPORT_PAGES,
 		balance: summary.balance,
 		plan: summary.plan,
 		preparationSpend: await preparationSpend(db(), locals.user.id),

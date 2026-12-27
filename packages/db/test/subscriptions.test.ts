@@ -86,7 +86,7 @@ describe('applySubscriptionWebhookEvent', () => {
 
 		expect(result).toMatchObject({ applied: true, alreadyProcessed: false, stale: false });
 		expect(result.balance.plan).toBe('plus');
-		expect(result.balance.subscriptionCredits).toBe(5000);
+		expect(result.balance.subscriptionCredits).toBe(1200);
 		expect(result.balance.warmBudgetCredits).toBe(600);
 
 		const [row] = await db.select().from(userBilling).where(eq(userBilling.userId, owner.id));
@@ -100,7 +100,7 @@ describe('applySubscriptionWebhookEvent', () => {
 			.where(
 				and(eq(creditTransaction.kind, 'grant'), eq(creditTransaction.idempotencyKey, event.id))
 			);
-		expect(txn?.credits).toBe(5000);
+		expect(txn?.credits).toBe(1200);
 	});
 
 	it('a replayed event (same id) grants exactly once', async () => {
@@ -132,15 +132,15 @@ describe('applySubscriptionWebhookEvent', () => {
 		});
 		await applySubscriptionWebhookEvent(db, firstPeriod);
 
-		// Spend 1,200 of the first period's 5,000 credits, leaving 3,800 unspent.
+		// Spend 200 of the first period's 1,200 credits, leaving 1,000 unspent.
 		await spendCredits(db, {
 			userId: owner.id,
 			universeId: null,
 			operation: unique('subscription-test-spend'),
-			credits: 1200
+			credits: 200
 		});
 		const midway = await getBalance(db, owner.id);
-		expect(midway.subscriptionCredits).toBe(3800);
+		expect(midway.subscriptionCredits).toBe(1000);
 
 		const secondPeriod = invoicePaid({
 			userId: owner.id,
@@ -149,20 +149,20 @@ describe('applySubscriptionWebhookEvent', () => {
 		});
 		const result = await applySubscriptionWebhookEvent(db, secondPeriod);
 
-		// The new period grants a fresh 5,000 - the 3,800 left over from January does not
+		// The new period grants a fresh 1,200 - the 1,000 left over from January does not
 		// carry forward (SPEC.md §15: "the subscription's monthly allowance... expires
-		// with the period"), so the balance is exactly the stated ceiling, not 8,800.
-		expect(result.balance.subscriptionCredits).toBe(5000);
+		// with the period"), so the balance is exactly the stated ceiling, not 2,200.
+		expect(result.balance.subscriptionCredits).toBe(1200);
 
-		// Two expiry rows exist for this user by now: the free plan's 200 credits expired
+		// Two expiry rows exist for this user by now: the free plan's 100 credits expired
 		// when firstPeriod upgraded the account away from 'free', and January's leftover
-		// 3,800 expired here. Only the second is this assertion's concern.
+		// 1,000 expired here. Only the second is this assertion's concern.
 		const expiry = await db
 			.select()
 			.from(creditTransaction)
 			.where(and(eq(creditTransaction.kind, 'expiry'), eq(creditTransaction.userId, owner.id)));
 		expect(expiry).toHaveLength(2);
-		expect(expiry.map((row) => row.credits).sort((a, b) => a - b)).toEqual([-3800, -200]);
+		expect(expiry.map((row) => row.credits).sort((a, b) => a - b)).toEqual([-1000, -100]);
 	});
 
 	it('an out-of-order event for an already-superseded period is ignored, not rolled back', async () => {
@@ -191,7 +191,7 @@ describe('applySubscriptionWebhookEvent', () => {
 		expect(row?.periodStart.toISOString()).toBe(
 			newerPeriod.type === 'invoice.paid' ? newerPeriod.periodStart.toISOString() : ''
 		);
-		expect(row?.subscriptionCredits).toBe(5000);
+		expect(row?.subscriptionCredits).toBe(1200);
 
 		// A replay of the exact same stale event is still caught by idempotency, not
 		// re-evaluated as a fresh out-of-order case every time.
@@ -228,10 +228,10 @@ describe('applySubscriptionWebhookEvent', () => {
 
 		const balance = await getBalance(db, owner.id);
 		// Both events describe the same period at the same ceiling, so either order is a
-		// legitimate double-delivery of "renew to 5,000" - the assertion that matters is
-		// that granting is not additive: two grants for one period still land on 5,000,
-		// never 10,000.
-		expect(balance.subscriptionCredits).toBe(5000);
+		// legitimate double-delivery of "renew to 1,200" - the assertion that matters is
+		// that granting is not additive: two grants for one period still land on 1,200,
+		// never 2,400.
+		expect(balance.subscriptionCredits).toBe(1200);
 
 		const grants = await db
 			.select()
@@ -240,6 +240,6 @@ describe('applySubscriptionWebhookEvent', () => {
 		const forThisUser = grants.filter((row) => row.userId === owner.id);
 		expect(forThisUser).toHaveLength(2);
 		const total = forThisUser.reduce((sum, row) => sum + row.credits, 0);
-		expect(total).toBe(5000);
+		expect(total).toBe(1200);
 	});
 });

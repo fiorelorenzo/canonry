@@ -54,7 +54,9 @@ export async function benchFixture(db: Db): Promise<BenchFixture> {
 			set: {
 				subscriptionCredits: BENCH_CREDITS,
 				warmBudgetCredits: BENCH_CREDITS,
-				warmBudgetSpent: 0
+				warmBudgetSpent: 0,
+				// Or a new month would put the free plan's own figures back.
+				linesResetAt: new Date()
 			}
 		});
 
@@ -92,6 +94,6 @@ export async function benchFixture(db: Db): Promise<BenchFixture> {
 export async function topUpCredits(db: Db): Promise<void> {
 	await db
 		.update(userBilling)
-		.set({ subscriptionCredits: BENCH_CREDITS, warmBudgetSpent: 0 })
+		.set({ subscriptionCredits: BENCH_CREDITS, warmBudgetSpent: 0, linesResetAt: new Date() })
 		.where(eq(userBilling.userId, BENCH_USER_ID));
 }

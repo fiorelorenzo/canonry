@@ -225,7 +225,7 @@ async function ensureUser(db: Db): Promise<string> {
 		})
 		.onConflictDoUpdate({
 			target: userBilling.userId,
-			set: { subscriptionCredits: HARNESS_CREDITS, warmBudgetSpent: 0 }
+			set: { subscriptionCredits: HARNESS_CREDITS, warmBudgetSpent: 0, linesResetAt: new Date() }
 		});
 	return HARNESS_USER_ID;
 }
@@ -436,7 +436,7 @@ async function main(): Promise<void> {
 		const playbook = await loadBuiltinPlaybook('onenote');
 
 		const averages = await estimateAveragesForPlaybook(db, 'onenote');
-		const { estimate, budgetCredits } = deriveJobBudget(averages, documents.length);
+		const { estimatedMinutes, budgetCredits } = deriveJobBudget(averages, documents.length);
 		const admitted = await admitAndCreateImportJob(db, {
 			universeId,
 			createdBy: userId,
@@ -448,7 +448,8 @@ async function main(): Promise<void> {
 			artefactSha256: createHash('sha256').update(bytes).digest('hex'),
 			documentCount: documents.length,
 			budgetCredits,
-			estimate,
+			// The harness's own balance, not a GM's quote: nothing to check it against.
+			estimate: { documentCount: documents.length, estimatedMinutes, estimatedCredits: 0 },
 			concurrencyLimit: 20
 		});
 		if (!admitted.admitted) throw new Error('job was not admitted');

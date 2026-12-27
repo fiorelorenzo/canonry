@@ -248,6 +248,13 @@ describe('ImportJobRunner (issues #26, #27, #30, #36)', () => {
 			email: `${userId}@canonry.invalid`,
 			emailVerified: true
 		});
+		// No free imported pages: what these tests charge is credits.
+		await db.insert(userBilling).values({
+			userId,
+			subscriptionCredits: 100,
+			warmBudgetCredits: 50,
+			freeImportPages: 0
+		});
 		const [u] = await db
 			.insert(universe)
 			.values({

@@ -29,10 +29,17 @@ export interface SourceEntry {
 	sizeBytes?: number;
 }
 
+/** What a page of a PDF with no readable text counts as, in characters (LOR-1323): a model
+ * reads its image instead. */
+export const SCANNED_PAGE_CHARS = 2_500;
+
 export interface SourceReadResult {
 	content: string;
 	/** True when the deterministic reader cut the content at its size cap (SPEC §6.5). */
 	truncated: boolean;
+	/** A PDF's readable text, in characters, and its pages that have none: what it is priced on
+	 * instead of the length of `content`. */
+	pdf?: { textChars: number; scannedPages: number };
 }
 
 export interface RenderedPage {

@@ -30,12 +30,9 @@ type Queryable = Pick<Db, 'select' | 'insert' | 'update'>;
 
 // SPEC.md §15: "no opaque credits... never the word unlimited" - every plan states a
 // real, finite ceiling in its own copy, not just in the numbers a settings page renders
-// next to it. Credits are priced at the same 1 credit = EUR 0.01 default @canonry/ai's
-// usage.ts uses (DEFAULT_CREDITS_PER_EUR); the two paid tiers' numbers match the ones
-// already shown in F2's mock (docs/design/DECISIONS.md; drawn mock in git history at c84c8f8) (2,400 / 5,000 credits, 180 / 600
-// warm budget) so the settings page this file feeds does not tell a different story than
-// the decision that shaped it. The free plan reuses billing.ts's own constants rather
-// than restating them, so the two can never drift apart.
+// next to it. The prices and the included credits are LOR-1323's (decision B897); the table
+// preparation budgets are their own line. The free plan reuses billing.ts's own constants
+// rather than restating them, so the two can never drift apart.
 export interface SubscriptionPlan {
 	id: string;
 	name: string;
@@ -56,14 +53,14 @@ export const SUBSCRIPTION_PLANS: readonly SubscriptionPlan[] = [
 		id: 'plus',
 		name: 'Plus',
 		priceEurPerMonth: 9,
-		subscriptionCreditsPerPeriod: 5000,
+		subscriptionCreditsPerPeriod: 1200,
 		warmBudgetCreditsPerPeriod: 600
 	},
 	{
 		id: 'pro',
 		name: 'Pro',
-		priceEurPerMonth: 29,
-		subscriptionCreditsPerPeriod: 20000,
+		priceEurPerMonth: 19,
+		subscriptionCreditsPerPeriod: 2500,
 		warmBudgetCreditsPerPeriod: 2400
 	}
 ] as const;
@@ -203,7 +200,7 @@ async function applyInvoicePaid(
 				subscriptionCredits: plan.subscriptionCreditsPerPeriod,
 				warmBudgetCredits: plan.warmBudgetCreditsPerPeriod,
 				warmBudgetSpent: 0,
-				warmResetAt: new Date(),
+				linesResetAt: new Date(),
 				updatedAt: new Date()
 			})
 			.where(eq(userBilling.userId, event.userId))
@@ -238,10 +235,10 @@ async function applyInvoicePaid(
 	});
 }
 
-/** No credits move on a cancellation - whatever was already granted for the current
- * period stays spendable until it naturally expires at the next renewal (or never, if
- * there is none). Naturally idempotent (setting the same plan twice is a no-op) so this
- * needs no idempotency key of its own, unlike the grant path above. */
+/** No credits move on a cancellation - whatever was already granted stays spendable until
+ * the month turns, when the free plan's own credits replace it (billing.ts). Naturally
+ * idempotent (setting the same plan twice is a no-op) so this needs no idempotency key of its
+ * own, unlike the grant path above. */
 async function applySubscriptionDeleted(
 	db: Db,
 	event: Extract<SubscriptionWebhookEvent, { type: 'customer.subscription.deleted' }>
@@ -249,7 +246,7 @@ async function applySubscriptionDeleted(
 	await ensureBilling(db, event.userId);
 	const [updated] = await db
 		.update(userBilling)
-		.set({ plan: 'free', updatedAt: new Date() })
+		.set({ plan: 'free', linesResetAt: new Date(), updatedAt: new Date() })
 		.where(eq(userBilling.userId, event.userId))
 		.returning();
 	if (!updated)

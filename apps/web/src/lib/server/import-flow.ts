@@ -12,12 +12,14 @@
  * Which driver runs stays behind `#lib/server/onboarding.ts` and `packages/import`.
  */
 import { createHash } from 'node:crypto';
-import { eq, type Db } from '@canonry/db';
+import { eq, type Db, type ImportDocumentPages } from '@canonry/db';
 import { universe } from '@canonry/db/schema';
 import {
+	countImportDocuments,
 	createImportJobWithinQuota,
 	documentsForPlaybook,
 	openUploadReader,
+	quoteImport,
 	type SourceReader,
 	type UploadReader,
 	UploadReaderBusyError,
@@ -44,7 +46,9 @@ import {
 	ImportQuotaExceededError,
 	KNOWN_PLAYBOOK_IDS,
 	loadBuiltinPlaybook,
+	keepUploadFiles,
 	openStoredUpload,
+	readUploadFiles,
 	PLAYBOOK_LABELS,
 	refuseUnreadableUpload,
 	storeUpload,
@@ -67,7 +71,16 @@ export interface ImportPreview {
 	notices: DetectedNotice[];
 	documentCount: number;
 	estimatedMinutes: number;
+	/** The credits the import will take (LOR-2027), and how they come about. */
 	estimatedCredits: number;
+	/** Documents an earlier import of this world read and that have not changed: not read again. */
+	unchangedCount: number;
+	/** The pages of the documents to read: a long document counts as more than one. */
+	pages: number;
+	/** How many of those pages are free imported pages. */
+	freePages: number;
+	/** The price of a page. */
+	pagePrice: number;
 	/** The world has generation switched off: what can be read is read by rules alone. */
 	generationOff: boolean;
 	blocked: PreviewBlockedReason | null;
@@ -105,13 +118,49 @@ async function preview(input: {
 	detail: DetectedDetail | null;
 	notices: DetectedNotice[];
 	reader: SourceReader;
+	userId: string;
+	universeId: string | undefined;
 	generation: boolean;
-}): Promise<ImportPreview> {
+}): Promise<{ shown: ImportPreview; documentPages: Record<string, ImportDocumentPages> }> {
 	const documents = await documentsForPlaybook(input.playbookId, input.reader);
-	const { estimate } = await estimateFor(input.playbookId, documents.length);
 	const path = importPath(input.playbookId, input.generation);
 	const byRules = path === 'rules';
-	return {
+	const blocked: PreviewBlockedReason | null =
+		documents.length === 0
+			? 'no_documents'
+			: path === 'needs_model'
+				? 'needs_live_model'
+				: path === 'generation_off'
+					? 'generation_off'
+					: null;
+	// Reading a large PDF takes seconds, so what one preview read of these bytes serves the next
+	// and the start.
+	const known = blocked ? null : await readUploadFiles(input.tempId, input.playbookId);
+	// What cannot be started is not read through, and is quoted nothing.
+	const { documentPages, files } = blocked
+		? { documentPages: {}, files: {} }
+		: await countImportDocuments(db(), {
+				// A parser's import costs nothing, and a world not made yet holds nothing to
+				// compare with.
+				universeId: byRules ? undefined : input.universeId,
+				sourceSystem: input.playbookId,
+				playbook: (await loadBuiltinPlaybook(input.playbookId)).id,
+				sources: input.reader,
+				documents,
+				known,
+				reading: 'model'
+			});
+	if (!blocked && !known) await keepUploadFiles(input.tempId, input.playbookId, files);
+	const counted = Object.values(documentPages);
+	const unchangedCount = counted.filter((one) => one.unchanged).length;
+	const pages = counted.reduce((sum, one) => sum + (one.unchanged ? 0 : one.pages), 0);
+	const quote =
+		byRules || blocked ? null : await quoteImport(db(), { userId: input.userId, pages });
+	const { estimatedMinutes } = await estimateFor(
+		input.playbookId,
+		documents.length - unchangedCount
+	);
+	const shown: ImportPreview = {
 		stage: 'preview',
 		tempId: input.tempId,
 		fileName: input.fileName,
@@ -121,18 +170,16 @@ async function preview(input: {
 		detail: input.detail,
 		notices: input.notices,
 		documentCount: documents.length,
-		estimatedMinutes: byRules ? 1 : estimate.estimatedMinutes,
-		estimatedCredits: byRules ? 0 : estimate.estimatedCredits,
+		estimatedMinutes: byRules ? 1 : estimatedMinutes,
+		estimatedCredits: quote?.credits ?? 0,
+		unchangedCount,
+		pages,
+		freePages: quote?.freePages ?? 0,
+		pagePrice: quote?.pagePrice ?? 0,
 		generationOff: !input.generation,
-		blocked:
-			documents.length === 0
-				? 'no_documents'
-				: path === 'needs_model'
-					? 'needs_live_model'
-					: path === 'generation_off'
-						? 'generation_off'
-						: null
+		blocked
 	};
+	return { shown, documentPages };
 }
 
 /** Who is importing, in which language, and whether the world they import into has
@@ -141,13 +188,15 @@ export interface Importer {
 	userId: string;
 	locale: Locale;
 	generation: boolean;
+	/** The world the import goes into, when it is there already. */
+	universeId?: string | undefined;
 }
 
 /** `placeHeld` is whether the request guard already holds this upload's place
  * (`arrivesLarge`). */
 export async function previewUpload(
 	form: FormData,
-	{ userId, locale, generation, placeHeld = false }: Importer & { placeHeld?: boolean }
+	{ userId, locale, generation, universeId, placeHeld = false }: Importer & { placeHeld?: boolean }
 ): Promise<ImportStep> {
 	const t = messages(locale).import.upload.errors;
 	const file = form.get('file');
@@ -162,7 +211,7 @@ export async function previewUpload(
 	const release = placeHeld ? () => {} : takeUnpackedSlot(userId, bytes);
 	if (!release) return busy(locale);
 	try {
-		return await readUpload(file.name, bytes, { userId, locale, generation });
+		return await readUpload(file.name, bytes, { userId, locale, generation, universeId });
 	} finally {
 		release();
 	}
@@ -222,7 +271,7 @@ async function previewUploaded(
 	fileName: string,
 	bytes: Uint8Array,
 	reader: UploadReader,
-	{ userId, locale, generation }: Importer
+	{ userId, locale, generation, universeId }: Importer
 ): Promise<ImportStep> {
 	const t = messages(locale).import.upload.errors;
 	// #591: refused before anything is stored, so no path leads from this upload to a job.
@@ -236,20 +285,20 @@ async function previewUploaded(
 	}
 	const detected = await detectSource(reader);
 	const { tempId } = await storeUpload(bytes, fileName, userId);
-	return {
-		ok: true,
-		preview: await preview({
-			tempId,
-			fileName,
-			fileBytes: bytes.byteLength,
-			playbookId: detected.playbookId,
-			confident: detected.confident,
-			detail: detected.detail,
-			notices: detected.notices,
-			reader,
-			generation
-		})
-	};
+	const { shown } = await preview({
+		tempId,
+		fileName,
+		fileBytes: bytes.byteLength,
+		playbookId: detected.playbookId,
+		confident: detected.confident,
+		detail: detected.detail,
+		notices: detected.notices,
+		reader,
+		userId,
+		universeId,
+		generation
+	});
+	return { ok: true, preview: shown };
 }
 
 function storedUpload(form: FormData) {
@@ -260,7 +309,9 @@ function storedUpload(form: FormData) {
 		tempId,
 		playbookId,
 		fileName: String(form.get('fileName') ?? 'upload'),
-		fileBytes: Number(form.get('fileBytes') ?? 0)
+		fileBytes: Number(form.get('fileBytes') ?? 0),
+		/** The credits the start button said, which the start never takes more than. */
+		quoted: Number(form.get('quoted'))
 	};
 }
 
@@ -285,7 +336,7 @@ const busy = (locale: Locale): Refused => ({
 
 async function showAgain(
 	stored: ReturnType<typeof storedUpload>,
-	{ userId, locale, generation }: Importer
+	{ userId, locale, generation, universeId }: Importer
 ): Promise<ImportStep> {
 	const lost = {
 		ok: false as const,
@@ -297,17 +348,17 @@ async function showAgain(
 		const upload = await openStoredUpload(stored.tempId, userId);
 		if (!upload) return lost;
 		try {
-			return {
-				ok: true as const,
-				preview: await preview({
-					...stored,
-					confident: true,
-					detail: null,
-					notices: [],
-					reader: upload.reader,
-					generation
-				})
-			};
+			const { shown } = await preview({
+				...stored,
+				confident: true,
+				detail: null,
+				notices: [],
+				reader: upload.reader,
+				userId,
+				universeId,
+				generation
+			});
+			return { ok: true as const, preview: shown };
 		} finally {
 			upload.reader.close();
 		}
@@ -369,12 +420,14 @@ async function admitStored(
 ): Promise<Started> {
 	const t = messages(input.locale).import.upload.errors;
 	const { tempId, playbookId } = stored;
-	const shown = await preview({
+	const { shown, documentPages } = await preview({
 		...stored,
 		confident: true,
 		detail: null,
 		notices: [],
 		reader,
+		userId: input.userId,
+		universeId: input.universeId,
 		generation: input.generation
 	});
 	const refused = (error: string) => ({ ok: false as const, status: 400, error, preview: shown });
@@ -389,9 +442,21 @@ async function admitStored(
 		);
 	}
 
-	const documents = await documentsForPlaybook(playbookId, reader);
+	// Another import, or a change of price, may have moved the figure since the button was drawn.
+	if (shown.estimatedCredits > stored.quoted) {
+		return refused(
+			t.costWentUp(
+				messages(input.locale).import.upload.estimate.estimatedCredits(shown.estimatedCredits)
+			)
+		);
+	}
+
 	const playbook = await loadBuiltinPlaybook(playbookId);
-	const { estimate, budgetCredits } = await estimateFor(playbookId, documents.length);
+	// The ceiling covers every page: a skipped document may still have pages to be asked about.
+	const { budgetCredits } = await estimateFor(
+		playbookId,
+		Object.values(documentPages).reduce((sum, counted) => sum + counted.pages, 0)
+	);
 	const target = await input.target();
 	let job;
 	try {
@@ -407,9 +472,14 @@ async function admitStored(
 			artefactPath: tempUploadPath(tempId),
 			artefactBytes: bytes.byteLength,
 			artefactSha256: createHash('sha256').update(bytes).digest('hex'),
-			documentCount: documents.length,
+			documentCount: shown.documentCount,
+			documentPages,
 			budgetCredits,
-			estimate: { ...estimate, estimatedCredits: shown.estimatedCredits }
+			estimate: {
+				documentCount: shown.documentCount,
+				estimatedMinutes: shown.estimatedMinutes,
+				estimatedCredits: shown.estimatedCredits
+			}
 		});
 	} catch (err) {
 		// A refused import leaves nothing behind, the world made for it included.

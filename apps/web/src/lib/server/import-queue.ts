@@ -17,14 +17,15 @@ import {
 	type Db,
 	type ImportJobRow
 } from '@canonry/db';
+import { importPagesToPay, quoteImport } from '@canonry/import';
 import { universe } from '@canonry/db/schema';
 import {
 	reserveImportRun,
-	resumeEstimate,
 	runningImports,
 	settleInterrupted,
 	settleStopped,
-	startImportRun
+	startImportRun,
+	uploadStored
 } from './onboarding.ts';
 
 /** This process, on the leases it holds. */
@@ -65,11 +66,16 @@ async function mayStart(database: Db, job: ImportJobRow): Promise<'start' | 'end
 		.where(eq(universe.id, job.universeId))
 		.limit(1);
 	// Generation switched off, or the upload gone: the run finds out and says so.
-	const plan = world?.aiEnabled ? await resumeEstimate(database, job) : null;
-	if (!plan) return 'start';
-	const needed = plan.estimate.estimatedCredits;
+	if (!world?.aiEnabled || !(await uploadStored(job))) return 'start';
 	// Its own hold, left by a run that died, is this run's to take over.
-	if ((await availableCredits(database, job.runBy, job.id)) >= needed) return 'start';
+	const { credits: needed } = await quoteImport(database, {
+		userId: job.runBy,
+		pages: await importPagesToPay(database, job),
+		job
+	});
+	if (needed === 0 || (await availableCredits(database, job.runBy, job.id)) >= needed) {
+		return 'start';
+	}
 	// A hold lasts as long as the work it is for, or expires: the balance decides then.
 	if ((await getBalance(database, job.runBy)).totalCredits >= needed) return 'waits';
 	await settleStopped(database, job, 'stopped_at_ceiling', { v: 1, kind: 'no_credits' });

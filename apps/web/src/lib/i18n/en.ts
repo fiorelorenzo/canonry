@@ -260,7 +260,14 @@ export const en: Messages = {
 			currentPlan: (planName) => `Current plan: ${planName}`,
 			renews: (date) => `Renews ${date}`,
 			noRenewalDate: 'No renewal date on record yet.',
+			freeRenews: 'Your included credits start again on the 1st of each month.',
 			purchased: 'Purchased (never expires)',
+			freeImports: {
+				heading: 'Free imported pages',
+				note: (total) =>
+					`Left of the first ${total} pages an account imports, at no credits. A long document counts one page for every 10,000 characters, a scanned page counting as 2,500.`
+			},
+			notOnSale: 'Plus and Pro are not on sale yet.',
 			// `maximumFractionDigits: 0`: `subscription_credits` is a NUMERIC(_,4) column
 			// (partial credits accrue from metered usage), but nobody reads "160.4672
 			// credits" as a quota - the original pre-catalogue code rounded to whole
@@ -280,8 +287,8 @@ export const en: Messages = {
 			planCeiling: (free, credits, tablePrep) => {
 				const n = (value: number) => value.toLocaleString('en');
 				return free
-					? `${n(credits)} credits included every month, ${n(tablePrep)} of them for table prep. Reading, search and finding what an answer is built on are always free.`
-					: `${n(credits)} credits included every period, ${n(tablePrep)} of them for table prep. When they run out, generating stops until the next period or a top-up.`;
+					? `${n(credits)} credits included every month, plus ${n(tablePrep)} of their own for table prep. Reading, search and finding what an answer is built on are always free.`
+					: `${n(credits)} credits included every month, plus ${n(tablePrep)} of their own for table prep. When they run out, generating stops until the next period.`;
 			},
 			perMonth: '/month',
 			currentPlanBadge: 'Current plan',
@@ -1717,7 +1724,7 @@ export const en: Messages = {
 			interrupted:
 				'This import stopped before the end. What it proposed is kept: decide it before you start the import again, so nothing is proposed twice.',
 			noCredits:
-				'Your credits no longer cover this import, so it did not go on. Add credits, then continue it.',
+				'Your credits no longer cover this import, so it did not go on. What it read is kept: continue it once your credits cover the rest.',
 			unchanged: (documents) =>
 				`Nothing changed: all ${documents} document${documents === 1 ? '' : 's'} matched what was already imported.`,
 			stoppedNoOffender: (documents, proposals) =>
@@ -1879,18 +1886,32 @@ export const en: Messages = {
 				estimatedMinutes: (minutes) => `about ${minutes} minute${minutes === 1 ? '' : 's'}`,
 				costLabel: 'Cost',
 				estimatedCredits: (credits) => {
-					const n = numberFormat('en', { maximumFractionDigits: 0, useGrouping: 'always' }).format(
+					const n = numberFormat('en', { maximumFractionDigits: 2, useGrouping: 'always' }).format(
 						credits
 					);
-					const form = pluralRules('en').select(Math.round(credits));
-					return form === 'one' ? `${n} credit` : `${n} credits`;
+					return pluralRules('en').select(credits) === 'one' ? `${n} credit` : `${n} credits`;
 				},
-				startFor: (credits) => `Start the import, about ${credits}`,
+				paidPages: (count, price) =>
+					count === 1 ? `1 page at ${price}.` : `${count} pages at ${price} each.`,
+				freePages: (count) =>
+					count === 1
+						? '1 page is free, one of the first your account imports.'
+						: `${count} pages are free, among the first your account imports.`,
+				pageRule:
+					'A long document counts as more than one page: one for every 10,000 characters, a scanned page counting as 2,500.',
+				unchangedDocuments: (count) =>
+					count === 1
+						? '1 document has not changed since the last import and is not read again.'
+						: `${count} documents have not changed since the last import and are not read again.`,
+				start: 'Start the import',
+				startFor: (credits) => `Start the import, ${credits}`,
 				startFree: 'Start the import, no credits',
 				consent: 'Nothing runs and nothing is spent until you press it.',
 				starting: 'Starting import…'
 			},
 			errors: {
+				costWentUp: (credits) =>
+					`This import now costs ${credits}, more than the button said, so nothing was started. Press Start again to accept it.`,
 				chooseFile: 'Choose a file to upload.',
 				tooLarge: (maxMegabytes) =>
 					`This file is over the ${maxMegabytes} MB limit for an import. Split the export, or leave the largest attachments out.`,
@@ -1926,7 +1947,7 @@ export const en: Messages = {
 					jobsQuota: 'This import was refused: you have reached your import job limit.',
 					documentsQuota:
 						'This import was refused: this import has too many documents for your plan.',
-					insufficientCredits: 'This import was refused: not enough credits for the estimated cost.'
+					insufficientCredits: 'This import was refused: not enough credits for what it costs.'
 				}
 			},
 			sizeLimit: (maxMegabytes) => `Up to ${maxMegabytes} MB.`,
@@ -1981,7 +2002,7 @@ export const en: Messages = {
 				'Stop the import now? What it has proposed stays for you to review. A cancelled import cannot be continued.',
 			cancelConfirm: 'Stop the import',
 			keepGoing: 'Keep going',
-			resumeFor: (credits) => `Continue, about ${credits}`,
+			resumeFor: (credits) => `Continue, ${credits}`,
 			resumeFree: 'Continue, no credits',
 			resuming: 'Continuing…',
 			startAgain: 'Start the import again',
@@ -1995,6 +2016,8 @@ export const en: Messages = {
 				notResumable: 'This import cannot be continued.',
 				fileGone: 'The uploaded file is no longer readable. Start the import again with it.',
 				noCredits: 'You do not have enough credits to continue this import.',
+				costWentUp: (credits) =>
+					`Continuing now costs ${credits}, more than the button said, so nothing was started. Press Continue again to accept it.`,
 				jobNotFound: 'No such import job.',
 				signInRequired: 'Sign in required.'
 			}

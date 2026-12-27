@@ -228,7 +228,7 @@ describe('ElevenLabsAudioProvider (#68, against a local HTTP stub)', () => {
 		expect(rows[0]?.provider).toBe(ELEVENLABS_PROVIDER);
 		expect(rows[0]?.modelId).toBe(ELEVENLABS_MODEL_ID);
 		expect(rows[0]?.operation).toBe(TEST_OPERATION);
-		expect(rows[0]?.credits).toBeCloseTo(3, 6); // the real seeded audio.layer price
+		expect(rows[0]?.credits).toBeCloseTo(12, 6); // the real seeded audio.layer price
 		// The real bill from the stubbed character-cost header (issue #116), not derived
 		// from duration_seconds and a rate.
 		expect(rows[0]?.providerCredits).toBe(27);
@@ -279,7 +279,7 @@ describe('ElevenLabsAudioProvider (#68, against a local HTTP stub)', () => {
 		await getBalance(db, userId);
 		await db
 			.update(userBilling)
-			.set({ subscriptionCredits: 3, purchasedCredits: 0 })
+			.set({ subscriptionCredits: 12, purchasedCredits: 0 })
 			.where(eq(userBilling.userId, userId));
 
 		const results = await Promise.allSettled(
@@ -465,7 +465,7 @@ describe('ElevenLabsAudioProvider (#68, against a local HTTP stub)', () => {
 
 		const rows = await db.select().from(modelCall).where(eq(modelCall.userId, userId));
 		expect(rows).toHaveLength(1); // one row for the layer, not one per attempt
-		expect(rows[0]?.credits).toBeCloseTo(3, 6); // one charge, the seeded audio.layer price
+		expect(rows[0]?.credits).toBeCloseTo(12, 6); // one charge, the seeded audio.layer price
 		expect(rows[0]?.providerCredits).toBe(27); // and one provider bill, not two
 	});
 

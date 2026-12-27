@@ -232,6 +232,13 @@
       "when": 1798279758759,
       "tag": "0032_prepared_material",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1798365990910,
+      "tag": "0033_plan_prices",
+      "breakpoints": true
     }
   ]
 }

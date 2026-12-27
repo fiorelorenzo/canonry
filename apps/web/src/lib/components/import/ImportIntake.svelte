@@ -50,6 +50,8 @@
 	// "Choose another file" is local: nothing has reached the database at the preview.
 	let dropped = $state(false);
 	const shown = $derived(dropped ? null : preview);
+	// The pages the quoted credits pay for.
+	const paid = $derived(shown && shown.estimatedCredits > 0 ? shown.pages - shown.freePages : 0);
 
 	let submitting = $state(false);
 	let dragging = $state(false);
@@ -208,13 +210,34 @@
 
 			{#if shown.blocked !== 'no_documents'}
 				<dl class="grid border-t border-line text-body">
-					{#each [[t.upload.estimate.sizeLabel, t.upload.estimate.documentCount(shown.documentCount)], [t.upload.estimate.timeLabel, t.upload.estimate.estimatedMinutes(shown.estimatedMinutes)], [t.upload.estimate.costLabel, t.upload.estimate.estimatedCredits(shown.estimatedCredits)]] as [term, value] (term)}
+					{#each [[t.upload.estimate.sizeLabel, t.upload.estimate.documentCount(shown.documentCount)], [t.upload.estimate.timeLabel, t.upload.estimate.estimatedMinutes(shown.estimatedMinutes)], ...(shown.blocked ? [] : [[t.upload.estimate.costLabel, t.upload.estimate.estimatedCredits(shown.estimatedCredits)]])] as [term, value] (term)}
 						<div class="flex justify-between gap-3 border-b border-line py-2">
 							<dt class="text-muted">{term}</dt>
 							<dd class="font-semibold text-ink tabular-nums">{value}</dd>
 						</div>
 					{/each}
 				</dl>
+				{#if paid > 0 || shown.freePages > 0 || shown.unchangedCount > 0}
+					<ul class="grid gap-1 text-meta text-ink-2" data-testid="import-quote">
+						{#if paid > 0}
+							<li>
+								{t.upload.estimate.paidPages(
+									paid,
+									t.upload.estimate.estimatedCredits(shown.pagePrice)
+								)}
+							</li>
+						{/if}
+						{#if shown.freePages > 0}
+							<li>{t.upload.estimate.freePages(shown.freePages)}</li>
+						{/if}
+						{#if paid > 0 || shown.freePages > 0}
+							<li>{t.upload.estimate.pageRule}</li>
+						{/if}
+						{#if shown.unchangedCount > 0}
+							<li>{t.upload.estimate.unchangedDocuments(shown.unchangedCount)}</li>
+						{/if}
+					</ul>
+				{/if}
 			{/if}
 
 			{#if shown.blocked === 'generation_off'}
@@ -243,6 +266,7 @@
 				<input type="hidden" name="playbookId" value={shown.playbookId} />
 				<input type="hidden" name="fileName" value={shown.fileName} />
 				<input type="hidden" name="fileBytes" value={shown.fileBytes} />
+				<input type="hidden" name="quoted" value={shown.estimatedCredits} />
 				{@render startFields?.(shown)}
 				<Button
 					type="submit"
@@ -251,11 +275,13 @@
 					busy={submitting}
 					busyLabel={t.upload.estimate.starting}
 				>
-					{shown.estimatedCredits === 0
-						? t.upload.estimate.startFree
-						: t.upload.estimate.startFor(
-								t.upload.estimate.estimatedCredits(shown.estimatedCredits)
-							)}
+					{shown.blocked
+						? t.upload.estimate.start
+						: shown.estimatedCredits === 0
+							? t.upload.estimate.startFree
+							: t.upload.estimate.startFor(
+									t.upload.estimate.estimatedCredits(shown.estimatedCredits)
+								)}
 				</Button>
 				<p class="text-meta text-muted">{t.upload.estimate.consent}</p>
 			</form>

@@ -9,8 +9,13 @@
  * Nothing is decided here: proposals are decided in the queue (RD8).
  */
 import { fail, redirect } from '@sveltejs/kit';
-import { availableCredits, resumeImportJob } from '@canonry/db';
-import { UploadReaderBusyError, uploadRefusalReason } from '@canonry/import';
+import { availableCredits, resumeImportJob, type ImportJobRow } from '@canonry/db';
+import {
+	importPagesToPay,
+	quoteImport,
+	UploadReaderBusyError,
+	uploadRefusalReason
+} from '@canonry/import';
 import { messages } from '#lib/i18n/index.ts';
 import { db } from '#lib/server/db.ts';
 import { importFeed } from '#lib/server/import-feed.ts';
@@ -20,24 +25,24 @@ import {
 	documentsSettled,
 	importPath,
 	proposalsForImportJob,
-	resumeEstimate,
-	resumePlan
+	resumePlan,
+	uploadStored,
+	type KnownPlaybookId
 } from '#lib/server/onboarding.ts';
 import { interrupted, startQueuedImports } from '#lib/server/import-queue.ts';
 import { requireJobAccess } from './job-access.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-/** What continuing takes: a price, nothing when rules alone read it, or generation back on. */
-function resumeOffer(
-	plan: Pick<Awaited<ReturnType<typeof resumePlan>>, 'playbookId' | 'remaining' | 'estimate'>,
-	generation: boolean
-) {
-	const path = importPath(plan.playbookId, generation);
-	return {
-		documents: plan.remaining,
-		credits: path === 'rules' ? 0 : plan.estimate.estimatedCredits,
-		generationOff: path === 'generation_off'
-	};
+/** What continuing takes: the credits the documents left will be charged (LOR-2027), nothing
+ * when rules alone read them, or generation back on. */
+async function resumeOffer(job: ImportJobRow, userId: string, generation: boolean) {
+	const path = importPath(job.sourceType as KnownPlaybookId, generation);
+	const credits =
+		path === 'rules'
+			? 0
+			: (await quoteImport(db(), { userId, pages: await importPagesToPay(db(), job), job }))
+					.credits;
+	return { credits, generationOff: path === 'generation_off' };
 }
 
 export const load: PageServerLoad = async ({ params, locals }) => {
@@ -45,7 +50,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 	const { job, access } = await requireJobAccess(locals.user.id, params.job, locals.locale);
 	const proposals = await proposalsForImportJob(db(), job.id);
 	// Counted from the job rather than the upload, so showing the offer reads no file.
-	const resume = job.status === 'stopped_at_ceiling' ? await resumeEstimate(db(), job) : null;
+	const resumable = job.status === 'stopped_at_ceiling' && (await uploadStored(job));
 
 	return {
 		job: {
@@ -60,7 +65,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		// Guardrail 4: no Loremaster is drawn over a run a parser does.
 		byParser: job.reading === 'rules',
 		proposals: await importFeed(job, proposals, locals.locale),
-		resume: resume ? resumeOffer(resume, access.universe.aiEnabled) : null
+		resume: resumable ? await resumeOffer(job, locals.user.id, access.universe.aiEnabled) : null
 	};
 };
 
@@ -77,7 +82,9 @@ export const actions: Actions = {
 		return { cancelled: true };
 	},
 
-	resume: async ({ params, locals }) => {
+	resume: async ({ request, params, locals }) => {
+		// The credits the button said: Continue never takes more than that.
+		const quoted = Number((await request.formData()).get('quoted'));
 		const { job, access, userId } = await signedInJob(locals, params.job);
 		const t = messages(locals.locale).import.job.errors;
 		if (job.status !== 'stopped_at_ceiling') return fail(409, { error: t.notResumable });
@@ -97,9 +104,17 @@ export const actions: Actions = {
 		if (unavailable)
 			return fail(503, { error: messages(locals.locale).import.upload.errors.serverBusy });
 		if (!plan) return fail(409, { error: t.fileGone });
-		const offer = resumeOffer(plan, access.universe.aiEnabled);
+		const offer = await resumeOffer(
+			{ ...job, documentPages: plan.documentPages },
+			userId,
+			access.universe.aiEnabled
+		);
 		if (offer.generationOff) return fail(409, { error: t.generationOff });
-		if ((await availableCredits(db(), userId, job.id)) < offer.credits)
+		if (offer.credits > quoted) {
+			const { estimatedCredits } = messages(locals.locale).import.upload.estimate;
+			return fail(409, { error: t.costWentUp(estimatedCredits(offer.credits)) });
+		}
+		if (offer.credits > 0 && (await availableCredits(db(), userId, job.id)) < offer.credits)
 			return fail(400, { error: t.noCredits });
 		const { resumed } = await resumeImportJob(db(), job.id, {
 			remainingBudgetCredits: plan.budgetCredits,

@@ -68,7 +68,13 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 /** Who is importing here: a world not made yet has generation on. */
 async function importer(locals: App.Locals, url: URL) {
 	const { userId, world } = await signedIn(locals, url);
-	return { world, userId, locale: locals.locale, generation: world?.aiEnabled ?? true };
+	return {
+		world,
+		universeId: world?.id,
+		userId,
+		locale: locals.locale,
+		generation: world?.aiEnabled ?? true
+	};
 }
 
 const answer = (step: ImportStep) =>
@@ -167,6 +173,7 @@ export const actions: Actions = {
 			userId,
 			locale: locals.locale,
 			generation: world?.aiEnabled ?? true,
+			universeId: world?.id,
 			target: async () => {
 				if (world) return { universeId: world.id };
 				const created = await createOnboardingUniverse(db(), { userId, name, kind: 'homebrew' });

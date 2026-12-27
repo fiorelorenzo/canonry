@@ -1107,7 +1107,17 @@ export class ArchiveSourceReader implements SourceReader {
 			} catch (cause) {
 				throw new ArchiveEntryExtractionError(path, 'PDF', cause);
 			}
-			return truncateExtractedText(extraction.text, this.limits.maxTextReadBytes);
+			const read = truncateExtractedText(extraction.text, this.limits.maxTextReadBytes);
+			let readable = 0;
+			let scanned = 0;
+			for (const page of extraction.pageTexts) {
+				if (page.trim()) readable += page.length;
+				else scanned += 1;
+			}
+			return {
+				...read,
+				pdf: { textChars: Math.min(readable, read.content.length), scannedPages: scanned }
+			};
 		}
 
 		if (path.toLowerCase().endsWith('.docx')) {

@@ -24,7 +24,7 @@ import {
 	type ImportJobRow
 } from '@canonry/db';
 import { universe, user, userBilling, importJob } from '@canonry/db/schema';
-import { ImportJobRunner, type RunImportJobParams } from '@canonry/import';
+import { ImportJobRunner, importPagesToPay, type RunImportJobParams } from '@canonry/import';
 import postgres from 'postgres';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { startImport } from './import-flow.ts';
@@ -435,9 +435,13 @@ describe('a job continued from its ceiling', () => {
 
 	it('waits, still queued, while the credits it needs are held for other work', async () => {
 		const who = await account(true);
-		await db
-			.insert(userBilling)
-			.values({ userId: who.userId, subscriptionCredits: 2, warmBudgetCredits: 0, plan: 'free' });
+		await db.insert(userBilling).values({
+			userId: who.userId,
+			subscriptionCredits: 2,
+			warmBudgetCredits: 0,
+			freeImportPages: 0,
+			plan: 'free'
+		});
 		// An answer being written at the moment the job's turn comes.
 		const hold = await holdCredits(db, who.userId, 'ask.answer', 2);
 		const job = await queued(who, { reading: 'model' });
@@ -457,9 +461,13 @@ describe('a job continued from its ceiling', () => {
 
 	it('is not started when the credits left no longer cover it', async () => {
 		const who = await account(true);
-		await db
-			.insert(userBilling)
-			.values({ userId: who.userId, subscriptionCredits: 0, warmBudgetCredits: 0, plan: 'free' });
+		await db.insert(userBilling).values({
+			userId: who.userId,
+			subscriptionCredits: 0,
+			warmBudgetCredits: 0,
+			freeImportPages: 0,
+			plan: 'free'
+		});
 		const job = await queued(who, { reading: 'model' });
 
 		await startQueuedImports(db);
@@ -486,7 +494,8 @@ describe('what continuing a job costs', () => {
 			checkpoint: { documents: { 'doc-1': { status: 'finished', unasked: {} } } }
 		});
 		const plan = await resumePlan(db, job);
-		expect(plan).toMatchObject({ remaining: 0, estimate: { estimatedCredits: 0 } });
+		expect(plan).toMatchObject({ remaining: 0 });
+		expect(await importPagesToPay(db, job)).toBe(0);
 		expect(plan.budgetCredits).toBeGreaterThan(0);
 	});
 });

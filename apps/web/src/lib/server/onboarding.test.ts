@@ -21,7 +21,7 @@ import { fileURLToPath } from 'node:url';
 import { zipSync } from 'fflate';
 import {
 	ArchiveSourceReader,
-	estimateImportJob,
+	deriveJobBudget,
 	InMemorySourceReader,
 	documentsForPlaybook
 } from '@canonry/import';
@@ -124,17 +124,13 @@ describe('estimateAveragesFor cold start for onenote (issue #261)', () => {
 		expect(averages.avgSecondsPerDocument).toBe(30);
 	});
 
-	it('feeds a fourteen-document job estimate well above the old 4-credit number that stopped the real job', async () => {
+	it('costs a fourteen-document job well above the old 4-credit number that stopped the real job', async () => {
 		const averages = await estimateAveragesFor(db, 'onenote');
-		const estimate = estimateImportJob({
-			documentCount: 14,
-			avgCreditsPerDocument: averages.avgCreditsPerDocument,
-			avgSecondsPerDocument: averages.avgSecondsPerDocument
-		});
+		const { costCredits } = deriveJobBudget(averages, 14);
 		// 17 on today's constant, against 40 before #330 and the 4 that killed the real job.
 		// The bound is "more than a credit a document" rather than the literal, which
 		// `packages/import/src/estimate.test.ts` already pins.
-		expect(estimate.estimatedCredits).toBeGreaterThan(14);
+		expect(costCredits).toBeGreaterThan(14);
 	});
 
 	it('issue #272: obsidian is no longer stuck at its old 1-credit-for-three-documents guess', async () => {
@@ -143,17 +139,13 @@ describe('estimateAveragesFor cold start for onenote (issue #261)', () => {
 		// recalibrated. Every playbook's cold-start row now comes from
 		// @canonry/import's estimate.ts, not a second private copy.
 		const averages = await estimateAveragesFor(db, 'obsidian');
-		const estimate = estimateImportJob({
-			documentCount: 3,
-			avgCreditsPerDocument: averages.avgCreditsPerDocument,
-			avgSecondsPerDocument: averages.avgSecondsPerDocument
-		});
+		const { costCredits } = deriveJobBudget(averages, 3);
 		// 3 on today's constant, against 4 while obsidian carried onenote's number, 9 before
 		// #330 and the 1 that produced the failure. #606 measured obsidian at 0.8676 credits a
 		// document off a real 35-document import, so three notes quote 3; the guard that
 		// matters is that it is nowhere near the old sub-credit guess.
-		expect(estimate.estimatedCredits).toBe(3);
-		expect(estimate.estimatedCredits).toBeGreaterThan(1);
+		expect(costCredits).toBe(3);
+		expect(costCredits).toBeGreaterThan(1);
 	});
 });
 

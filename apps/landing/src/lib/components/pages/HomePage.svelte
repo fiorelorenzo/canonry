@@ -194,7 +194,7 @@
 					<p class="self-center">{t.price.text}</p>
 					<div class="grid justify-items-start gap-2 self-center">
 						<span class="text-meta text-muted">{t.price.ceilingLabel}</span>
-						<Badge tone="warn" icon="clock" label={t.price.notDecided} />
+						<Badge tone="info" icon="coins" label={t.price.ceiling} />
 						<InlineLink href={PAGE_PATH[locale].pricing}>{t.price.link}</InlineLink>
 					</div>
 				</div>

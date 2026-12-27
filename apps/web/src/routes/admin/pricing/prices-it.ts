@@ -14,7 +14,7 @@ export const PRICES_IT: Record<string, { label: string; note: string }> = {
 	},
 	'audio.layer': {
 		label: 'Suono d’ambiente, per livello',
-		note: 'Un pacchetto d’ambiente costa 3 crediti per ogni livello generato.'
+		note: 'Un pacchetto d’ambiente costa 12 crediti per ogni livello generato.'
 	},
 	'audio.layers_parse': {
 		label: 'Scomposizione in livelli d’ambiente',
@@ -31,15 +31,15 @@ export const PRICES_IT: Record<string, { label: string; note: string }> = {
 	'image.portrait': { label: 'Ritratto', note: 'Un ritratto costa 3 crediti.' },
 	'image.scene': {
 		label: 'Immagine di scena',
-		note: 'Un’immagine larga (16:9) per il testo di una voce. 4 crediti invece dei 3 di un ritratto perché il modello misurato costa di più (0,0259 € contro 0,0043 €). Vedi docs/models.md.'
+		note: 'Un’immagine larga (16:9) per il testo di una voce, con un prezzo più alto di un ritratto perché il modello misurato costa di più (0,0259 € contro 0,0043 €). Vedi docs/models.md.'
 	},
 	'image.variants': {
 		label: 'Varianti di un ritratto',
 		note: '4 crediti per un gruppo di al massimo 4 alternative, più di un ritratto perché genera più immagini a chiamata.'
 	},
 	'import.document': {
-		label: 'Estrazione in importazione, per documento',
-		note: '214 documenti sono costati 41 crediti, cioè 0,1916 a documento: per questo i crediti sono un numero con decimali.'
+		label: 'Estrazione in importazione, per pagina',
+		note: 'Una pagina importata. Un documento dell’esportazione (pagina, nota, articolo o file) ne conta una ogni 10.000 caratteri di testo, anche incompleti, e una pagina PDF senza testo ne vale 2.500. Le prime 200 di un account non si pagano.'
 	},
 	'import.match.embed': {
 		label: 'Confronto in importazione',

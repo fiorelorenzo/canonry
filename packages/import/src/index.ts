@@ -105,6 +105,7 @@ export {
 } from './onestore.js';
 
 export { documentsForPlaybook, walkAllPaths } from './documents.js';
+export { countImportDocuments, IMPORT_PAGE_CHARS, type ImportFile } from './file-history.js';
 export { htmlToText, KANKA_KIND, KankaExport, type KankaDocument } from './kanka.js';
 
 export {
@@ -246,8 +247,10 @@ export { bandedSimilarity, type BandedSimilarity } from './similarity.js';
 
 export {
 	ImportJobRunner,
-	estimateImportJob,
 	importCredits,
+	quoteImport,
+	importPagesToPay,
+	type ImportQuote,
 	admitAndCreateImportJob,
 	createImportJobWithinQuota,
 	acceptImportProposal,
@@ -259,7 +262,6 @@ export {
 	type ImportMatchOutcome,
 	type ImportNoteMatch,
 	type ImportEstimate,
-	type EstimateImportJobInput,
 	type AdmitAndCreateImportJobInput,
 	type AdmitAndCreateImportJobResult,
 	type ImportQuotaRefusalReason,
@@ -288,6 +290,7 @@ export {
 	IMPORT_BUDGET_HEADROOM_MULTIPLIER,
 	budgetCreditsForEstimate,
 	deriveJobBudget,
+	estimateImportMinutes,
 	IMPORT_TIMEOUT_HEADROOM_MULTIPLIER,
 	IMPORT_TIMEOUT_FLOOR_MS,
 	timeoutMsForEstimate,

@@ -1218,7 +1218,8 @@ it at a 14 per cent margin and `flux-1.1-pro` would sell it at a loss. The migra
 35 per cent margin, and I am recording rather than burying that this is still well under what
 every other generated image in the catalogue earns. If that margin has to match
 `image.portrait`'s, the answer flips to `flux-schnell` and this table is the reason to ask
-first: that is a pricing decision, not a measurement.
+first: that is a pricing decision, not a measurement. That decision has since been taken:
+`image.scene` is 6 credits (LOR-1323, decision B898), about a 57 per cent margin on seedream-4.
 
 ### `google/imagen-4-fast` could not be measured at all
 

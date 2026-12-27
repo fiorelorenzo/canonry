@@ -402,7 +402,13 @@ export interface Messages {
 			currentPlan: (planName: string) => string;
 			renews: (date: string) => string;
 			noRenewalDate: string;
+			/** A free account's credits start again with the calendar month. */
+			freeRenews: string;
 			purchased: string;
+			/** LOR-1323: the imported documents an account is not charged for, once. */
+			freeImports: { heading: string; note: (total: number) => string };
+			/** No payment provider is configured: a paid plan cannot be bought. */
+			notOnSale: string;
 			/** SPEC.md §17's own example: Italian wants a decimal comma and this is where a
 			 * bare noun would also mispluralise ("1 crediti") if it were not routed through
 			 * `Intl.PluralRules`. */
@@ -1959,12 +1965,22 @@ export interface Messages {
 				estimatedMinutes: (minutes: number) => string;
 				costLabel: string;
 				estimatedCredits: (credits: number) => string;
+				/** LOR-2027: how the cost comes about. `price` is what a document costs, in words. */
+				paidPages: (count: number, price: string) => string;
+				freePages: (count: number) => string;
+				/** LOR-1323: what a page is. */
+				pageRule: string;
+				unchangedDocuments: (count: number) => string;
+				/** The button of an import that cannot be started. */
+				start: string;
 				startFor: (credits: string) => string;
 				startFree: string;
 				consent: string;
 				starting: string;
 			};
 			errors: {
+				/** LOR-2027: the start would take more than its button said, so it did not. */
+				costWentUp: (credits: string) => string;
 				chooseFile: string;
 				tooLarge: (maxMegabytes: number) => string;
 				refusedFile: (fileName: string, reason: UploadRefusalReason) => string;
@@ -2052,6 +2068,7 @@ export interface Messages {
 				notResumable: string;
 				fileGone: string;
 				noCredits: string;
+				costWentUp: (credits: string) => string;
 				jobNotFound: string;
 				signInRequired: string;
 			};

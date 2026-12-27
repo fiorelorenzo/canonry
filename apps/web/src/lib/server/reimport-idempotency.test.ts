@@ -69,7 +69,6 @@ import {
 	admitAndCreateImportJob,
 	ArchiveSourceReader,
 	documentsForPlaybook,
-	estimateImportJob,
 	ImportJobRunner,
 	InMemoryImageStore,
 	InMemorySourceReader,
@@ -317,11 +316,11 @@ describe('re-import idempotency, per source (issue #161, SPEC.md §6.4)', () => 
 			if (!universeRow) throw new Error('universe insert did not return a row');
 
 			async function runOnce(): Promise<string> {
-				const estimate = estimateImportJob({
+				const estimate = {
 					documentCount: documents.length,
-					avgCreditsPerDocument: 1,
-					avgSecondsPerDocument: 1
-				});
+					estimatedMinutes: 1,
+					estimatedCredits: 0
+				};
 				const admitted = await admitAndCreateImportJob(db, {
 					universeId: universeRow.id,
 					createdBy: userId,
@@ -454,11 +453,11 @@ describe('regression: two documents naming the same entity in one job (issue #16
 		const documents = await documentsForPlaybook('obsidian', reader);
 
 		async function runOnce() {
-			const estimate = estimateImportJob({
+			const estimate = {
 				documentCount: documents.length,
-				avgCreditsPerDocument: 1,
-				avgSecondsPerDocument: 1
-			});
+				estimatedMinutes: 1,
+				estimatedCredits: 0
+			};
 			const admitted = await admitAndCreateImportJob(db, {
 				universeId,
 				createdBy: userId,
@@ -618,11 +617,11 @@ describe('one document naming two entities, another repeating one of them (issue
 		]);
 
 		async function runOnce() {
-			const estimate = estimateImportJob({
+			const estimate = {
 				documentCount: documents.length,
-				avgCreditsPerDocument: 1,
-				avgSecondsPerDocument: 1
-			});
+				estimatedMinutes: 1,
+				estimatedCredits: 0
+			};
 			const admitted = await admitAndCreateImportJob(db, {
 				universeId,
 				createdBy: userId,
@@ -799,11 +798,7 @@ describe('relation-type vocabulary proposals, then idempotency (decision K1, iss
 		const playbook = await loadBuiltinPlaybook('kanka');
 		const reader = new InMemorySourceReader({ files });
 		const documents = await documentsForPlaybook('kanka', reader);
-		const estimate = estimateImportJob({
-			documentCount: documents.length,
-			avgCreditsPerDocument: 1,
-			avgSecondsPerDocument: 1
-		});
+		const estimate = { documentCount: documents.length, estimatedMinutes: 1, estimatedCredits: 0 };
 		const admitted = await admitAndCreateImportJob(db, {
 			universeId,
 			createdBy: userId,
