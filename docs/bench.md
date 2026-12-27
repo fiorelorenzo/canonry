@@ -59,8 +59,8 @@ as invented.
 ## Where it stands (27 December 2026, the product of `main` at 6d88aec0)
 
 Weakest first. The numbers are the `standard` runs of 27 December, on the checked labels, with
-`openai/gpt-6.1-terra` at `low` writing answers and drafts (`import`'s baseline waits for LOR-2078; `compare` refuses the old one, whose notebook labels changed); the whole notebook is one import of all
-its pages. "26 December" is the same row with the unchecked drafts, so the two compare only loosely.
+`openai/gpt-6.1-terra` at `low` writing answers and drafts; `import` was accepted last, on e8a01fa3, after LOR-2078 (1.45 USD, 65 minutes). The whole notebook is one import of all
+its pages, made before that. "26 December" is the same row with the unchecked drafts, so the two compare only loosely.
 
 | What is weak                                                              | Number                                                         | 26 December              | Where it comes from                                                  |
 | ------------------------------------------------------------------------- | -------------------------------------------------------------- | ------------------------ | -------------------------------------------------------------------- |
@@ -71,11 +71,12 @@ its pages. "26 December" is the same row with the unchecked drafts, so the two c
 | Edits that should reach nobody, notebook                                  | all 4 still planned an entry                                   | all 5                    | product                                                              |
 | Contradiction flags on a notebook edit                                    | 54% of the edits raise one naming no labelled entry            | half                     | product or labels                                                    |
 | Entries of the whole notebook                                             | 63% of the required ones found, 80% of the proposed ones right | 60% / 75%                | product                                                              |
-| The same export imported as different formats                             | 53 to 58% of entries in common (notebook)                      | 46 to 71%, both worlds   | product                                                              |
-| Ties on the sample world, by format                                       | 38% to 79% right, worst OneNote and World Anvil                | 29 to 83%                | product                                                              |
+| The same export imported as different formats                             | 38 to 57% of entries in common (notebook)                      | 46 to 71%, both worlds   | product                                                              |
+| Required entries found on eight dense notebook pages, `.one` export       | 33 and 47 of 83 in two runs of 27 December (`.mht`: 53, 58)    | 28 and 45                | product: the reading stops early on some runs (LOR-2093)             |
+| Ties on the sample world, by format                                       | 32% to 70% right, worst World Anvil, PDF and OneNote           | 29 to 83%                | product                                                              |
 | New writing that states nothing new about the canon                       | 76% notebook, 100% sample                                      | 79% / 71%                | product or the critics                                               |
 | A query no entry answers, sample world with a community vault             | 24% still show rows                                            | 24%                      | product                                                              |
-| An entry answering to another entry's name after an import                | sample Obsidian and World Anvil, two public worlds, notebook 8 | sample Word, notebook 19 | product: an alias that is another entry's name (LOR-2078)            |
+| An entry answering to another entry's name after an import                | none, every world and format of the baseline                   | sample Word, notebook 19 | fixed (LOR-2078)                                                     |
 
 | Suite     | What                                                        | Sample                    | Notebook         |
 | --------- | ----------------------------------------------------------- | ------------------------- | ---------------- |
@@ -92,6 +93,9 @@ its pages. "26 December" is the same row with the unchecked drafts, so the two c
 later version of the sample world, which the suite did not seed, and a gold fact had to be quoted word
 for word ("Quartiere della Lanterna" did not count for "Lantern Quarter"). Both are fixed; `search`
 asks the later world too.
+
+The `import` baseline has one repeat of a measure that moves this much: a notebook sample whose recall
+falls again is not a regression until a second run says so.
 
 ### The public worlds (27 December 2026)
 
