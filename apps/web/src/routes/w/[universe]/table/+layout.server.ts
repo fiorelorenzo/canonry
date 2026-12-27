@@ -19,6 +19,7 @@ import {
 	offScreenEntries,
 	or,
 	pinnedNeighbors,
+	plotMarks,
 	runningSessionContext,
 	sessionOrdinalOf,
 	sql
@@ -94,72 +95,79 @@ export const load: LayoutServerLoad = async (event) => {
 		: [];
 	const pinnedElapsedMs = Math.round((performance.now() - pinStart) * 100) / 100;
 
-	const [pinCards, place, places, sessions, revealedPlaces, partialPlaces, ambientArtifact, scene] =
-		await Promise.all([
-			// #477: shared with the declare route (`context/+server.ts`) and its SSE broadcast,
-			// so a pin never reaches the client without the `warm` field the card reads.
-			pinCardsFor(conn, access.universe.id, pins, {
-				atSession,
-				locale: event.locals.locale,
-				without
-			}),
-			placeOnScreen(conn, access.universe.id, placeId, without),
-			// The declaration control's candidate list (decision E1's #72 lock-in: "an autocomplete
-			// over place-typed entities", never a free-text box). Small by construction - most
-			// universes hold a few dozen places at most - so listing them outright rather than
-			// requiring a keystroke first is the honest instant-lane behaviour.
-			// A tavern is a place and a recap is a session: each list is the kind and everything
-			// the universe has put under it (LOR-1230).
-			conn
-				.select({
-					id: entity.id,
-					name: entity.name,
-					slug: entity.slug,
-					onlyYou: sql<boolean>`${entity.visibility} = 'gm_only'`
+	const [
+		pinCards,
+		place,
+		places,
+		sessions,
+		revealedPlaces,
+		partialPlaces,
+		ambientArtifact,
+		scene,
+		placeMarks
+	] = await Promise.all([
+		// #477: shared with the declare route (`context/+server.ts`) and its SSE broadcast,
+		// so a pin never reaches the client without the `warm` field the card reads.
+		pinCardsFor(conn, access.universe.id, pins, {
+			atSession,
+			locale: event.locals.locale,
+			without
+		}),
+		placeOnScreen(conn, access.universe.id, placeId, without),
+		// The declaration control's candidate list (decision E1's #72 lock-in: "an autocomplete
+		// over place-typed entities", never a free-text box). Small by construction - most
+		// universes hold a few dozen places at most - so listing them outright rather than
+		// requiring a keystroke first is the honest instant-lane behaviour.
+		// A tavern is a place and a recap is a session: each list is the kind and everything
+		// the universe has put under it (LOR-1230).
+		conn
+			.select({
+				id: entity.id,
+				name: entity.name,
+				slug: entity.slug,
+				onlyYou: sql<boolean>`${entity.visibility} = 'gm_only'`
+			})
+			.from(entity)
+			.where(
+				and(eq(entity.universeId, access.universe.id), entityKindIsUnder(entity.kindId, 'place'))
+			)
+			.orderBy(asc(entity.name))
+			.limit(50),
+		// Newest session first, by its place on the table's timeline (LOR-1234), which is what
+		// the interval of a claim is read against; the ordinal rides along so the control can
+		// say which number it is declaring.
+		conn
+			.select({
+				id: entity.id,
+				name: entity.name,
+				slug: entity.slug,
+				ordinal: entity.sessionOrdinal,
+				onlyYou: sql<boolean>`${entity.visibility} = 'gm_only'`
+			})
+			.from(entity)
+			.where(
+				and(eq(entity.universeId, access.universe.id), entityKindIsUnder(entity.kindId, 'session'))
+			)
+			.orderBy(desc(entity.sessionOrdinal))
+			.limit(20),
+		placeId ? revealedAmong(conn, [placeId]) : new Set<string>(),
+		placeId ? entriesRevealedInPart(conn, [placeId]) : new Set<string>(),
+		// Issue #69: the declared place's most recent ambient pack, if one has ever been
+		// generated for it - summary only (id, description, layer count), never the layers
+		// themselves. `AmbientPlayer.svelte` fetches the full layer list from
+		// `w/[universe]/ambient/[id]` only once the GM actually presses play, so declaring a
+		// place that already has a pack costs one indexed lookup here, not a fetch of every
+		// layer's bytes.
+		placeId
+			? latestArtifact(conn, {
+					universeId: access.universe.id,
+					kind: 'ambient_pack',
+					subjectEntityId: placeId
 				})
-				.from(entity)
-				.where(
-					and(eq(entity.universeId, access.universe.id), entityKindIsUnder(entity.kindId, 'place'))
-				)
-				.orderBy(asc(entity.name))
-				.limit(50),
-			// Newest session first, by its place on the table's timeline (LOR-1234), which is what
-			// the interval of a claim is read against; the ordinal rides along so the control can
-			// say which number it is declaring.
-			conn
-				.select({
-					id: entity.id,
-					name: entity.name,
-					slug: entity.slug,
-					ordinal: entity.sessionOrdinal,
-					onlyYou: sql<boolean>`${entity.visibility} = 'gm_only'`
-				})
-				.from(entity)
-				.where(
-					and(
-						eq(entity.universeId, access.universe.id),
-						entityKindIsUnder(entity.kindId, 'session')
-					)
-				)
-				.orderBy(desc(entity.sessionOrdinal))
-				.limit(20),
-			placeId ? revealedAmong(conn, [placeId]) : new Set<string>(),
-			placeId ? entriesRevealedInPart(conn, [placeId]) : new Set<string>(),
-			// Issue #69: the declared place's most recent ambient pack, if one has ever been
-			// generated for it - summary only (id, description, layer count), never the layers
-			// themselves. `AmbientPlayer.svelte` fetches the full layer list from
-			// `w/[universe]/ambient/[id]` only once the GM actually presses play, so declaring a
-			// place that already has a pack costs one indexed lookup here, not a fetch of every
-			// layer's bytes.
-			placeId
-				? latestArtifact(conn, {
-						universeId: access.universe.id,
-						kind: 'ambient_pack',
-						subjectEntityId: placeId
-					})
-				: null,
-			sceneRef(conn, context?.workNodeId ?? null, { openOnly: true })
-		]);
+			: null,
+		sceneRef(conn, context?.workNodeId ?? null, { openOnly: true }),
+		plotMarks(conn, access.universe.id, placeId ? [placeId] : [], { atTable: true })
+	]);
 
 	// LOR-2014: opening the table asks for what is not ready yet; what is on this screen was used.
 	let prepared = null;
@@ -218,6 +226,7 @@ export const load: LayoutServerLoad = async (event) => {
 					sessionOnlyYou: sessionEntity?.onlyYou ?? false,
 					placeRevealed: placeId !== null && revealedPlaces.has(placeId),
 					placePartial: partialPlaces.size > 0,
+					placePlot: placeId ? (placeMarks.get(placeId) ?? []) : [],
 					sessionEntityId: context.sessionEntityId,
 					sessionName: sessionEntity?.name ?? null,
 					moment: context.moment,

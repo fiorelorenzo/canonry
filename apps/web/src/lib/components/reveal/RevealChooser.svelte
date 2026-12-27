@@ -12,7 +12,7 @@
 	import { resolve } from '$app/paths';
 	import { SvelteSet } from 'svelte/reactivity';
 	import LockIcon from '@lucide/svelte/icons/lock';
-	import { stripMentionSyntax } from '@canonry/lang';
+	import { pointsAt, stripMentionSyntax } from '@canonry/lang';
 	import type { RevealOffer, RevealOfferClaim } from '@canonry/db';
 	import PublicEntryView from '#lib/components/players/PublicEntryView.svelte';
 	import { relationWord } from '#lib/components/relations/types.ts';
@@ -25,16 +25,20 @@
 		universe,
 		offer,
 		preview: initial,
+		plot,
 		locale
 	}: {
 		universe: { slug: string; name: string };
 		offer: RevealOffer;
 		/** What players read today. Null for a kept entry. */
 		preview: RevealPreview | null;
+		/** LOR-2085: sentences not yet shown that may give the plot away. */
+		plot: string[];
 		locale: Locale;
 	} = $props();
 
 	let t = $derived(messages(locale).reveal);
+	let tp = $derived(messages(locale).plot);
 	let relationWords = $derived(messages(locale).relationTypeLabel);
 
 	const sentences = new SvelteSet<string>();
@@ -230,7 +234,8 @@
 	name: string,
 	value: string,
 	title?: boolean,
-	held?: boolean
+	held?: boolean,
+	warned?: boolean
 )}
 	<label
 		class={[
@@ -253,6 +258,9 @@
 		/>
 		<span class={['min-w-0 flex-1 text-body text-ink', title && 'font-semibold']}>
 			{label}
+			{#if warned}
+				<span class="mt-0.5 block text-meta font-semibold text-warn" data-plot>{tp.mark}</span>
+			{/if}
 			{#if known !== undefined}
 				<span class="mt-0.5 block text-meta font-normal text-ink-2">{t.known(known)}</span>
 			{:else if title}
@@ -307,6 +315,10 @@
 					</Button>
 				</div>
 
+				{#if plot.length > 0}
+					<Notice tone="warn">{tp.reveal(plot.length)}</Notice>
+				{/if}
+
 				{#if offer.stale.length > 0}
 					<Notice tone="warn">
 						{t.stale}
@@ -350,7 +362,10 @@
 								part.known ? part.since : undefined,
 								() => toggle(sentences, part.key),
 								'sentence',
-								part.key
+								part.key,
+								false,
+								false,
+								!part.known && pointsAt(part.text, plot)
 							)}
 						{/if}
 					{/each}

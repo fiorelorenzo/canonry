@@ -8,7 +8,13 @@
 	import { enhance } from '$app/forms';
 	import { refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { mentionNames, sentenceKey, sentenceSpans, stripMentionSyntax } from '@canonry/lang';
+	import {
+		mentionNames,
+		pointsAt,
+		sentenceKey,
+		sentenceSpans,
+		stripMentionSyntax
+	} from '@canonry/lang';
 	import type { PlayersReading, RevealedDrift } from '@canonry/db';
 	import { relationWord } from '#lib/components/relations/types.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
@@ -153,7 +159,14 @@
 					<p class="text-meta font-semibold text-muted">{o.added}</p>
 					<ul class="list-disc pl-5">
 						{#each added as line, index (index)}
-							<li><ins class="no-underline">{line}</ins></li>
+							<li>
+								<ins class="no-underline">{line}</ins>
+								{#if pointsAt(line, drift.plot ?? [])}
+									<span class="block text-meta font-semibold text-warn" data-plot>
+										{t.plot.mark}
+									</span>
+								{/if}
+							</li>
 						{/each}
 					</ul>
 				</div>

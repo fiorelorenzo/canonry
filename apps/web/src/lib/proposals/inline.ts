@@ -26,6 +26,8 @@ export type InlineDecision =
 	| 'drop'
 	/** A passage kept under the secrets is written in the open (LOR-1979). */
 	| 'openKept'
+	| 'keepPlot'
+	| 'showPlot'
 	/** A new entry is one the import already knows under another name (LOR-2002). */
 	| 'sameAs';
 
@@ -124,5 +126,17 @@ export async function openKeptPassages(
 	proposalId: string
 ): Promise<ProseDiff> {
 	const response = await post(universeSlug, proposalId, 'openKept');
+	return ((await response.json()) as { diff: ProseDiff }).diff;
+}
+
+/** Keeps a pending card's marked sentences from players, or leaves them, and answers its diff. */
+export async function settlePlotMarks(
+	universeSlug: string,
+	proposalId: string,
+	choice: 'keep' | 'show',
+	version: number
+): Promise<ProseDiff> {
+	const action = choice === 'keep' ? 'keepPlot' : 'showPlot';
+	const response = await post(universeSlug, proposalId, action, { version });
 	return ((await response.json()) as { diff: ProseDiff }).diff;
 }

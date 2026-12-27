@@ -30,6 +30,7 @@ import { revision } from '../schema/revision.js';
 import { entityKindRootKey } from './entity-kinds.js';
 import { keptToGm } from './link-marks.js';
 import { entityRevealedExists, isPubliclyVisible, publiclyVisible } from './visibility.js';
+import { plotMarks } from './plot.js';
 
 type Tx = Pick<Db, 'select' | 'insert' | 'update' | 'delete'>;
 
@@ -656,6 +657,8 @@ export interface RevealedDrift {
 	after: PlayersReading;
 	/** Names `after`, so a reveal publishes what the GM was shown and nothing later. */
 	fingerprint: string;
+	/** LOR-2085: sentences of the entry to mark before it is revealed again. */
+	plot?: string[];
 }
 
 interface DriftState extends RevealedDrift {
@@ -1054,9 +1057,16 @@ export async function revealedDrift(
 	universeId: string,
 	entityId?: string
 ): Promise<RevealedDrift[]> {
-	return (await driftStates(db, universeId, entityId))
-		.filter((state) => state.changed)
-		.map(({ changed: _changed, version: _version, claims: _claims, ...drift }) => drift);
+	const changed = (await driftStates(db, universeId, entityId)).filter((state) => state.changed);
+	const marks = await plotMarks(
+		db,
+		universeId,
+		changed.map((state) => state.entityId)
+	);
+	return changed.map(({ changed: _changed, version: _version, claims: _claims, ...drift }) => ({
+		...drift,
+		plot: marks.get(drift.entityId) ?? []
+	}));
 }
 
 export type RevealAgainOutcome = 'revealed' | 'changed' | 'not_revealed';

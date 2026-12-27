@@ -90,6 +90,8 @@ export type OutcomeNotePayload = (
 	cutPages?: OutcomeNoteLeftOut;
 	/** Pages naming more entries than one page is asked about. */
 	crowdedPages?: OutcomeNoteLeftOut;
+	/** Pages whose text could not be checked for what gives the plot away (LOR-2085). */
+	uncheckedPages?: OutcomeNoteLeftOut;
 	/** Documents a later import of the world had already read (LOR-2077). */
 	readSince?: OutcomeNoteLeftOut;
 	/** Documents that alone take more than the plan gives in a month (LOR-2077). */

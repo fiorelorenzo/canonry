@@ -12,6 +12,8 @@
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import UserPlusIcon from '@lucide/svelte/icons/user-plus';
 	import type { Snippet } from 'svelte';
+	import { revealTap } from '#lib/components/table/reveal-tap.ts';
+	import PlotWarning from '#lib/components/table/PlotWarning.svelte';
 	import LoremasterFace from '#lib/components/loremaster/LoremasterFace.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
@@ -25,6 +27,7 @@
 		canReveal,
 		revealing,
 		placePartial,
+		placePlot,
 		npcPending,
 		locationPending,
 		aiOff,
@@ -45,6 +48,8 @@
 		revealing: boolean;
 		/** The players know part of the place, so a tap asks before giving them the rest. */
 		placePartial: boolean;
+		/** LOR-2085: a tap also asks when the reveal would show what may give the plot away. */
+		placePlot: string[];
 		npcPending: boolean;
 		locationPending: boolean;
 		/** Generation is off in this world: "NPC here" saves an empty card (guardrail 4). */
@@ -72,6 +77,8 @@
 		void askedAbout;
 		return false;
 	});
+	const tap = $derived(revealTap(placePartial, placePlot));
+
 	let locationOpen = $state(false);
 	let locationLabel = $state('');
 
@@ -106,19 +113,22 @@
 		{@render feedback()}
 	</div>
 
-	{#if locationOpen || noteOpen || (askingPlace && placePartial)}
+	{#if locationOpen || noteOpen || (askingPlace && tap.asks)}
 		<div class="flex max-h-[60vh] flex-col gap-2 overflow-y-auto md:order-last md:max-h-none">
-			{#if askingPlace && placePartial}
+			{#if askingPlace && tap.asks}
 				<div use:focusCancel>
 					<Notice tone="warn" role="alert">
-						<p>{t.who.confirmRevealRest(placeName)}</p>
+						<p>
+							{placePartial ? t.who.confirmRevealRest(placeName) : t.who.confirmReveal(placeName)}
+						</p>
+						<PlotWarning sentences={placePlot} {locale} />
 						<div class="mt-2 flex flex-wrap gap-2">
 							<Button
 								type="button"
 								class="h-11"
 								onclick={() => {
 									askingPlace = false;
-									onReveal(true);
+									onReveal(tap.confirmed);
 								}}
 							>
 								{t.who.confirm}
@@ -206,8 +216,8 @@
 			class={ACTION}
 			disabled={!canReveal || revealing}
 			aria-busy={revealing || undefined}
-			aria-expanded={placePartial ? askingPlace : undefined}
-			onclick={() => (placePartial ? (askingPlace = !askingPlace) : onReveal(false))}
+			aria-expanded={tap.asks ? askingPlace : undefined}
+			onclick={() => (tap.asks ? (askingPlace = !askingPlace) : onReveal(tap.confirmed))}
 		>
 			<EyeIcon aria-hidden="true" />
 			{t.dock.revealPlace}

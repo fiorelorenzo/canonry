@@ -46,6 +46,8 @@ export interface PinCard {
 	revealed: boolean;
 	/** They know only part of it, so revealing it asks first. */
 	partial: boolean;
+	/** LOR-2085: sentences a reveal would show that may give the plot away. */
+	plot: string[];
 	/** GM-only: the row is its name and its mark. */
 	onlyYou: boolean;
 	/** What waits on this entry: `loremaster` when a model wrote any of it (amber, RD3), else

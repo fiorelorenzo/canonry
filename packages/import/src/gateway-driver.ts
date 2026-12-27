@@ -31,6 +31,7 @@ import {
 	generateText,
 	type ModelMessage,
 	type LanguageModel,
+	type LanguageModelUsage,
 	type ToolExecutionOptions,
 	type ToolResultPart,
 	type ToolSet
@@ -38,16 +39,19 @@ import {
 import { computeCost, type ModelParams, NO_TRAINING, OwnKeyError } from '@canonry/ai';
 import { detectLanguage, type Locale } from '@canonry/lang';
 import type {
+	CallCost,
 	DocumentStatus,
 	ImportDriver,
 	ImportJob,
 	JobDocument,
 	JobEvent,
 	JobStream,
+	PlotAnswer,
 	StatementsAnswer
 } from './driver.js';
 import { PARALLEL_DOCUMENTS } from './driver.js';
 import { readAhead } from './read-ahead.js';
+import { askForPlot, type PlotRequest } from './plot.js';
 import { askForStatements, type StatementsRequest } from './statements.js';
 import { CallGate, isRateLimit } from './call-gate.js';
 import type { LoadedPlaybook, ImportModelPurpose } from './playbook.js';
@@ -1187,13 +1191,23 @@ export class GatewayDriver implements ImportDriver {
 		request: StatementsRequest,
 		purpose: ImportModelPurpose
 	): Promise<StatementsAnswer> {
+		return this.ask(purpose, (model) => askForStatements(model, request, STEP_PROVIDER_OPTIONS));
+	}
+
+	async plotSentences(request: PlotRequest, purpose: ImportModelPurpose): Promise<PlotAnswer> {
+		return this.ask(purpose, (model) => askForPlot(model, request, STEP_PROVIDER_OPTIONS));
+	}
+
+	/** One call outside the loop, priced. */
+	private async ask<Picks>(
+		purpose: ImportModelPurpose,
+		call: (
+			model: LanguageModel
+		) => Promise<{ picks: Picks; usage: LanguageModelUsage; ownKey: boolean }>
+	): Promise<CallCost & { picks: Picks }> {
 		const resolved = await this.deps.models.resolve(purpose);
 		const startedAt = Date.now();
-		const { picks, usage, ownKey } = await askForStatements(
-			this.deps.gateway(resolved.languageModel),
-			request,
-			STEP_PROVIDER_OPTIONS
-		);
+		const { picks, usage, ownKey } = await call(this.deps.gateway(resolved.languageModel));
 		const inputTokens = usage.inputTokens ?? 0;
 		const outputTokens = usage.outputTokens ?? 0;
 		const { costEur, credits } = computeCost(resolved.params, {

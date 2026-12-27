@@ -104,10 +104,10 @@
 
 	function markRevealed(entityId: string) {
 		pins = pins.map((pin) =>
-			pin.entityId === entityId ? { ...pin, revealed: true, partial: false } : pin
+			pin.entityId === entityId ? { ...pin, revealed: true, partial: false, plot: [] } : pin
 		);
 		if (context && context.placeEntityId === entityId) {
-			context = { ...context, placeRevealed: true, placePartial: false };
+			context = { ...context, placeRevealed: true, placePartial: false, placePlot: [] };
 		}
 	}
 
@@ -366,6 +366,7 @@
 				onWhoIsThis={focusSearch}
 				onNpcHere={() => fireAction('npc')}
 				placePartial={context.placePartial}
+				placePlot={context.placePlot}
 				onReveal={(confirmed) => fireAction('reveal', { confirmed })}
 				onCreateLocation={(label) => fireAction('location', { label })}
 				onToggleNote={() => (showNoteForm ? (showNoteForm = false) : noteAbout(null))}

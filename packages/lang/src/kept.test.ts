@@ -2,6 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
 	hiddenSentences,
 	keepHidden,
+	pointsAt,
+	stillOpen,
+	keepPlot,
+	plotUnits,
 	keepsAll,
 	namedOnlyInSecret,
 	openKept,
@@ -211,5 +215,85 @@ describe('keepsAll on a list', () => {
 	it('takes a new item and refuses a changed one', () => {
 		expect(keepsAll(list, `${list}\n- tar`)).toBe(true);
 		expect(keepsAll(list, list.replace('- salt', '- salt and tar'))).toBe(false);
+	});
+});
+
+describe('keepPlot', () => {
+	it('moves only the open sentences named, and leaves a heading and a secret where they are', () => {
+		const body =
+			'# The Toll House\n\nA ferry on the river. The wardens are its owners.\n\n:::secret\nIt is bankrupt.\n:::';
+		const after = keepPlot(body, [
+			'The wardens are its owners.',
+			'# The Toll House',
+			'It is bankrupt.'
+		]);
+
+		expect(openSentences(after)).toEqual(['# The Toll House', 'A ferry on the river.']);
+		expect(hiddenSentences(after)).toEqual(['It is bankrupt.', 'The wardens are its owners.']);
+	});
+});
+
+describe('plotUnits', () => {
+	it('tells apart the items of a list and a bracketed aside, and keeps an abbreviation whole', () => {
+		expect(
+			plotUnits(
+				'- a pole\n- a rope\n\nThe inn is small. (Its keeper is a spy.) Fr. Aldo blesses it.\n\n:::secret\nIt burns.\n:::'
+			)
+		).toEqual([
+			'- a pole',
+			'- a rope',
+			'The inn is small.',
+			'(Its keeper is a spy.)',
+			'Fr. Aldo blesses it.'
+		]);
+	});
+
+	it('moves one item of a list and leaves the others', () => {
+		const body = keepPlot('- a pole\n- a key to the toll box\n- a rope', [
+			'- a key to the toll box'
+		]);
+
+		expect(openSentences(body).join(' ')).not.toContain('key');
+		expect(body).toContain('- a pole');
+		expect(body).toContain('- a rope');
+	});
+});
+
+describe('a numbered item', () => {
+	const list = '1. The door is a trap.\n2. A rope hangs there.';
+
+	it('is one unit, and keeping it back leaves no bare number', () => {
+		expect(plotUnits(list)).toEqual(['1. The door is a trap.', '2. A rope hangs there.']);
+		expect(openSentences(keepPlot(list, ['1. The door is a trap.']))).toEqual([
+			'2.',
+			'A rope hangs there.'
+		]);
+		expect(pointsAt('1.', ['1. The door is a trap.'])).toBe(false);
+		expect(pointsAt('The door is a trap.', ['1. The door is a trap.'])).toBe(true);
+	});
+
+	it('is not hidden twice', () => {
+		const once = keepPlot('It burns.', ['It burns.']);
+
+		expect(keepPlot(`It burns.\n\n${once}`, ['It burns.'])).toBe(once);
+	});
+});
+
+describe('stillOpen', () => {
+	it('is what the text still says in the open, word for word', () => {
+		const sentences = ['It burns.', 'It was never here.'];
+
+		expect(stillOpen('It burns. It was not here.', sentences)).toEqual(['It burns.']);
+		expect(stillOpen('It is small.\n\n:::secret\nIt burns.\n:::', sentences)).toEqual([]);
+	});
+});
+
+describe('pointsAt', () => {
+	it('finds a pointed sentence in a line that holds it, and in no other', () => {
+		const sentences = ['She secretly pays the wardens.'];
+
+		expect(pointsAt('At dusk. She secretly pays the wardens.', sentences)).toBe(true);
+		expect(pointsAt('She pays the wardens.', sentences)).toBe(false);
+		expect(pointsAt('', sentences)).toBe(false);
 	});
 });

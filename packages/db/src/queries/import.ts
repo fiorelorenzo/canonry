@@ -35,7 +35,8 @@ import {
 	splitSecretBlocks,
 	sentenceKey,
 	sentenceSpans,
-	stripSecretsForPlayers
+	stripSecretsForPlayers,
+	keepPlot
 } from '@canonry/lang';
 import type { Db } from '../client.js';
 import { entity } from '../schema/entity.js';
@@ -84,6 +85,14 @@ import {
 	withLeftOff,
 	type LeftOffAlias
 } from './taken-names.js';
+import {
+	keptBack,
+	plotChoices,
+	plotKeptOf,
+	plotPatch,
+	replaceBlock,
+	type PlotPatch
+} from './plot.js';
 
 export type ImportJobRow = typeof importJob.$inferSelect;
 export type EntitySourceRefRow = typeof entitySourceRef.$inferSelect;
@@ -1342,18 +1351,19 @@ export async function refreshImportCard(db: Db, input: RefreshImportCardInput): 
 		const patch = readEntityCreatePatch(existing.patch);
 		const before = existing.evidence as Record<string, unknown>;
 		const own = typeof before.ownText === 'string' ? before.ownText : null;
+		// What the GM kept back of the earlier text stays kept in this one.
+		const pageBody = keepPlot(input.patch.body, plotKeptOf(existing.patch));
 		// What the card holds beyond its own page's words: notes and sentences of other pages.
 		// Without a record of those words nothing is taken out, and the page's are added.
 		const added =
 			own !== null && patch.body.startsWith(own) ? patch.body.slice(own.length).trim() : null;
 		const body =
 			added !== null
-				? [input.patch.body, added].filter(Boolean).join('\n\n')
-				: patch.body.includes(input.patch.body)
+				? [pageBody, added].filter(Boolean).join('\n\n')
+				: patch.body.includes(pageBody)
 					? patch.body
-					: [withoutNowHidden(patch.body, input.patch.body), input.patch.body]
-							.filter(Boolean)
-							.join('\n\n');
+					: [withoutNowHidden(patch.body, pageBody), pageBody].filter(Boolean).join('\n\n');
+		const plot = plotPatch(body, existing.patch, input.patch);
 		// Text kept that players may not read keeps the card the GM's alone.
 		const gmOnly =
 			input.patch.visibility === 'gm_only' ||
@@ -1395,8 +1405,10 @@ export async function refreshImportCard(db: Db, input: RefreshImportCardInput): 
 			body !== patch.body ||
 			name !== patch.name ||
 			!isDeepStrictEqual(names, oldAliases) ||
-			gmOnly !== (patch.visibility === 'gm_only');
-		const { visibility: _, ...rest } = existing.patch as Record<string, unknown>;
+			gmOnly !== (patch.visibility === 'gm_only') ||
+			// A card that marks other sentences is another card to whoever settles them.
+			!isDeepStrictEqual(plot.plot ?? [], (existing.patch as PlotPatch).plot ?? []);
+		const { visibility: _, plot: _plot, ...rest } = existing.patch as Record<string, unknown>;
 		const { ownText, ...evidence } = input.evidence;
 		const hiddenAliases = [
 			...((before.hiddenAliases as string[] | undefined) ?? []),
@@ -1412,11 +1424,12 @@ export async function refreshImportCard(db: Db, input: RefreshImportCardInput): 
 					slug: renamed ? input.patch.slug : patch.slug,
 					aliases: names,
 					body,
+					...plot,
 					...(gmOnly ? { visibility: 'gm_only' } : { visibility: undefined })
 				},
 				evidence: {
 					...evidence,
-					...(added === null ? {} : { ownText }),
+					...(added === null ? {} : { ownText: ownText === input.patch.body ? pageBody : ownText }),
 					...(before.additions ? { additions: before.additions } : {}),
 					// Why it was filed, and what it asks, stay.
 					reason: before.reason,
@@ -1483,21 +1496,44 @@ export async function refreshImportUpdate(
 		// What other pages were found to add stays, whatever the entry's page says now.
 		const additions = additionsOf(existing.evidence);
 		let next = rewrite;
+		// The GM's choices about the card's sentences outlast the draft they were made on.
+		const choices = plotChoices(existing.patch);
+		const keptSoFar = choices.plotKept ?? [];
+		if (rewrite) {
+			const written = rewrite.patch as { after?: string };
+			next = {
+				...rewrite,
+				patch: {
+					...written,
+					...choices,
+					...(written.after === undefined ? {} : { after: keepPlot(written.after, keptSoFar) })
+				}
+			};
+		}
 		if (additions.length > 0) {
 			const drafted = existing.patch as { before?: string; after?: string };
-			const patch = (rewrite?.patch ?? { ...drafted, after: undefined }) as typeof drafted;
+			const patch = (next?.patch ?? { ...drafted, after: undefined }) as typeof drafted;
 			const body = patch.after ?? patch.before ?? '';
-			const after = [
+			const held = additions.map((one) => ({ ...one, text: keepPlot(one.text, keptSoFar) }));
+			const after = keptBack(
+				keptSoFar,
 				body,
-				...additions.map((one) => one.text).filter((text) => !body.includes(text))
-			]
-				.filter(Boolean)
-				.join('\n\n');
+				...held.map((one) => one.text).filter((text) => !body.includes(text))
+			);
 			next = {
-				patch: { ...patch, after },
+				patch: {
+					...patch,
+					after,
+					...plotPatch(after, existing.patch, {
+						plot: [
+							...((patch as PlotPatch).plot ?? []),
+							...additions.flatMap((one) => one.plot ?? [])
+						]
+					})
+				},
 				evidence: {
 					...(rewrite?.evidence ?? (existing.evidence as Record<string, unknown>)),
-					additions
+					additions: held
 				},
 				rationale: rewrite?.rationale ?? existing.rationale
 			};
@@ -1688,6 +1724,11 @@ export interface FoldEntitySightingInput {
 	/** A GM note of what this document hides about the entry, added after the pending text
 	 * unless that holds it already (LOR-1988). */
 	note?: string;
+	/** The sentences of this sighting's text that give a plot away (LOR-2085), and, for a card
+	 * joined into this one, what the GM chose about its own. */
+	plot?: string[] | undefined;
+	plotKept?: string[] | undefined;
+	plotDismissed?: string[] | undefined;
 	/** issue #178: the folding document's own identity, threaded onto the surviving
 	 * proposal's evidence (`foldedSources`) so `acceptImportProposal` can give it an
 	 * `entity_source_ref` row of its own once the proposal lands - not just the first
@@ -1830,9 +1871,18 @@ export async function foldEntitySightingIntoPendingProposal(
 					...additionsOf(existing.evidence).map((one) => one.text)
 				].filter((block) => !replacing.body.includes(block))
 			: [];
-		const own: FoldEntitySightingInput['own'] = open
+		const taken: FoldEntitySightingInput['own'] = open
 			? { type: open.type, body: `${open.body}\n\n${patch.body}`, evidence: open.evidence }
 			: replacing && { ...replacing, body: [replacing.body, ...kept].join('\n\n') };
+		// LOR-2085: no text this file brings opens what the GM kept back.
+		const choices = plotChoices(existing.patch, input);
+		const keptSoFar = choices.plotKept ?? [];
+		// The page's own words stay at the head of the card, as they are kept.
+		const head = (open ?? replacing)?.body;
+		const own = taken && {
+			...taken,
+			body: keptBack(keptSoFar, head!, taken.body.slice(head!.length).trim())
+		};
 		const [plan] =
 			input.jobId && existing.planId
 				? await tx
@@ -1847,12 +1897,14 @@ export async function foldEntitySightingIntoPendingProposal(
 		const notes = { ...(evidenceBase.notes as Record<string, string> | undefined) };
 		const file = sourceKeyOf(folding);
 		const previous = notes[file];
-		const stale = previous !== undefined && previous !== input.note;
+		// Recorded as the card holds it, so that a later reading can take it off again.
+		const note = input.note && keepPlot(input.note, keptSoFar);
+		const stale = previous !== undefined && previous !== note;
 		const base = stale ? withoutText(patch.body, previous) : patch.body;
-		const added = [shown && !open ? shown.body : null, input.note].filter(
+		const added = [shown && !open ? shown.body : null, note].filter(
 			(text): text is string => typeof text === 'string' && !base.includes(text)
 		);
-		if (input.note) notes[file] = input.note;
+		if (note) notes[file] = note;
 		else delete notes[file];
 		const newlyHidden = additions.filter((name) => input.hiddenNames?.includes(name));
 		// What the card was told only by hidden passages stays marked, however it is rewritten.
@@ -1867,11 +1919,18 @@ export async function foldEntitySightingIntoPendingProposal(
 			(one) => !given.has(bareNameKey(one.alias))
 		);
 		const leftOff = evidenceBase.leftOffAliases ? { leftOffAliases: stillOff } : {};
-		const noted =
-			added.length > 0 || base !== patch.body
-				? [base, ...added].filter(Boolean).join('\n\n')
-				: null;
-		if (additions.length === 0 && alreadyRecorded && !own && noted === null) return true;
+		const appended =
+			added.length > 0 || base !== patch.body ? keptBack(keptSoFar, base, ...added) : null;
+		// A card another is joined into takes its choices, whether or not its text does.
+		const settled = keptSoFar.length > 0 ? keepPlot(appended ?? patch.body, keptSoFar) : appended;
+		const noted = settled === patch.body ? null : settled;
+		const told = plotPatch(noted ?? patch.body, existing.patch, input);
+		const marksChanged =
+			!isDeepStrictEqual(told.plot ?? [], (existing.patch as { plot?: string[] }).plot ?? []) ||
+			!isDeepStrictEqual(choices, plotChoices(existing.patch));
+		if (additions.length === 0 && alreadyRecorded && !own && noted === null && !marksChanged) {
+			return true;
+		}
 
 		const names = [...rawAliasesOf(existing.patch), ...additions];
 		const aliased = open
@@ -1883,7 +1942,8 @@ export async function foldEntitySightingIntoPendingProposal(
 				: undefined;
 		const sources = alreadyRecorded ? foldedSources : [...otherSources, folding];
 
-		const rewritten = own !== undefined || aliased !== undefined || noted !== null;
+		const card = existing.patch as Record<string, unknown>;
+		const rewritten = own !== undefined || aliased !== undefined || noted !== null || marksChanged;
 		const marks = {
 			...(fromLater && (own || noted !== null) ? { refreshed: true } : {}),
 			...(input.note || stale ? { notes } : {}),
@@ -1895,17 +1955,19 @@ export async function foldEntitySightingIntoPendingProposal(
 				own
 					? {
 							patch: {
-								...(existing.patch as Record<string, unknown>),
+								...card,
 								...(aliased ? { aliases: aliased } : {}),
 								type: own.type,
 								body: own.body,
+								...choices,
+								...plotPatch(own.body, existing.patch, input),
 								// Undefined drops the key: an entry now shown is not the GM's alone.
 								...(open || own.visibility ? { visibility: own.visibility } : {})
 							},
 							evidence: {
 								...(own.evidence as Record<string, unknown>),
 								// The page's own words, apart from what the card holds beside them.
-								ownText: (open ?? replacing)!.body,
+								ownText: keepPlot(head!, keptSoFar),
 								...marks,
 								...(evidenceBase.additions ? { additions: evidenceBase.additions } : {}),
 								// What the card says of it, now of the entry's own file.
@@ -1924,14 +1986,13 @@ export async function foldEntitySightingIntoPendingProposal(
 							}
 						}
 					: {
-							patch:
-								aliased || noted !== null
-									? {
-											...(existing.patch as Record<string, unknown>),
-											...(aliased ? { aliases: aliased } : {}),
-											...(noted !== null ? { body: noted } : {})
-										}
-									: existing.patch,
+							patch: {
+								...card,
+								...(aliased ? { aliases: aliased } : {}),
+								...(noted !== null ? { body: noted } : {}),
+								...choices,
+								...told
+							},
 							evidence: {
 								...evidenceBase,
 								...hidden,
@@ -2607,7 +2668,10 @@ export async function acceptSameAs(
 				sourceRef: source.sourceRef,
 				contentHash: source.contentHash,
 				...(source.sourceSystem ? { sourceSystem: source.sourceSystem } : {}),
-				...(at === 0 && patch.body ? { note: patch.body } : {})
+				...(at === 0 && patch.body ? { note: patch.body } : {}),
+				// LOR-2085: its marks and the GM's choices about them go with its words.
+				plot: (card.patch as PlotPatch).plot,
+				...plotChoices(card.patch)
 			});
 		}
 		// Ties waiting on this card, in their own columns or inside a predicate question.
@@ -3703,6 +3767,8 @@ export interface Addition {
 	text: string;
 	/** What the import that found them calls its source. */
 	source: string;
+	/** The sentences of `text` that give a plot away (LOR-2085). */
+	plot?: string[];
 }
 
 export interface AdditionSubject {
@@ -3799,7 +3865,8 @@ export async function rewriteAdditions(
 					was === now
 						? text
 						: now
-							? text.replace(was.text, () => now.text)
+							? // Only a part standing on its own: fences spliced into a line hide nothing.
+								(replaceBlock(text, was.text, now.text) ?? text)
 							: withoutText(text, was.text),
 				patch[field] ?? ''
 			);
@@ -3948,10 +4015,14 @@ export async function addStatements(
 		);
 		const holder = await additionHolder(tx, input.universeId, input.target);
 		if (!holder) return { created: false };
-		const append = (body: string) => [body, input.addition.text].filter(Boolean).join('\n\n');
-		const withAddition = (evidence: unknown) => ({
+		const append = (body: string, patch: unknown) =>
+			keptBack(plotKeptOf(patch), body, input.addition.text);
+		const withAddition = (evidence: unknown, patch: unknown) => ({
 			...(evidence as Record<string, unknown>),
-			additions: [...additionsOf(evidence), input.addition],
+			additions: [
+				...additionsOf(evidence),
+				{ ...input.addition, text: keepPlot(input.addition.text, plotKeptOf(patch)) }
+			],
 			version: cardVersion(evidence) + 1
 		});
 		if (holder.card) {
@@ -3960,9 +4031,14 @@ export async function addStatements(
 				.set({
 					patch: {
 						...(holder.card.patch as Record<string, unknown>),
-						body: append(holder.patch.body)
+						body: append(holder.patch.body, holder.card.patch),
+						...plotPatch(
+							append(holder.patch.body, holder.card.patch),
+							holder.card.patch,
+							input.addition
+						)
 					},
-					evidence: withAddition(holder.card.evidence)
+					evidence: withAddition(holder.card.evidence, holder.card.patch)
 				})
 				.where(eq(proposal.id, holder.card.id));
 			return { created: false };
@@ -3976,12 +4052,35 @@ export async function addStatements(
 			await tx
 				.update(proposal)
 				.set({
-					patch: { ...patch, after: append(patch.after ?? entry.body) },
-					evidence: withAddition(waiting.evidence)
+					patch: {
+						...patch,
+						after: append(patch.after ?? entry.body, patch),
+						...plotPatch(append(patch.after ?? entry.body, patch), patch, input.addition)
+					},
+					evidence: withAddition(waiting.evidence, waiting.patch)
 				})
 				.where(eq(proposal.id, waiting.id));
 			return { created: false };
 		}
+		// LOR-2085: a card that emptied while its page was being read again takes nothing the GM
+		// chose on it with it.
+		const [emptied] = await tx
+			.select({ patch: proposal.patch })
+			.from(proposal)
+			.where(
+				and(
+					eq(proposal.universeId, input.universeId),
+					eq(proposal.targetEntityId, entry.id),
+					eq(proposal.trigger, 'import'),
+					eq(proposal.outcome, 'superseded'),
+					eq(proposal.rejectReason, SOURCE_CHANGED)
+				)
+			)
+			.orderBy(desc(proposal.createdAt))
+			.limit(1);
+		const choices = plotChoices(emptied?.patch);
+		const after = append(entry.body, choices);
+		const held = { ...input.addition, text: keepPlot(input.addition.text, plotKeptOf(choices)) };
 		const { proposals } = await createProposalPlan(tx, {
 			universeId: input.universeId,
 			trigger: 'import',
@@ -3995,7 +4094,7 @@ export async function addStatements(
 					targetEntityId: entry.id,
 					rationale: input.rationale,
 					// A card filed for this alone has not changed since it was filed.
-					evidence: { ...input.evidence, additions: [input.addition] },
+					evidence: { ...input.evidence, additions: [held] },
 					rank: 0
 				}
 			],
@@ -4009,7 +4108,9 @@ export async function addStatements(
 				beforeAliases: aliasTexts(entry.aliases),
 				name: entry.name,
 				aliases: entry.aliases,
-				after: append(entry.body)
+				after,
+				...choices,
+				...plotPatch(after, choices, input.addition)
 			},
 			provider: 'import',
 			modelId: input.modelId,

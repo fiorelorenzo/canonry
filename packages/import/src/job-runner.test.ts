@@ -40,6 +40,7 @@ import {
 	type ImportModel,
 	type ModelSelector
 } from './gateway-driver.js';
+import { withoutPlot } from './test-driver.js';
 import { loadBuiltinPlaybook, loadPlaybook, type LoadedPlaybook } from './playbook.js';
 import { InMemorySourceReader } from './sources.js';
 import { InMemoryImageStore } from './images.js';
@@ -358,11 +359,13 @@ describe('ImportJobRunner (issues #26, #27, #30, #36)', () => {
 			entityStep('r2', 'e1', 'Aldric Voss', 'doc-1'),
 			finishStep('r3')
 		]);
-		const driver1 = new GatewayDriver({
-			parallel: 1,
-			gateway: IDENTITY_GATEWAY,
-			models: fixedModelSelector(model1)
-		});
+		const driver1 = withoutPlot(
+			new GatewayDriver({
+				parallel: 1,
+				gateway: IDENTITY_GATEWAY,
+				models: fixedModelSelector(model1)
+			})
+		);
 		const firstRun = await runner.run({ ...baseParams, driver: driver1 });
 
 		expect(firstRun.finalStatus).toBe('finished');
@@ -414,11 +417,13 @@ describe('ImportJobRunner (issues #26, #27, #30, #36)', () => {
 		});
 
 		const model2 = scriptedModel([finishStep('never')]);
-		const driver2 = new GatewayDriver({
-			parallel: 1,
-			gateway: IDENTITY_GATEWAY,
-			models: fixedModelSelector(model2)
-		});
+		const driver2 = withoutPlot(
+			new GatewayDriver({
+				parallel: 1,
+				gateway: IDENTITY_GATEWAY,
+				models: fixedModelSelector(model2)
+			})
+		);
 		const secondRun = await runner.run({
 			...baseParams,
 			dbJobId: admission2.jobId,
@@ -485,11 +490,13 @@ describe('ImportJobRunner (issues #26, #27, #30, #36)', () => {
 			entityStep('r2', 'e1', 'Millbrook', 'doc-1'),
 			finishStep('r3')
 		]);
-		const driver = new GatewayDriver({
-			parallel: 1,
-			gateway: IDENTITY_GATEWAY,
-			models: fixedModelSelector(model)
-		});
+		const driver = withoutPlot(
+			new GatewayDriver({
+				parallel: 1,
+				gateway: IDENTITY_GATEWAY,
+				models: fixedModelSelector(model)
+			})
+		);
 		const runner = new ImportJobRunner();
 		await runner.run({
 			db,
@@ -550,11 +557,13 @@ describe('ImportJobRunner (issues #26, #27, #30, #36)', () => {
 			entityStep('m2', 'e1', 'Aldric Voss', 'doc-1'),
 			finishStep('m3')
 		]);
-		const driver = new GatewayDriver({
-			parallel: 1,
-			gateway: IDENTITY_GATEWAY,
-			models: fixedModelSelector(model)
-		});
+		const driver = withoutPlot(
+			new GatewayDriver({
+				parallel: 1,
+				gateway: IDENTITY_GATEWAY,
+				models: fixedModelSelector(model)
+			})
+		);
 
 		const runner = new ImportJobRunner();
 		const run = await runner.run({
@@ -875,13 +884,15 @@ describe('ImportJobRunner (issues #26, #27, #30, #36)', () => {
 			thresholds: { matchAbove: 0.85, newBelow: 0.5 },
 			embedRelationLabel: stubEmbedRelationLabel,
 			timeoutMs: 30_000,
-			driver: new GatewayDriver({
-				parallel: 1,
-				gateway: IDENTITY_GATEWAY,
-				models: fixedModelSelector(
-					scriptedModel([entityStep('b1', 'eb', 'Entity B', 'doc-b'), finishStep('b2')])
-				)
-			}),
+			driver: withoutPlot(
+				new GatewayDriver({
+					parallel: 1,
+					gateway: IDENTITY_GATEWAY,
+					models: fixedModelSelector(
+						scriptedModel([entityStep('b1', 'eb', 'Entity B', 'doc-b'), finishStep('b2')])
+					)
+				})
+			),
 			budget: { maxCredits: 1000 }
 		});
 
@@ -963,11 +974,13 @@ describe('ImportJobRunner (issues #26, #27, #30, #36)', () => {
 			thresholds: { matchAbove: 0.85, newBelow: 0.5 },
 			embedRelationLabel: stubEmbedRelationLabel,
 			timeoutMs: 30_000,
-			driver: new GatewayDriver({
-				parallel: 1,
-				gateway: IDENTITY_GATEWAY,
-				models: fixedModelSelector(run_.sends ? ownKeyModel(fake, 'test') : fake)
-			})
+			driver: withoutPlot(
+				new GatewayDriver({
+					parallel: 1,
+					gateway: IDENTITY_GATEWAY,
+					models: fixedModelSelector(run_.sends ? ownKeyModel(fake, 'test') : fake)
+				})
+			)
 		});
 
 		expect(run.finalStatus).toBe('finished');
@@ -1044,11 +1057,13 @@ describe('ImportJobRunner (issues #26, #27, #30, #36)', () => {
 			thresholds: { matchAbove: 0.85, newBelow: 0.5 },
 			embedRelationLabel: stubEmbedRelationLabel,
 			timeoutMs: 30_000,
-			driver: new GatewayDriver({
-				parallel: 1,
-				gateway: IDENTITY_GATEWAY,
-				models: fixedModelSelector(ownKeyModel(fake, 'test'))
-			})
+			driver: withoutPlot(
+				new GatewayDriver({
+					parallel: 1,
+					gateway: IDENTITY_GATEWAY,
+					models: fixedModelSelector(ownKeyModel(fake, 'test'))
+				})
+			)
 		});
 
 		expect(sends).toBe(1);
@@ -1113,11 +1128,13 @@ describe('ImportJobRunner (issues #26, #27, #30, #36)', () => {
 			thresholds: { matchAbove: 0.85, newBelow: 0.5 },
 			embedRelationLabel: stubEmbedRelationLabel,
 			timeoutMs: 30_000,
-			driver: new GatewayDriver({
-				parallel: 1,
-				gateway: IDENTITY_GATEWAY,
-				models: fixedModelSelector(ownKeyModel(fake, 'test'))
-			})
+			driver: withoutPlot(
+				new GatewayDriver({
+					parallel: 1,
+					gateway: IDENTITY_GATEWAY,
+					models: fixedModelSelector(ownKeyModel(fake, 'test'))
+				})
+			)
 		});
 
 		// Only this status can be continued, which is what the GM is told to do.
@@ -1174,11 +1191,13 @@ describe('ImportJobRunner (issues #26, #27, #30, #36)', () => {
 		};
 
 		const modelA = scriptedModel([entityStep('a1', 'ea', 'Entity A', 'doc-a')]);
-		const driverA = new GatewayDriver({
-			parallel: 1,
-			gateway: IDENTITY_GATEWAY,
-			models: fixedModelSelector(modelA)
-		});
+		const driverA = withoutPlot(
+			new GatewayDriver({
+				parallel: 1,
+				gateway: IDENTITY_GATEWAY,
+				models: fixedModelSelector(modelA)
+			})
+		);
 		// issue #134: the ceiling now prices a step's worst case (known input plus
 		// gateway-driver.ts's STEP_MAX_OUTPUT_TOKENS-capped output) before starting it, so
 		// against the real 'generic' playbook one step's worst case already exceeds a
@@ -1227,11 +1246,13 @@ describe('ImportJobRunner (issues #26, #27, #30, #36)', () => {
 			entityStep('b2', 'eb', 'Entity B', 'doc-b'),
 			finishStep('b3')
 		]);
-		const driverB = new GatewayDriver({
-			parallel: 1,
-			gateway: IDENTITY_GATEWAY,
-			models: fixedModelSelector(modelB)
-		});
+		const driverB = withoutPlot(
+			new GatewayDriver({
+				parallel: 1,
+				gateway: IDENTITY_GATEWAY,
+				models: fixedModelSelector(modelB)
+			})
+		);
 		const resumed = await runner.run({
 			...paramsBase,
 			driver: driverB,
@@ -1304,11 +1325,13 @@ describe('ImportJobRunner (issues #26, #27, #30, #36)', () => {
 				return fixedModelSelector(model).resolve(purpose);
 			}
 		};
-		cancellingDriver = new GatewayDriver({
-			parallel: 1,
-			gateway: IDENTITY_GATEWAY,
-			models: cancellingSelector
-		});
+		cancellingDriver = withoutPlot(
+			new GatewayDriver({
+				parallel: 1,
+				gateway: IDENTITY_GATEWAY,
+				models: cancellingSelector
+			})
+		);
 
 		const result = await runner.run({
 			db,
@@ -1396,11 +1419,13 @@ One document.
 			entityStep('s1', 'ed1', 'Entity D1', 'doc-d'),
 			entityStep('s2', 'ed2', 'Entity D2', 'doc-d')
 		]);
-		const driver = new GatewayDriver({
-			parallel: 1,
-			gateway: IDENTITY_GATEWAY,
-			models: fixedModelSelector(model)
-		});
+		const driver = withoutPlot(
+			new GatewayDriver({
+				parallel: 1,
+				gateway: IDENTITY_GATEWAY,
+				models: fixedModelSelector(model)
+			})
+		);
 		const runner = new ImportJobRunner();
 
 		const result = await runner.run({
@@ -1491,11 +1516,13 @@ One document.
 				return toolCallStep([{ id: `t${calls}`, name: 'source_list', input: { path: '' } }]);
 			}
 		});
-		const driver = new GatewayDriver({
-			parallel: 1,
-			gateway: IDENTITY_GATEWAY,
-			models: fixedModelSelector(model)
-		});
+		const driver = withoutPlot(
+			new GatewayDriver({
+				parallel: 1,
+				gateway: IDENTITY_GATEWAY,
+				models: fixedModelSelector(model)
+			})
+		);
 		const runner = new ImportJobRunner();
 
 		const result = await runner.run({
@@ -1600,11 +1627,13 @@ One document.
 				warnings: []
 			})
 		});
-		const driver = new GatewayDriver({
-			parallel: 1,
-			gateway: IDENTITY_GATEWAY,
-			models: fixedModelSelector(model)
-		});
+		const driver = withoutPlot(
+			new GatewayDriver({
+				parallel: 1,
+				gateway: IDENTITY_GATEWAY,
+				models: fixedModelSelector(model)
+			})
+		);
 		const runner = new ImportJobRunner();
 
 		const result = await runner.run({
@@ -1719,11 +1748,13 @@ One document.
 				]);
 			}
 		});
-		const driver = new GatewayDriver({
-			parallel: 1,
-			gateway: IDENTITY_GATEWAY,
-			models: fixedModelSelector(model)
-		});
+		const driver = withoutPlot(
+			new GatewayDriver({
+				parallel: 1,
+				gateway: IDENTITY_GATEWAY,
+				models: fixedModelSelector(model)
+			})
+		);
 		const runner = new ImportJobRunner();
 
 		const result = await runner.run({
@@ -1871,11 +1902,13 @@ One document.
 				]);
 			}
 		});
-		const driver = new GatewayDriver({
-			parallel: 1,
-			gateway: IDENTITY_GATEWAY,
-			models: fixedModelSelector(model)
-		});
+		const driver = withoutPlot(
+			new GatewayDriver({
+				parallel: 1,
+				gateway: IDENTITY_GATEWAY,
+				models: fixedModelSelector(model)
+			})
+		);
 		const runner = new ImportJobRunner();
 
 		const result = await runner.run({
@@ -1997,11 +2030,13 @@ One document.
 			finishStep('i3')
 		]);
 
-		const driver = new GatewayDriver({
-			parallel: 1,
-			gateway: IDENTITY_GATEWAY,
-			models: fixedModelSelector(model)
-		});
+		const driver = withoutPlot(
+			new GatewayDriver({
+				parallel: 1,
+				gateway: IDENTITY_GATEWAY,
+				models: fixedModelSelector(model)
+			})
+		);
 		const runner = new ImportJobRunner();
 		const result = await runner.run({
 			db,
@@ -2127,11 +2162,13 @@ One document.
 				entityStep('b2', 'eb', 'Aldric Vane', 'doc-b'),
 				finishStep('b3')
 			]);
-			const driver = new GatewayDriver({
-				parallel: 1,
-				gateway: IDENTITY_GATEWAY,
-				models: fixedModelSelector(model)
-			});
+			const driver = withoutPlot(
+				new GatewayDriver({
+					parallel: 1,
+					gateway: IDENTITY_GATEWAY,
+					models: fixedModelSelector(model)
+				})
+			);
 
 			const runner = new ImportJobRunner();
 			const result = await runner.run({
@@ -2203,11 +2240,13 @@ One document.
 				entityStep('c5', 'eb', 'Aldric Vane', 'doc-b'),
 				finishStep('c6')
 			]);
-			const driver = new GatewayDriver({
-				parallel: 1,
-				gateway: IDENTITY_GATEWAY,
-				models: fixedModelSelector(model)
-			});
+			const driver = withoutPlot(
+				new GatewayDriver({
+					parallel: 1,
+					gateway: IDENTITY_GATEWAY,
+					models: fixedModelSelector(model)
+				})
+			);
 
 			const runner = new ImportJobRunner();
 			const result = await runner.run({
@@ -2321,11 +2360,13 @@ One document.
 			]),
 			finishStep('d5')
 		]);
-		const driver = new GatewayDriver({
-			parallel: 1,
-			gateway: IDENTITY_GATEWAY,
-			models: fixedModelSelector(model)
-		});
+		const driver = withoutPlot(
+			new GatewayDriver({
+				parallel: 1,
+				gateway: IDENTITY_GATEWAY,
+				models: fixedModelSelector(model)
+			})
+		);
 
 		const runner = new ImportJobRunner();
 		const result = await runner.run({
@@ -2424,11 +2465,13 @@ One document.
 			entityStep('c2', 'e1', 'Aldric of the Watch', 'doc-1'),
 			finishStep('c3')
 		]);
-		const driver = new GatewayDriver({
-			parallel: 1,
-			gateway: IDENTITY_GATEWAY,
-			models: fixedModelSelector(model)
-		});
+		const driver = withoutPlot(
+			new GatewayDriver({
+				parallel: 1,
+				gateway: IDENTITY_GATEWAY,
+				models: fixedModelSelector(model)
+			})
+		);
 
 		const result = await new ImportJobRunner().run({
 			db,
@@ -2520,11 +2563,13 @@ One document.
 		]);
 		const result = await new ImportJobRunner().run({
 			db,
-			driver: new GatewayDriver({
-				parallel: 1,
-				gateway: IDENTITY_GATEWAY,
-				models: fixedModelSelector(model)
-			}),
+			driver: withoutPlot(
+				new GatewayDriver({
+					parallel: 1,
+					gateway: IDENTITY_GATEWAY,
+					models: fixedModelSelector(model)
+				})
+			),
 			dbJobId: admission.jobId,
 			universeId,
 			sourceSystem: 'obsidian',
@@ -2640,11 +2685,13 @@ One document.
 				entityStep('m5', 'eb', 'Entity B', 'doc-b'),
 				finishStep('m6')
 			]);
-			const driver1 = new GatewayDriver({
-				parallel: 1,
-				gateway: IDENTITY_GATEWAY,
-				models: fixedModelSelector(model1)
-			});
+			const driver1 = withoutPlot(
+				new GatewayDriver({
+					parallel: 1,
+					gateway: IDENTITY_GATEWAY,
+					models: fixedModelSelector(model1)
+				})
+			);
 			const run1 = await runner.run({
 				db,
 				dbJobId: admission1.jobId,
@@ -2669,11 +2716,13 @@ One document.
 			// the whole run is the "skip everything, nothing to reprocess" early exit.
 			const admission2 = await admitJob(universeId, userId, playbook, 1, '2');
 			const model2 = scriptedModel([finishStep('never')]);
-			const driver2 = new GatewayDriver({
-				parallel: 1,
-				gateway: IDENTITY_GATEWAY,
-				models: fixedModelSelector(model2)
-			});
+			const driver2 = withoutPlot(
+				new GatewayDriver({
+					parallel: 1,
+					gateway: IDENTITY_GATEWAY,
+					models: fixedModelSelector(model2)
+				})
+			);
 			const run2 = await runner.run({
 				db,
 				dbJobId: admission2.jobId,
@@ -2729,11 +2778,13 @@ One document.
 				entityStep('r5', 'eb', 'Session 1', 'doc-b'),
 				finishStep('r6')
 			]);
-			const driver1 = new GatewayDriver({
-				parallel: 1,
-				gateway: IDENTITY_GATEWAY,
-				models: fixedModelSelector(model1)
-			});
+			const driver1 = withoutPlot(
+				new GatewayDriver({
+					parallel: 1,
+					gateway: IDENTITY_GATEWAY,
+					models: fixedModelSelector(model1)
+				})
+			);
 			const run1 = await runner.run({
 				db,
 				dbJobId: admission1.jobId,
@@ -2757,11 +2808,13 @@ One document.
 			// v2: session-1 is tidied out of the vault.
 			const admission2 = await admitJob(universeId, userId, playbook, 1, '4');
 			const model2 = scriptedModel([finishStep('never')]);
-			const driver2 = new GatewayDriver({
-				parallel: 1,
-				gateway: IDENTITY_GATEWAY,
-				models: fixedModelSelector(model2)
-			});
+			const driver2 = withoutPlot(
+				new GatewayDriver({
+					parallel: 1,
+					gateway: IDENTITY_GATEWAY,
+					models: fixedModelSelector(model2)
+				})
+			);
 			await runner.run({
 				db,
 				dbJobId: admission2.jobId,
@@ -2784,11 +2837,13 @@ One document.
 			// v3: the GM restores it, unchanged.
 			const admission3 = await admitJob(universeId, userId, playbook, 2, '5');
 			const model3 = scriptedModel([finishStep('never')]);
-			const driver3 = new GatewayDriver({
-				parallel: 1,
-				gateway: IDENTITY_GATEWAY,
-				models: fixedModelSelector(model3)
-			});
+			const driver3 = withoutPlot(
+				new GatewayDriver({
+					parallel: 1,
+					gateway: IDENTITY_GATEWAY,
+					models: fixedModelSelector(model3)
+				})
+			);
 			const run3 = await runner.run({
 				db,
 				dbJobId: admission3.jobId,
@@ -2835,11 +2890,13 @@ One document.
 				entityStep('c5', 'eb', 'Entity B', 'doc-b'),
 				finishStep('c6')
 			]);
-			const driver1 = new GatewayDriver({
-				parallel: 1,
-				gateway: IDENTITY_GATEWAY,
-				models: fixedModelSelector(model1)
-			});
+			const driver1 = withoutPlot(
+				new GatewayDriver({
+					parallel: 1,
+					gateway: IDENTITY_GATEWAY,
+					models: fixedModelSelector(model1)
+				})
+			);
 			const run1 = await runner.run({
 				db,
 				dbJobId: admission1.jobId,
@@ -2870,11 +2927,13 @@ One document.
 				toolCallStep([{ id: 'c7', name: 'source_read', input: { path: 'notes/a.md' } }]),
 				finishStep('never')
 			]);
-			const driver2 = new GatewayDriver({
-				parallel: 1,
-				gateway: IDENTITY_GATEWAY,
-				models: fixedModelSelector(model2)
-			});
+			const driver2 = withoutPlot(
+				new GatewayDriver({
+					parallel: 1,
+					gateway: IDENTITY_GATEWAY,
+					models: fixedModelSelector(model2)
+				})
+			);
 			const run2 = await runner.run({
 				db,
 				dbJobId: admission2.jobId,
@@ -2923,11 +2982,13 @@ One document.
 				entityStep('k5', 'eb', 'Entity B', 'doc-b'),
 				finishStep('k6')
 			]);
-			const driver1 = new GatewayDriver({
-				parallel: 1,
-				gateway: IDENTITY_GATEWAY,
-				models: fixedModelSelector(model1)
-			});
+			const driver1 = withoutPlot(
+				new GatewayDriver({
+					parallel: 1,
+					gateway: IDENTITY_GATEWAY,
+					models: fixedModelSelector(model1)
+				})
+			);
 			const run1 = await runner.run({
 				db,
 				dbJobId: admission1.jobId,
@@ -2967,11 +3028,13 @@ One document.
 					return fixedModelSelector(model2).resolve(purpose);
 				}
 			};
-			cancellingDriver = new GatewayDriver({
-				parallel: 1,
-				gateway: IDENTITY_GATEWAY,
-				models: cancellingSelector
-			});
+			cancellingDriver = withoutPlot(
+				new GatewayDriver({
+					parallel: 1,
+					gateway: IDENTITY_GATEWAY,
+					models: cancellingSelector
+				})
+			);
 
 			const run2 = await runner.run({
 				db,
@@ -3020,11 +3083,13 @@ One document.
 				entityStep('f5', 'eb', 'Entity B', 'doc-b'),
 				finishStep('f6')
 			]);
-			const driver1 = new GatewayDriver({
-				parallel: 1,
-				gateway: IDENTITY_GATEWAY,
-				models: fixedModelSelector(model1)
-			});
+			const driver1 = withoutPlot(
+				new GatewayDriver({
+					parallel: 1,
+					gateway: IDENTITY_GATEWAY,
+					models: fixedModelSelector(model1)
+				})
+			);
 			const run1 = await runner.run({
 				db,
 				dbJobId: admission1.jobId,
@@ -3057,11 +3122,13 @@ One document.
 					throw new Error('synthetic model failure');
 				}
 			});
-			const driver2 = new GatewayDriver({
-				parallel: 1,
-				gateway: IDENTITY_GATEWAY,
-				models: fixedModelSelector(throwingModel)
-			});
+			const driver2 = withoutPlot(
+				new GatewayDriver({
+					parallel: 1,
+					gateway: IDENTITY_GATEWAY,
+					models: fixedModelSelector(throwingModel)
+				})
+			);
 
 			const run2 = await runner.run({
 				db,
@@ -3160,11 +3227,13 @@ One document.
 			thresholds: { matchAbove: 0.85, newBelow: 0.5 },
 			embedRelationLabel: stubEmbedRelationLabel,
 			timeoutMs: 30_000,
-			driver: new GatewayDriver({
-				parallel: 1,
-				gateway: IDENTITY_GATEWAY,
-				models: fixedModelSelector(model)
-			})
+			driver: withoutPlot(
+				new GatewayDriver({
+					parallel: 1,
+					gateway: IDENTITY_GATEWAY,
+					models: fixedModelSelector(model)
+				})
+			)
 		});
 
 		// Two refusals did not stop the document, and the entity it proposed still landed.

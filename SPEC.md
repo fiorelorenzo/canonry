@@ -931,6 +931,11 @@ others; a sentence left out, or written later, is not yet revealed rather than a
 version. A tap at the table still gives the whole entry. A sentence in a secret block is
 revealed only after it is taken out of the block.
 
+**What an import finds may give the plot away is pointed at, never hidden** by the model that
+reads it. The card marks those sentences and the GM keeps them back or leaves them. An accepted
+one still in the open, word for word and not yet shown, is marked again before a reveal, with no
+model call. Only the GM's screens carry the mark.
+
 Players writing into the wiki is explicitly **not** in v1. The data model does not
 have to change to add it later.
 

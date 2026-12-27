@@ -161,7 +161,8 @@ import {
 	type RelationEndpointTypes,
 	type TieEnd,
 	type RelationTypeVocabResolutionInput,
-	sql
+	sql,
+	dismissedPlot
 } from '@canonry/db';
 import { PARSED_IMPORT_MODEL_ID } from '@canonry/db/schema';
 import {
@@ -172,6 +173,8 @@ import {
 	type ImportReason
 } from '@canonry/copilot';
 import {
+	plotUnits,
+	stillOpen,
 	sentenceKey,
 	sentenceSpans,
 	splitSecretBlocks,
@@ -182,6 +185,7 @@ import {
 import {
 	chargeFor,
 	recordCall,
+	OwnKeyError,
 	hasOwnKey,
 	runForAccount,
 	resolveModel,
@@ -189,6 +193,7 @@ import {
 	ownTextKeysEnabled
 } from '@canonry/ai';
 import { aliasLanguagesFromFrontmatter, tagAliasesFromSource } from './alias-tags.js';
+import type { PlotRequest } from './plot.js';
 import { fileNames, gmNote, passagesText, sourcePrivacy, splitHidden } from './hidden.js';
 import {
 	inParts,
@@ -839,6 +844,7 @@ type OutcomeNoteSuffixes = Pick<
 	| 'crowdedPages'
 	| 'readSince'
 	| 'passedOver'
+	| 'uncheckedPages'
 >;
 
 /** Something a document holds that a parser did not propose (`left_out`), a page not wholly
@@ -846,7 +852,7 @@ type OutcomeNoteSuffixes = Pick<
  * or a document not read: a later import had (`read_since`), or it does not fit the plan
  * (`passed_over`). */
 interface LeftOut {
-	reason: 'embed' | 'too_long' | 'cut' | 'crowded' | 'read_since' | 'passed_over';
+	reason: 'embed' | 'too_long' | 'cut' | 'crowded' | 'read_since' | 'passed_over' | 'unchecked';
 	path: string;
 }
 
@@ -858,7 +864,8 @@ function leftOutSuffixes(leftOut: LeftOut[]): OutcomeNoteSuffixes {
 		cut: 'cutPages',
 		crowded: 'crowdedPages',
 		read_since: 'readSince',
-		passed_over: 'passedOver'
+		passed_over: 'passedOver',
+		unchecked: 'uncheckedPages'
 	} as const;
 	for (const { reason, path } of leftOut) {
 		const found = suffixes[keys[reason]];
@@ -1361,6 +1368,12 @@ export class ImportJobRunner {
 							statusesBefore.add(outcome.status);
 						}
 					}).catch(async (error: unknown) => {
+						// An empty balance found by a call made while writing a document leaves it
+						// unwritten and unread, as one found while reading it does.
+						if (outOfCredits && error instanceof InsufficientCreditsError) {
+							params.driver.cancel(params.dbJobId);
+							return;
+						}
 						// A job another process took over is that one's to record.
 						const cancelled =
 							error instanceof ImportLeaseLostError &&
@@ -1396,7 +1409,8 @@ export class ImportJobRunner {
 				statementsOwed = statements.owed;
 				leftOut.push(
 					...statements.cut.map((path) => ({ reason: 'cut' as const, path })),
-					...statements.crowded.map((path) => ({ reason: 'crowded' as const, path }))
+					...statements.crowded.map((path) => ({ reason: 'crowded' as const, path })),
+					...statements.unchecked.map((path) => ({ reason: 'unchecked' as const, path }))
 				);
 			};
 			await runForAccount(db, params.userId, new Set(), readDocuments, calls);
@@ -1508,7 +1522,13 @@ async function proposeStatements(
 	/** The documents this run leaves unread. */
 	unread: JobDocument[],
 	mayAsk: (pageBegun: boolean) => Promise<StatementsGate>
-): Promise<{ filed: number; owed: boolean; cut: string[]; crowded: string[] }> {
+): Promise<{
+	filed: number;
+	owed: boolean;
+	cut: string[];
+	crowded: string[];
+	unchecked: string[];
+}> {
 	const waiting = params.documents.flatMap((document) => {
 		const read = checkpoint.documents[document.id];
 		return read?.unasked ? [{ document, read }] : [];
@@ -1517,6 +1537,7 @@ async function proposeStatements(
 	let owed = false;
 	const cut: string[] = [];
 	const crowded: string[] = [];
+	const unchecked: string[] = [];
 	let subjects: Subject[] | undefined;
 	// LOR-2077: the titles of the pages not read yet, whose entries are not there to add to.
 	const unreadTitles = unread.flatMap(({ sourcePath }) =>
@@ -1537,6 +1558,7 @@ async function proposeStatements(
 			filed += page.filed;
 			if (page.cut) cut.push(document.sourcePath);
 			if (page.crowded) crowded.push(document.sourcePath);
+			if (page.unchecked) unchecked.push(document.sourcePath);
 			outcome = page.outcome;
 		} catch (error) {
 			if (error instanceof ImportLeaseLostError) throw error;
@@ -1567,7 +1589,7 @@ async function proposeStatements(
 			...(params.leaseHolder ? { leaseHolder: params.leaseHolder } : {})
 		});
 	}
-	return { filed, owed, cut, crowded };
+	return { filed, owed, cut, crowded, unchecked };
 }
 
 /** An entry or card a page could say something new of: one that a page of this export is titled
@@ -1614,7 +1636,13 @@ async function statementsOfPage(
 	subjects: Subject[],
 	unreadTitles: string[],
 	mayAsk: (pageBegun: boolean) => Promise<StatementsGate>
-): Promise<{ filed: number; cut: boolean; crowded: boolean; outcome: StatementsGate }> {
+): Promise<{
+	filed: number;
+	cut: boolean;
+	crowded: boolean;
+	unchecked: boolean;
+	outcome: StatementsGate;
+}> {
 	const { db, universeId, driver } = params;
 	const path = document.sourcePath;
 	const { content } = await params.sources.read(path);
@@ -1632,7 +1660,7 @@ async function statementsOfPage(
 	const page = ` ${wordsOf(sentences.map((sentence) => sentence.text).join(' '))} `;
 	// Asked once the pages it names are read, or their entries would never hear of it.
 	if (unreadTitles.some((title) => page.includes(` ${wordsOf(title)} `))) {
-		return { filed: 0, cut: false, crowded: false, outcome: 'paused' };
+		return { filed: 0, cut: false, crowded: false, unchecked: false, outcome: 'paused' };
 	}
 	const mentions = (entry: Subject) =>
 		[entry.name, ...entry.aliases].reduce(
@@ -1646,7 +1674,13 @@ async function statementsOfPage(
 		.filter((entry) => entry.mentions > 0)
 		.sort((a, b) => b.mentions - a.mentions);
 	let crowded = false;
-	const stop = (outcome: StatementsGate) => ({ filed: 0, cut, crowded, outcome });
+	const stop = (outcome: StatementsGate) => ({
+		filed: 0,
+		cut,
+		crowded,
+		unchecked: false,
+		outcome
+	});
 	const gate = await mayAsk(false);
 	if (gate !== 'go' && named.length > 0) return stop(gate);
 	await followAdditions(params, path, sentences);
@@ -1731,6 +1765,21 @@ async function statementsOfPage(
 		offset += part.length;
 	}
 	if (!asked) return stop('go');
+	// Switched off or cancelled while the last answer was coming: the page is sent no further.
+	const before = await mayAsk(true);
+	if (before === 'off' || before === 'cancelled') return stop(before);
+	// LOR-2085: what the page adds to other entries can give a plot away as much as their own.
+	const plot = await askPlot(
+		params,
+		checkpoint,
+		path,
+		entries.map(({ name, picked: places }) => ({
+			name,
+			sentences: places.flatMap((place) =>
+				sentences[place]!.hidden ? [] : unitsOf(sentences[place]!.text)
+			)
+		}))
+	);
 	// Switched off or cancelled while the last answer was coming: nothing is filed from it.
 	const after = await mayAsk(true);
 	if (after === 'off' || after === 'cancelled') return stop(after);
@@ -1740,7 +1789,7 @@ async function statementsOfPage(
 	const locale: Locale = params.locale ?? 'en';
 	const reason: ImportReason = { code: 'addition' };
 	let filed = 0;
-	for (const { target, picked: places } of entries) {
+	for (const [index, { target, picked: places }] of entries.entries()) {
 		const picked = places.map((place) => sentences[place]!);
 		if (picked.length === 0) continue;
 		const { created } = await addStatements(db, {
@@ -1752,6 +1801,7 @@ async function statementsOfPage(
 				key,
 				sentences: picked.map((one) => one.text),
 				text: additionText(picked),
+				plot: stillOpen(additionText(picked), plot?.picks?.[index] ?? []),
 				source: params.sourceSystem
 			},
 			evidence: {
@@ -1772,7 +1822,14 @@ async function statementsOfPage(
 		});
 		if (created) filed += 1;
 	}
-	return { filed, cut, crowded, outcome: 'go' };
+	return { filed, cut, crowded, unchecked: plot?.failed ?? false, outcome: 'go' };
+}
+
+/** A page's sentence as the units pointed at one by one: a list that ends no line with a
+ * full stop is one sentence to the page's reader and several to the players. */
+function unitsOf(text: string): string[] {
+	const units = plotUnits(text);
+	return units.length > 0 ? units : [text];
 }
 
 /** Sentences as a card holds them: what players may not see in a GM note. */
@@ -2070,6 +2127,7 @@ async function handleEvent(event: JobEvent, ctx: HandleEventContext): Promise<vo
 	};
 	const buffer = ctx.buffers.get(documentId);
 	const wasRead = status === 'finished' || status === 'stopped_at_ceiling';
+	if (buffer && wasRead) await markPlot(ctx.params, ctx.checkpoint, buffer, ctx.leftOut);
 	// Before anything is written of it, so that an accept records under the source's own id.
 	const pageEntries = wasRead ? await ctx.followPages() : [];
 	if (buffer && wasRead) {
@@ -2402,6 +2460,92 @@ function namedOpenly(open: string, name: string): boolean {
 	return new RegExp(`(?<![\\p{L}\\p{N}])${wanted}(?![\\p{L}\\p{N}])`, 'u').test(
 		normalizeForMatching(open)
 	);
+}
+
+/** Which of each entry's sentences give a plot away, asked of the model once for a page
+ * (LOR-2085), or null where nothing was asked: a driver with no model. A call that failed leaves
+ * the text as it was written and says so (`failed`), for the import's result to name the page. A
+ * refused key or an empty balance is no such failure: it stops the run as anywhere else. */
+async function askPlot(
+	params: RunImportJobParams,
+	checkpoint: CheckpointShape,
+	path: string,
+	entries: PlotRequest['entries']
+): Promise<{ picks: string[][] | null; failed: boolean } | null> {
+	const { driver, db } = params;
+	if (params.reading === 'rules' || !driver.plotSentences) return null;
+	if (entries.every((entry) => entry.sentences.length === 0)) return null;
+	let answer;
+	try {
+		const { content } = await params.sources.read(path);
+		answer = await driver.plotSentences(
+			{ page: pageText(path, content), entries },
+			params.playbook.modelPurpose
+		);
+	} catch (error) {
+		if (error instanceof OwnKeyError || error instanceof InsufficientCreditsError) throw error;
+		console.error('import: could not ask what gives the plot away', error);
+		return { picks: null, failed: true };
+	}
+	await updateImportJobCheckpoint(db, params.dbJobId, {
+		checkpoint,
+		spentCreditsDelta: answer.credits,
+		inputTokensDelta: answer.inputTokens,
+		outputTokensDelta: answer.outputTokens,
+		...(params.leaseHolder ? { leaseHolder: params.leaseHolder } : {})
+	});
+	await recordCall(db, {
+		userId: params.userId,
+		universeId: params.universeId,
+		agent: 'import',
+		operation: 'import.plot',
+		provider: answer.provider,
+		modelId: answer.modelId,
+		inputTokens: answer.inputTokens,
+		outputTokens: answer.outputTokens,
+		embeddingTokens: 0,
+		credits: 0,
+		costEur: answer.costEur,
+		latencyMs: answer.latencyMs,
+		requestId: null
+	});
+	// What the GM said is fine to show of an entry is not pointed at on it again.
+	const dismissed = await dismissedPlot(db, params.universeId);
+	return {
+		picks: answer.picks.map((picks, at) => {
+			const left = dismissed({ names: [entries[at]!.name] });
+			return picks.filter((one) => !left.has(one));
+		}),
+		failed: false
+	};
+}
+
+/** What a card says of the sentences of its text that give a plot away. */
+function plotPatch(body: string, plot: readonly string[] | undefined): { plot?: string[] } {
+	const open = stillOpen(body, plot ?? []);
+	return open.length > 0 ? { plot: open } : {};
+}
+
+/** Sets on each entry a page proposed the sentences of its text that give a plot away. */
+async function markPlot(
+	params: RunImportJobParams,
+	checkpoint: CheckpointShape,
+	buffer: DocumentBuffer,
+	leftOut: LeftOut[]
+): Promise<void> {
+	const entries = [...buffer.entities.values()].filter((payload) => payload.summary);
+	if (entries.length === 0) return;
+	const picks = await askPlot(
+		params,
+		checkpoint,
+		entries[0]!.sourceRef.path,
+		entries.map((payload) => ({ name: payload.name, sentences: plotUnits(payload.summary) }))
+	);
+	if (picks?.failed) leftOut.push({ reason: 'unchecked', path: entries[0]!.sourceRef.path });
+	for (const [at, payload] of entries.entries()) {
+		const plot = picks?.picks?.[at];
+		if (plot?.length) payload.plot = plot;
+	}
 }
 
 /** An entity's text and visibility once what its source marks as not for players is held back:
@@ -2974,6 +3118,7 @@ async function materializeOnce(
 					slug: slugify(payload.name),
 					aliases: tagAliasesFromSource(own.filter(open), aliasTags),
 					body: held.body,
+					...plotPatch(held.gmOnly ? '' : held.body, payload.plot),
 					language: payload.language,
 					...(held.gmOnly ? { visibility: 'gm_only' as const } : {})
 				},
@@ -3169,6 +3314,7 @@ async function materializeOnce(
 						: held.hiddenNote
 							? { note: held.hiddenNote }
 							: {}),
+					plot: plotPatch(held.gmOnly ? '' : held.body, payload.plot).plot,
 					...(held.shown === null
 						? {}
 						: {
@@ -3404,6 +3550,7 @@ async function materializeOnce(
 				// absent `after` is exactly "leave the body alone" and needs no new
 				// vocabulary on the accept side.
 				...(writesBody ? { after: written } : {}),
+				...(writesBody && !gmAlone ? plotPatch(written, payload.plot) : {}),
 				language: payload.language
 			};
 			if (earlier && !mentionOnly) {

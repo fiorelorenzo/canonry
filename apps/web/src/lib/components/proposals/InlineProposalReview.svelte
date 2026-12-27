@@ -109,6 +109,11 @@
 				row.id === id ? { ...row, diff, openable: false } : row
 			);
 		},
+		plotSettled: (id, diff) => {
+			decisions.rows = decisions.rows.map((row) =>
+				row.id === id ? { ...row, diff, plot: [] } : row
+			);
+		},
 		decided: (action, row) => {
 			if (action === 'accept' || action === 'widenAndAccept' || action === 'removeSentences') {
 				onDecided?.('accept', row);
