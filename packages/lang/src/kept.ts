@@ -9,7 +9,7 @@ import { functionWords } from './function-words.js';
 import { LOCALES } from './locale.js';
 import { stripMentionSyntax } from './mentions.js';
 import { splitSecretBlocks } from './secret-blocks.js';
-import { sentenceSpans, splitIntoSentences } from './sentences.js';
+import { sentenceSpans, splitIntoSentences, type SentenceSpan } from './sentences.js';
 
 const HEADING = /^#{1,6}\s/;
 
@@ -312,6 +312,93 @@ const tidy = (body: string): string =>
 		.trim();
 
 const OPENER = /^[ \t]*:::(?:secret|gmnote)[ \t]*$/gm;
+
+/** Where one sentence ends for LOR-2085 that `splitIntoSentences` does not tell apart: before an
+ * item of a list, and before a bracketed aside. */
+const UNIT_BREAK =
+	/\n(?=[ \t]*(?:[-*+|]|\d+[.)])[ \t])|(?<=[.!?])\s+(?=\()|(?<=[.!?][)\]])\s+(?=\p{Lu})/gu;
+/** A short capitalised word with a full stop ("Fr.", "Dr.") ends no sentence. */
+const ABBREVIATION = /(?<!\p{L})\p{Lu}\p{Ll}{0,2}\.$/u;
+/** The number of a list's item, which the splitter takes for a sentence of its own. */
+const ITEM_NUMBER = /^[ \t]*\d+[.)]$/;
+
+/** The sentences of `body` as they are kept or left open one by one (LOR-2085). */
+function unitSpans(body: string): SentenceSpan[] {
+	const units: SentenceSpan[] = [];
+	const add = (start: number, end: number, block: SentenceSpan['block']) => {
+		const last = units.at(-1);
+		if (
+			last?.block === block &&
+			(ABBREVIATION.test(last.text) || ITEM_NUMBER.test(last.text)) &&
+			/^[ \t]*$/.test(body.slice(last.end, start))
+		) {
+			start = units.pop()!.start;
+		}
+		units.push({ start, end, text: body.slice(start, end), block });
+	};
+	for (const span of sentenceSpans(body)) {
+		let from = 0;
+		for (const found of span.text.matchAll(UNIT_BREAK)) {
+			const end = span.start + from + span.text.slice(from, found.index).trimEnd().length;
+			add(span.start + from, end, span.block);
+			from = found.index + found[0].length;
+			from += span.text.slice(from).length - span.text.slice(from).trimStart().length;
+		}
+		add(span.start + from, span.end, span.block);
+	}
+	return units;
+}
+
+/** The open sentences of `body` that may be kept from the players one by one. A heading stays
+ * where it is. */
+export const plotUnits = (body: string): string[] =>
+	unitSpans(body)
+		.filter((span) => span.block === 'body' && !HEADING.test(span.text))
+		.map((span) => span.text);
+
+/** Those of `sentences` that `body` still says in the open, word for word (LOR-2085). */
+export function stillOpen(body: string, sentences: readonly string[]): string[] {
+	const open = new Set(plotUnits(body).map(plain));
+	return [...new Set(sentences)].filter((one) => open.has(plain(one)));
+}
+
+/** Whether `text`, a sentence or a line as a screen shows it, says one of those pointed at. */
+export function pointsAt(text: string, sentences: readonly string[]): boolean {
+	const said = plain(text);
+	if (!said || /^\d+$/.test(said)) return false;
+	return sentences.some((one) => {
+		const at = plain(one);
+		return ` ${said} `.includes(` ${at} `) || ` ${at} `.includes(` ${said} `);
+	});
+}
+
+/** LOR-2085: `body` with each of its `plotUnits` that is one of `plot` moved under its secrets:
+ * what the GM asks for about sentences they have read. */
+export function keepPlot(body: string, plot: readonly string[]): string {
+	const wanted = new Set(plot.map(plain));
+	const moved = unitSpans(body).filter(
+		(span) => span.block === 'body' && !HEADING.test(span.text) && wanted.has(plain(span.text))
+	);
+	if (moved.length === 0) return body;
+	let open = body;
+	// The space that set a moved sentence apart goes with it.
+	for (const span of moved.toReversed()) {
+		let before = open.slice(0, span.start);
+		let after = open.slice(span.end);
+		if (/(^|\n)$/.test(before)) after = after.replace(/^[ \t]+/, '');
+		else if (/^([ \t\n]|$)/.test(after)) before = before.replace(/[ \t]+$/, '');
+		open = before + after;
+	}
+	const hidden = new Set(
+		unitSpans(open)
+			.filter((span) => span.block !== 'body')
+			.map((span) => plain(span.text))
+	);
+	return withSecret(
+		tidy(open),
+		moved.map((span) => span.text).filter((text) => !hidden.has(plain(text)))
+	);
+}
 
 /**
  * `after` with the kept sentences written in the open: what the GM asks for on purpose, about

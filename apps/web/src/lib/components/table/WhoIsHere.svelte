@@ -13,6 +13,7 @@
 	import NotebookPenIcon from '@lucide/svelte/icons/notebook-pen';
 	import KnowledgeLine from '#lib/components/table/KnowledgeLine.svelte';
 	import OnlyYou from '#lib/components/table/OnlyYou.svelte';
+	import PlotWarning from '#lib/components/table/PlotWarning.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Notice } from '#lib/components/ui/notice/index.ts';
@@ -157,6 +158,7 @@
 								<p>
 									{pin.partial ? t.confirmRevealRest(pin.name) : t.confirmReveal(pin.name)}
 								</p>
+								<PlotWarning sentences={pin.plot} {locale} />
 								<div class="mt-2 flex flex-wrap gap-2">
 									<Button
 										type="button"

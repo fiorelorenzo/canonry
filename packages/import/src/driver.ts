@@ -19,6 +19,7 @@
  */
 import type { ImportModelPurpose, LoadedPlaybook } from './playbook.js';
 import type { StatementsRequest } from './statements.js';
+import type { PlotRequest } from './plot.js';
 import type { SourceReader } from './sources.js';
 import type { ImageStore } from './images.js';
 import type { ImportEntityKind, ImportPredicate } from '@canonry/tools';
@@ -53,6 +54,9 @@ export interface EntityProposalPayload {
 	summary: string;
 	/** What the page's hidden passages add, which players never read (LOR-1988). */
 	secret?: string;
+	/** Sentences of `summary` that give a plot away: the card marks them and hides none
+	 * (LOR-2085). */
+	plot?: string[];
 	/** `externalId` is set where a re-import knows the file by something that outlasts its path
 	 * (a Kanka entry's id). `ownsFile` is set on the entry the file is about, rather than one it
 	 * names: that entry holds the file's source record, whichever of them is accepted first. */
@@ -214,9 +218,17 @@ export interface ImportJob {
 }
 
 /** What a model picked, and what the call cost. */
-export interface StatementsAnswer {
+export interface StatementsAnswer extends CallCost {
 	/** For each entry asked about, the places of the sentences that are new. */
 	picks: number[][];
+}
+
+export interface PlotAnswer extends CallCost {
+	/** For each entry asked about, the sentences that give a plot away. */
+	picks: string[][];
+}
+
+export interface CallCost {
 	provider: string;
 	modelId: string;
 	inputTokens: number;
@@ -236,4 +248,7 @@ export interface ImportDriver {
 		request: StatementsRequest,
 		purpose: ImportModelPurpose
 	): Promise<StatementsAnswer>;
+	/** Which sentences of what was written of a page's entries give a plot away (LOR-2085). A
+	 * driver that reads with no model has none. */
+	plotSentences?(request: PlotRequest, purpose: ImportModelPurpose): Promise<PlotAnswer>;
 }

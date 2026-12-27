@@ -3,7 +3,7 @@
 	 * #51: one proposal's diff (C4), evidence (C5) and decision (C6, C7). The focused card
 	 * of the queue and of the entry's pane (`DecisionCard`).
 	 */
-	import { stripMentionSyntax } from '@canonry/lang';
+	import { stripMentionSyntax, pointsAt } from '@canonry/lang';
 	import { resolve } from '$app/paths';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import { getKindCatalogue } from '#lib/kinds-context.ts';
@@ -102,6 +102,8 @@
 		/** Sentences the draft keeps under the entry's secrets can be written in the open
 		 * (LOR-1979). */
 		openable?: boolean;
+		/** LOR-2085: sentences that may give the plot away, in the open text. */
+		plot?: string[];
 		evidenceViews: EvidenceView[];
 		evidenceCaveat: EvidenceCaveat | null;
 		relationVocab: DiffCandidateRelationVocabView | null;
@@ -149,6 +151,7 @@
 		onRemoveSentences,
 		onSameAs,
 		onOpenKept,
+		onSettlePlot,
 		onlyYou = false,
 		onOnlyYou,
 		keys,
@@ -188,6 +191,8 @@
 		onSameAs?: (id: string) => void;
 		/** LOR-1979: writes the passages this draft keeps under the entry's secrets in the open. */
 		onOpenKept?: () => void;
+		/** LOR-2085: keeps the marked sentences from players, or leaves them and marks them no more. */
+		onSettlePlot?: (choice: 'keep' | 'show') => void;
 		/** LOR-1895: whether accepting keeps the link to the GM, and the tick that says so. */
 		onlyYou?: boolean;
 		onOnlyYou?: (value: boolean) => void;
@@ -200,6 +205,7 @@
 	} = $props();
 
 	let t = $derived(messages(locale).proposals);
+	let tp = $derived(messages(locale).plot);
 	// An entity kind named on this card is a shipped one (the bundle's word) or one of the
 	// world's own (its label, LOR-1230): the catalogue answers for both.
 	const kinds = getKindCatalogue();
@@ -238,6 +244,8 @@
 
 	// RD3: what the Loremaster proposes is dashed amber while it waits, the GM's own is a
 	// plain solid line; either is drawn solid once accepted and keeps no line once turned down.
+	/** The sentences this card marks; a decided card marks nothing. */
+	let marked = $derived(candidate.outcome === 'pending' ? (candidate.plot ?? []) : []);
 	let changeBar = $derived(
 		candidate.outcome === 'pending'
 			? writtenByGm
@@ -678,6 +686,11 @@
 						{/if}
 					</p>
 				{/if}
+				{#if row.kind !== 'gap' && row.kind !== 'removed' && !row.heading && !row.secret && pointsAt(row.text, marked)}
+					<p class="-mt-1 mb-2 pl-3 font-sans text-meta font-semibold text-warn" data-plot>
+						{tp.mark}
+					</p>
+				{/if}
 			{/each}
 		</div>
 	{/if}
@@ -693,6 +706,28 @@
 				{t.diffCard.openKept}
 			</Button>
 		</div>
+	{/if}
+
+	{#if marked.length > 0 && onSettlePlot}
+		<Notice tone="warn" class="mb-3 max-w-measure">
+			<p>{tp.note(marked.length)}</p>
+			<div class="mt-2 flex flex-wrap gap-2">
+				<Button
+					variant="secondary"
+					class="h-auto min-h-11 whitespace-normal sm:min-h-10"
+					onclick={() => onSettlePlot('keep')}
+				>
+					{tp.keep(marked.length)}
+				</Button>
+				<Button
+					variant="ghost"
+					class="h-auto min-h-11 whitespace-normal sm:min-h-10"
+					onclick={() => onSettlePlot('show')}
+				>
+					{tp.show(marked.length)}
+				</Button>
+			</div>
+		</Notice>
 	{/if}
 
 	{#if candidate.waitingOnEntries.length > 0 && candidate.outcome === 'pending'}

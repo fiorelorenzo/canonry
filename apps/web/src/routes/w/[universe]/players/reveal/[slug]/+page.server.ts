@@ -1,6 +1,12 @@
 /** LOR-1601: the GM chooses, from one entry, what players will read of it. */
 import { error, fail } from '@sveltejs/kit';
-import { EntryHiddenError, revealEntityLive, revealOffer, sessionsForUniverse } from '@canonry/db';
+import {
+	EntryHiddenError,
+	plotMarks,
+	revealEntityLive,
+	revealOffer,
+	sessionsForUniverse
+} from '@canonry/db';
 import { commitReveal, previewReveal } from '#lib/server/reveal.ts';
 import { choiceFrom, revealContext } from './context.js';
 import type { Actions, PageServerLoad } from './$types';
@@ -19,7 +25,9 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 	const preview = offer.kept
 		? null
 		: (await previewReveal(conn, nothing, place, locals.locale)).preview;
-	return { universe: { slug: universe.slug, name: universe.name }, offer, preview };
+	// LOR-2085: what the import pointed at, marked again before the reveal.
+	const plot = (await plotMarks(conn, universe.id, [entry.id])).get(entry.id) ?? [];
+	return { universe: { slug: universe.slug, name: universe.name }, offer, preview, plot };
 };
 
 export const actions: Actions = {

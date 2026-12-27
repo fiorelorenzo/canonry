@@ -32,6 +32,7 @@
 				universe={data.universe}
 				offer={data.offer}
 				preview={data.preview}
+				plot={data.plot}
 				locale={data.locale}
 			/>
 		{/key}

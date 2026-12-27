@@ -44,6 +44,7 @@ import {
 	type ImportModel,
 	type ModelSelector
 } from './gateway-driver.js';
+import { withoutPlot } from './test-driver.js';
 import { loadPlaybook } from './playbook.js';
 import { InMemorySourceReader } from './sources.js';
 import { InMemoryImageStore } from './images.js';
@@ -632,11 +633,13 @@ One document.
 		});
 		const params: RunImportJobParams = {
 			db,
-			driver: new GatewayDriver({
-				parallel: 1,
-				gateway: IDENTITY_GATEWAY,
-				models: fixedModelSelector(model)
-			}),
+			driver: withoutPlot(
+				new GatewayDriver({
+					parallel: 1,
+					gateway: IDENTITY_GATEWAY,
+					models: fixedModelSelector(model)
+				})
+			),
 			dbJobId: admission.jobId,
 			universeId,
 			sourceSystem: playbookName,
@@ -841,22 +844,24 @@ One document.
 		const firstRun = await new ImportJobRunner().run({
 			...baseParams,
 			dbJobId: firstJobId,
-			driver: new GatewayDriver({
-				parallel: 1,
-				gateway: IDENTITY_GATEWAY,
-				models: fixedModelSelector(
-					new MockLanguageModelV4({
-						provider: 'test',
-						modelId: 'test-cheap',
-						doGenerate: [
-							entityStep('a1', 'ea1', 'Aldric Wrenfield', 'doc-a'),
-							finishStep('a2'),
-							entityStep('b1', 'eb1', 'Sera Wrenfield', 'doc-b'),
-							finishStep('b2')
-						]
-					})
-				)
-			}),
+			driver: withoutPlot(
+				new GatewayDriver({
+					parallel: 1,
+					gateway: IDENTITY_GATEWAY,
+					models: fixedModelSelector(
+						new MockLanguageModelV4({
+							provider: 'test',
+							modelId: 'test-cheap',
+							doGenerate: [
+								entityStep('a1', 'ea1', 'Aldric Wrenfield', 'doc-a'),
+								finishStep('a2'),
+								entityStep('b1', 'eb1', 'Sera Wrenfield', 'doc-b'),
+								finishStep('b2')
+							]
+						})
+					)
+				})
+			),
 			sources: new InMemorySourceReader({
 				files: {
 					'notes/a.md': 'Aldric Wrenfield commands the harbour watch.',
@@ -909,11 +914,13 @@ One document.
 		const secondRun = await new ImportJobRunner().run({
 			...baseParams,
 			dbJobId: secondJobId,
-			driver: new GatewayDriver({
-				parallel: 1,
-				gateway: IDENTITY_GATEWAY,
-				models: fixedModelSelector(secondModel)
-			}),
+			driver: withoutPlot(
+				new GatewayDriver({
+					parallel: 1,
+					gateway: IDENTITY_GATEWAY,
+					models: fixedModelSelector(secondModel)
+				})
+			),
 			sources: new InMemorySourceReader({
 				files: {
 					'notes/a.md': 'Aldric Wrenfield commands the harbour watch.',

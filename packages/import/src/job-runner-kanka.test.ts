@@ -20,6 +20,7 @@ import {
 import { stripSecretsForPlayers } from '@canonry/lang';
 import type { Embedder } from '@canonry/copilot';
 import { ArchiveSourceReader } from './archive.js';
+import { withoutPlot } from './test-driver.js';
 import { GatewayDriver } from './gateway-driver.js';
 import { InMemoryImageStore } from './images.js';
 import { admitAndCreateImportJob, ImportJobRunner } from './job-runner.js';
@@ -167,11 +168,13 @@ describe('a Kanka export through the job', () => {
 		});
 		const result = await new ImportJobRunner().run({
 			db,
-			driver: new GatewayDriver({
-				parallel: 1,
-				gateway: (m) => m,
-				models: fixedModelSelector(model)
-			}),
+			driver: withoutPlot(
+				new GatewayDriver({
+					parallel: 1,
+					gateway: (m) => m,
+					models: fixedModelSelector(model)
+				})
+			),
 			dbJobId: admission.jobId,
 			universeId,
 			sourceSystem: playbookId,
@@ -599,11 +602,13 @@ describe('a Kanka export through the job', () => {
 		});
 		const result = await new ImportJobRunner().run({
 			db,
-			driver: new GatewayDriver({
-				parallel: 1,
-				gateway: (m) => m,
-				models: fixedModelSelector(model)
-			}),
+			driver: withoutPlot(
+				new GatewayDriver({
+					parallel: 1,
+					gateway: (m) => m,
+					models: fixedModelSelector(model)
+				})
+			),
 			dbJobId: admission.jobId,
 			universeId,
 			sourceSystem: 'kanka',

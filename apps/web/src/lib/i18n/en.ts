@@ -715,6 +715,24 @@ export const en: Messages = {
 			'A world reaches this page when the person who writes it reveals its entries at the table, which in Canonry is the only way anything becomes public.'
 	},
 
+	plot: {
+		mark: 'May give the plot away',
+		note: (count) =>
+			count === 1
+				? 'A sentence marked above may give the plot away. It is in the open text, so revealing the entry can show it to the players.'
+				: `${count} sentences marked above may give the plot away. They are in the open text, so revealing the entry can show them to the players.`,
+		keep: (count) => (count === 1 ? 'Keep it from players' : 'Keep them from players'),
+		show: (count) => (count === 1 ? 'Leave it in the open' : 'Leave them in the open'),
+		reveal: (count) =>
+			count === 1
+				? 'A sentence marked below may give the plot away. Read it before you tick it or reveal the whole entry.'
+				: `${count} sentences marked below may give the plot away. Read them before you tick them or reveal the whole entry.`,
+		table: (count) =>
+			count === 1
+				? 'It has a sentence that may give the plot away.'
+				: `It has ${count} sentences that may give the plot away.`,
+		see: 'Show what may give it away'
+	},
 	reveal: {
 		headTitle: (name) => `Reveal ${name}`,
 		title: (name) => `What they learn about ${name}`,
@@ -1660,6 +1678,8 @@ export const en: Messages = {
 			unknownAction: 'Unknown decision.',
 			missingRejectReason: 'That reject reason is missing.',
 			notRejected: 'This proposal is not rejected.',
+			plotNotKept:
+				'These sentences could not be kept from players here, so nothing was changed. After accepting, edit the entry.',
 			cardChanged: 'An import changed this card after you opened it. Read it again, then decide.',
 			entryMovedOn:
 				'The entry has moved on since this was drafted. Nothing was written: see what it says now.',
@@ -1756,6 +1776,10 @@ export const en: Messages = {
 				count === 1
 					? `${path} names many entries: only those it names most were looked at for what it says of them`
 					: `${count} pages name many entries, ${path} among them: only those each names most were looked at`,
+			uncheckedPages: (path, count) =>
+				count === 1
+					? `${path} could not be checked for what gives the plot away, because the check failed: read its text before you reveal it`
+					: `${count} pages could not be checked for what gives the plot away, ${path} among them, because the check failed: read their text before you reveal it`,
 			generationOff: (documents, proposals) =>
 				`Generation was switched off, so nothing more was read: ${documents} document${documents === 1 ? '' : 's'} done, ${proposals} proposal${proposals === 1 ? '' : 's'} emitted`,
 			offenderReason: {

@@ -33,6 +33,7 @@ import { and, eq, inArray, isNotNull } from 'drizzle-orm';
 import { closeDb, createDb, type Db } from './client.js';
 import { entityKindIsUnder } from './queries/entity-kinds.js';
 import { isPubliclyVisible, revealClaimLive, revealEntityLive } from './queries/players.js';
+import { plotMarks } from './queries/plot.js';
 import { entriesRevealedInPart } from './queries/reveal-choice.js';
 import { ClaimSentenceHiddenError, EntryHiddenError } from './queries/revealed.js';
 import { user } from './schema/auth.js';
@@ -79,6 +80,9 @@ export interface PublicationResult {
 	gaps: string[];
 	/** `gm_only` entries this run did not touch and could not have. */
 	withheld: string[];
+	/** LOR-2085: entries this run publishes whose text holds sentences that may give the plot
+	 * away, for whoever reads the dry run. */
+	pointed: { slug: string; sentences: string[] }[];
 }
 
 /** A plan that does not match the database, reported before anything is written. */
@@ -320,6 +324,16 @@ export async function publishWorld(
 				)
 		);
 
+	const marks = await plotMarks(
+		db,
+		world.id,
+		toReveal.map(({ slug }) => bySlug.get(slug)!.id)
+	);
+	const pointed = toReveal.flatMap(({ slug }) => {
+		const sentences = marks.get(bySlug.get(slug)!.id);
+		return sentences ? [{ slug, sentences }] : [];
+	});
+
 	let hidden = 0;
 	if (!options.dryRun) {
 		const note = options.note ?? '';
@@ -367,7 +381,8 @@ export async function publishWorld(
 		withheld: rows
 			.filter((row) => !isPubliclyVisible(row.visibility))
 			.map((row) => row.slug)
-			.sort()
+			.sort(),
+		pointed
 	};
 }
 
@@ -451,6 +466,9 @@ async function main(): Promise<void> {
 		}
 		console.log(`  left as gap pages: ${result.gaps.join(', ') || 'none'}`);
 		console.log(`  gm_only, untouched: ${result.withheld.join(', ') || 'none'}`);
+		for (const { slug, sentences } of result.pointed) {
+			console.log(`  ${slug} may give the plot away: ${sentences.join(' | ')}`);
+		}
 		console.log(
 			apply
 				? `\npublished. Read it signed out at /p/${plan.universeSlug}`

@@ -12,6 +12,7 @@ import {
 	decideProposal,
 	InlineReviewError,
 	openKeptPassages,
+	settlePlotMarks,
 	type InlineDecision
 } from '#lib/proposals/inline.ts';
 import type { ProseDiff } from './proseDiff.ts';
@@ -56,6 +57,8 @@ export interface DecisionHooks<Row> {
 	decided?: (action: InlineDecision, row: Row) => void;
 	/** The GM wrote a row's kept passages in the open: its card shows this diff now. */
 	opened?: (id: string, diff: ProseDiff) => void;
+	/** LOR-2085: the GM settled a card's marked sentences. */
+	plotSettled?: (id: string, diff: ProseDiff) => void;
 }
 
 const BARE_KEYS = (['accept', 'reject', 'undo', 'next', 'previous'] as const).map((id) =>
@@ -276,6 +279,24 @@ export class Decisions<Row extends DecisionRow> {
 			this.arrived();
 		} catch (err) {
 			this.failure = err instanceof InlineReviewError ? err.message : String(err);
+		} finally {
+			this.busy = false;
+		}
+	}
+
+	/** LOR-2085: keeps a card's marked sentences from players, or leaves them in the open. Not a
+	 * decision on the card. */
+	async settlePlot(id: string, choice: 'keep' | 'show', version: number): Promise<void> {
+		if (this.busy) return;
+		this.busy = true;
+		this.failure = null;
+		try {
+			const diff = await settlePlotMarks(this.#hooks.universeSlug(), id, choice, version);
+			this.#hooks.plotSettled?.(id, diff);
+			this.arrived();
+		} catch (err) {
+			this.failure = err instanceof InlineReviewError ? err.message : String(err);
+			if (err instanceof InlineReviewError && err.cardChanged) this.#hooks.changed?.(id);
 		} finally {
 			this.busy = false;
 		}

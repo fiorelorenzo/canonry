@@ -23,6 +23,7 @@ import {
 	RelationTypeNotOwnedError,
 	SameAsNotOfferedError,
 	openKeptPassages,
+	settlePlot,
 	universeAccessBySlug,
 	widenRelationType,
 	type Db
@@ -62,6 +63,8 @@ const ACTIONS = [
 	'readingWrong',
 	'drop',
 	'openKept',
+	'keepPlot',
+	'showPlot',
 	'sameAs'
 ] as const;
 type Action = (typeof ACTIONS)[number];
@@ -221,9 +224,22 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 			case 'drop':
 				await dropUndrafted(conn, universeId, proposalId);
 				return Response.json({ id: proposalId });
-			case 'openKept': {
-				// LOR-1979: the GM writes a kept passage in the open; the card is read again.
-				await openKeptPassages(conn, { universeId, proposalId });
+			case 'openKept':
+			case 'keepPlot':
+			case 'showPlot': {
+				// LOR-1979, LOR-2085: the GM writes a kept passage in the open, or settles the
+				// marked sentences; the card is read again.
+				if (body.action === 'openKept') await openKeptPassages(conn, { universeId, proposalId });
+				else {
+					const choice = body.action === 'keepPlot' ? 'keep' : 'show';
+					await settlePlot(conn, {
+						universeId,
+						proposalId,
+						choice,
+						// The card the GM was shown, as for an accept.
+						seenVersion: typeof body.version === 'number' ? body.version : 0
+					});
+				}
 				const card = await decisionCard(conn, universeId, proposalId, locals.locale);
 				if (card?.type !== 'change') error(404, t.proposals.errors.proposalNotFound);
 				return Response.json({ diff: card.candidate.diff });

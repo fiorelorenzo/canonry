@@ -289,6 +289,14 @@ export {
 	type EntityCreatePatchShape
 } from './queries/proposals.js';
 export {
+	cardPlot,
+	dismissedPlot,
+	PlotNotKeptError,
+	plotMarks,
+	settlePlot
+} from './queries/plot.js';
+export type { PlotSubject } from './queries/plot.js';
+export {
 	keepPatch,
 	openKeptPassages,
 	openLinks,

@@ -126,6 +126,13 @@ the sample world rendered into every import format. It also carries the end-to-e
 import and the Loremaster. Do not change a `model_config` row without re-running it, and do
 not add a provider to `KNOWN_PROVIDERS` without a measurement to point at.
 
+**Running a bench case from a worktree.** `vera env with canonry-env` leaves no `.env` where
+a worktree's bench reads it: export `AI_GATEWAY_API_KEY` from `vera secret get canonry-env`
+instead. A full-tier import of the private notebook takes over ten minutes and its `score`
+case (accept everything, two critics per labelled secret) longer still, so run it with no
+deadline shorter than an hour, and name `BENCH_DATABASE_URL` (a database ending in `_bench`)
+so that a run that dies leaves what it imported.
+
 Three traps when a change to propagation is tried with the bench. `--case` takes its cases from
 the `full` tier, so `edit` then drafts every planned entry instead of `standard`'s three, and
 those numbers do not compare with a baseline. Most of what a notebook `edit` run costs is the

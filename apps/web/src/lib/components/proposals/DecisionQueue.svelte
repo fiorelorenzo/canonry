@@ -166,6 +166,7 @@
 				cards.patch(id, (candidate) => ({ ...candidate, notAdmitted })),
 			opened: (id, diff) =>
 				cards.patch(id, (candidate) => ({ ...candidate, diff, openable: false })),
+			plotSettled: (id, diff) => cards.patch(id, (candidate) => ({ ...candidate, diff, plot: [] })),
 			decided: (action) => {
 				// The reading that was wrong rewrites what the world holds, so the list is read again.
 				if (action === 'readingWrong' || action === 'drop') void refreshAll();

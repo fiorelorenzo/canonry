@@ -46,6 +46,7 @@ import {
 	UndoNotPossibleError,
 	ProposalStaleError,
 	ProposalChangedError,
+	PlotNotKeptError,
 	cardVersion,
 	applyDraft,
 	draftBase,
@@ -64,7 +65,8 @@ import {
 	type ImportJobRow,
 	type AcceptProposalInput,
 	type RejectProposalInput,
-	type RelationTypeVocabPatch
+	type RelationTypeVocabPatch,
+	cardPlot
 } from '@canonry/db';
 import {
 	entity,
@@ -641,6 +643,7 @@ export function movedOnRefusal(
 } | null {
 	const t = messages(locale).proposals.errors;
 	if (err instanceof ProposalChangedError) return { error: t.cardChanged, cardChanged: true };
+	if (err instanceof PlotNotKeptError) return { error: t.plotNotKept };
 	if (err instanceof ProposalStaleError) {
 		return { error: t.entryMovedOn, movedOn: { currentText: err.currentText } };
 	}
@@ -736,6 +739,8 @@ export interface DiffCandidate {
 	diff: ProseDiff;
 	/** Sentences the draft keeps under the entry's secrets can be written in the open (LOR-1979). */
 	openable: boolean;
+	/** LOR-2085: sentences of the draft that may give the plot away, in the open text. */
+	plot: string[];
 	evidenceViews: EvidenceView[];
 	evidenceCaveat: EvidenceCaveat | null;
 	relationVocab: DiffCandidateRelationVocab | null;
@@ -915,6 +920,7 @@ export function enrichCandidate(candidate: ProposalCandidate): DiffCandidate {
 		relationKey: candidate.relationType?.key ?? null,
 		diff,
 		openable: ((p.patch as { kept?: unknown[] } | null)?.kept?.length ?? 0) > 0,
+		plot: cardPlot(p.patch),
 		evidenceViews: views,
 		evidenceCaveat: caveat,
 		relationVocab,

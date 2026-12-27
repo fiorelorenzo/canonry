@@ -718,6 +718,24 @@ export const it: Messages = {
 			'Un mondo arriva su questa pagina quando chi lo scrive rivela le sue voci al tavolo, che in Canonry \u00e8 l\u2019unico modo in cui qualcosa diventa pubblico.'
 	},
 
+	plot: {
+		mark: 'Potrebbe svelare la trama',
+		note: (count) =>
+			count === 1
+				? 'Una frase segnata qui sopra potrebbe svelare la trama. È nel testo aperto, quindi rivelare la voce può mostrarla ai giocatori.'
+				: `${count} frasi segnate qui sopra potrebbero svelare la trama. Sono nel testo aperto, quindi rivelare la voce può mostrarle ai giocatori.`,
+		keep: (count) => (count === 1 ? 'Nascondila ai giocatori' : 'Nascondile ai giocatori'),
+		show: (count) => (count === 1 ? 'Lasciala nel testo aperto' : 'Lasciale nel testo aperto'),
+		reveal: (count) =>
+			count === 1
+				? 'Una frase segnata qui sotto potrebbe svelare la trama. Leggila prima di spuntarla o di rivelare tutta la voce.'
+				: `${count} frasi segnate qui sotto potrebbero svelare la trama. Leggile prima di spuntarle o di rivelare tutta la voce.`,
+		table: (count) =>
+			count === 1
+				? 'Ha una frase che potrebbe svelare la trama.'
+				: `Ha ${count} frasi che potrebbero svelare la trama.`,
+		see: 'Mostra cosa potrebbe svelarla'
+	},
 	reveal: {
 		headTitle: (name) => `Rivela ${name}`,
 		title: (name) => `Cosa scoprono di ${name}`,
@@ -1709,6 +1727,8 @@ export const it: Messages = {
 			unknownAction: 'Decisione non riconosciuta.',
 			missingRejectReason: 'Manca il motivo del rifiuto.',
 			notRejected: 'Questa proposta non è stata rifiutata.',
+			plotNotKept:
+				'Qui non è stato possibile nascondere queste frasi ai giocatori, quindi non è cambiato nulla. Dopo aver accettato, modifica la voce.',
 			cardChanged:
 				'Un’importazione ha cambiato questa scheda dopo che l’hai aperta. Rileggila, poi decidi.',
 			entryMovedOn:
@@ -1808,6 +1828,10 @@ export const it: Messages = {
 				count === 1
 					? `${path} nomina molte voci: di ciò che ne dice sono state guardate solo quelle che nomina di più`
 					: `${count} pagine nominano molte voci, tra cui ${path}: sono state guardate solo quelle che ciascuna nomina di più`,
+			uncheckedPages: (path, count) =>
+				count === 1
+					? `${path} non è stata controllata per ciò che svela la trama, perché il controllo è fallito: leggine il testo prima di rivelarlo`
+					: `${count} pagine non sono state controllate per ciò che svela la trama, tra cui ${path}, perché il controllo è fallito: leggine il testo prima di rivelarlo`,
 			generationOff: (documents, proposals) =>
 				`La generazione è stata disattivata, quindi non è stato letto altro: ${documents} ${documents === 1 ? 'documento concluso' : 'documenti conclusi'}, ${proposals} ${proposals === 1 ? 'proposta generata' : 'proposte generate'}`,
 			offenderReason: {

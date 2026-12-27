@@ -178,6 +178,10 @@
 						: undefined}
 					onWidenAndAccept={decides ? () => void decisions.decide('widenAndAccept') : undefined}
 					onOpenKept={decides ? () => void decisions.openKept(card.candidate.id) : undefined}
+					onSettlePlot={decides
+						? (choice) =>
+								void decisions.settlePlot(card.candidate.id, choice, card.candidate.version ?? 0)
+						: undefined}
 					onlyYou={decisions.onlyYou.has(row.id)}
 					onOnlyYou={decides
 						? (value) => (value ? decisions.onlyYou.add(row.id) : decisions.onlyYou.delete(row.id))

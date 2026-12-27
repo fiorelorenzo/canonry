@@ -810,6 +810,16 @@ export interface Messages {
 	};
 
 	/** LOR-1601: choosing what players learn of one entry, and what they already know of it. */
+	/** LOR-2085: sentences an import pointed at as giving the plot away. */
+	plot: {
+		mark: string;
+		note: (count: number) => string;
+		keep: (count: number) => string;
+		show: (count: number) => string;
+		reveal: (count: number) => string;
+		table: (count: number) => string;
+		see: string;
+	};
 	reveal: {
 		headTitle: (name: string) => string;
 		title: (name: string) => string;
@@ -1814,6 +1824,8 @@ export interface Messages {
 			unknownAction: string;
 			missingRejectReason: string;
 			notRejected: string;
+			/** LOR-2085: a keep that would have left a sentence readable. */
+			plotNotKept: string;
 			/** LOR-1231: accepting a predicate the world has moved under since it was proposed.
 			 * Nothing was written in either case. */
 			predicateInvalid: string;
@@ -1897,6 +1909,7 @@ export interface Messages {
 			readSince: (path: string, count: number) => string;
 			passedOver: (path: string, count: number) => string;
 			crowdedPages: (path: string, count: number) => string;
+			uncheckedPages: (path: string, count: number) => string;
 			offenderReason: Record<
 				Exclude<OutcomeNoteOffenderReason, 'model_call_failed' | 'loop_guard' | 'other'>,
 				string

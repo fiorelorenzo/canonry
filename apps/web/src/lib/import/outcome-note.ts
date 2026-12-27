@@ -121,6 +121,9 @@ export function renderOutcomeNote(locale: Locale, raw: string): string | null {
 	if (parsed.crowdedPages) {
 		suffixes.push(t.crowdedPages(parsed.crowdedPages.path, parsed.crowdedPages.count));
 	}
+	if (parsed.uncheckedPages) {
+		suffixes.push(t.uncheckedPages(parsed.uncheckedPages.path, parsed.uncheckedPages.count));
+	}
 	if (parsed.readSince) {
 		suffixes.push(t.readSince(parsed.readSince.path, parsed.readSince.count));
 	}
