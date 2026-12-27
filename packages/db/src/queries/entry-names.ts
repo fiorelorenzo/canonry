@@ -22,7 +22,7 @@ export const nameKeySql = (text: SQL | AnyColumn): SQL =>
 	sql`lower(btrim(regexp_replace(replace(${text}, '’', ''''), '\\s+', ' ', 'g')))`;
 
 /** `bareNameKey` as SQL. */
-const bareKeyOf = (text: SQL | AnyColumn): SQL =>
+export const bareKeyOf = (text: SQL | AnyColumn): SQL =>
 	sql`regexp_replace(${nameKeySql(text)}, '^((the|a|an|il|lo|la|i|gli|le|un|uno|una) |(l|un)'')', '')`;
 
 export const textList = (values: readonly string[]): SQL =>

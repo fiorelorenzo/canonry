@@ -277,6 +277,28 @@ const REFRESHED: Record<Locale, string> = {
 	it: 'Un’importazione successiva ha aggiornato questa scheda.'
 };
 
+/** An other name the card would have had, left off as another entry's (LOR-2078). In the past
+ * tense: the other entry may have been renamed or deleted since. */
+const LEFT_OFF: Record<Locale, (alias: string, name: string) => string> = {
+	en: (alias, name) =>
+		`"${alias}" was not added as another name: another entry was called "${name}".`,
+	it: (alias, name) =>
+		`"${alias}" non è stato aggiunto come altro nome: un’altra voce si chiamava "${name}".`
+};
+
+/** What a GM is told when accepting a card is what left a name off: the card they read had it.
+ * Null when the accept left off nothing the card had not said already. */
+export function leftOffNotice(before: unknown, after: unknown, locale: Locale): string | null {
+	const said = (evidence: unknown) =>
+		(evidence as { leftOffAliases?: { alias: string; name: string }[] } | null)?.leftOffAliases ??
+		[];
+	const known = new Set(said(before).map((one) => one.alias));
+	const lines = said(after)
+		.filter((one) => !known.has(one.alias))
+		.map(({ alias, name }) => LEFT_OFF[locale](alias, name));
+	return lines.length > 0 ? lines.join(' ') : null;
+}
+
 /** What another page adds to a card, in its own words (LOR-2011). */
 function additionLine(path: string, sentences: string[], locale: Locale): string {
 	const said = sentences.join(' ');
@@ -285,17 +307,19 @@ function additionLine(path: string, sentences: string[], locale: Locale): string
 
 /** The reason of an import proposal in the reader's language, or null for any other proposal. */
 export function importRationaleOf(evidence: unknown, locale: Locale): string | null {
-	const { reason, sourceRef, refreshed, additions } = (evidence ?? {}) as {
+	const { reason, sourceRef, refreshed, additions, leftOffAliases } = (evidence ?? {}) as {
 		reason?: ImportReason;
 		sourceRef?: { path?: unknown };
 		refreshed?: boolean;
 		additions?: { path: string; sentences: string[] }[];
+		leftOffAliases?: { alias: string; name: string }[];
 	};
 	if (!reason || typeof sourceRef?.path !== 'string') return null;
 	const said = importRationale(reason, sourceRef.path, locale);
 	return [
 		said,
 		...(refreshed ? [REFRESHED[locale]] : []),
+		...(leftOffAliases ?? []).map(({ alias, name }) => LEFT_OFF[locale](alias, name)),
 		...(additions ?? []).map(({ path, sentences }) => additionLine(path, sentences, locale))
 	].join(' ');
 }

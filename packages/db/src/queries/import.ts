@@ -30,6 +30,7 @@ import {
 import {
 	aliasKey,
 	aliasTexts,
+	bareNameKey,
 	normalizeRelationLabel,
 	splitSecretBlocks,
 	sentenceKey,
@@ -75,6 +76,14 @@ import {
 	type ProposalRow,
 	type Queryable
 } from './proposals.js';
+import { bareKeyOf } from './entry-names.js';
+import {
+	NAME_TAKEN,
+	rawAliasesOf,
+	textOfAlias,
+	withLeftOff,
+	type LeftOffAlias
+} from './taken-names.js';
 
 export type ImportJobRow = typeof importJob.$inferSelect;
 export type EntitySourceRefRow = typeof entitySourceRef.$inferSelect;
@@ -1081,13 +1090,6 @@ export async function entitiesByAliasIdentity(
 	return found;
 }
 
-/** A pending create's aliases exactly as its patch wrote them (strings, or `{ text, language }`),
- * so a fold appends to the wire form that is already there instead of rewriting it. */
-function rawAliasesOf(patch: unknown): unknown[] {
-	const aliases = (patch as { aliases?: unknown } | null)?.aliases;
-	return Array.isArray(aliases) ? aliases : [];
-}
-
 /** A card an import of this world filed for a new entry and the GM has not accepted: still
  * waiting, or turned down (LOR-2006). */
 export interface ImportCard {
@@ -1174,6 +1176,120 @@ export async function importCards(
 		.map((row) => ({ ...row, aliases: aliasTexts(row.aliases) }));
 }
 
+/** Whether an update whose entry lost another entry's name has nothing left to add: the name
+ * was all that was new to it. */
+function addsNothing(patch: unknown, aliases: readonly unknown[]): boolean {
+	const { after, name, beforeName, beforeAliases } = patch as {
+		after?: string;
+		name?: string;
+		beforeName?: string;
+		beforeAliases?: string[];
+	};
+	const before = new Set((beforeAliases ?? []).map(aliasKey));
+	return (
+		after === undefined &&
+		name === beforeName &&
+		aliases.every((one) => before.has(aliasKey(textOfAlias(one))))
+	);
+}
+
+/**
+ * LOR-2078: takes off every waiting import card the other names that are another entry's: an
+ * entry of the world, or a new one an import has waiting. Run with what a document writes, under
+ * the world's import lock, so it does not matter which of the two arrived first. What a card was
+ * already pruned of (`evidence.prunedAliases`) is said on it once the other entry is there.
+ */
+export async function leaveOffTakenNames(db: Queryable, universeId: string): Promise<void> {
+	const alias = sql`case jsonb_typeof(a) when 'string' then a #>> '{}' else a ->> 'text' end`;
+	const found = await db.execute<{ id: string; alias: string; name: string }>(sql`
+		with card as (
+			select ${proposal.id} as id, ${proposal.patch} as patch, ${proposal.evidence} as evidence,
+				${proposal.targetEntityId} as entity_id
+			from ${proposal}
+			where ${proposal.universeId} = ${universeId} and ${proposal.trigger} = 'import'
+				and ${proposal.outcome} = 'pending'
+				and ${proposal.kind} in ('create', 'draft_entity', 'update')
+		), named as (
+			select ${entity.id} as holder, ${entity.name} as name, ${bareKeyOf(entity.name)} as key
+			from ${entity} where ${entity.universeId} = ${universeId}
+			union all
+			select coalesce(entity_id, id), patch ->> 'name', ${bareKeyOf(sql`patch ->> 'name'`)}
+			from card where patch ->> 'name' is distinct from patch ->> 'beforeName'
+		)
+		select card.id, ${alias} as alias, named.name
+		from card
+		cross join lateral jsonb_array_elements(
+			coalesce(card.patch -> 'aliases', '[]') || coalesce(card.evidence -> 'prunedAliases', '[]')
+		) as listed(a)
+		join named on named.key = ${bareKeyOf(alias)}
+			and named.holder <> coalesce(card.entity_id, card.id)
+		where named.key <> ${bareKeyOf(sql`card.patch ->> 'name'`)}
+			and not exists (
+				select 1 from ${entity}, jsonb_array_elements(${entity.aliases}) as held(b)
+				where ${entity.id} = card.entity_id
+					and ${bareKeyOf(sql`held.b ->> 'text'`)} = named.key
+			)
+		order by card.id, named.name
+	`);
+	const byCard = new Map<string, LeftOffAlias[]>();
+	for (const { id, alias, name } of found) {
+		byCard.set(id, [...(byCard.get(id) ?? []), { alias, name }]);
+	}
+	if (byCard.size === 0) return;
+	// Every card first, in one order, and the plans after: an accept holds its card and then
+	// asks for its plan.
+	const cards = await db
+		.select()
+		.from(proposal)
+		.where(inArray(proposal.id, [...byCard.keys()]))
+		.orderBy(proposal.id)
+		.for('update');
+	const withdrawn: string[] = [];
+	for (const row of cards) {
+		if (row.outcome !== 'pending') continue;
+		const aliases = rawAliasesOf(row.patch);
+		const taken = byCard.get(row.id)!.map((one) => {
+			const held = aliases.find(
+				(alias) => bareNameKey(textOfAlias(alias)) === bareNameKey(one.alias)
+			);
+			const language = (held as { language?: string } | undefined)?.language;
+			return language ? { ...one, language } : one;
+		});
+		const keys = new Set(taken.map((one) => bareNameKey(one.alias)));
+		const kept = aliases.filter((one) => !keys.has(bareNameKey(textOfAlias(one))));
+		const evidence = row.evidence as Record<string, unknown>;
+		const leftOffAliases = withLeftOff(evidence, taken);
+		const dropped = kept.length < aliases.length;
+		if (!dropped && isDeepStrictEqual(leftOffAliases, evidence.leftOffAliases)) continue;
+		const empty = dropped && row.kind === 'update' && addsNothing(row.patch, kept);
+		await db
+			.update(proposal)
+			.set({
+				...(dropped ? { patch: { ...(row.patch as Record<string, unknown>), aliases: kept } } : {}),
+				evidence: { ...evidence, leftOffAliases, version: cardVersion(evidence) + 1 },
+				...(empty
+					? { outcome: 'superseded' as const, rejectReason: NAME_TAKEN, decidedAt: new Date() }
+					: {})
+			})
+			.where(eq(proposal.id, row.id));
+		if (empty && row.planId) withdrawn.push(row.planId);
+	}
+	for (const planId of withdrawn) await shiftPlanEstimate(db, planId, -1);
+}
+
+/** The left-off names, each marked by whether the card's page, as just read, still `says` it
+ * where the card may. */
+function asStated(
+	leftOff: LeftOffAlias[],
+	says: readonly unknown[],
+	hides: (name: string) => boolean
+): LeftOffAlias[] {
+	const stated = new Set(says.map((one) => bareNameKey(textOfAlias(one))));
+	return leftOff.map(({ unstated: _, ...one }) =>
+		stated.has(bareNameKey(one.alias)) && !hides(one.alias) ? one : { ...one, unstated: true }
+	);
+}
+
 /** `body` without the open sentences `next` now holds only where players do not read. */
 function withoutNowHidden(body: string, next: string): string {
 	const hidden = new Set(
@@ -1239,25 +1355,35 @@ export async function refreshImportCard(db: Db, input: RefreshImportCardInput): 
 		const gmOnly =
 			input.patch.visibility === 'gm_only' ||
 			(patch.visibility === 'gm_only' && stripSecretsForPlayers(added ?? patch.body).trim() !== '');
-		const textOf = (alias: unknown) =>
-			typeof alias === 'string' ? alias : (alias as { text: string }).text;
 		const oldAliases = rawAliasesOf(existing.patch);
 		const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 		// A name the card already knew it by is no rename.
 		const renamed =
 			input.ownsEntry &&
 			!sameName(input.patch.name, patch.name) &&
-			!oldAliases.some((alias) => sameName(textOf(alias), input.patch.name));
+			!oldAliases.some((alias) => sameName(textOfAlias(alias), input.patch.name));
 		const name = renamed ? input.patch.name : patch.name;
 		const names: unknown[] = [];
+		// What was left off as another entry's name stays off (LOR-2078).
+		const leftOffAliases = asStated(
+			withLeftOff(before, []),
+			[
+				input.patch.name,
+				...input.patch.aliases,
+				...rawAliasesOf({ aliases: input.evidence.prunedAliases })
+			],
+			(name) => !gmOnly && input.hides(name)
+		);
+		const off = new Set(leftOffAliases.map((one) => bareNameKey(one.alias)));
 		const known = new Set([name.toLowerCase()]);
 		for (const alias of [
 			...oldAliases,
 			...input.patch.aliases,
 			renamed ? patch.name : input.patch.name
 		]) {
-			const text = textOf(alias);
-			if (known.has(text.toLowerCase()) || (!gmOnly && input.hides(text))) continue;
+			const text = textOfAlias(alias);
+			if (known.has(text.toLowerCase()) || off.has(bareNameKey(text))) continue;
+			if (!gmOnly && input.hides(text)) continue;
 			known.add(text.toLowerCase());
 			names.push(alias);
 		}
@@ -1294,6 +1420,7 @@ export async function refreshImportCard(db: Db, input: RefreshImportCardInput): 
 					ambiguousCandidateIds: before.ambiguousCandidateIds,
 					foldedSources: before.foldedSources,
 					...(hiddenAliases.length > 0 ? { hiddenAliases } : {}),
+					...(leftOffAliases.length > 0 ? { leftOffAliases } : {}),
 					...(changed || before.refreshed ? { refreshed: true } : {}),
 					version: cardVersion(before) + (changed ? 1 : 0)
 				}
@@ -1381,6 +1508,34 @@ export async function refreshImportUpdate(
 			return true;
 		}
 		const before = existing.evidence as { refreshed?: boolean };
+		// What was left off as another entry's name stays off (LOR-2078), unless the entry has it
+		// by now: a name the GM typed is never taken from it.
+		const had = new Set(
+			((next.patch as { beforeAliases?: string[] }).beforeAliases ?? []).map(bareNameKey)
+		);
+		const kept = withLeftOff(existing.evidence, []).filter(
+			(one) => !had.has(bareNameKey(one.alias))
+		);
+		// Only a page read again says anything new; what a hidden passage says is in neither list.
+		const leftOffAliases = rewrite
+			? asStated(
+					kept,
+					[
+						...rawAliasesOf(rewrite.patch),
+						...rawAliasesOf({ aliases: rewrite.evidence.prunedAliases })
+					],
+					() => false
+				)
+			: kept;
+		let empty = false;
+		if (leftOffAliases.length > 0) {
+			const off = new Set(leftOffAliases.map((one) => bareNameKey(one.alias)));
+			const aliases = rawAliasesOf(next.patch).filter(
+				(one) => !off.has(bareNameKey(textOfAlias(one)))
+			);
+			empty = addsNothing(next.patch, aliases);
+			next = { ...next, patch: { ...(next.patch as Record<string, unknown>), aliases } };
+		}
 		const changed = !isDeepStrictEqual(existing.patch, next.patch);
 		await tx
 			.update(proposal)
@@ -1389,11 +1544,16 @@ export async function refreshImportUpdate(
 				rationale: next.rationale,
 				evidence: {
 					...next.evidence,
+					...(leftOffAliases.length > 0 ? { leftOffAliases } : {}),
 					...(changed || before.refreshed ? { refreshed: true } : {}),
 					version: cardVersion(before) + (changed ? 1 : 0)
-				}
+				},
+				...(empty
+					? { outcome: 'superseded' as const, rejectReason: NAME_TAKEN, decidedAt: new Date() }
+					: {})
 			})
 			.where(eq(proposal.id, proposalId));
+		if (empty && existing.planId) await shiftPlanEstimate(tx, existing.planId, -1);
 		return true;
 	});
 }
@@ -1698,6 +1858,12 @@ export async function foldEntitySightingIntoPendingProposal(
 			...newlyHidden
 		];
 		const hidden = marked.length > 0 ? { hiddenAliases: marked } : {};
+		// A name the card gets after all, the GM having said two cards are one, is not left off.
+		const given = new Set(additions.map(bareNameKey));
+		const stillOff = withLeftOff(evidenceBase, []).filter(
+			(one) => !given.has(bareNameKey(one.alias))
+		);
+		const leftOff = evidenceBase.leftOffAliases ? { leftOffAliases: stillOff } : {};
 		const noted =
 			added.length > 0 || base !== patch.body
 				? [base, ...added].filter(Boolean).join('\n\n')
@@ -1742,6 +1908,7 @@ export async function foldEntitySightingIntoPendingProposal(
 								// What the card says of it, now of the entry's own file.
 								reason: evidenceBase.reason,
 								...hidden,
+								...leftOff,
 								// The file that first named it keeps its own source record.
 								foldedSources: [
 									...otherSources,
@@ -1762,9 +1929,13 @@ export async function foldEntitySightingIntoPendingProposal(
 											...(noted !== null ? { body: noted } : {})
 										}
 									: existing.patch,
-							evidence: alreadyRecorded
-								? { ...evidenceBase, ...hidden, ...marks }
-								: { ...evidenceBase, ...hidden, ...marks, foldedSources: sources }
+							evidence: {
+								...evidenceBase,
+								...hidden,
+								...leftOff,
+								...marks,
+								...(alreadyRecorded ? {} : { foldedSources: sources })
+							}
 						}
 			)
 			.where(eq(proposal.id, existing.id));

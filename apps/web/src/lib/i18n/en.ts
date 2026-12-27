@@ -1538,6 +1538,7 @@ export const en: Messages = {
 			waitingOnEntries: (names) => `Accept ${names} first, then this link can be accepted`,
 			supersededEndpoint: 'Dropped: an entry this link needs was rejected',
 			supersededSource: 'Withdrawn: the page no longer says it',
+			supersededName: 'Withdrawn: another entry’s name',
 			sameAs: {
 				question: 'Is it the same as this?',
 				source: (path) => (path ? `Also in this import, from "${path}"` : 'Already in your world'),

@@ -264,7 +264,8 @@ describe('LOR-2002: one thing under two names in one import', () => {
 		]);
 		const cards = await cardsOf(at.universeId);
 		const first = cards.find((card) => card.name === 'The Gilded Rat')!;
-		expect(first.aliases).toEqual(['Il Ratto Dorato']);
+		// The name is the other card's while there are two of them (LOR-2078).
+		expect(first.aliases).toEqual([]);
 		expect(cards.find((card) => card.name === 'Il Ratto Dorato')!.evidence).toMatchObject({
 			ambiguousCandidateIds: [first.id]
 		});

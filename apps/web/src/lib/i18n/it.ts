@@ -1573,6 +1573,7 @@ export const it: Messages = {
 				`Accetta prima ${names}, poi questo collegamento potrà essere accettato`,
 			supersededEndpoint: 'Scartato: una voce necessaria a questo collegamento è stata rifiutata',
 			supersededSource: 'Ritirato: la pagina non lo dice più',
+			supersededName: 'Ritirato: nome di un’altra voce',
 			sameAs: {
 				question: 'È la stessa voce?',
 				source: (path) =>

@@ -85,7 +85,8 @@ export async function fetchCard(
 	return (await response.json()) as DecisionCardData;
 }
 
-/** Answers with what became of the proposal, where the server says. */
+/** Answers with what became of the proposal, where the server says, and with what an accept did
+ * not write that the card had (LOR-2078). */
 export async function decideProposal(
 	universeSlug: string,
 	proposalId: string,
@@ -97,9 +98,9 @@ export async function decideProposal(
 		sameAsId?: string;
 		version?: number;
 	} = {}
-): Promise<{ outcome?: string }> {
+): Promise<{ outcome?: string; notice?: string }> {
 	const response = await post(universeSlug, proposalId, action, extra);
-	return (await response.json()) as { outcome?: string };
+	return (await response.json()) as { outcome?: string; notice?: string };
 }
 
 async function post(
