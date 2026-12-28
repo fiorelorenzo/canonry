@@ -1838,6 +1838,14 @@ export const it: Messages = {
 				count === 1
 					? `${path} non è stata controllata per ciò che svela la trama, perché il controllo è fallito: leggine il testo prima di rivelarlo`
 					: `${count} pagine non sono state controllate per ciò che svela la trama, tra cui ${path}, perché il controllo è fallito: leggine il testo prima di rivelarlo`,
+			uncarried: (path, count) =>
+				count === 1
+					? `alcuni passaggi di ${path} non sono stati trovati su nessuna scheda`
+					: `alcuni passaggi di ${count} pagine non sono stati trovati su nessuna scheda, tra cui ${path}`,
+			unlisted: (path, count) =>
+				count === 1
+					? `i passaggi di ${path} non sono stati confrontati con le schede: leggi la pagina per intero`
+					: `i passaggi di ${count} pagine non sono stati confrontati con le schede, tra cui ${path}: leggile per intero`,
 			generationOff: (documents, proposals) =>
 				`La generazione è stata disattivata, quindi non è stato letto altro: ${documents} ${documents === 1 ? 'documento concluso' : 'documenti conclusi'}, ${proposals} ${proposals === 1 ? 'proposta generata' : 'proposte generate'}`,
 			offenderReason: {
@@ -2175,6 +2183,18 @@ export const it: Messages = {
 					count === 1
 						? '1 documento non è stato letto, perché la generazione è disattivata.'
 						: `${count} documenti non sono stati letti, perché la generazione è disattivata.`
+			},
+			uncarried: {
+				heading: 'Passaggi non trovati sulle schede',
+				explanation:
+					'Questi passaggi non sono stati trovati su nessuna scheda creata o abbinata da questo import, anche se una scheda potrebbe dirli con altre parole. Leggili e scrivi ciò che ti serve. Potrebbero mancarne altri.',
+				count: (count) => (count === 1 ? '1 passaggio' : `${count} passaggi`),
+				more: (count) =>
+					count === 1
+						? 'Un altro di questa pagina non è mostrato.'
+						: `Altri ${count} di questa pagina non sono mostrati.`,
+				gmOnly: 'Nascosto ai giocatori',
+				entries: 'Voci abbinate a questa pagina:'
 			},
 			errors: {
 				generationOff:

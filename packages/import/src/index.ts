@@ -270,6 +270,7 @@ export {
 	ImportQuotaExceededError,
 	importJobMatches,
 	importJobRulesPages,
+	importJobLeftPassages,
 	importJobWorkLeft,
 	type ImportMatchOutcome,
 	type ImportNoteMatch,

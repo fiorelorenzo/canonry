@@ -590,6 +590,7 @@ export {
 	candidateEntitiesForMatching,
 	pendingImportCards,
 	importCards,
+	proposalPatches,
 	type ImportCard,
 	refreshImportCard,
 	type RefreshImportCardInput,

@@ -123,6 +123,25 @@ closing tag is quadratic on unclosed tags: use `markup.ts`. In the built app the
 with `pdfjs-dist` left outside it: bundled into the server, pdf.js looks for its worker beside
 the chunk, finds none and reads no PDF, which only the image boot's upload shows.
 
+**Code that reads an uploaded file runs on the web process's one thread, so it takes time in
+proportion to the file (LOR-2093).** A regular expression may not have two neighbours that can
+take the same characters (`\s*\|?\s*`, `[a-z0-9]+[^<>]*`), nor a class that runs past the
+character its match could start again at (`\[[^\]]*\]` over `[[[[`), and a string that grows
+line by line is not tested again per line. `String.prototype.normalize` is quadratic on a run of
+combining marks (6 s at 100 KB): pass it `boundedMarks(text)` from `@canonry/lang`.
+`coverage-hostile.test.ts` is how to measure it: repeated characters alone and in pairs, and one
+opener followed by a long run. Breaking such a guard to see its test fail makes that test run for
+minutes, so whatever drives the mutation counts its own timeout as the failure and restores the
+file. To print from a passing test (a measurement over a private corpus), add
+`--disableConsoleIntercept`.
+
+**`InMemorySourceReader` never closes, and the real upload reader does (LOR-2093).**
+`cancelImportRun` closes it, so anything the runner reads after a GM's cancel throws
+`UploadReaderClosedError`, which `startImportRun` swallows: a write that passes its test on the
+in-memory reader is lost, and its page charged, in the product. Test a path that runs after a stop
+with `openUploadReader` (`job-runner-stopped.test.ts`), and remember that `readAhead` delivers a
+document's events late and its `usage` first.
+
 **Which model runs which purpose is measured, not chosen.** `docs/models.md` records the
 decision for `cheap`, `premium`, `multimodal` and `embedding`, with the numbers behind each
 one and the cost of the alternative that was not taken. `packages/bench` is the harness that

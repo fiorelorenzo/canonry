@@ -242,6 +242,18 @@ import {
 	updatePatchAddsNothing
 } from './proposal-guards.js';
 import type { OutcomeNoteLossy, OutcomeNoteOffender, OutcomeNotePayload } from './outcome-note.js';
+import { passagesOf, type Passage } from './coverage.js';
+import {
+	checkedDocument,
+	leftAcrossJob,
+	leftDocument,
+	leftOfDocument,
+	patchText,
+	type CheckedDocument,
+	type DocumentCards,
+	type LeftDocument,
+	type LeftPassage
+} from './left-out.js';
 
 // ---------------------------------------------------------------------------
 // Estimate (issue #30: "an estimate before the run covering size, time and cost").
@@ -621,6 +633,10 @@ interface CheckpointDocument {
 	rules?: { did: KeptRulesPage | 'left'; title: string; path: string; id?: string };
 	/** LOR-2091: not read, generation being off. */
 	unread?: true;
+	/** LOR-2093: the passages of this document that no card carries. */
+	left?: LeftDocument;
+	/** LOR-2093: the document was not checked for them (`passagesOf`). */
+	unlisted?: true;
 }
 
 /** Who reads an import's documents: a model, or a parser with no model (B199). */
@@ -698,6 +714,27 @@ export function importJobRulesPages(checkpoint: unknown): {
 	}
 	report.unread = documents.filter((document) => document.unread).length;
 	return report;
+}
+
+/** LOR-2093: the documents of a job with passages no card carries, in the job's order: a path only
+ * where another listed document has its title, and the entries the document matched. */
+export function importJobLeftPassages(
+	checkpoint: unknown
+): { title: string; path?: string; passages: LeftPassage[]; more: number; entryIds: string[] }[] {
+	const listed = Object.entries(readCheckpoint(checkpoint).documents)
+		.flatMap(([id, { left, matched }]) =>
+			left ? [{ id, left, entryIds: (matched ?? []).map((match) => match.entityId) }] : []
+		)
+		.sort((a, b) => a.id.localeCompare(b.id, 'en', { numeric: true }));
+	const titles = new Map<string, number>();
+	for (const { left } of listed) titles.set(left.title, (titles.get(left.title) ?? 0) + 1);
+	return listed.map(({ left, entryIds }) => ({
+		title: left.title,
+		...(titles.get(left.title)! > 1 ? { path: left.path } : {}),
+		passages: left.passages,
+		more: left.more,
+		entryIds
+	}));
 }
 
 /** The notes of a job that turned out to be entries the world already had, by path. A note that
@@ -907,6 +944,8 @@ type OutcomeNoteSuffixes = Pick<
 	| 'readSince'
 	| 'passedOver'
 	| 'uncheckedPages'
+	| 'uncarried'
+	| 'unlisted'
 >;
 
 /** Something a document holds that a parser did not propose (`left_out`), a page not wholly
@@ -914,7 +953,16 @@ type OutcomeNoteSuffixes = Pick<
  * or a document not read: a later import had (`read_since`), or it does not fit the plan
  * (`passed_over`). */
 interface LeftOut {
-	reason: 'embed' | 'too_long' | 'cut' | 'crowded' | 'read_since' | 'passed_over' | 'unchecked';
+	reason:
+		| 'embed'
+		| 'too_long'
+		| 'cut'
+		| 'crowded'
+		| 'read_since'
+		| 'passed_over'
+		| 'unchecked'
+		| 'uncarried'
+		| 'unlisted';
 	path: string;
 }
 
@@ -927,7 +975,9 @@ function leftOutSuffixes(leftOut: LeftOut[]): OutcomeNoteSuffixes {
 		crowded: 'crowdedPages',
 		read_since: 'readSince',
 		passed_over: 'passedOver',
-		unchecked: 'uncheckedPages'
+		unchecked: 'uncheckedPages',
+		uncarried: 'uncarried',
+		unlisted: 'unlisted'
 	} as const;
 	for (const { reason, path } of leftOut) {
 		const found = suffixes[keys[reason]];
@@ -1364,7 +1414,7 @@ export class ImportJobRunner {
 		let timedOut = false;
 		const timeoutHandle = setTimeout(() => {
 			timedOut = true;
-			params.driver.cancel(params.dbJobId);
+			params.driver.cancel(params.dbJobId, 'out_of_time');
 		}, params.timeoutMs);
 		/** LOR-1695: the documents a call of ran on the GM's key, and those one ran on ours. */
 		const ownKeyDocuments = new Set<string>();
@@ -1373,6 +1423,8 @@ export class ImportJobRunner {
 		const unbilled = new Set<string>();
 		/** The pages of each PDF a model has looked at. */
 		const looked = new Map<string, Set<number>>();
+		/** LOR-2093: the documents written in this run, with what no card of theirs carries. */
+		const leftOfRun = new Map<string, { checked: CheckedDocument; left: Passage[] }>();
 		const chargeDocument = async (conn: Db, documentId: string): Promise<void> => {
 			if (!userId) return;
 			// A scanned page nobody looked at was not read: a document stopped at its step ceiling
@@ -1456,6 +1508,7 @@ export class ImportJobRunner {
 						unbilled,
 						unpaid,
 						looked,
+						leftOfRun,
 						platformPays,
 						timedOut: () => timedOut,
 						contentHashByDocument,
@@ -1521,6 +1574,40 @@ export class ImportJobRunner {
 				);
 			};
 			await runForAccount(db, params.userId, new Set(), readDocuments, calls);
+			// What one document left out another's card may say: asked once all are written.
+			const read = [...leftOfRun.entries()];
+			const left = await leftAcrossJob(
+				db,
+				params.dbJobId,
+				read.map(([, document]) => document)
+			);
+			let relisted = false;
+			for (const [index, [documentId, { checked }]] of read.entries()) {
+				const recorded = checkpoint.documents[documentId];
+				if (!recorded) continue;
+				relisted ||= left[index]!.length !== read[index]![1].left.length;
+				const kept = leftDocument(checked, left[index]!);
+				if (kept) recorded.left = kept;
+				else delete recorded.left;
+			}
+			if (relisted) {
+				await updateImportJobCheckpoint(db, params.dbJobId, {
+					checkpoint,
+					spentCreditsDelta: 0,
+					inputTokensDelta: 0,
+					outputTokensDelta: 0,
+					...(leaseHolder ? { leaseHolder } : {})
+				});
+			}
+			// Off the checkpoint, so that a continued job's note keeps what an earlier run found.
+			for (const { id, sourcePath } of params.documents) {
+				if (checkpoint.documents[id]?.left) {
+					leftOut.push({ reason: 'uncarried', path: sourcePath });
+				}
+				if (checkpoint.documents[id]?.unlisted) {
+					leftOut.push({ reason: 'unlisted', path: sourcePath });
+				}
+			}
 		} finally {
 			clearTimeout(timeoutHandle);
 			if (userId) {
@@ -2076,6 +2163,7 @@ interface HandleEventContext {
 	/** Documents whose price the job still holds for. */
 	unpaid: Map<string, number>;
 	looked: Map<string, Set<number>>;
+	leftOfRun: Map<string, { checked: CheckedDocument; left: Passage[] }>;
 	/** This account pays for the run, rather than its own keys. */
 	platformPays: boolean;
 	timedOut: () => boolean;
@@ -2229,12 +2317,17 @@ async function handleEvent(event: JobEvent, ctx: HandleEventContext): Promise<vo
 		db: Db,
 		proposals: number,
 		matched: NonNullable<CheckpointDocument['matched']>,
-		recordAs?: string
+		recordAs?: string,
+		left: Passage[] = []
 	): Promise<void> => {
 		const sourcePath = ctx.sourcePathByDocument.get(documentId) ?? '';
 		const modelMs = ctx.modelMsByDocument.get(documentId);
+		const listed = checked && leftDocument(checked, left);
+		if (checked) ctx.leftOfRun.set(documentId, { checked, left });
 		ctx.checkpoint.documents[documentId] = {
 			status,
+			...(listed ? { left: listed } : {}),
+			...(checked && !checked.passages ? { unlisted: true as const } : {}),
 			...(modelMs !== undefined ? { modelMs } : {}),
 			// One that lost a call to the output limit is read again, to recover what it lost.
 			...(status === 'finished' && !ctx.partialLossByDocument.has(documentId)
@@ -2267,6 +2360,7 @@ async function handleEvent(event: JobEvent, ctx: HandleEventContext): Promise<vo
 	};
 	const buffer = ctx.buffers.get(documentId);
 	const wasRead = status === 'finished' || status === 'stopped_at_ceiling';
+	const checked = wasRead ? await documentToCheck(ctx.params, documentId) : null;
 	if (buffer && wasRead) await markPlot(ctx.params, ctx.checkpoint, buffer, ctx.leftOut);
 	// Before anything is written of it, so that an accept records under the source's own id.
 	const pageEntries = wasRead ? await ctx.followPages() : [];
@@ -2279,6 +2373,7 @@ async function handleEvent(event: JobEvent, ctx: HandleEventContext): Promise<vo
 			status,
 			ctx.unchangedSinceParsed.has(documentId),
 			pageEntries,
+			checked,
 			settle
 		);
 		proposalsCreated = materialized.proposalsCreated;
@@ -2286,8 +2381,16 @@ async function handleEvent(event: JobEvent, ctx: HandleEventContext): Promise<vo
 		truncatedPools = materialized.truncatedPools;
 		narrowedPools = materialized.narrowedPools;
 	} else {
+		const left = checked
+			? await leftOfDocument(ctx.params.db, checked, {
+					texts: [],
+					quotes: [],
+					entityIds: [],
+					proposalIds: []
+				})
+			: [];
 		// One transaction, as with proposals: the checkpoint and the charge land together.
-		await ctx.params.db.transaction((tx) => settle(tx as unknown as Db, 0, []));
+		await ctx.params.db.transaction((tx) => settle(tx as unknown as Db, 0, [], undefined, left));
 	}
 	// Past the commit: a charge that rolled back is still owed.
 	ctx.unbilled.delete(documentId);
@@ -2307,6 +2410,32 @@ async function handleEvent(event: JobEvent, ctx: HandleEventContext): Promise<vo
 		skippedImages: ctx.skippedImagesByDocument.get(event.documentId) ?? [],
 		detail: event.detail
 	});
+}
+
+/** LOR-2093: the document's passages, to check against what is written of it. Null for one a
+ * parser read, whose entry is its whole text, and for one with no text to read. */
+async function documentToCheck(
+	params: RunImportJobParams,
+	documentId: string
+): Promise<CheckedDocument | null> {
+	const path = params.documents.find((doc) => doc.id === documentId)?.sourcePath;
+	if (path === undefined || params.reading === 'rules') return null;
+	let content: string;
+	try {
+		content = (await params.sources.read(path)).content;
+	} catch (error) {
+		if (error instanceof UploadReaderError) throw error;
+		return null;
+	}
+	const passages = passagesOf(path, content);
+	if (passages?.length === 0) return null;
+	return checkedDocument(
+		path,
+		content,
+		passages,
+		titleOf(params, path),
+		params.sources.kanka?.()?.document(path)?.isPrivate === true
+	);
 }
 
 function bufferFor(buffers: Map<string, DocumentBuffer>, documentId: string): DocumentBuffer {
@@ -2978,15 +3107,27 @@ async function materializeOnce(
 	unchangedSinceParsed: boolean,
 	/** The entries made from this export's pages (LOR-2004). */
 	pageEntries: PageEntry[],
+	/** The document's passages, checked against what is written of it (LOR-2093). */
+	checked: CheckedDocument | null,
 	/** Records the document as done, inside the transaction of what is written for it. */
 	settle: (
 		db: Db,
 		proposals: number,
 		matched: NonNullable<CheckpointDocument['matched']>,
-		recordAs?: string
+		recordAs?: string,
+		left?: Passage[]
 	) => Promise<void>
 ): Promise<MaterializeResult> {
 	const { db } = params;
+	/** What no card of this document carries, known once every sighting is decided. */
+	let left: Passage[] = [];
+	/** The words of the ties proposed, their quotes, and the cards a GM turned down, whose
+	 * passages the GM has seen. */
+	const onCards: Pick<DocumentCards, 'texts' | 'quotes' | 'proposalIds'> = {
+		texts: [],
+		quotes: [],
+		proposalIds: []
+	};
 	/** Evidence this document adds to relation proposals an earlier one wrote. */
 	const restated: [proposalId: string, evidence: unknown][] = [];
 	/** Re-asked under the lock: whether what is about to be written was said meanwhile. */
@@ -2996,7 +3137,7 @@ async function materializeOnce(
 			const tx = handle as unknown as Db;
 			await lockImportCards(tx, params.universeId);
 			if (check && (await moved(tx))) throw new CardsMovedError();
-			await settle(tx, proposals, matchList(matches), recordAs);
+			await settle(tx, proposals, matchList(matches), recordAs, left);
 			for (const [proposalId, evidence] of restated) await addTieEvidence(tx, proposalId, evidence);
 			await write(tx);
 			// LOR-2078: after every card this document wrote or added to, under the same lock.
@@ -3716,20 +3857,19 @@ async function materializeOnce(
 			// on both: #479's Cairnmouth only became an update once the identity guard above
 			// existed. In a universe that does not already carry the name, the identical bad
 			// extraction is a `create` whose whole body is a sentence about the import.
-			if (
-				bare() ||
-				// A card the GM turned down stays turned down, for its page and for its name and kind
-				// from the same source; another source's thing of that name is another question (B872).
-				cards.some(
-					(card) =>
-						card.outcome === 'rejected' &&
-						(cardOfPage(card, payload) ||
-							(!(parsing && !kanka) &&
-								card.sourceSystem === params.sourceSystem &&
-								card.type === payload.type &&
-								card.name.toLowerCase() === payload.name.trim().toLowerCase()))
-				)
-			) {
+			// A card the GM turned down stays turned down, for its page and for its name and kind
+			// from the same source; another source's thing of that name is another question (B872).
+			const turnedDown = cards.find(
+				(card) =>
+					card.outcome === 'rejected' &&
+					(cardOfPage(card, payload) ||
+						(!(parsing && !kanka) &&
+							card.sourceSystem === params.sourceSystem &&
+							card.type === payload.type &&
+							card.name.toLowerCase() === payload.name.trim().toLowerCase()))
+			);
+			if (bare() || turnedDown) {
+				if (turnedDown) onCards.proposalIds.push(turnedDown.id);
 				declined.withoutEntity += 1;
 				continue;
 			}
@@ -3826,6 +3966,16 @@ async function materializeOnce(
 			declined.relationDrops.selfLoop += 1;
 			continue;
 		}
+
+		// The tie is on a card from here on, a new one or one that says it already.
+		const quote = spanText(
+			sourceTexts.get(relationPayload.sourceRef.path),
+			relationPayload.evidenceSpan
+		);
+		onCards.texts.push(
+			[relationPayload.label, relationPayload.inverseLabel, quote ?? ''].join(' ').slice(0, 400)
+		);
+		onCards.quotes.push(relationPayload.evidenceSpan);
 
 		const fromType = endpointType(from, declaredFrom, endpointTypes);
 		const toType = endpointType(to, declaredTo, endpointTypes);
@@ -3926,6 +4076,22 @@ async function materializeOnce(
 		...resolved.map((r) => r.candidate),
 		...relationCandidates.map((r) => r.candidate)
 	];
+	if (checked) {
+		const reached = [...buffer.entities]
+			.filter(([localId]) => localIdToEntityId.has(localId) || localIdToCandidate.has(localId))
+			.map(([, payload]) => payload.evidenceSpan);
+		left = await leftOfDocument(db, checked, {
+			texts: [...onCards.texts, ...resolved.map(({ patch }) => patchText(patch))],
+			quotes: [...onCards.quotes, ...reached],
+			entityIds: [...localIdToEntityId.values()],
+			proposalIds: [
+				...onCards.proposalIds,
+				...[...localIdToCandidate.values()].flatMap((end) =>
+					end.kind === 'proposal' ? [end.proposalId] : []
+				)
+			]
+		});
+	}
 	const creates = resolved.flatMap(({ candidate, patch }) =>
 		candidate.kind === 'create' ? [patch as { name: string; slug: string }] : []
 	);

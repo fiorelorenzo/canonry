@@ -44,7 +44,7 @@ import {
 	type ImportModel,
 	type ModelSelector
 } from './gateway-driver.js';
-import { withoutPlot } from './test-driver.js';
+import { readingOnly } from './test-driver.js';
 import { loadPlaybook } from './playbook.js';
 import { InMemorySourceReader } from './sources.js';
 import { InMemoryImageStore } from './images.js';
@@ -633,7 +633,7 @@ One document.
 		});
 		const params: RunImportJobParams = {
 			db,
-			driver: withoutPlot(
+			driver: readingOnly(
 				new GatewayDriver({
 					parallel: 1,
 					gateway: IDENTITY_GATEWAY,
@@ -844,7 +844,7 @@ One document.
 		const firstRun = await new ImportJobRunner().run({
 			...baseParams,
 			dbJobId: firstJobId,
-			driver: withoutPlot(
+			driver: readingOnly(
 				new GatewayDriver({
 					parallel: 1,
 					gateway: IDENTITY_GATEWAY,
@@ -914,7 +914,7 @@ One document.
 		const secondRun = await new ImportJobRunner().run({
 			...baseParams,
 			dbJobId: secondJobId,
-			driver: withoutPlot(
+			driver: readingOnly(
 				new GatewayDriver({
 					parallel: 1,
 					gateway: IDENTITY_GATEWAY,

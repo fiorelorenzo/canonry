@@ -100,6 +100,10 @@ export type OutcomeNotePayload = (
 	readSince?: OutcomeNoteLeftOut;
 	/** Documents that alone take more than the plan gives in a month (LOR-2077). */
 	passedOver?: OutcomeNoteLeftOut;
+	/** Documents with passages no card carries (LOR-2093). */
+	uncarried?: OutcomeNoteLeftOut;
+	/** Documents not checked for them. */
+	unlisted?: OutcomeNoteLeftOut;
 };
 
 export type ParsedOutcomeNote = OutcomeNotePayload | { kind: 'legacy'; text: string } | null;

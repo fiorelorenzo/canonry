@@ -1913,6 +1913,10 @@ export interface Messages {
 			passedOver: (path: string, count: number) => string;
 			crowdedPages: (path: string, count: number) => string;
 			uncheckedPages: (path: string, count: number) => string;
+			/** LOR-2093: pages with passages no card carries. */
+			uncarried: (path: string, count: number) => string;
+			/** LOR-2093: pages not checked for them. */
+			unlisted: (path: string, count: number) => string;
 			offenderReason: Record<
 				Exclude<OutcomeNoteOffenderReason, 'model_call_failed' | 'loop_guard' | 'other'>,
 				string
@@ -2137,6 +2141,15 @@ export interface Messages {
 				edited: (count: number) => string;
 				left: (count: number) => string;
 				unread: (count: number) => string;
+			};
+			/** LOR-2093: the passages of the files that no card carries. */
+			uncarried: {
+				heading: string;
+				explanation: string;
+				count: (count: number) => string;
+				more: (count: number) => string;
+				gmOnly: string;
+				entries: string;
 			};
 			errors: {
 				generationOff: string;

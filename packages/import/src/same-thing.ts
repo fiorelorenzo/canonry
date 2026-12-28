@@ -7,7 +7,7 @@
  * Only whole names are compared, and only within one kind (the caller's pool), so a place and the
  * people named after it never meet here, and two people of one family share no whole name.
  */
-import { withoutArticle } from '@canonry/lang';
+import { boundedMarks, withoutArticle } from '@canonry/lang';
 import type { MatchCandidate, MatchSubject } from './matching.js';
 
 /** SPEC.md §6.4: "normalised names and aliases stay in the loop as a cheap pre-filter and
@@ -17,7 +17,7 @@ import type { MatchCandidate, MatchSubject } from './matching.js';
  * translation ("Il Ratto Dorato" shares none), which is exactly why this is a pre-filter
  * and never the match itself. */
 export function normalizeForMatching(text: string): string {
-	return text
+	return boundedMarks(text)
 		.normalize('NFKD')
 		.replace(/\p{Diacritic}/gu, '')
 		.toLowerCase()

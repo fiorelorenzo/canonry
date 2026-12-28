@@ -311,3 +311,10 @@ export function quotedSentenceFromChunk(
 	}
 	return stripMentionSyntax(best?.sentence ?? first);
 }
+
+/** `text` with no more than eight combining marks in a row. No language writes that many, and
+ * `String.prototype.normalize` puts a run of them in order in time that grows with its square:
+ * a file of them would hold the process that normalises it. */
+export function boundedMarks(text: string): string {
+	return text.replace(/(\p{M}{8})\p{M}+/gu, '$1');
+}

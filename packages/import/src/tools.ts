@@ -83,6 +83,19 @@ export interface DocumentRunContext {
 	/** The open reading's entries, by name, and the hidden reading's own local ids. */
 	openNames: Map<string, string>;
 	hiddenIds: Map<string, string>;
+	/** The open reading's entries, by local id. */
+	proposed: Map<string, EntityProposalPayload>;
+	/** The evidence the open reading quoted, for each proposal (LOR-2093). */
+	quotes: { start: number; end: number }[];
+	/** The ties the open reading proposed, as words. */
+	ties: string[];
+	/** Set once the model has been asked for what no card of its reading says (LOR-2093). */
+	askedForMore: boolean;
+	/** The ids the model used to add to an entry it had proposed, to that entry's own. */
+	addedIds: Map<string, string>;
+	/** Set when the turn asked for more goes round in circles on a document whose hidden
+	 * passages are still to be read: the driver goes on to them. */
+	stopAsking: boolean;
 }
 
 export function createDocumentRunContext(
@@ -110,7 +123,13 @@ export function createDocumentRunContext(
 		askHidden: false,
 		readingHidden: false,
 		openNames: new Map(),
-		hiddenIds: new Map()
+		hiddenIds: new Map(),
+		proposed: new Map(),
+		quotes: [],
+		ties: [],
+		askedForMore: false,
+		addedIds: new Map(),
+		stopAsking: false
 	};
 }
 
@@ -179,14 +198,18 @@ function registerToolCall(
 	}
 
 	if (count >= LOOP_END_AT_COUNT) {
-		if (!ctx.finished) {
+		const askingMore = ctx.askedForMore && !ctx.readingHidden;
+		// Ending the document would skip what it keeps from players: only the asking ends.
+		if (askingMore && ctx.hidden.length > 0) ctx.stopAsking = true;
+		else if (!ctx.finished) {
 			ctx.finished = true;
 			ctx.pending.push({
 				type: 'progress',
 				jobId: ctx.jobId,
 				documentId: ctx.documentId,
 				step: ctx.step,
-				status: 'stopped_at_ceiling',
+				// A document asked for more had already been read to its end.
+				status: askingMore ? 'finished' : 'stopped_at_ceiling',
 				entityCount: ctx.entityCount,
 				relationCount: ctx.relationCount,
 				detail: `stuck in a loop: ${toolName} was called with identical arguments ${count} times in a row, so this document was ended rather than run to its step ceiling`
@@ -416,6 +439,14 @@ function proposeEntity(ctx: DocumentRunContext, input: ImportToolInput<'entity_p
 				'its name as you proposed it; give a new entry an id you have not used.'
 		};
 	}
+	// Asked for more, an entry proposed again is what it adds to that entry, never a second one.
+	const before =
+		ctx.askedForMore && !ctx.readingHidden
+			? [...ctx.proposed.values()].find((entry) =>
+					[entry.name, ...entry.aliases].map(normalizeForMatching).includes(name)
+				)
+			: undefined;
+	if (before) return addToEntry(ctx, before, input);
 	const localId = same ?? input.localId;
 	if (
 		ctx.readingHidden
@@ -429,6 +460,8 @@ function proposeEntity(ctx: DocumentRunContext, input: ImportToolInput<'entity_p
 	}
 	if (ctx.readingHidden) ctx.hiddenIds.set(input.localId, localId);
 	else ctx.openNames.set(name, localId);
+	// An id once used to add to another entry is this one's from here on.
+	ctx.addedIds.delete(localId);
 	if (!ctx.localIds.has(localId)) ctx.entityCount += 1;
 	ctx.localIds.add(localId);
 	const payload: EntityProposalPayload = {
@@ -442,6 +475,10 @@ function proposeEntity(ctx: DocumentRunContext, input: ImportToolInput<'entity_p
 		images: input.images,
 		language: ctx.documentLanguage
 	};
+	if (!ctx.readingHidden) {
+		ctx.proposed.set(localId, payload);
+		ctx.quotes.push(payload.evidenceSpan);
+	}
 	ctx.pending.push({
 		type: 'proposal',
 		jobId: ctx.jobId,
@@ -466,6 +503,47 @@ function proposeEntity(ctx: DocumentRunContext, input: ImportToolInput<'entity_p
 	};
 }
 
+/** What a later turn says of an entry already proposed: its card gets the new words after the
+ * ones it had, under the same id, so the job files one card. */
+function addToEntry(
+	ctx: DocumentRunContext,
+	before: EntityProposalPayload,
+	input: ImportToolInput<'entity_propose'>
+) {
+	const summary = before.summary.includes(input.summary)
+		? before.summary
+		: [before.summary, input.summary].filter(Boolean).join(' ').slice(0, 4000);
+	const known = new Set([before.name, ...before.aliases].map(normalizeForMatching));
+	const payload: EntityProposalPayload = {
+		...before,
+		summary,
+		aliases: [
+			...before.aliases,
+			...withoutNumberedSiblings(before.name, [input.name, ...input.aliases]).filter(
+				(alias) => !known.has(normalizeForMatching(alias))
+			)
+		],
+		images: [...new Set([...before.images, ...input.images])]
+	};
+	ctx.proposed.set(before.localId, payload);
+	// A tie sent beside this call names the entry by the id sent here, unless that id is another
+	// entry's.
+	if (!ctx.localIds.has(input.localId)) ctx.addedIds.set(input.localId, before.localId);
+	ctx.quotes.push(input.evidenceSpan);
+	ctx.pending.push({
+		type: 'proposal',
+		jobId: ctx.jobId,
+		documentId: ctx.documentId,
+		step: ctx.step,
+		proposal: { kind: 'entity', payload }
+	});
+	return {
+		ok: true as const,
+		localId: before.localId,
+		note: `added to the entry "${before.name}" you proposed as ${before.localId}`
+	};
+}
+
 function proposeRelation(ctx: DocumentRunContext, input: ImportToolInput<'relation_propose'>) {
 	if (input.sourceRef.documentId !== ctx.documentId) {
 		return {
@@ -473,8 +551,9 @@ function proposeRelation(ctx: DocumentRunContext, input: ImportToolInput<'relati
 			error: `sourceRef.documentId "${input.sourceRef.documentId}" does not match this run's document`
 		};
 	}
-	const fromLocalId = ctx.hiddenIds.get(input.fromLocalId) ?? input.fromLocalId;
-	const toLocalId = ctx.hiddenIds.get(input.toLocalId) ?? input.toLocalId;
+	const entryId = (id: string) => ctx.hiddenIds.get(id) ?? ctx.addedIds.get(id) ?? id;
+	const fromLocalId = entryId(input.fromLocalId);
+	const toLocalId = entryId(input.toLocalId);
 	if (!ctx.localIds.has(fromLocalId)) {
 		return {
 			ok: false as const,
@@ -488,6 +567,8 @@ function proposeRelation(ctx: DocumentRunContext, input: ImportToolInput<'relati
 		};
 	}
 	ctx.relationCount += 1;
+	ctx.ties.push(`${input.label} ${input.inverseLabel}`);
+	ctx.quotes.push(input.evidenceSpan);
 	const payload: RelationProposalPayload = {
 		fromLocalId,
 		toLocalId,
@@ -527,6 +608,7 @@ function finishDocument(ctx: DocumentRunContext, input: ImportToolInput<'job_fin
 	// asks for them next (LOR-1988).
 	if (ctx.hidden.length > 0 && !ctx.readingHidden) {
 		ctx.askHidden = true;
+		ctx.finishOutcome = input.outcome;
 		return { ok: true as const, entityCount: ctx.entityCount, relationCount: ctx.relationCount };
 	}
 	ctx.finished = true;

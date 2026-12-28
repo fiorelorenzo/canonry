@@ -16,6 +16,7 @@ import {
 	type ImportModelPurpose
 } from './playbook.js';
 import { InMemorySourceReader } from './sources.js';
+import { readingOnly } from './test-driver.js';
 import { InMemoryImageStore } from './images.js';
 import { createLoopLogger, type LoopLogFields } from './logging.js';
 import { createImportTools, createDocumentRunContext } from './tools.js';
@@ -448,7 +449,9 @@ One document.
 				documents: [{ id: 'doc-a', sourcePath: 'a.md' }],
 				sources: sourcesA
 			}),
-			new GatewayDriver({ gateway: IDENTITY_GATEWAY, models: fixedModelSelector(modelA) })
+			readingOnly(
+				new GatewayDriver({ gateway: IDENTITY_GATEWAY, models: fixedModelSelector(modelA) })
+			)
 		);
 		expect(
 			firstRun.events.some(
@@ -487,7 +490,9 @@ One document.
 				documents: [{ id: 'doc-b', sourcePath: 'b.md' }],
 				sources: sourcesB
 			}),
-			new GatewayDriver({ gateway: IDENTITY_GATEWAY, models: fixedModelSelector(modelB) })
+			readingOnly(
+				new GatewayDriver({ gateway: IDENTITY_GATEWAY, models: fixedModelSelector(modelB) })
+			)
 		);
 
 		// doc-a's work never happened again: no event in the resumed run mentions it, and
@@ -1538,10 +1543,12 @@ One document.
 			}
 		});
 
-		const driver = new GatewayDriver({
-			gateway: IDENTITY_GATEWAY,
-			models: fixedModelSelector(model)
-		});
+		const driver = readingOnly(
+			new GatewayDriver({
+				gateway: IDENTITY_GATEWAY,
+				models: fixedModelSelector(model)
+			})
+		);
 		const { events } = await collect(
 			buildJob({
 				id: 'job-truncated-valid',
@@ -1650,11 +1657,13 @@ One document.
 
 		const logged: LoopLogFields[] = [];
 		const logger = createLoopLogger((fields) => logged.push(fields));
-		const driver = new GatewayDriver({
-			gateway: IDENTITY_GATEWAY,
-			models: fixedModelSelector(model),
-			logger
-		});
+		const driver = readingOnly(
+			new GatewayDriver({
+				gateway: IDENTITY_GATEWAY,
+				models: fixedModelSelector(model),
+				logger
+			})
+		);
 		const job = buildJob({
 			id: 'job-retry-succeeds',
 			playbook: RETRY_PLAYBOOK,

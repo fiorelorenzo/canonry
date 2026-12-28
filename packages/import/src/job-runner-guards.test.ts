@@ -47,6 +47,7 @@ import {
 } from './gateway-driver.js';
 import { loadBuiltinPlaybook } from './playbook.js';
 import { InMemorySourceReader } from './sources.js';
+import { readingOnly } from './test-driver.js';
 import { InMemoryImageStore } from './images.js';
 import { admitAndCreateImportJob, ImportJobRunner } from './job-runner.js';
 import { EMBEDDING_MATCH_THRESHOLDS, normalizeForMatching } from './matching.js';
@@ -406,17 +407,19 @@ describe('issue #479: the seven proposals a four note vault produced against Val
 		});
 		expect(admission.admitted).toBe(true);
 
-		const driver = new GatewayDriver({
-			parallel: 1,
-			gateway: IDENTITY_GATEWAY,
-			models: fixedModelSelector(
-				new MockLanguageModelV4({
-					provider: 'test',
-					modelId: 'test-cheap',
-					doGenerate: recordedSteps()
-				})
-			)
-		});
+		const driver = readingOnly(
+			new GatewayDriver({
+				parallel: 1,
+				gateway: IDENTITY_GATEWAY,
+				models: fixedModelSelector(
+					new MockLanguageModelV4({
+						provider: 'test',
+						modelId: 'test-cheap',
+						doGenerate: recordedSteps()
+					})
+				)
+			})
+		);
 
 		const result = await new ImportJobRunner().run({
 			db,

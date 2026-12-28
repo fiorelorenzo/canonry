@@ -143,25 +143,31 @@ async function queued(
 		'mill-row.md',
 		who.userId
 	);
-	const job = await createImportJob(db, {
-		universeId: who.universeId,
-		createdBy: who.userId,
-		sourceType: 'generic',
-		playbook: 'generic',
-		playbookVersion: 1,
-		artefactPath: path.join(held.root, `${tempId}.upload`),
-		artefactBytes: 30,
-		artefactSha256: 'x',
-		documentCount: 1,
-		budgetCredits: 10,
-		reading: 'rules'
+	// Inserted and given its fields in one transaction, so that no queue ever sees it half made:
+	// the run a test just ended starts whatever is queued after that test is over, and took a job
+	// meant to be stopped at its ceiling while it was still queued with its first budget.
+	return db.transaction(async (handle) => {
+		const tx = handle as unknown as Db;
+		const job = await createImportJob(tx, {
+			universeId: who.universeId,
+			createdBy: who.userId,
+			sourceType: 'generic',
+			playbook: 'generic',
+			playbookVersion: 1,
+			artefactPath: path.join(held.root, `${tempId}.upload`),
+			artefactBytes: 30,
+			artefactSha256: 'x',
+			documentCount: 1,
+			budgetCredits: 10,
+			reading: 'rules'
+		});
+		const [row] = await tx
+			.update(importJob)
+			.set({ createdAt: new Date(Date.UTC(2026, 0, 1) + clock++ * 1000), ...fields })
+			.where(eq(importJob.id, job.id))
+			.returning();
+		return row!;
 	});
-	const [row] = await db
-		.update(importJob)
-		.set({ createdAt: new Date(Date.UTC(2026, 0, 1) + clock++ * 1000), ...fields })
-		.where(eq(importJob.id, job.id))
-		.returning();
-	return row!;
 }
 
 const status = async (job: ImportJobRow) => (await getImportJob(db, job.id)).status;
