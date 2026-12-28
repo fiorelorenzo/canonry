@@ -172,6 +172,7 @@ import {
 } from '@canonry/import';
 import { slugify } from './corpus/slug.js';
 import { loadEnv, requireEnv } from './env.js';
+import { capScript } from './spend.js';
 
 const TYPES: ShippedEntityKind[] = ['character', 'place', 'faction', 'item', 'event', 'session'];
 
@@ -1370,6 +1371,7 @@ async function main(): Promise<void> {
 		}
 		if (which !== 'lexical') {
 			requireEnv('AI_GATEWAY_API_KEY');
+			await capScript('pool-ordering');
 			const model = await resolveModel(db, 'embedding');
 			const vectorSize = embeddingDimensionsFor(model.provider, model.modelId);
 			const embeddingModel = createEmbeddingModel(

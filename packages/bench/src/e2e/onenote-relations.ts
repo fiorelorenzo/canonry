@@ -86,8 +86,10 @@ import {
 	user,
 	userBilling
 } from '@canonry/db/schema';
-import { dataDir, loadEnv, requireEnv } from '../env.js';
+import { dataDir, requireEnv } from '../env.js';
 import { cachedEmbedder } from './embedding-cache.js';
+import { keepRecording } from './recording.js';
+import { capScript } from '../spend.js';
 
 // ---------------------------------------------------------------------------
 // Arguments.
@@ -404,7 +406,8 @@ async function acceptEverything(
 
 async function main(): Promise<void> {
 	const args = parseArgs(process.argv.slice(2));
-	loadEnv();
+	// A replay reads what was recorded: at most it tops up the embedding cache.
+	const spend = await capScript('onenote-relations', { free: args.mode === 'replay' });
 	const url = requireEnv('DATABASE_URL');
 	if (!/(_bench|_e2e)$/.test(new URL(url).pathname)) {
 		throw new Error('point DATABASE_URL at a database whose name ends in _bench or _e2e');
@@ -552,9 +555,7 @@ async function main(): Promise<void> {
 		});
 		const seconds = (Date.now() - started) / 1000;
 
-		if (args.mode === 'record') {
-			writeFileSync(eventsPath, recorded.join('\n') + '\n');
-		}
+		if (args.mode === 'record') keepRecording(eventsPath, recorded, spend.stopped);
 
 		const [jobRow] = await db
 			.select({
@@ -621,7 +622,7 @@ async function main(): Promise<void> {
 		writeFileSync(reportPath, JSON.stringify(report, null, 2));
 		console.log(JSON.stringify(report, null, 2));
 		console.log(`\nreport: ${reportPath}`);
-		if (args.mode === 'record') console.log(`events: ${eventsPath}`);
+		if (args.mode === 'record' && !spend.stopped) console.log(`events: ${eventsPath}`);
 	} finally {
 		await closeDb(db);
 	}

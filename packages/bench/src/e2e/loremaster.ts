@@ -38,7 +38,7 @@ import { closeDb, createDb, eq, type Db } from '@canonry/db';
 import { proposal, proposalPlan } from '@canonry/db/schema';
 import { retrieveForUniverse } from '@canonry/indexing';
 import { detectLanguage } from '@canonry/lang';
-import { dataDir, loadEnv, requireEnv } from '../env.js';
+import { dataDir, requireEnv } from '../env.js';
 import { benchEmbedder } from '../embedder.js';
 import { benchFixture, topUpCredits } from '../fixture.js';
 import { benchModelFactory, identityGateway } from '../models/factory.js';
@@ -53,6 +53,7 @@ import {
 	PROPAGATION_EDITS,
 	THIN_ENTRIES
 } from '../corpus/gold.js';
+import { capScript } from '../spend.js';
 
 const DETAIL_LEVELS: AskDetailLevel[] = ['1_line', 'short', 'normal', 'detailed', 'full'];
 
@@ -206,7 +207,7 @@ async function measureRetrieval(
 }
 
 async function main(): Promise<void> {
-	loadEnv();
+	await capScript('loremaster-e2e');
 	const url = requireEnv('DATABASE_URL');
 	if (!/(_bench|_e2e)$/.test(new URL(url).pathname)) {
 		throw new Error('point DATABASE_URL at a database whose name ends in _bench or _e2e');

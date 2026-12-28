@@ -4,7 +4,7 @@
  * command could not do its job.
  */
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { CURRENCIES, REASONING_LEVELS, toEur } from '@canonry/ai';
@@ -24,12 +24,12 @@ import {
 	type CorpusStatus
 } from './corpora.js';
 import { comparableBaselines, comparableRun, compare, LIMITS, type Comparable } from './compare.js';
-import { CRITICS } from './critics.js';
-import { dbLedger, runSuites, type EngineResult } from './engine.js';
+import { CRITIC_MAX_OUTPUT_TOKENS, CRITICS } from './critics.js';
+import { caseId, dbLedger, planOf, runSuites, type EngineResult } from './engine.js';
 import { dataDir, loadEnv, packageRoot, repoRoot, requireEnv } from './env.js';
 import { checkLabels, countLabels, labelsFile, readLabels, writePages } from './labels.js';
 import { benchFixture } from './fixture.js';
-import { createMeter, purposeFrom, type CacheSaving } from './meter.js';
+import { createMeter, purposeFrom, UNPRICED_CALL_USD, type CacheSaving } from './meter.js';
 import { loadCatalogue } from './models/catalogue.js';
 import { assertCreditAvailable } from './models/credits.js';
 import {
@@ -52,6 +52,17 @@ import {
 import { gateOutput } from './output.js';
 import { corpusPages } from './pages.js';
 import { comparisonReport, runReport } from './report.js';
+import {
+	approvedUsd,
+	capOf,
+	ceilingPrice,
+	criticRoomWarning,
+	DAY_LIMIT_USD,
+	describeEstimate,
+	expectCost,
+	openSpendLedger,
+	startRefusal
+} from './spend.js';
 import { SUITES, suitesNamed } from './suites/index.js';
 import { WORLDS, worldById } from './worlds.js';
 
@@ -75,7 +86,7 @@ pnpm bench <command> --help for its flags.`;
 const USAGE: Record<string, string> = {
 	run: `pnpm bench run [--tier smoke|standard|full] [--suite a,b] [--world a,b]
                  [--case id,id] [--model purpose=provider/model[@level]]... [--budget usd] [--repeat n]
-                 [--keep-db]
+                 [--approved-usd usd] [--keep-db]
 
   --tier     smoke (default): each suite on its first world, once. standard: every world,
              twice. full: everything, three times.
@@ -84,7 +95,11 @@ const USAGE: Record<string, string> = {
   --case     only these cases, out of all of the full tier (behaviour/long)
   --model    put a model under a purpose (${PURPOSES.join(', ')}) for this run;
              @level sets its reasoning level (${REASONING_LEVELS.join(', ')})
-  --budget   a hard stop between cases, in USD billed (smoke ${BUDGET_USD.smoke}, standard ${BUDGET_USD.standard}, full ${BUDGET_USD.full})
+  --budget   a hard stop in USD billed (smoke ${BUDGET_USD.smoke}, standard ${BUDGET_USD.standard}, full ${BUDGET_USD.full}): no request
+             leaves that could pass it, and a case cut there is not scored
+  --approved-usd  the spend somebody approved, and the run's ceiling. Without it a run is not
+             started when what it is expected to cost, from the records of the ones before,
+             takes the day's total past ${DAY_LIMIT_USD} USD
   --repeat   times each case runs
   --keep-db  keep the run's database to look at, and print its name
 
@@ -95,7 +110,8 @@ Needs AI_GATEWAY_API_KEY (vera secret run canonry-env -- pnpm bench run) and the
 	compare: `pnpm bench compare <run> [<other run>] [--cost-limit percent] [--latency-limit percent]
 
   <run> is a run id or a path. Without <other run> the reference is the committed baseline of
-  the run's tier. Exit code 1 on a regression, 2 when the two cannot be compared.`,
+  the run's tier. Exit code 1 on a regression, 2 when the two cannot be compared, or when a
+  partial run has cases that could not be.`,
 	accept: `pnpm bench accept <run>... --why "..." [--world a,b] [--known <suite>:<invariant>=LOR-<n>]
 
   Several runs of one committed code, models and digests are taken as one. --world keeps only
@@ -175,6 +191,30 @@ function cacheSavingFrom(active: ReadonlyArray<{ slug: string; prices: unknown }
 
 const list = (value: string | undefined) => value?.split(',').filter(Boolean) ?? [];
 
+/** The run records of every worktree of the repository: each keeps its own. */
+function recordedRuns(): RunRecord[] {
+	return git('worktree', 'list', '--porcelain')
+		.split('\n')
+		.filter((line) => line.startsWith('worktree '))
+		.map((line) => path.join(line.slice('worktree '.length), path.relative(repoRoot, runsDir)))
+		.filter((dir) => existsSync(dir))
+		.flatMap((dir) =>
+			readdirSync(dir)
+				.filter((file) => file.endsWith('.json'))
+				.flatMap((file) => {
+					try {
+						const record = runSchema.safeParse(
+							JSON.parse(readFileSync(path.join(dir, file), 'utf8'))
+						);
+						return record.success ? [record.data] : [];
+					} catch {
+						// Being written right now.
+						return [];
+					}
+				})
+		);
+}
+
 async function run(argv: string[]): Promise<number> {
 	const { values } = parseArgs({
 		args: argv,
@@ -185,13 +225,15 @@ async function run(argv: string[]): Promise<number> {
 			case: { type: 'string' },
 			model: { type: 'string', multiple: true },
 			budget: { type: 'string' },
+			'approved-usd': { type: 'string' },
 			repeat: { type: 'string' },
 			'keep-db': { type: 'boolean', default: false }
 		}
 	});
 	const tier = values.tier;
 	if (!isTier(tier)) throw new Error(`--tier is one of ${TIERS.join(', ')}`);
-	const budgetUsd = positive(values.budget, BUDGET_USD[tier], '--budget');
+	const approved = approvedUsd(values['approved-usd']);
+	const budgetUsd = positive(values.budget, approved ?? BUDGET_USD[tier], '--budget');
 	const repeats = Math.ceil(positive(values.repeat, REPEATS[tier], '--repeat'));
 	const suites = suitesNamed(list(values.suite));
 	const worlds = list(values.world).map((id) => worldById(id).id);
@@ -206,14 +248,49 @@ async function run(argv: string[]): Promise<number> {
 		return { purpose, spec };
 	});
 
+	const commit = git('rev-parse', 'HEAD');
+	const startedAt = new Date().toISOString();
+	const id = `${startedAt.replace(/[-:]/g, '').replace(/\.\d+/, '')}-${tier}-${commit.slice(0, 8)}-${process.pid}`;
+
+	// Before anything that costs: what this is expected to cost, and whether it may start.
+	const asked = list(values.case);
+	const { plan } = planOf(suites, tier, worlds, asked);
+	const estimate = expectCost(
+		recordedRuns(),
+		tier,
+		plan.map(({ suite, world }) => ({
+			suite: suite.id,
+			world: world.id,
+			repeats: Math.min(repeats, suite.maxRepeats ?? repeats),
+			cases:
+				asked.length === 0 ? null : asked.flatMap((c) => [c, caseId(suite.id, world, { id: c })])
+		}))
+	);
+	const ledger = openSpendLedger({
+		run: id,
+		suites: suites.map((s) => s.id),
+		worlds: [...new Set(plan.map((p) => p.world.id))]
+	});
+	const before = ledger.today();
+	console.log(`billed today (UTC) before this run: ${before.toFixed(2)} USD (${ledger.file})`);
+	console.log(describeEstimate(estimate));
+	const refused = startRefusal({
+		expectedUsd: estimate.usd,
+		budgetUsd,
+		approvedUsd: approved,
+		todayUsd: before
+	});
+	if (refused !== null) throw new Error(refused);
+	// Without an approval, other runs of the day take from what this one may bill.
+	const startLimit = Math.min(budgetUsd, approved ?? Math.max(0, DAY_LIMIT_USD - ledger.others()));
+	if ((estimate.usd ?? 0) > startLimit) {
+		console.log(`expected above the cap of ${startLimit.toFixed(2)} USD: the run will be cut`);
+	}
+
 	loadEnv();
 	requireEnv('AI_GATEWAY_API_KEY');
 	const balance = await assertCreditAvailable();
-	const commit = git('rev-parse', 'HEAD');
 	const dirty = git('status', '--porcelain') !== '';
-	const startedAt = new Date().toISOString();
-
-	const id = `${startedAt.replace(/[-:]/g, '').replace(/\.\d+/, '')}-${tier}-${commit.slice(0, 8)}-${process.pid}`;
 	const bench = await openBenchDatabase({ keep: values['keep-db'] });
 	// Anything the product reads from the environment has to find the bench's database.
 	process.env.DATABASE_URL = bench.url;
@@ -229,10 +306,8 @@ async function run(argv: string[]): Promise<number> {
 	try {
 		const { db } = bench;
 		const { userId } = await benchFixture(db);
-		if (models.length > 0) {
-			const catalogue = await loadCatalogue();
-			for (const { purpose, spec } of models) await setActiveModel(db, purpose, spec, catalogue);
-		}
+		const catalogue = await loadCatalogue();
+		for (const { purpose, spec } of models) await setActiveModel(db, purpose, spec, catalogue);
 		const active = (await db.select().from(modelConfig).where(eq(modelConfig.active, true))).map(
 			(row) => ({
 				purpose: row.purpose,
@@ -250,11 +325,24 @@ async function run(argv: string[]): Promise<number> {
 			const { reasoning } = priceSchema.safeParse(a.prices).data ?? {};
 			return reasoning ? `${a.slug}@${reasoning}` : a.slug;
 		};
-		const meter = createMeter(purposeFrom(active), cacheSavingFrom(active));
+		const price = ceilingPrice(catalogue);
+		// The first critic is the dearer to reserve, and it is asked first.
+		const rates = price(CRITICS[0], 0);
+		const warning = criticRoomWarning(
+			estimate,
+			startLimit,
+			rates ? CRITIC_MAX_OUTPUT_TOKENS * rates.outputUsd : UNPRICED_CALL_USD
+		);
+		if (warning !== null) output.say(warning);
+		const meter = createMeter(
+			purposeFrom(active),
+			cacheSavingFrom(active),
+			capOf(ledger, price, approved, budgetUsd)
+		);
 		uninstall = meter.install();
 		const corpusDirs = new Map<string, string>();
 		output.say(
-			`${tier}: ${suites.map((s) => s.id).join(', ')}, budget ${budgetUsd} USD ` +
+			`${tier}: ${suites.map((s) => s.id).join(', ')}, budget ${startLimit.toFixed(2)} USD ` +
 				`(gateway balance ${balance.balanceUsd.toFixed(2)} USD)`
 		);
 
@@ -271,7 +359,7 @@ async function run(argv: string[]): Promise<number> {
 				startedAt,
 				endedAt: new Date().toISOString(),
 				tier,
-				budgetUsd,
+				budgetUsd: startLimit,
 				spentUsd: meter.spentUsd,
 				models: Object.fromEntries(active.map((a) => [a.purpose, named(a)])),
 				critics: [...CRITICS],
@@ -286,9 +374,9 @@ async function run(argv: string[]): Promise<number> {
 			suites,
 			tier,
 			worlds,
-			onlyCases: list(values.case),
+			onlyCases: asked,
 			repeats,
-			budgetUsd,
+			budgetUsd: startLimit,
 			meter,
 			ledger: dbLedger(db),
 			context: {
@@ -322,7 +410,7 @@ async function run(argv: string[]): Promise<number> {
 				}
 				output.say(
 					`${done.suite}/${done.world}/${done.id} #${done.repeat + 1}  ` +
-						`${done.error === null ? 'ok' : 'FAILED'}  ${Number(done.metrics.costUsd).toFixed(5)} USD  ` +
+						`${done.cut ? 'CUT' : done.error === null ? 'ok' : 'FAILED'}  ${Number(done.metrics.costUsd).toFixed(5)} USD  ` +
 						`${done.metrics.latencyMs} ms  (${meter.spentUsd.toFixed(4)} so far)`
 				);
 			}
@@ -330,6 +418,7 @@ async function run(argv: string[]): Promise<number> {
 
 		const record = write(result);
 		output.say(`\n${runReport(record)}\n\nrecorded as ${record.id} (${file})`);
+		output.say(`billed today (UTC) after this run: ${ledger.today().toFixed(2)} USD`);
 		if (values['keep-db']) output.say(`database kept: ${bench.name}`);
 		return 0;
 	} finally {
@@ -378,7 +467,9 @@ function compareRuns(argv: string[]): number {
 			candidate: candidate.id
 		})
 	);
-	return comparison.regressions.length === 0 ? 0 : 1;
+	if (comparison.regressions.length > 0) return 1;
+	// Nothing regressed in what was compared, which is not all of it.
+	return comparison.notRun.length > 0 ? 2 : 0;
 }
 
 function accept(argv: string[]): number {

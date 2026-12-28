@@ -43,11 +43,12 @@ import { resolveModel } from '@canonry/ai';
 import { and, closeDb, createDb, eq, type Db } from '@canonry/db';
 import { modelCall } from '@canonry/db/schema';
 import type { Locale } from '@canonry/lang';
-import { dataDir, loadEnv, requireEnv } from '../env.js';
+import { dataDir, requireEnv } from '../env.js';
 import { benchEmbedder } from '../embedder.js';
 import { benchFixture, topUpCredits } from '../fixture.js';
 import { benchModelFactory, identityGateway } from '../models/factory.js';
 import { assertCreditAvailable } from '../models/credits.js';
+import { capScript } from '../spend.js';
 
 interface BroadQuestion {
 	id: string;
@@ -173,7 +174,7 @@ async function outputTokensFor(
 }
 
 async function main(): Promise<void> {
-	loadEnv();
+	await capScript('ask-output');
 	const url = requireEnv('DATABASE_URL');
 	if (!/(_bench|_e2e)$/.test(new URL(url).pathname)) {
 		throw new Error('point DATABASE_URL at a database whose name ends in _bench or _e2e');

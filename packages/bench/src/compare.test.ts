@@ -148,6 +148,27 @@ describe('compare', () => {
 		]);
 	});
 
+	it('does not take a case cut at the budget, or never reached, for a worse one', () => {
+		const partial = run((at) => (at > 5 ? null : {}), { partial: true });
+		for (const c of partial.cases) {
+			if (c.id === 'c5') Object.assign(c, { cut: true, metrics: { uncachedCostUsd: 0.5 } });
+		}
+		const result = check(partial);
+		expect(result.regressions).toEqual([]);
+		expect(result.notRun).toEqual(['s/w/c5', 's/w/c6', 's/w/c7', 's/w/c8', 's/w/c9']);
+		expect(result.rows.find((r) => r.metric === 'uncachedCostUsd')!.verdict).toBe('ok');
+	});
+
+	it('does not lower the cost of a run cut in its second repeat', () => {
+		const dear = () => ({ uncachedCostUsd: 0.02 });
+		const cut = run(dear, { partial: true });
+		for (const c of cut.cases) if (c.repeat === 1 && c.id > 'c1') Object.assign(c, { cut: true });
+		const row = check(cut).rows.find((r) => r.metric === 'uncachedCostUsd')!;
+		// Twice the reference's 0.1 a pass: the cut repeat does not hide it.
+		expect(row.candidate).toBeCloseTo(0.2);
+		expect(row.verdict).toBe('regression');
+	});
+
 	it('fails on a case that is missing, or that only now fails to run', () => {
 		const missing = check(run((at) => (at === 2 ? null : {})));
 		expect(missing.regressions).toEqual(['s/w/c2: missing']);

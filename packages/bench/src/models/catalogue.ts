@@ -28,6 +28,9 @@ export interface CatalogueModel {
 	 * free and preview models. */
 	usdPerInputToken: number | null;
 	usdPerOutputToken: number | null;
+	/** The dearest rates by prompt size, ascending by `min`: some models bill a long prompt at a
+	 * multiple of the list price, and writing the prompt cache costs more than reading fresh. */
+	tiers: { min: number; inputUsd: number; outputUsd: number }[];
 }
 
 export interface Catalogue {
@@ -61,7 +64,14 @@ interface RawModel {
 	tags?: unknown;
 	supported_parameters?: unknown;
 	modalities?: { input?: unknown; output?: unknown };
-	pricing?: { input?: unknown; output?: unknown };
+	pricing?: {
+		input?: unknown;
+		output?: unknown;
+		input_cache_write?: unknown;
+		input_tiers?: unknown;
+		output_tiers?: unknown;
+		input_cache_write_tiers?: unknown;
+	};
 }
 
 function asStringArray(value: unknown): string[] {
@@ -73,6 +83,36 @@ function asPrice(value: unknown): number | null {
 	if (typeof value !== 'string') return null;
 	const parsed = Number.parseFloat(value);
 	return Number.isFinite(parsed) ? parsed : null;
+}
+
+interface RawTier {
+	cost?: unknown;
+	min?: unknown;
+}
+
+function tiersOf(pricing: RawModel['pricing']): CatalogueModel['tiers'] {
+	const list = (tiers: unknown, flat: unknown): { min: number; cost: number }[] => {
+		const given = Array.isArray(tiers) ? (tiers as RawTier[]) : [{ cost: flat, min: 0 }];
+		return given.flatMap((t) => {
+			const cost = asPrice(t.cost);
+			return cost === null ? [] : [{ min: Number(t.min ?? 0), cost }];
+		});
+	};
+	const input = list(pricing?.input_tiers, pricing?.input);
+	const write = list(pricing?.input_cache_write_tiers, pricing?.input_cache_write);
+	const output = list(pricing?.output_tiers, pricing?.output);
+	const at = (tiers: typeof input, size: number) =>
+		tiers.filter((t) => t.min <= size).reduce((cost, t) => Math.max(cost, t.cost), 0);
+	const sizes = [...new Set([...input, ...write, ...output].map((t) => t.min))].sort(
+		(a, b) => a - b
+	);
+	return input.length === 0
+		? []
+		: sizes.map((min) => ({
+				min,
+				inputUsd: Math.max(at(input, min), at(write, min)),
+				outputUsd: at(output, min)
+			}));
 }
 
 function normalise(raw: RawModel): CatalogueModel | null {
@@ -88,7 +128,8 @@ function normalise(raw: RawModel): CatalogueModel | null {
 		supportedParameters: asStringArray(raw.supported_parameters),
 		tags: asStringArray(raw.tags),
 		usdPerInputToken: asPrice(raw.pricing?.input),
-		usdPerOutputToken: asPrice(raw.pricing?.output)
+		usdPerOutputToken: asPrice(raw.pricing?.output),
+		tiers: tiersOf(raw.pricing)
 	};
 }
 
@@ -98,7 +139,11 @@ export async function loadCatalogue(options: { refresh?: boolean } = {}): Promis
 	if (!options.refresh) {
 		try {
 			const age = Date.now() - statSync(file).mtimeMs;
-			if (age < CACHE_MAX_AGE_MS) return JSON.parse(readFileSync(file, 'utf8')) as Catalogue;
+			if (age < CACHE_MAX_AGE_MS) {
+				const cached = JSON.parse(readFileSync(file, 'utf8')) as Catalogue;
+				// A copy written before the tiers were kept would price a long prompt too low.
+				if (cached.models[0]?.tiers) return cached;
+			}
 		} catch {
 			// No cache yet, or an unreadable one. Fetch.
 		}

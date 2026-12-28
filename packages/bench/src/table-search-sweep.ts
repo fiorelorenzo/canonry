@@ -32,7 +32,8 @@ import { ABSENT, DESCRIPTIONS, HELD_OUT } from './corpus/table-queries.js';
 import { canonIn } from './corpus/valdoria-mirror.js';
 import { worldV1 } from './corpus/valdoria-reach.js';
 import { VaultWikiClient } from './corpus/vault.js';
-import { loadEnv, repoRoot, requireEnv } from './env.js';
+import { repoRoot, requireEnv } from './env.js';
+import { capScript } from './spend.js';
 
 const MODEL = 'alibaba/qwen3-embedding-4b';
 const FLOORS = [0.3, 0.35, 0.375, 0.4, 0.425, 0.45, 0.475, 0.5, 0.55];
@@ -116,7 +117,7 @@ function dot(a: number[], b: number[]): number {
 }
 
 async function main(): Promise<void> {
-	loadEnv();
+	await capScript('table-search-sweep');
 	requireEnv('AI_GATEWAY_API_KEY');
 	const flag = process.argv.find((a) => a.startsWith('--vault='));
 	if (!flag) throw new Error('--vault=<dir of markdown notes> is required, see docs/eval.md');

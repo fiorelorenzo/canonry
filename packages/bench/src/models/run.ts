@@ -22,6 +22,7 @@ import { allBenchSlugs, preflight } from './preflight.js';
 import { runCandidate, type BenchTask, type CandidateResult } from './runner.js';
 import { renderReport } from './report.js';
 import { tasksFor } from './tasks/index.js';
+import { capScript } from '../spend.js';
 
 interface Args {
 	preflight: boolean;
@@ -72,11 +73,14 @@ function assertScratchDatabase(url: string): void {
 async function main(): Promise<void> {
 	loadEnv();
 	const args = parseArgs(process.argv.slice(2));
+	const spend = await capScript('models');
 	const catalogue = await loadCatalogue({ refresh: args.refreshCatalogue });
 	mkdirSync(dataDir, { recursive: true });
 
 	if (args.preflight) {
 		const rows = await preflight(allBenchSlugs());
+		// A refused request would read as a model that cannot be reached.
+		if (spend.stopped) throw new Error('the preflight was cut at the budget: nothing written');
 		writeFileSync(path.join(dataDir, 'preflight.json'), JSON.stringify(rows, null, '\t'));
 		const width = Math.max(...rows.map((r) => r.slug.length));
 		console.log(
@@ -143,6 +147,8 @@ async function main(): Promise<void> {
 						process.stdout.write(`  ${taskId.padEnd(10)} ${outcome.caseId.padEnd(34)} ${mark}\n`);
 					}
 				});
+				// Its refused cases would be scored as failures of the model.
+				if (spend.stopped) break;
 				results.push(result);
 				writeFileSync(
 					path.join(dataDir, `models-${args.purposes.join('-')}.json`),

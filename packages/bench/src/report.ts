@@ -43,6 +43,12 @@ export function comparisonReport(
 	if (comparison.added.length > 0) {
 		lines.push(`Not in the reference: ${comparison.added.join(', ')}`);
 	}
+	if (comparison.notRun.length > 0) {
+		lines.push(
+			`## ${comparison.notRun.length} case(s) not compared: the candidate is partial`,
+			comparison.notRun.map((c) => `- ${c}`).join('\n')
+		);
+	}
 	if (comparison.known.length > 0) {
 		lines.push('## Known to fail', comparison.known.map((k) => `- ${k}`).join('\n'));
 	}
@@ -96,6 +102,14 @@ export function runReport(run: RunRecord): string {
 		}
 	}
 	lines.push(table(['suite/world', 'metric', 'value', 'cases', 'false'], rows));
+
+	const cut = run.cases.filter((c) => c.cut);
+	if (cut.length > 0) {
+		lines.push(
+			'## Cut at the budget, not scored',
+			cut.map((c) => `- ${c.suite}/${c.world}/${c.id}`).join('\n')
+		);
+	}
 
 	const failed = run.cases.filter((c) => c.error !== null);
 	if (failed.length > 0) {

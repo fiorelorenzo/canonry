@@ -52,7 +52,7 @@ import {
 	type Embedder,
 	type LoreLegs
 } from '@canonry/indexing';
-import { dataDir, loadEnv, requireEnv } from './env.js';
+import { dataDir, requireEnv } from './env.js';
 import { benchEmbedder } from './embedder.js';
 import { benchFixture } from './fixture.js';
 import { assertCreditAvailable, gatewayBalance } from './models/credits.js';
@@ -61,6 +61,7 @@ import { indexVault } from './index-vault.js';
 import { seedWorld } from './corpus/seed.js';
 import { worldV1 } from './corpus/valdoria-reach.js';
 import { ASK_QUESTIONS, isCrossLanguageQuestion } from './corpus/gold.js';
+import { capScript } from './spend.js';
 
 const THRESHOLD_SWEEP = [
 	0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75
@@ -335,7 +336,7 @@ function parseStringArg(argv: string[], name: string): string | undefined {
 }
 
 async function main(): Promise<void> {
-	loadEnv();
+	await capScript('retrieval-sweep');
 	const url = requireEnv('DATABASE_URL');
 	if (!/(_bench|_e2e)$/.test(new URL(url).pathname)) {
 		throw new Error('point DATABASE_URL at a database whose name ends in _bench or _e2e');

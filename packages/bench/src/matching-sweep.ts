@@ -67,7 +67,8 @@ import {
 	type MatchThresholds,
 	type SimilarityFn
 } from '@canonry/import';
-import { dataDir, loadEnv, requireEnv } from './env.js';
+import { dataDir, requireEnv } from './env.js';
+import { capScript } from './spend.js';
 
 /** SPEC.md §6.4 states the direction ("false merges are weighted far heavier") without a
  * number, and `runMatchingBenchmark` already documents 5 as a starting weight rather than a
@@ -457,7 +458,7 @@ function parseRuns(argv: string[]): number {
 }
 
 async function main(): Promise<void> {
-	loadEnv();
+	await capScript('matching-sweep');
 	requireEnv('AI_GATEWAY_API_KEY');
 	const databaseUrl = requireEnv('DATABASE_URL');
 	const runs = parseRuns(process.argv.slice(2));
