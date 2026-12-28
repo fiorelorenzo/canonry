@@ -125,6 +125,20 @@ export async function insertRelation(
 	return row;
 }
 
+const MODEL_CONFIG_LOCK = 1_314_001;
+
+/** Runs `work` while no other test file can rewrite `model_config` through `insertModelConfig`,
+ * for a test whose assertion depends on what it put in the row: the files of this package share
+ * one database, and another file starting up reset a price between the write and the read of it. */
+export async function holdingModelConfig<T>(db: Db, work: () => Promise<T>): Promise<T> {
+	await db.execute(sql`select pg_advisory_lock(${MODEL_CONFIG_LOCK})`);
+	try {
+		return await work();
+	} finally {
+		await db.execute(sql`select pg_advisory_unlock(${MODEL_CONFIG_LOCK})`);
+	}
+}
+
 /** Ensures exactly one active `model_config` row for a purpose, and returns it.
  *
  * `model_config_active_purpose_key` is a unique index on `purpose` where `active`, so two
@@ -138,27 +152,30 @@ export async function insertModelConfig(
 	purpose: ModelPurpose,
 	overrides: Partial<typeof modelConfig.$inferInsert> = {}
 ) {
-	const [row] = await db
-		.insert(modelConfig)
-		.values({
-			purpose,
-			provider: 'test-provider',
-			modelId: `test-${purpose}`,
-			active: true,
-			params: {},
-			...overrides
-		})
-		.onConflictDoUpdate({
-			target: modelConfig.purpose,
-			targetWhere: sql`${modelConfig.active} = true`,
-			set: {
-				provider: overrides.provider ?? 'test-provider',
-				modelId: overrides.modelId ?? `test-${purpose}`,
-				params: overrides.params ?? {},
-				updatedAt: new Date()
-			}
-		})
-		.returning();
+	const [row] = await db.transaction(async (tx) => {
+		await tx.execute(sql`select pg_advisory_xact_lock(${MODEL_CONFIG_LOCK})`);
+		return tx
+			.insert(modelConfig)
+			.values({
+				purpose,
+				provider: 'test-provider',
+				modelId: `test-${purpose}`,
+				active: true,
+				params: {},
+				...overrides
+			})
+			.onConflictDoUpdate({
+				target: modelConfig.purpose,
+				targetWhere: sql`${modelConfig.active} = true`,
+				set: {
+					provider: overrides.provider ?? 'test-provider',
+					modelId: overrides.modelId ?? `test-${purpose}`,
+					params: overrides.params ?? {},
+					updatedAt: new Date()
+				}
+			})
+			.returning();
+	});
 	if (!row) throw new Error('insertModelConfig: upsert returned no row');
 	return row;
 }

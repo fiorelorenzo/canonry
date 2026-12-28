@@ -57,6 +57,7 @@ import { READING_ONLY_FALLBACK } from './speech.js';
 import {
 	insertEntity,
 	insertHomebrewUniverse,
+	holdingModelConfig,
 	insertModelConfig,
 	insertRelation,
 	insertRelationType,
@@ -3137,9 +3138,6 @@ describe('proposals filed from Ask (LOR-1314)', () => {
 
 	it('prices what the provider read from its cache at the cached price', async () => {
 		const { owner, universe } = await world();
-		await insertModelConfig(db, 'premium', {
-			params: { pricePerInputMTok: 10, pricePerCachedInputMTok: 1 }
-		});
 		const cached = new MockLanguageModelV4({
 			provider: 'test',
 			modelId: 'test-premium',
@@ -3166,13 +3164,18 @@ describe('proposals filed from Ask (LOR-1314)', () => {
 			})
 		}) as unknown as LanguageModel;
 
-		try {
-			clearModelCache();
-			await ask(owner.id, universe.id, 'Who is Aldric Vane?', cached);
-		} finally {
-			await insertModelConfig(db, 'premium');
-			clearModelCache();
-		}
+		await holdingModelConfig(db, async () => {
+			await insertModelConfig(db, 'premium', {
+				params: { pricePerInputMTok: 10, pricePerCachedInputMTok: 1 }
+			});
+			try {
+				clearModelCache();
+				await ask(owner.id, universe.id, 'Who is Aldric Vane?', cached);
+			} finally {
+				await insertModelConfig(db, 'premium');
+				clearModelCache();
+			}
+		});
 
 		const calls = await db.select().from(modelCall).where(eq(modelCall.userId, owner.id));
 		const call = calls.find((c) => c.operation === 'ask.answer');
