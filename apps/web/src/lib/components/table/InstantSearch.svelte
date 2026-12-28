@@ -18,8 +18,8 @@
 	import type { EntitySearchHit } from '@canonry/db';
 	import { getKindCatalogue } from '#lib/kinds-context.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
-	import { tableEntryPath } from '#lib/table-view.ts';
-	import type { SearchHit } from './types';
+	import { tableEntryPath, tableRulesPath } from '#lib/table-view.ts';
+	import type { RulesHit, SearchHit } from './types';
 
 	let {
 		universeSlug,
@@ -34,10 +34,13 @@
 
 	const t = $derived(messages(locale).table.instantSearch);
 	const kinds = getKindCatalogue();
+	const rulesLabel = $derived(messages(locale).table.rulesPage.label);
 	const kindWord = $derived(messages(locale).proposals.diffCard.entityTypeLabel);
 
 	let query = $state('');
 	let hits = $state<SearchHit[]>([]);
+	/** The rules pages the words or the meaning found. */
+	let rules = $state<RulesHit[]>([]);
 	let lane = $state<'instant' | 'fast' | null>(null);
 	let fastLaneNote = $state<string | null>(null);
 	let loading = $state(false);
@@ -47,6 +50,7 @@
 	interface SearchResponse {
 		lane: 'instant' | 'fast';
 		hits: EntitySearchHit[] | SearchHit[];
+		rules?: RulesHit[];
 		unavailableReason?: string;
 	}
 
@@ -71,6 +75,12 @@
 	function show(body: SearchResponse) {
 		lane = body.lane;
 		hits = body.hits;
+		// The meaning lane adds to the pages the words found.
+		const found = body.rules ?? [];
+		rules =
+			body.lane === 'instant'
+				? found
+				: [...rules, ...found.filter((page) => !rules.some((held) => held.id === page.id))];
 		fastLaneNote = body.unavailableReason ?? null;
 	}
 
@@ -79,6 +89,7 @@
 		byMeaning = false;
 		if (q.trim().length === 0) {
 			hits = [];
+			rules = [];
 			lane = null;
 			loading = false;
 			return;
@@ -137,19 +148,22 @@
 						<LoremasterFace face="reading" sentence={t.searchingByMeaning} size={36} />
 					{/if}
 				{:else if lane}
-					<p class="text-meta text-muted">
-						{lane === 'instant' ? t.byName : t.byMeaning}
-						{#if hits.length > 0}
-							<span class="sr-only">{t.found(hits.length)}</span>
+					<!-- How the entries were found: rules pages alone say nothing about that. -->
+					<p class="text-meta text-muted" class:sr-only={hits.length === 0 && rules.length > 0}>
+						{#if hits.length > 0 || rules.length === 0}
+							{lane === 'instant' ? t.byName : t.byMeaning}
+						{/if}
+						{#if hits.length + rules.length > 0}
+							<span class="sr-only">{t.found(hits.length + rules.length)}</span>
 						{/if}
 					</p>
-					{#if hits.length === 0}
+					{#if hits.length + rules.length === 0}
 						<p class="text-body text-muted">{fastLaneNote ?? t.noMatch(query)}</p>
 					{/if}
 				{/if}
 			</div>
 
-			{#if hits.length > 0}
+			{#if hits.length + rules.length > 0}
 				<ul class="flex flex-col divide-y divide-line rounded-lg border-[1.5px] border-line-2">
 					{#each hits as hit ('id' in hit ? hit.id : hit.url)}
 						<li
@@ -189,6 +203,19 @@
 									<p class="text-body text-ink-2">{hit.excerpt}</p>
 								</div>
 							{/if}
+						</li>
+					{/each}
+					<!-- A rules page is the GM's alone: its name and the mark, and nothing it says. -->
+					{#each rules as page (page.id)}
+						<li class="bg-panel px-3 py-2 first:rounded-t-lg last:rounded-b-lg">
+							<a
+								href={resolve(tableRulesPath(universeSlug, page.id))}
+								class="inline-flex min-h-11 items-center font-serif text-title font-semibold text-ink underline-offset-4 hover:underline"
+							>
+								{page.title}
+							</a>
+							<OnlyYou {locale} class="ml-1.5" />
+							<span class="ml-1.5 text-meta text-muted">{rulesLabel}</span>
 						</li>
 					{/each}
 				</ul>

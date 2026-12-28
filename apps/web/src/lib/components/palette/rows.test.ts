@@ -4,6 +4,7 @@ import {
 	CREATE_ROW,
 	actionRowValue,
 	entryRowValue,
+	rulesRowValue,
 	selectedRow,
 	typedRows
 } from './rows.ts';
@@ -52,17 +53,22 @@ describe('which row Enter runs', () => {
 				rows,
 				isQuestion: false,
 				hits: [HIT, { id: 'e2' }],
+				rules: [],
 				actions: [{ id: 'nav-import' }]
 			})
 		).toBe(entryRowValue('e1'));
 	});
 
 	it('is the question for a question, whatever was found', () => {
-		expect(selectedRow({ rows, isQuestion: true, hits: [HIT], actions: [] })).toBe(ASK_ROW);
+		expect(selectedRow({ rows, isQuestion: true, hits: [HIT], rules: [], actions: [] })).toBe(
+			ASK_ROW
+		);
 	});
 
 	it('is the new entry only when nothing was found', () => {
-		expect(selectedRow({ rows, isQuestion: false, hits: [], actions: [] })).toBe(CREATE_ROW);
+		expect(selectedRow({ rows, isQuestion: false, hits: [], rules: [], actions: [] })).toBe(
+			CREATE_ROW
+		);
 	});
 
 	it('is nothing while there is nothing to run', () => {
@@ -71,6 +77,7 @@ describe('which row Enter runs', () => {
 				rows: { create: false, ask: false },
 				isQuestion: false,
 				hits: [],
+				rules: [],
 				actions: []
 			})
 		).toBe('');
@@ -84,8 +91,21 @@ describe('Enter with no entry found but a command that matches', () => {
 				rows: { create: true, ask: true },
 				isQuestion: false,
 				hits: [],
+				rules: [],
 				actions: [{ id: 'nav-import' }]
 			})
 		).toBe(actionRowValue('nav-import'));
+	});
+});
+
+describe('Enter with a rules page found by the words', () => {
+	const found = { rows: { create: true, ask: true }, isQuestion: false, rules: [{ id: 'r1' }] };
+
+	it('opens it rather than offering a new entry, and leaves a command typed for first', () => {
+		expect(selectedRow({ ...found, hits: [], actions: [] })).toBe(rulesRowValue('r1'));
+		expect(selectedRow({ ...found, hits: [], actions: [{ id: 'nav-rules' }] })).toBe(
+			actionRowValue('nav-rules')
+		);
+		expect(selectedRow({ ...found, hits: [HIT], actions: [] })).toBe(entryRowValue('e1'));
 	});
 });

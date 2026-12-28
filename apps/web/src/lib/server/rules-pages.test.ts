@@ -8,6 +8,7 @@ import {
 	closeDb,
 	createDb,
 	createRulesPage,
+	deleteRulesPage,
 	eq,
 	listKeptConversations,
 	updateRulesPage,
@@ -156,7 +157,7 @@ describe('the index sweep', () => {
 });
 
 describe('a cited rules page', () => {
-	it('is named without a link, live and in the kept conversation', async () => {
+	it('opens its page, live and in the kept conversation, until the page is deleted', async () => {
 		const { universe: here, page } = await world();
 		const source = {
 			kind: 'rules_page' as const,
@@ -180,11 +181,19 @@ describe('a cited rules page', () => {
 			},
 			{ answer: 'Spada | 15 mo', sources: [source], generated: false, loss: null }
 		);
-		const [conversation] = await listKeptConversations(db, { universeId: here.id, keptBy: userId });
-		const kept = toAskRowView(conversation!.turns[0]!).sources[0]!;
+		const kept = async () => {
+			const [conversation] = await listKeptConversations(db, {
+				universeId: here.id,
+				keptBy: userId
+			});
+			return keptSource(toAskRowView(conversation!.turns[0]!).sources[0]!, 0);
+		};
 
-		const named = { name: page.title, url: null, slug: null, rulesPage: true };
-		expect(liveSource(source, 0)).toMatchObject(named);
-		expect(keptSource(kept, 0)).toMatchObject(named);
+		const linked = { name: page.title, url: null, slug: null, rulesPage: { id: page.id } };
+		expect(liveSource(source, 0)).toMatchObject(linked);
+		expect(await kept()).toMatchObject(linked);
+
+		await deleteRulesPage(db, here.id, page.id);
+		expect(await kept()).toMatchObject({ name: page.title, rulesPage: { id: null } });
 	});
 });

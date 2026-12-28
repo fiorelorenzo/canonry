@@ -10,6 +10,10 @@ export function entryRowValue(id: string): string {
 	return `entry:${id}`;
 }
 
+export function rulesRowValue(id: string): string {
+	return `rules:${id}`;
+}
+
 export function actionRowValue(id: string): string {
 	return `action:${id}`;
 }
@@ -43,6 +47,8 @@ export function selectedRow(input: {
 	rows: TypedRows;
 	isQuestion: boolean;
 	hits: readonly { id: string }[];
+	/** The rules pages found by the words. */
+	rules: readonly { id: string }[];
 	/** The commands the words match, in the order the list shows them. */
 	actions: readonly { id: string }[];
 }): string {
@@ -52,6 +58,8 @@ export function selectedRow(input: {
 	// A command typed for beats an entry by that name that does not exist yet.
 	const [command] = input.actions;
 	if (command) return actionRowValue(command.id);
+	const [page] = input.rules;
+	if (page) return rulesRowValue(page.id);
 	if (input.rows.create) return CREATE_ROW;
 	return input.rows.ask ? ASK_ROW : '';
 }

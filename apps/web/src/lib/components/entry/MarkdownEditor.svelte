@@ -96,6 +96,7 @@
 	import MediaGallery from '../media/MediaGallery.svelte';
 	import ImageWidthControl from './ImageWidthControl.svelte';
 	import EntryProseWithSecrets from '../players/EntryProseWithSecrets.svelte';
+	import RulesText from '../rules/RulesText.svelte';
 	import { Segmented, type SegmentedOption } from '#lib/components/ui/segmented/index.ts';
 	import {
 		applyMentionSelection,
@@ -124,7 +125,9 @@
 		inPlace = false,
 		selfSlug = null,
 		onpause,
-		tint
+		tint,
+		plain = false,
+		label
 	}: {
 		value: string;
 		targets: MentionTarget[];
@@ -148,13 +151,19 @@
 		 * its mark the moment it says something else. Only the tint: the way to the two sentences
 		 * is in the reading view. */
 		tint?: (text: string) => readonly { start: number; end: number }[];
+		/** LOR-2092: text that is not canon, a rules page: no mentions, no names marked or
+		 * linked, and a preview that draws it as its own page does. */
+		plain?: boolean;
+		/** What the text box is called, where it is not an entry's body. */
+		label?: string;
 	} = $props();
 	let t = $derived(messages(locale));
 	// A plain string because that is what `Segmented` binds: it is a group of native
 	// radios, whose value is a string, and narrowing it to a union here would buy nothing
 	// the one comparison below does not already give.
 	let view = $state('write');
-	let showPreview = $derived(preview !== undefined && view === 'preview');
+	const hasPreview = $derived(plain || preview !== undefined);
+	let showPreview = $derived(hasPreview && view === 'preview');
 	let viewOptions = $derived<SegmentedOption[]>([
 		{ value: 'write', label: t.entry.editor.view.write },
 		{ value: 'preview', label: t.entry.editor.view.preview }
@@ -191,7 +200,7 @@
 	let pendingImageSelection = { start: 0, end: 0 };
 
 	const names = $derived(buildNameIndex(targets));
-	const marks = $derived(namesLoading ? [] : nameMarks(value, names));
+	const marks = $derived(plain || namesLoading ? [] : nameMarks(value, names));
 	let decorated = $derived(decorateMarkdown(value, targets, marks));
 	let tinted = $derived(tintMarkdown(value, tint?.(value) ?? []));
 	let tintEl: HTMLDivElement | undefined = $state();
@@ -202,7 +211,7 @@
 	const LINKING_KEY = 'canonry.linkNames';
 	let linking = $state(true);
 	onMount(() => {
-		linking = localStorage.getItem(LINKING_KEY) !== 'off';
+		linking = !plain && localStorage.getItem(LINKING_KEY) !== 'off';
 	});
 	function setLinking(on: boolean): void {
 		linking = on;
@@ -376,7 +385,7 @@
 		linkFinished();
 	}
 	let trigger = $derived(findActiveTrigger(value, caret));
-	let menuOpen = $derived(trigger !== null && trigger.start !== dismissedTriggerStart);
+	let menuOpen = $derived(!plain && trigger !== null && trigger.start !== dismissedTriggerStart);
 	let matches = $derived(trigger ? matchTargets(targets, trigger.query) : []);
 	// Clamped rather than trusted directly: the list can shrink as a query narrows, and a
 	// stale index from a longer list must not point past the end of a shorter one.
@@ -505,6 +514,7 @@
 				onCommand={runCommand}
 				{locale}
 				imageInsertEnabled={!!imageInsert}
+				mentions={!plain}
 				disabled={showPreview}
 			/>
 		</div>
@@ -522,7 +532,7 @@
 				class="shrink-0"
 			/>
 		{/if}
-		{#if preview}
+		{#if hasPreview}
 			<!-- O4 = B: a binary state gets a segmented control, and this one is a view
 			     switch rather than a field, so it deliberately sits outside the entry
 			     form (see the edit route's own comment) and posts nothing. -->
@@ -583,7 +593,7 @@
 				inPlace ? 'absolute inset-0 h-full resize-none overflow-hidden' : 'relative'
 			]}
 			spellcheck="false"
-			aria-label={t.entry.editor.bodyAriaLabel}
+			aria-label={label ?? t.entry.editor.bodyAriaLabel}
 			oninput={handleInput}
 			onbeforeinput={() => (typedText ??= textareaEl?.value ?? null)}
 			oncompositionstart={() => (composing = true)}
@@ -601,15 +611,17 @@
 				inPlace && 'max-w-measure'
 			]}
 		>
-			<label class="flex min-h-6 items-center gap-2">
-				<input
-					type="checkbox"
-					class="size-4 accent-ink"
-					checked={linking}
-					onchange={(event) => setLinking(event.currentTarget.checked)}
-				/>
-				{t.entry.editor.names.linkAsYouType}
-			</label>
+			{#if !plain}
+				<label class="flex min-h-6 items-center gap-2">
+					<input
+						type="checkbox"
+						class="size-4 accent-ink"
+						checked={linking}
+						onchange={(event) => setLinking(event.currentTarget.checked)}
+					/>
+					{t.entry.editor.names.linkAsYouType}
+				</label>
+			{/if}
 			{#if hasMark('unknown')}
 				<p>
 					<span class="name-unknown">{t.entry.editor.names.sample}</span>
@@ -638,7 +650,7 @@
 		</div>
 	{/if}
 
-	{#if preview && showPreview}
+	{#if showPreview}
 		<!-- `min-h-96` is the writing box's own floor (R9, #384), so switching does not
 		     make the page jump under the switch that caused it. `[&_img]:max-h-64
 		     [&_img]:object-contain` is the other half of that fix: a portrait, at any
@@ -655,7 +667,9 @@
 			role="region"
 			aria-label={t.entry.editor.view.previewAriaLabel}
 		>
-			{#if value.trim()}
+			{#if value.trim() && !preview}
+				<RulesText body={value} {locale} />
+			{:else if value.trim() && preview}
 				<EntryProseWithSecrets
 					writing
 					body={value}
@@ -673,11 +687,13 @@
 			<!-- U4/U8, round sixteen (#452): this component draws the GM/player control above, so
 			     it prints the one sentence that says which view this is (guardrail 5). Under the
 			     text, so the preview starts where the writing does. -->
-			<p class="mt-3 text-meta text-muted">
-				{proseView === 'player'
-					? t.entry.prose.playerPreviewActive
-					: t.entry.prose.gmViewDescription}
-			</p>
+			{#if preview}
+				<p class="mt-3 text-meta text-muted">
+					{proseView === 'player'
+						? t.entry.prose.playerPreviewActive
+						: t.entry.prose.gmViewDescription}
+				</p>
+			{/if}
 		</div>
 	{/if}
 

@@ -11,7 +11,8 @@
  * pattern) - the palette must never let a GM search a universe they cannot see.
  */
 import { error } from '@sveltejs/kit';
-import { searchEntitiesByNameOrAlias, universeAccessBySlug } from '@canonry/db';
+import { findRulesPages, searchEntitiesByNameOrAlias, universeAccessBySlug } from '@canonry/db';
+import { MAX_SEARCH_CHARS } from '#lib/bounds.ts';
 import { db } from '#lib/server/db.ts';
 import type { RequestHandler } from './$types';
 
@@ -22,7 +23,13 @@ export const GET: RequestHandler = async ({ params, url, locals }) => {
 	if (!access) error(404, `no universe called "${params.universe}"`);
 
 	const q = url.searchParams.get('q')?.trim() ?? '';
-	const hits = q ? await searchEntitiesByNameOrAlias(conn, access.universe.id, q) : [];
+	// LOR-2092: the world's rules pages too, by their words.
+	const [hits, rules] = q
+		? await Promise.all([
+				searchEntitiesByNameOrAlias(conn, access.universe.id, q),
+				findRulesPages(conn, access.universe.id, q.slice(0, MAX_SEARCH_CHARS))
+			])
+		: [[], []];
 
-	return Response.json({ hits });
+	return Response.json({ hits, rules });
 };

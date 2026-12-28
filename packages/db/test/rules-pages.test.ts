@@ -7,12 +7,14 @@ import {
 	createRulesPage,
 	deleteRulesPage,
 	deleteUniverse,
+	findRulesPages,
 	getRulesPage,
 	hasRulesPages,
 	keepRulesPage,
 	listRulesPages,
 	ownCanonDataSource,
 	rulesPageHash,
+	rulesPageList,
 	rulesPagesToIndex,
 	updateRulesPage,
 	type Db
@@ -199,17 +201,69 @@ describe('rules pages', () => {
 	});
 });
 
+describe('the screens of rules pages (LOR-2092)', () => {
+	async function page(body: string, title = 'Prices') {
+		const here = await world();
+		const made = await createRulesPage(db, { universeId: here.id, title, body, origin: 'gm' });
+		return { universeId: here.id, made };
+	}
+
+	it('neither saves nor deletes over a change made since the page was read', async () => {
+		const { universeId, made } = await page('one');
+		const change = (body: string, opened: Date) =>
+			updateRulesPage(db, universeId, made.id, { title: made.title, body }, opened);
+
+		const first = await change('two', made.updatedAt);
+		expect(first?.updatedAt.getTime()).toBeGreaterThan(made.updatedAt.getTime());
+		// The other writer read the page before that save, however soon after it was made.
+		expect(await change('mine', made.updatedAt)).toBeNull();
+		expect(await deleteRulesPage(db, universeId, made.id, made.updatedAt)).toBe(false);
+		expect((await getRulesPage(db, universeId, made.id))?.body).toBe('two');
+
+		expect(await deleteRulesPage(db, universeId, made.id, first!.updatedAt)).toBe(true);
+	});
+
+	it('finds the pages of its world that say every word, a title first', async () => {
+		const { universeId, made } = await page('| Rope | 8 sp |', 'Harbour prices');
+		const resting = await createRulesPage(db, {
+			universeId,
+			title: 'Resting',
+			body: 'Rope bridges are no place to rest near the harbour. 100% sure_ly.',
+			origin: 'gm'
+		});
+		const titles = async (query: string) =>
+			(await findRulesPages(db, universeId, query)).map((found) => found.title);
+
+		expect(await titles('harbour')).toEqual(['Harbour prices', 'Resting']);
+		expect(await titles('rope rest')).toEqual(['Resting']);
+		expect(await titles('dragon')).toEqual([]);
+		expect(await titles('  ')).toEqual([]);
+		// A wildcard typed is the character typed.
+		expect(await titles('%')).toEqual(['Resting']);
+		expect(await titles('8_sp')).toEqual([]);
+		expect((await rulesPageList(db, universeId, '')).map((row) => row.id)).toEqual([
+			made.id,
+			resting.id
+		]);
+		expect((await rulesPageList(db, universeId, '8 sp')).map((row) => row.id)).toEqual([made.id]);
+		const elsewhere = await world();
+		expect(await rulesPageList(db, elsewhere.id, 'rope')).toEqual([]);
+	});
+});
+
 describe('keeping a document of an import (LOR-2091)', () => {
 	async function file() {
 		const here = await world();
-		const keep = (body: string, externalIds = ['prices.md']) =>
-			keepRulesPage(db, {
+		const keep = async (body: string, externalIds = ['prices.md']) => {
+			const { did } = await keepRulesPage(db, {
 				universeId: here.id,
 				sourceSystem: 'obsidian',
 				externalIds,
 				title: 'Prices',
 				body
 			});
+			return did;
+		};
 		const bodies = async () => (await listRulesPages(db, here.id)).map((p) => p.body);
 		return { universeId: here.id, keep, bodies };
 	}

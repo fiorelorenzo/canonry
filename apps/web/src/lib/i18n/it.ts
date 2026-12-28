@@ -159,6 +159,7 @@ export const it: Messages = {
 			createEntry: 'Crea la voce',
 			askAbout: 'Chiedi al Loremaster di',
 			askQuestion: 'Chiedi al Loremaster:',
+			rulesHeading: 'Regole',
 			goHeading: 'Vai a',
 			close: 'Chiudi'
 		},
@@ -1914,7 +1915,7 @@ export const it: Messages = {
 			rules: {
 				heading: 'Pagine che potrebbero essere regole',
 				intro:
-					'Una pagina tenuta come regole resta com’è scritta, non la legge nessun modello e non si paga. Non vengono tenute le immagini, né gli indirizzi dei link di file HTML, Word e PDF.',
+					'Una pagina tenuta come regole resta com’è scritta, non la legge nessun modello e non si paga, e la trovi in Regole, nel menu. Non vengono tenute le immagini, né gli indirizzi dei link di file HTML, Word e PDF.',
 				sure: 'Quasi solo prezzi, dadi o statistiche.',
 				maybe: (count) =>
 					count === 1
@@ -2345,7 +2346,7 @@ export const it: Messages = {
 		},
 		instantSearch: {
 			whoIsThis: 'Chi è?',
-			placeholder: 'Chi è? Scrivi un nome o un alias',
+			placeholder: 'Chi è? Un nome, un alias, una regola',
 			searching: 'ricerca…',
 			searchingByMeaning: 'Nessun nome esatto. Cerco per significato…',
 			byName: 'per nome',
@@ -2353,6 +2354,17 @@ export const it: Messages = {
 			found: (count) => `${count} ${count === 1 ? 'risultato' : 'risultati'}`,
 			noMatch: (query) => `Nessun risultato per "${query}".`,
 			aka: (alias) => `detto anche ${alias}`
+		},
+
+		rulesPage: {
+			label: 'Pagina di regole',
+			closed: 'La pagina non è a schermo.',
+			open: 'La pagina è a schermo.',
+			show: 'Mostra la pagina',
+			hide: 'Nascondi la pagina',
+			failed: 'La pagina non si è caricata. Riprova.',
+			back: 'Torna al tavolo',
+			edit: 'Modifica (lascia il tavolo)'
 		},
 
 		ambientPlayer: {
@@ -2600,12 +2612,61 @@ export const it: Messages = {
 		noPlaces: 'Ancora nessun luogo in questo mondo.'
 	},
 
+	rules: {
+		title: 'Regole',
+		headTitle: (world) => `Regole \u00b7 ${world}`,
+		description: 'Le regole che usi al tavolo, come le hai scritte. I giocatori non le vedono.',
+		newPage: 'Nuova pagina',
+		searchPlaceholder: 'Cerca nelle regole',
+		searchClear: 'Cancella la ricerca',
+		found: (count) => `${count} ${pluralRules('it').select(count) === 'one' ? 'pagina' : 'pagine'}`,
+		noMatch: (query) => `Nessuna pagina di regole dice "${query}".`,
+		empty: 'Ancora nessuna pagina di regole: scrivine una, o porta dentro i file dove le tieni.',
+		writtenByYou: 'Scritta da te',
+		fromFile: (file) => `Da ${file}`,
+		fromImport: 'Da un\u2019importazione',
+		notForPlayers: 'I giocatori non la vedono.',
+		edit: 'Modifica',
+		delete: 'Elimina',
+		deleteTitle: (title) => `Eliminare ${title}?`,
+		deleteBody: 'La pagina e il suo testo vengono eliminati. Non si può tornare indietro.',
+		deleteConfirm: 'Elimina la pagina',
+		deleting: 'Elimino\u2026',
+		deleteChanged:
+			'Questa pagina è cambiata dopo che l\u2019hai aperta, quindi non è stata eliminata. Rileggila prima.',
+		cancel: 'Annulla',
+		newTitle: 'Nuova pagina di regole',
+		editTitle: 'Modifica la pagina',
+		titleLabel: 'Titolo',
+		titlePlaceholder: 'Un listino, le regole di casa, una tabella',
+		textLabel: 'Testo della pagina, markdown',
+		save: 'Salva',
+		saving: 'Salvo\u2026',
+		leaveAsk: 'Uscire senza salvare? Quello che hai scritto va perso.',
+		saveFailed:
+			'Il salvataggio non è andato a buon fine. Il tuo testo è ancora qui. Se sei uscito dall\u2019account, accedi in un\u2019altra scheda e salva di nuovo.',
+		titleRequired: 'Dai un titolo alla pagina.',
+		titleTooLong: (max) =>
+			`Un titolo tiene al massimo ${numberFormat('it', { useGrouping: 'always' }).format(max)} caratteri.`,
+		bodyTooLong: (max) =>
+			`Una pagina di regole tiene al massimo ${numberFormat('it', { useGrouping: 'always' }).format(max)} caratteri.`,
+		conflict:
+			'Questa pagina è cambiata dopo che l\u2019hai aperta. Non è stato salvato niente, e il tuo testo è ancora qui.',
+		conflictShow: 'Cosa dice ora la pagina',
+		saveOver: 'Salva il mio testo sopra',
+		gone: 'Questa pagina è stata eliminata dopo che l\u2019hai aperta. Il tuo testo è ancora qui.',
+		saveAsNew: 'Salvala come pagina nuova',
+		notFound: 'Questa pagina di regole non c\u2019è. Forse è stata eliminata.',
+		tableLabel: 'Tabella'
+	},
+
 	universe: {
 		nav: {
 			decide: 'Da decidere',
 			home: 'Panoramica',
 			entries: 'Voci',
 			map: 'Mappa dei legami',
+			rules: 'Regole',
 			campaign: 'Campagna',
 			table: 'Gioca',
 			players: 'Giocatori',

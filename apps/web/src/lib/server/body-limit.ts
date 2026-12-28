@@ -4,6 +4,7 @@
  * route is held here, by counting the bytes that arrive: a chunked body carries no
  * `Content-Length` to judge it by.
  */
+import { MAX_RULES_PAGE_CHARS } from '@canonry/import';
 import { error, json, type RequestEvent } from '@sveltejs/kit';
 import { messages } from '#lib/i18n/index.ts';
 import {
@@ -28,6 +29,10 @@ export const UPLOAD_MIN_BYTES_PER_SECOND = 20 * 1024;
 export const UPLOAD_RATE_GRACE_MS = 60_000;
 /** Room for the multipart boundaries, headers and the form's other fields. */
 export const MULTIPART_OVERHEAD_BYTES = 1024 * 1024;
+
+/** A rules page is saved by a form, which encodes one character in up to nine bytes. */
+export const RULES_BODY_LIMIT_BYTES = MAX_RULES_PAGE_CHARS * 9 + 64 * 1024;
+const RULES_ROUTES = new Set(['/w/[universe]/rules/new', '/w/[universe]/rules/[id]/edit']);
 
 const IMPORT_ROUTES = new Set(['/onboarding', '/w/[universe]/import']);
 const IMAGE_ROUTE = '/w/[universe]/e/[slug]/media/upload';
@@ -160,7 +165,11 @@ export async function withinBodyLimit(
 	if (!request.body) return serve();
 
 	const upload = uploadRoute(event);
-	const limit = upload ? upload.bytes + MULTIPART_OVERHEAD_BYTES : DEFAULT_BODY_LIMIT_BYTES;
+	const limit = upload
+		? upload.bytes + MULTIPART_OVERHEAD_BYTES
+		: event.locals.user && event.route.id && RULES_ROUTES.has(event.route.id)
+			? RULES_BODY_LIMIT_BYTES
+			: DEFAULT_BODY_LIMIT_BYTES;
 	const t = messages(event.locals.locale).errorPage;
 	const message = upload?.refusal ?? t.requestTooLarge;
 	// The header only ever refuses: it never lets a body through uncounted.

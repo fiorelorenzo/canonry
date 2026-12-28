@@ -825,17 +825,21 @@ export type { ImportDocumentPages } from './schema/source.js';
 export {
 	createRulesPage,
 	deleteRulesPage,
+	findRulesPages,
 	getRulesPage,
 	hasRulesPages,
+	heldRulesPageIds,
 	keepRulesPage,
 	listRulesPages,
 	rulesPageHash,
+	rulesPageList,
 	rulesPageState,
 	rulesPagesBySource,
 	type KeptRulesPage,
 	rulesPagesToIndex,
 	updateRulesPage,
 	type CreateRulesPageInput,
+	type RulesPageListRow,
 	type RulesPageRow,
 	type RulesPageToIndex
 } from './queries/rules-pages.js';

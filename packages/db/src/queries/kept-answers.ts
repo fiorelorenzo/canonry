@@ -10,13 +10,15 @@
 // their own world, so nothing expires it and nothing sweeps it. `deleteKeptAnswer` issues a
 // real `delete`, with no soft-delete column anywhere in the schema to make "gone" mean
 // "hidden", and `kept_answer_source` follows on the foreign key's cascade.
-import { and, asc, desc, eq, ilike, inArray, or } from 'drizzle-orm';
+import { RULES_PAGE_URL_PREFIX } from '@canonry/lang';
+import { and, asc, desc, eq, ilike, inArray, or, sql } from 'drizzle-orm';
 import type { Db } from '../client.js';
 import { entity } from '../schema/entity.js';
 import { entityKind } from '../schema/entity-kind.js';
 import type { AskDetailLevel, KeptAnswerSourceKind } from '../schema/enums.js';
 import type { EntityKindKey } from '../schema/entity-kind.js';
 import { keptAnswer, keptAnswerSource } from '../schema/ask.js';
+import { rulesPage } from '../schema/rules-page.js';
 import { dataSource } from '../schema/source.js';
 
 export type KeptAnswerRow = typeof keptAnswer.$inferSelect;
@@ -216,6 +218,8 @@ export interface KeptAnswerSourceRecord {
 	} | null;
 	pageTitle: string | null;
 	url: string | null;
+	/** LOR-2092: the rules page `url` names, while the world still has it. */
+	rulesPageId: string | null;
 	/** The sentence as the answer was grounded on it. A snapshot on purpose. */
 	statement: string;
 }
@@ -516,12 +520,21 @@ async function sourcesFor(
 			dataSourceName: dataSource.name,
 			attribution: dataSource.attribution,
 			licence: dataSource.licence,
-			licenceUrl: dataSource.licenceUrl
+			licenceUrl: dataSource.licenceUrl,
+			rulesPageId: rulesPage.id
 		})
 		.from(keptAnswerSource)
 		.leftJoin(entity, eq(entity.id, keptAnswerSource.entityId))
 		.leftJoin(entityKind, eq(entityKind.id, entity.kindId))
 		.leftJoin(dataSource, eq(dataSource.id, keptAnswerSource.dataSourceId))
+		// By the page's primary key: the url of a rules page ends in its id.
+		.leftJoin(
+			rulesPage,
+			eq(
+				rulesPage.id,
+				sql`case when starts_with(${keptAnswerSource.url}, ${RULES_PAGE_URL_PREFIX}) then substr(${keptAnswerSource.url}, ${sql.raw(String(RULES_PAGE_URL_PREFIX.length + 1))})::uuid end`
+			)
+		)
 		.where(inArray(keptAnswerSource.keptAnswerId, keptAnswerIds))
 		.orderBy(asc(keptAnswerSource.keptAnswerId), asc(keptAnswerSource.rank));
 
@@ -548,6 +561,7 @@ async function sourcesFor(
 					: null,
 			pageTitle: row.pageTitle,
 			url: row.url,
+			rulesPageId: row.rulesPageId,
 			statement: row.statement
 		});
 		byAnswer.set(row.keptAnswerId, list);

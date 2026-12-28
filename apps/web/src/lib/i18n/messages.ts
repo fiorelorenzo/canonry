@@ -286,6 +286,7 @@ export interface Messages {
 			createEntry: string;
 			askAbout: string;
 			askQuestion: string;
+			rulesHeading: string;
 			goHeading: string;
 			close: string;
 		};
@@ -2339,6 +2340,19 @@ export interface Messages {
 			aka: (alias: string) => string;
 		};
 
+		/** LOR-2092: one of the GM's rules pages opened from the table, which the players may see. */
+		rulesPage: {
+			/** Said on a search row, which quotes nothing of the page. */
+			label: string;
+			closed: string;
+			open: string;
+			show: string;
+			hide: string;
+			failed: string;
+			back: string;
+			edit: string;
+		};
+
 		ambientPlayer: {
 			heading: string;
 			/** A layer's name on a place whose text stays off the screen. */
@@ -2585,6 +2599,51 @@ export interface Messages {
 
 	/** Issue #121's sweep: the universe index, the sidebar's universe switcher, creating
 	 * a universe, Ask mode, and a universe's own settings page. */
+	/** LOR-2092: a world's rules pages, their list, one page and its editor. */
+	rules: {
+		title: string;
+		headTitle: (world: string) => string;
+		description: string;
+		newPage: string;
+		searchPlaceholder: string;
+		searchClear: string;
+		found: (count: number) => string;
+		noMatch: (query: string) => string;
+		empty: string;
+		writtenByYou: string;
+		fromFile: (file: string) => string;
+		fromImport: string;
+		notForPlayers: string;
+		edit: string;
+		delete: string;
+		deleteTitle: (title: string) => string;
+		deleteBody: string;
+		deleteConfirm: string;
+		deleting: string;
+		deleteChanged: string;
+		cancel: string;
+		newTitle: string;
+		editTitle: string;
+		titleLabel: string;
+		titlePlaceholder: string;
+		textLabel: string;
+		save: string;
+		saving: string;
+		leaveAsk: string;
+		saveFailed: string;
+		titleRequired: string;
+		titleTooLong: (max: number) => string;
+		bodyTooLong: (max: number) => string;
+		conflict: string;
+		conflictShow: string;
+		saveOver: string;
+		gone: string;
+		saveAsNew: string;
+		notFound: string;
+		/** The name of a table that scrolls sideways, for a keyboard. */
+		tableLabel: string;
+	};
+
 	universe: {
 		/** RD7: the places of the app, as the rail, the phone and the palette name them. */
 		nav: {
@@ -2592,6 +2651,7 @@ export interface Messages {
 			home: string;
 			entries: string;
 			map: string;
+			rules: string;
 			campaign: string;
 			table: string;
 			players: string;

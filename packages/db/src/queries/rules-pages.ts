@@ -5,7 +5,7 @@
  */
 import { createHash } from 'node:crypto';
 import { rulesPageUrl } from '@canonry/lang';
-import { and, asc, eq, inArray, ne, notInArray, sql } from 'drizzle-orm';
+import { and, asc, eq, ilike, inArray, ne, notInArray, or, sql } from 'drizzle-orm';
 import type { Db } from '../client.js';
 import { rulesPage, type RulesPageOrigin } from '../schema/rules-page.js';
 import { dataSource } from '../schema/source.js';
@@ -66,29 +66,49 @@ export async function getRulesPage(
 	return row ?? null;
 }
 
-/** The GM's edit. Null when the world has no such page. */
+/** A write's `updatedAt`: later than the one before even within one millisecond, since it is
+ * what tells a writer that the page changed. */
+const written = () =>
+	sql`greatest(${new Date().toISOString()}::timestamptz, ${rulesPage.updatedAt} + interval '1 millisecond')`;
+
+const unchangedSince = (opened: Date | undefined) =>
+	opened ? eq(rulesPage.updatedAt, opened) : undefined;
+
+/** The GM's edit. Null when the world has no such page, or when `opened` (the page's
+ * `updatedAt` as the writer read it) is given and the page was changed since. */
 export async function updateRulesPage(
 	db: Pick<Db, 'update'>,
 	universeId: string,
 	id: string,
-	change: { title: string; body: string }
+	change: { title: string; body: string },
+	opened?: Date
 ): Promise<RulesPageRow | null> {
 	const [row] = await db
 		.update(rulesPage)
-		.set({ title: change.title, body: change.body, updatedAt: new Date() })
-		.where(inUniverse(universeId, id))
+		.set({
+			title: change.title,
+			body: change.body,
+			updatedAt: written()
+		})
+		.where(and(inUniverse(universeId, id), unchangedSince(opened)))
 		.returning();
 	return row ?? null;
 }
 
-/** The page and what the search index holds of it. False when the world has no such page. */
-export async function deleteRulesPage(db: Db, universeId: string, id: string): Promise<boolean> {
+/** The page and what the search index holds of it. False when the world has no such page, or
+ * when `opened` is given and the page was changed since. */
+export async function deleteRulesPage(
+	db: Db,
+	universeId: string,
+	id: string,
+	opened?: Date
+): Promise<boolean> {
 	return db.transaction(async (tx) => {
 		// The page first: its row lock waits for an indexing run that holds it, whose points the
 		// next statement then sees.
 		const gone = await tx
 			.delete(rulesPage)
-			.where(inUniverse(universeId, id))
+			.where(and(inUniverse(universeId, id), unchangedSince(opened)))
 			.returning({ id: rulesPage.id });
 		if (gone.length === 0) return false;
 		await tx
@@ -107,6 +127,75 @@ export async function listRulesPages(
 		.from(rulesPage)
 		.where(eq(rulesPage.universeId, universeId))
 		.orderBy(asc(rulesPage.title), asc(rulesPage.id));
+}
+
+const wordsOf = (query: string): string[] => query.split(/\s+/).filter(Boolean);
+const contains = (word: string): string => `%${word.replace(/[\\%_]/g, '\\$&')}%`;
+/** Every word of `query` is in the title or in the text. Every page, when there is none. */
+const saying = (query: string) =>
+	wordsOf(query).map((word) =>
+		or(ilike(rulesPage.title, contains(word)), ilike(rulesPage.body, contains(word)))
+	);
+
+/** What a row of the list is drawn from: the text only as far as its one line needs. */
+export interface RulesPageListRow {
+	id: string;
+	title: string;
+	origin: RulesPageOrigin;
+	externalId: string | null;
+	opening: string;
+}
+
+/** The pages of a world that say every word of `query`, by title. */
+export async function rulesPageList(
+	db: Pick<Db, 'select'>,
+	universeId: string,
+	query = ''
+): Promise<RulesPageListRow[]> {
+	return db
+		.select({
+			id: rulesPage.id,
+			title: rulesPage.title,
+			origin: rulesPage.origin,
+			externalId: rulesPage.externalId,
+			opening: sql<string>`left(${rulesPage.body}, 600)`
+		})
+		.from(rulesPage)
+		.where(and(eq(rulesPage.universeId, universeId), ...saying(query)))
+		.orderBy(asc(rulesPage.title), asc(rulesPage.id));
+}
+
+/** The GM's quick search (palette, table): the pages that say every word typed, those whose
+ * title does first. Nothing for no words. */
+export async function findRulesPages(
+	db: Pick<Db, 'select'>,
+	universeId: string,
+	query: string,
+	limit = 5
+): Promise<{ id: string; title: string }[]> {
+	const words = wordsOf(query);
+	if (words.length === 0) return [];
+	const titled = and(...words.map((word) => ilike(rulesPage.title, contains(word))))!;
+	return db
+		.select({ id: rulesPage.id, title: rulesPage.title })
+		.from(rulesPage)
+		.where(and(eq(rulesPage.universeId, universeId), ...saying(query)))
+		.orderBy(sql`case when ${titled} then 0 else 1 end`, asc(rulesPage.title), asc(rulesPage.id))
+		.limit(limit);
+}
+
+/** Which of `ids` the world still has a page by. */
+export async function heldRulesPageIds(
+	db: Pick<Db, 'select'>,
+	universeId: string,
+	ids: string[]
+): Promise<Set<string>> {
+	if (ids.length === 0) return new Set();
+	const rows = await db
+		.select({ id: rulesPage.id })
+		.from(rulesPage)
+		.where(and(eq(rulesPage.universeId, universeId), inArray(rulesPage.id, ids)));
+	return new Set(rows.map((row) => row.id));
 }
 
 export async function hasRulesPages(db: Pick<Db, 'select'>, universeId: string): Promise<boolean> {
@@ -148,7 +237,7 @@ export function rulesPageState(
 /**
  * Keeps a document of an import as a rules page: a new one, or the one an earlier import of the
  * same file made, which is updated only while the GM has not edited it. `externalIds` are what a
- * file is known by, the source's own id first.
+ * file is known by, the source's own id first. `id` is the page's.
  */
 export async function keepRulesPage(
 	db: Db,
@@ -159,7 +248,7 @@ export async function keepRulesPage(
 		title: string;
 		body: string;
 	}
-): Promise<KeptRulesPage> {
+): Promise<{ did: KeptRulesPage; id: string }> {
 	const { universeId, sourceSystem, externalIds, title, body } = input;
 	return db.transaction(async (tx) => {
 		const made = await tx
@@ -191,19 +280,19 @@ export async function keepRulesPage(
 			)
 			.for('update');
 		const page = earlier[0];
-		if (!page) return 'kept';
+		if (!page) return { did: 'kept', id: made[0]!.id };
 		// Made a moment ago beside the page an earlier name of the file made: that one stands.
 		if (made[0]) await tx.delete(rulesPage).where(eq(rulesPage.id, made[0].id));
 		const state = rulesPageState(page, { title, body });
-		if (state === 'edited') return state;
+		if (state === 'edited') return { did: state, id: page.id };
 		await tx
 			.update(rulesPage)
 			.set({
 				importHash: rulesPageHash(title, body),
-				...(state === 'updated' ? { title, body, updatedAt: new Date() } : {})
+				...(state === 'updated' ? { title, body, updatedAt: written() } : {})
 			})
 			.where(eq(rulesPage.id, page.id));
-		return state;
+		return { did: state, id: page.id };
 	});
 }
 
