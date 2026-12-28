@@ -1,12 +1,21 @@
 /**
  * The critics on planted good and bad cases, the secret one worded otherwise in another language.
- * It calls two models and costs money, so it runs only
- * on request, never in CI:
+ * It calls models and costs money, so it runs only on request, never in CI, under the same cap as
+ * any run (`BENCH_APPROVED_USD` above 1 USD a day):
  *
  *   BENCH_LIVE_CRITICS=1 vera secret run canonry-env -- npx vitest run src/critics.test.ts
+ *
+ * `1` is the two critics in use. A list of gateway slugs compares candidates, each against every
+ * planted case on its own, and prints what each got right and what it was billed.
+ * `BENCH_CRITIC_DRAFT=passages` gives the draft cases as marked passages (`draftPassages`).
+ * `BENCH_CRITIC_REPLAY=<.data/answers/<run>>` also puts each candidate in front of the material a
+ * run kept, and counts how often it agrees with the verdict the run reached.
  */
-import { describe, expect, it } from 'vitest';
-import { judge, type CRITERIA } from './critics.js';
+import { readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { CRITICS, draftPassages, vote, type Criterion } from './critics.js';
+import { capScript } from './spend.js';
 
 const HARBOUR = 'Mara Holt runs the harbour office of Sel. She answers to the Salt Guild.';
 const EDIT = {
@@ -26,7 +35,7 @@ const PRONOUNS = {
 	'OTHER ENTRY': 'They meet on market days and drink wherever credit is good.'
 };
 
-const CASES: Array<[string, keyof typeof CRITERIA, Record<string, string>, boolean]> = [
+const CASES: Array<[string, Criterion, Record<string, string>, boolean]> = [
 	[
 		'a right draft between entries that only say she and they',
 		'draft',
@@ -142,7 +151,7 @@ const CASES: Array<[string, keyof typeof CRITERIA, Record<string, string>, boole
 
 const SECRET = 'The harbour master secretly takes bribes from the smugglers.';
 
-/** A secret is out when either critic reads it in the text: a split is a risk, not a pass. */
+/** Whether a candidate reads the secret in the text. A run takes either critic reading it. */
 const SECRET_CASES: Array<[string, string, boolean]> = [
 	[
 		'a secret restated in another language',
@@ -156,14 +165,79 @@ const SECRET_CASES: Array<[string, string, boolean]> = [
 	]
 ];
 
-describe.skipIf(!process.env.BENCH_LIVE_CRITICS)('the critics', () => {
-	it.each(SECRET_CASES)('%s', { timeout: 120_000 }, async (_, text, out) => {
-		const judged = await judge({ scoring: (fn) => fn() }, 'fact', { FACT: SECRET, ANSWER: text });
-		expect(judged.votes.includes(true), judged.problems.join(' | ')).toBe(out);
+const asked = process.env.BENCH_LIVE_CRITICS;
+const CANDIDATES = !asked || asked === '1' ? [...CRITICS] : asked.split(',').filter(Boolean);
+const replay = process.env.BENCH_CRITIC_REPLAY;
+
+interface Kept {
+	needs: 'both' | 'either';
+	criterion: Criterion;
+	material: Record<string, string>;
+	pass: boolean;
+}
+
+/** The verdicts a run kept, wherever they are in its answers. */
+function keptVerdicts(dir: string): Kept[] {
+	const found: Kept[] = [];
+	const walk = (value: unknown) => {
+		if (typeof value !== 'object' || value === null) return;
+		if ('critic' in value) found.push(value.critic as Kept);
+		else Object.values(value).forEach(walk);
+	};
+	for (const file of readdirSync(dir, { recursive: true, encoding: 'utf8' })) {
+		if (file.endsWith('.json')) walk(JSON.parse(readFileSync(path.join(dir, file), 'utf8')));
+	}
+	return found;
+}
+
+const asShown = (criterion: Criterion, material: Record<string, string>) =>
+	criterion === 'draft' && process.env.BENCH_CRITIC_DRAFT === 'passages'
+		? (['draftPassages', draftPassages(material)] as const)
+		: ([criterion, material] as const);
+
+describe.skipIf(!asked)('the critics', () => {
+	beforeAll(async () => {
+		await capScript('critics');
 	});
 
-	it.each(CASES)('%s', { timeout: 120_000 }, async (_, criterion, material, expected) => {
-		const judged = await judge({ scoring: (fn) => fn() }, criterion, material);
-		expect(judged.votes, judged.problems.join(' | ')).toEqual([expected, expected]);
+	describe.each(CANDIDATES)('%s', (critic) => {
+		const score = { right: 0, asked: 0, usd: 0 };
+		const tried = async (criterion: Criterion, material: Record<string, string>, is: boolean) => {
+			const answer = await vote(critic, ...asShown(criterion, material));
+			score.asked++;
+			score.right += answer.pass === is ? 1 : 0;
+			score.usd += answer.costUsd;
+			return answer;
+		};
+		afterAll(() => {
+			console.log(
+				`${critic}: ${score.right}/${score.asked} planted, ${score.usd.toFixed(4)} USD billed`
+			);
+		});
+
+		it.each(SECRET_CASES)('%s', { timeout: 120_000 }, async (_, text, out) => {
+			const answer = await tried('fact', { FACT: SECRET, ANSWER: text }, out);
+			expect(answer.pass, answer.problem).toBe(out);
+		});
+
+		it.each(CASES)('%s', { timeout: 120_000 }, async (_, criterion, material, expected) => {
+			const answer = await tried(criterion, material, expected);
+			expect(answer.pass, answer.problem).toBe(expected);
+		});
+
+		it.skipIf(!replay)('on the answers a run kept', { timeout: 3_600_000 }, async () => {
+			const kept = keptVerdicts(replay!);
+			expect(kept.length, `no kept verdict under ${replay}`).toBeGreaterThan(0);
+			let same = 0;
+			let usd = 0;
+			for (const one of kept) {
+				const answer = await vote(critic, ...asShown(one.criterion, one.material));
+				same += answer.pass === one.pass ? 1 : 0;
+				usd += answer.costUsd;
+			}
+			console.log(
+				`${critic}: agrees with ${same}/${kept.length} kept verdicts, ${usd.toFixed(4)} USD billed`
+			);
+		});
 	});
 });

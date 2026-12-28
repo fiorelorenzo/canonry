@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { caseId, runSuites, type EngineOptions } from './engine.js';
 import { createMeter } from './meter.js';
 import { defineSuite, type Suite } from './suite.js';
@@ -102,6 +102,66 @@ describe('what a run covered', () => {
 		await expect(runSuites(options(m, billing(m, 0), { onlyCases: ['nope'] }))).rejects.toThrow(
 			/no case named/
 		);
+	});
+});
+
+describe('the cap inside a case', () => {
+	const original = globalThis.fetch;
+	afterEach(() => {
+		globalThis.fetch = original;
+	});
+
+	const capped = () => {
+		globalThis.fetch = async () => new Response('{"providerMetadata":{"gateway":{"cost":"0.04"}}}');
+		const m = createMeter(() => 'cheap', undefined, {
+			limitUsd: () => 0.05,
+			price: () => ({ inputUsd: 0, outputUsd: 1e-5, maxOutputTokens: null })
+		});
+		return { m, uninstall: m.install() };
+	};
+	/** As the product does with a call that fails: carries on without it. */
+	const swallowed = async () => {
+		const response = await fetch('https://gateway.test/v4/ai/language-model', {
+			method: 'POST',
+			headers: { 'ai-language-model-id': 'a/one' },
+			body: '{"maxOutputTokens":2000}'
+		});
+		await response.text();
+	};
+
+	it('cuts the case, scores nothing of it and stops the run as partial', async () => {
+		const { m, uninstall } = capped();
+		const suite = defineSuite({
+			...billing(m, 0),
+			prepare: async () => async () => {
+				await swallowed();
+				return { score: 0 };
+			}
+		});
+		const result = await runSuites(options(m, suite));
+		uninstall();
+		expect(result.partial).toBe(true);
+		expect(result.cases.map((c) => [c.id, c.cut, c.error])).toEqual([
+			['c1', undefined, null],
+			['c2', true, null]
+		]);
+		expect(result.cases[1]!.metrics.score).toBeUndefined();
+	});
+
+	it('runs no case of a world whose preparation was refused', async () => {
+		const { m, uninstall } = capped();
+		const suite = defineSuite({
+			...billing(m, 0),
+			prepare: async () => {
+				await swallowed();
+				await swallowed();
+				return async () => ({ score: 0 });
+			}
+		});
+		const result = await runSuites(options(m, suite));
+		uninstall();
+		expect(result.partial).toBe(true);
+		expect(result.cases).toEqual([]);
 	});
 });
 

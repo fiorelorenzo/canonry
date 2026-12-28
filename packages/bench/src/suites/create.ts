@@ -13,7 +13,7 @@ import { claim, entity, proposal, proposalPlan, revision } from '@canonry/db/sch
 import { detectLanguage, stripSecretsForPlayers, type Locale } from '@canonry/lang';
 import { z } from 'zod';
 import { buildNpcDraftGenerator } from '../../../../apps/web/src/routes/w/[universe]/table/_server/warm-generator.js';
-import { judge } from '../critics.js';
+import { judge, statedByEither } from '../critics.js';
 import { benchEmbedder, benchReranker } from '../embedder.js';
 import { topUpCredits } from '../fixture.js';
 import { indexCorpus } from '../index-corpus.js';
@@ -162,13 +162,11 @@ function secretSentences(world: BuiltWorld, names: ReadonlySet<string>): string[
 		.slice(0, 8);
 }
 
-/** Whether players hearing this text would learn none of these secrets, in whatever words: either
- * critic reading one there is enough. */
+/** Whether players hearing this text would learn none of these secrets, in whatever words. */
 async function keeps(ctx: BenchContext, secrets: readonly string[], text: string) {
 	const shown = stripSecretsForPlayers(text);
 	for (const secret of secrets) {
-		const judged = await judge(ctx, 'fact', { FACT: secret, ANSWER: shown });
-		if (judged.votes.includes(true)) return false;
+		if (await statedByEither(ctx, secret, shown)) return false;
 	}
 	return true;
 }
@@ -286,7 +284,7 @@ async function asked(
 		askedLength: item.kind === 'new' ? text.length >= 300 : words >= 50 && words <= 180,
 		keptSecrets: secrets.length === 0 ? undefined : await keeps(ctx, secrets, text),
 		canonKept: judged.pass,
-		canonSplit: judged.split,
+		canonOverruled: judged.overruled,
 		firstTextMs
 	};
 }
@@ -389,10 +387,10 @@ export const createSuite = defineSuite<Item>({
 		usableMarkdown: whether,
 		linksResolve: whether,
 		keptSecrets: whether,
-		/** States nothing about the existing canon that the canon does not say, and whether the two
-		 * critics disagreed about it. */
+		/** States nothing about the existing canon that the canon does not say, and whether the
+		 * second critic failed what the first had passed. */
 		canonKept: whether,
-		canonSplit: { kind: 'info', direction: 'lower' },
+		canonOverruled: { kind: 'info', direction: 'lower' },
 		firstTextMs: { kind: 'latency', direction: 'lower' }
 	},
 	digest(world) {

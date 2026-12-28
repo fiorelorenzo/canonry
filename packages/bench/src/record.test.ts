@@ -92,6 +92,11 @@ describe('toBaseline', () => {
 		const partial = run((r) => (r.partial = true));
 		expect(() => toBaseline(partial, 'ask', 'why', [])).toThrow(/partial/);
 	});
+
+	it('refuses a case cut at the budget', () => {
+		const cut = run((r) => (r.cases[0]!.cut = true));
+		expect(() => toBaseline(cut, 'ask', 'why', [])).toThrow(/cut at the budget/);
+	});
 });
 
 describe('a known failing invariant', () => {

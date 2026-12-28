@@ -50,7 +50,11 @@ export interface Comparable {
 		repeat: number;
 		metrics: Metric;
 		failed: boolean;
+		/** Cut at the budget: not a measurement. */
+		cut?: boolean | undefined;
 	}>;
+	/** It stopped before every case ran. */
+	partial?: boolean | undefined;
 }
 
 export function comparableRun(run: RunRecord): Comparable {
@@ -112,6 +116,8 @@ export interface Comparison {
 	regressions: string[];
 	/** Cases only the candidate has. */
 	added: string[];
+	/** Cases a partial candidate was cut in or never reached: not compared, and no regression. */
+	notRun: string[];
 	/** Known failing invariants: those still false, and those that pass now. */
 	known: string[];
 	/** Purposes whose model differs: `purpose: a -> b`. */
@@ -153,7 +159,7 @@ function values(repeats: Comparable['cases'], metric: string): number[] {
 	return repeats.flatMap((c) => (metric in c.metrics ? [Number(c.metrics[metric])] : []));
 }
 
-/** One statistic per repeat, over the paired cases that have the metric in that repeat. */
+/** One statistic per repeat of one side, over the paired cases that have the metric in it. */
 function perRepeat(
 	group: Group,
 	ids: readonly string[],
@@ -168,6 +174,45 @@ function perRepeat(
 		}
 	}
 	return [...byRepeat.values()].map(of);
+}
+
+/**
+ * One statistic per repeat for each side, over the (case, repeat) pairs both measured, so a run
+ * cut in its second repeat is compared on what it did measure. A case one repeat lacks stands in
+ * it at the mean of its others, so that every repeat is taken over the same cases.
+ */
+function pairedRepeats(
+	reference: Group,
+	candidate: Group,
+	ids: readonly string[],
+	metric: string,
+	of: (values: number[]) => number
+): { was: number[]; now: number[] } {
+	const byRepeat = (group: Group, id: string) =>
+		new Map(
+			group.cases
+				.get(id)!
+				.flatMap((c) => (metric in c.metrics ? [[c.repeat, Number(c.metrics[metric])]] : []))
+		);
+	const cells = ids.map((id) => {
+		const was = byRepeat(reference, id);
+		const now = byRepeat(candidate, id);
+		const repeats = [...was.keys()].filter((repeat) => now.has(repeat));
+		return { was, now, repeats };
+	});
+	const paired = cells.filter((c) => c.repeats.length > 0);
+	const repeats = [...new Set(paired.flatMap((c) => c.repeats))];
+	const side = (at: 'was' | 'now') =>
+		repeats.map((repeat) =>
+			of(
+				paired.map((c) =>
+					c.repeats.includes(repeat)
+						? c[at].get(repeat)!
+						: mean(c.repeats.map((r) => c[at].get(r)!))
+				)
+			)
+		);
+	return { was: side('was'), now: side('now') };
 }
 
 function verdictOf(
@@ -208,6 +253,7 @@ export function compare(
 		flipped: [],
 		regressions: [],
 		added: [],
+		notRun: [],
 		known: [],
 		models: [],
 		critics: null
@@ -224,12 +270,18 @@ export function compare(
 		out.critics = `${judges(reference)} -> ${judges(candidate)}`;
 	}
 
-	const before = grouped(inScope);
-	const after = grouped(candidate.cases);
+	const measuredCases = candidate.cases.filter((c) => !c.cut);
+	const cut = new Set(candidate.cases.filter((c) => c.cut).map((c) => `${groupKey(c)}/${c.id}`));
+	const before = grouped(inScope.filter((c) => !c.cut));
+	const after = grouped(measuredCases);
+	out.notRun.push(...cut);
 	for (const [key, ref] of before) {
 		const cand = after.get(key);
 		for (const id of ref.cases.keys()) {
-			if (!cand?.cases.has(id)) out.regressions.push(`${key}/${id}: missing`);
+			const name = `${key}/${id}`;
+			if (cand?.cases.has(id) || cut.has(name)) continue;
+			if (candidate.partial) out.notRun.push(name);
+			else out.regressions.push(`${name}: missing`);
 		}
 	}
 
@@ -312,8 +364,9 @@ export function compare(
 
 			const statistic =
 				spec.kind === 'latency' ? median : (v: number[]) => v.reduce((a, x) => a + x, 0);
-			const was = perRepeat(ref, paired, metric, statistic);
-			const now = mean(perRepeat(cand, paired, metric, statistic));
+			const { was, now: ran } = pairedRepeats(ref, cand, paired, metric, statistic);
+			if (was.length === 0) continue;
+			const now = mean(ran);
 			if (spec.kind === 'info') {
 				row(mean(was), now, null, false);
 				continue;
@@ -328,7 +381,7 @@ export function compare(
 		}
 	}
 	for (const { suite, metric, card } of reference.known ?? []) {
-		const measured = candidate.cases.flatMap((c) =>
+		const measured = measuredCases.flatMap((c) =>
 			c.suite === suite && metric in c.metrics ? [c.metrics[metric]] : []
 		);
 		if (measured.length > 0 && !measured.includes(false)) {

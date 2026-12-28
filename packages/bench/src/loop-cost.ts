@@ -34,10 +34,11 @@ import {
 } from '@canonry/import';
 import { createDb } from '@canonry/db';
 import { resolveModel } from '@canonry/ai';
-import { dataDir, loadEnv, requireEnv } from './env.js';
+import { dataDir, requireEnv } from './env.js';
 import { archivePath, manifestPath, type CorpusManifest } from './corpus/build.js';
 import { benchFixture, topUpCredits } from './fixture.js';
 import { runImportDocuments } from './import-run.js';
+import { capScript } from './spend.js';
 
 const ALL_SOURCES = ['obsidian', 'kanka', 'world-anvil', 'pdf', 'docx', 'generic', 'onenote'];
 
@@ -330,7 +331,7 @@ function renderReport(report: LoopCostReport): string {
 }
 
 async function main(): Promise<void> {
-	loadEnv();
+	await capScript('loop-cost');
 	const url = requireEnv('DATABASE_URL');
 	if (!/(_bench|_e2e)$/.test(new URL(url).pathname)) {
 		throw new Error('point DATABASE_URL at a database whose name ends in _bench or _e2e');

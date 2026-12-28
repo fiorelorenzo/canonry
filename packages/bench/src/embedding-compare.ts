@@ -44,7 +44,8 @@ import { markdownBody } from './corpus/types.js';
 import { worldV1 } from './corpus/valdoria-reach.js';
 import { canonIn } from './corpus/valdoria-mirror.js';
 import { VaultWikiClient } from './corpus/vault.js';
-import { dataDir, loadEnv, repoRoot, requireEnv } from './env.js';
+import { dataDir, repoRoot, requireEnv } from './env.js';
+import { capScript } from './spend.js';
 
 interface Candidate {
 	id: string;
@@ -243,7 +244,7 @@ function sweep(corpus: Corpus, vectors: Map<string, Float32Array>): void {
 }
 
 async function main(): Promise<void> {
-	loadEnv();
+	await capScript('embedding-compare');
 	requireEnv('AI_GATEWAY_API_KEY');
 	const flag = process.argv.find((a) => a.startsWith('--vault='));
 	if (!flag) throw new Error('--vault=<dir of markdown notes> is required, see docs/eval.md');

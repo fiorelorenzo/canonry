@@ -11,14 +11,15 @@
  */
 import { closeDb, createDb } from '@canonry/db';
 import { resolveModel } from '@canonry/ai';
-import { loadEnv, requireEnv } from './env.js';
+import { requireEnv } from './env.js';
 import { benchFixture, topUpCredits } from './fixture.js';
 import { seedWorld } from './corpus/seed.js';
 import { indexCorpus } from './index-corpus.js';
 import { worldV1 } from './corpus/valdoria-reach.js';
+import { capScript } from './spend.js';
 
 async function main(): Promise<void> {
-	loadEnv();
+	await capScript('seed');
 	const url = requireEnv('DATABASE_URL');
 	if (!/(_bench|_e2e)$/.test(new URL(url).pathname)) {
 		throw new Error('point DATABASE_URL at a database whose name ends in _bench or _e2e');

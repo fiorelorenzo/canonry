@@ -9,6 +9,10 @@
  *
  * `model_call` is then the second witness: {@link reconcile} reports tokens the gateway served
  * that the product's own ledger does not account for.
+ *
+ * It is also where a budget holds (LOR-2088): before a request leaves, the most it can cost is
+ * reserved, and it is refused once that would pass the limit. Calls in flight count at their
+ * reservation until the bill arrives.
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash } from 'node:crypto';
@@ -21,6 +25,8 @@ export interface Collected<T> {
 	calls: Call[];
 	/** Calls the gateway answered without a cost, by model. */
 	unpriced: string[];
+	/** Requests not sent because the budget was reached: the result is not a measurement. */
+	refused: number;
 	/** Wall time, the time spent scoring left out. */
 	latencyMs: number;
 	result: { ok: true; value: T } | { ok: false; error: unknown };
@@ -29,6 +35,7 @@ export interface Collected<T> {
 interface Bucket {
 	calls: Call[];
 	unpriced: string[];
+	refused: number;
 	pending: Promise<void>[];
 	scoringMs: number;
 }
@@ -38,9 +45,33 @@ export type MeteredCall = Omit<Call, 'scoring' | 'uncachedCostUsd'>;
 /** What the prompt cache took off one model's bill for these cached tokens, in USD. */
 export type CacheSaving = (model: string, cachedTokens: number) => number;
 
+/** The dearest rates of one model for a prompt of this many tokens, in USD per token. */
+export type PriceOf = (
+	model: string,
+	inputTokens: number
+) => { inputUsd: number; outputUsd: number; maxOutputTokens: number | null } | undefined;
+
+export interface SpendCap {
+	/** What the meter may bill in all. Asked before every request: other runs of the day move it.
+	 * With `siblingsSettled`, what it would be if the reservations they hold came back, which is
+	 * what a request may wait for. */
+	limitUsd(siblingsSettled?: boolean): number;
+	price: PriceOf;
+	/** Runs a check and its reservation with no other process in between. */
+	exclusive?<T>(fn: () => T): T;
+	/** Records a reservation, for a ledger that survives a kill. The function returned swaps it
+	 * for what was billed. */
+	reserve?(usd: number): (billedUsd: number) => void;
+	/** How long a request waits for what other runs hold. */
+	siblingWaitMs?: number;
+}
+
 export interface Meter {
-	/** Everything billed since the meter was made, scoring included. */
+	/** Everything billed since the meter was made, scoring included. A call the gateway did not
+	 * price counts at what was reserved for it. */
 	readonly spentUsd: number;
+	/** A request was refused: every later one is too. */
+	readonly stopped: boolean;
 	collect<T>(fn: () => Promise<T>): Promise<Collected<T>>;
 	scoring<T>(fn: () => Promise<T>): Promise<T>;
 	/** Adds one call to the collection in progress. The interceptor's own entry point. */
@@ -74,13 +105,56 @@ export function purposeFrom(active: ReadonlyArray<{ purpose: string; slug: strin
 /** How many distinct prompts one purpose keeps: a prompt that quotes a world has many. */
 const PROMPT_DIGESTS = 20;
 
-export function createMeter(purposeOf: PurposeOf, cacheSaving: CacheSaving = () => 0): Meter {
+/** The output assumed of a request that sets no limit of its own: above the longest answer any
+ * recorded call gave. */
+export const ASSUMED_OUTPUT_TOKENS = 16_384;
+/** The reservation of a model no price list names. */
+export const UNPRICED_CALL_USD = 0.05;
+/** Longer than the slowest recorded call: what a killed run held never comes back. */
+const SIBLING_WAIT_MS = 5 * 60_000;
+const SIBLING_POLL_MS = 500;
+
+/** The most one request is taken to cost. `dearest` is the most this run paid for the model. */
+function worstCase(price: PriceOf, model: string, request: Request, dearest: number): number {
+	const { inputTokens, maxOutputTokens, endpoint } = request;
+	const rates = price(model, inputTokens);
+	if (!rates) return Math.max(dearest, UNPRICED_CALL_USD);
+	const input = inputTokens * rates.inputUsd;
+	if (endpoint !== 'language') return input;
+	if (maxOutputTokens !== undefined) return input + maxOutputTokens * rates.outputUsd;
+	const assumed = Math.min(ASSUMED_OUTPUT_TOKENS, rates.maxOutputTokens ?? ASSUMED_OUTPUT_TOKENS);
+	return Math.max(dearest, input + assumed * rates.outputUsd);
+}
+
+interface Request {
+	endpoint: GatewayRequest['endpoint'];
+	inputTokens: number;
+	maxOutputTokens: number | undefined;
+}
+
+/** Answered in place of the gateway: a 402 is retried neither by the AI SDK nor by the product. */
+const refusal = () =>
+	new Response(
+		JSON.stringify({
+			error: { type: 'budget_exceeded', message: 'bench budget reached: request not sent' }
+		}),
+		{ status: 402, headers: { 'content-type': 'application/json' } }
+	);
+
+export function createMeter(
+	purposeOf: PurposeOf,
+	cacheSaving: CacheSaving = () => 0,
+	cap?: SpendCap
+): Meter {
 	const context = new AsyncLocalStorage<{ bucket: Bucket; scoring: boolean }>();
 	const prompts = new Map<string, Set<string>>();
+	const dearest = new Map<string, number>();
+	const waiting = new Set<() => void>();
 	let spentUsd = 0;
+	let inFlightUsd = 0;
+	let stopped = false;
 
-	function add(call: MeteredCall): void {
-		spentUsd += call.costUsd;
+	function record(call: MeteredCall): void {
 		const at = context.getStore();
 		at?.bucket.calls.push({
 			...call,
@@ -89,10 +163,78 @@ export function createMeter(purposeOf: PurposeOf, cacheSaving: CacheSaving = () 
 		});
 	}
 
+	function wake(): void {
+		for (const resume of [...waiting]) resume();
+	}
+
+	/** Until a call of this run is billed, `signal` aborts, or `ms` pass. */
+	const pause = (signal: AbortSignal | null | undefined, ms: number | undefined) =>
+		new Promise<void>((resolve) => {
+			const done = () => {
+				clearTimeout(timer);
+				waiting.delete(done);
+				signal?.removeEventListener('abort', done);
+				resolve();
+			};
+			const timer = ms === undefined ? undefined : setTimeout(done, ms);
+			waiting.add(done);
+			signal?.addEventListener('abort', done, { once: true });
+		});
+
+	/**
+	 * Takes `usd` out of the budget, waiting when only reservations are in the way: this run's,
+	 * until their bills, or another run's, for a while. Null once it cannot fit, which stops the
+	 * run; so does a caller that gives up while it waits, whose case is as incomplete.
+	 */
+	async function reserve(
+		usd: number,
+		signal: AbortSignal | null | undefined
+	): Promise<((billedUsd: number) => void) | null> {
+		const exclusive = <T>(fn: () => T) => (cap!.exclusive ? cap!.exclusive(fn) : fn());
+		let waited = false;
+		let deadline: number | undefined;
+		while (!stopped) {
+			if (signal?.aborted) {
+				if (!waited) signal.throwIfAborted();
+				break;
+			}
+			let next: ((billedUsd: number) => void) | 'own' | 'siblings' | 'over';
+			try {
+				next = exclusive(() => {
+					const limit = cap!.limitUsd() + 1e-9;
+					if (spentUsd + usd > limit) {
+						return spentUsd + usd <= cap!.limitUsd(true) + 1e-9 ? 'siblings' : 'over';
+					}
+					if (spentUsd + inFlightUsd + usd > limit) return 'own';
+					const release = cap!.reserve?.(usd) ?? (() => {});
+					inFlightUsd += usd;
+					return release;
+				});
+			} catch {
+				// A total that cannot be read or locked allows nothing.
+				break;
+			}
+			if (typeof next === 'function') return next;
+			if (next === 'over') break;
+			let poll: number | undefined;
+			if (next === 'siblings') {
+				const wait = cap!.siblingWaitMs ?? SIBLING_WAIT_MS;
+				deadline ??= performance.now() + wait;
+				if (performance.now() >= deadline) break;
+				poll = Math.min(SIBLING_POLL_MS, wait);
+			}
+			waited = true;
+			await pause(signal, poll);
+		}
+		stopped = true;
+		wake();
+		return null;
+	}
+
 	function watch(original: typeof fetch): typeof fetch {
 		return async (input, init) => {
 			const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-			const endpoint = url.endsWith('/language-model')
+			const endpoint: GatewayRequest['endpoint'] | null = url.endsWith('/language-model')
 				? 'language'
 				: url.endsWith('/embedding-model')
 					? 'embedding'
@@ -103,7 +245,21 @@ export function createMeter(purposeOf: PurposeOf, cacheSaving: CacheSaving = () 
 
 			const headers = new Headers(init?.headers);
 			const model = headers.get('ai-language-model-id') ?? headers.get('ai-model-id') ?? 'unknown';
-			const { hasFile, system } = readPrompt(init?.body);
+			const { hasFile, system, inputTokens, maxOutputTokens } = readPrompt(init?.body);
+			const at = context.getStore();
+			let reserved = 0;
+			let release: ((billedUsd: number) => void) | null = null;
+			if (cap) {
+				const request = { endpoint, inputTokens, maxOutputTokens };
+				reserved = worstCase(cap.price, model, request, dearest.get(model) ?? 0);
+				release = await reserve(reserved, init?.signal);
+				if (!release) {
+					if (at) at.bucket.refused++;
+					// A caller that gave up is told so, not that it was refused.
+					init?.signal?.throwIfAborted();
+					return refusal();
+				}
+			}
 			const purpose = purposeOf({ model, endpoint, hasFile });
 			if (system !== null) {
 				const seen = prompts.get(purpose) ?? new Set();
@@ -111,7 +267,6 @@ export function createMeter(purposeOf: PurposeOf, cacheSaving: CacheSaving = () 
 				prompts.set(purpose, seen);
 			}
 
-			const at = context.getStore();
 			const started = performance.now();
 			const base = { purpose, model };
 			const nothing = () => ({
@@ -124,10 +279,23 @@ export function createMeter(purposeOf: PurposeOf, cacheSaving: CacheSaving = () 
 				latencyMs: Math.round(performance.now() - started)
 			});
 			let response: Response;
+			/** The reservation gives way to what was billed. */
+			const settle = (billedUsd: number, call: MeteredCall) => {
+				inFlightUsd -= reserved;
+				spentUsd += billedUsd;
+				try {
+					release?.(billedUsd);
+				} catch {
+					// The reservation stays in the ledger, and nothing more is sent.
+					stopped = true;
+				}
+				record(call);
+				wake();
+			};
 			// A call with no answer, or one that cannot be read, may still have been billed.
 			const lost = () => {
 				at?.bucket.unpriced.push(model);
-				add(nothing());
+				settle(reserved, nothing());
 			};
 			try {
 				response = await original(input, init);
@@ -141,10 +309,12 @@ export function createMeter(purposeOf: PurposeOf, cacheSaving: CacheSaving = () 
 				.clone()
 				.text()
 				.then((text) => {
-					if (!response.ok) return add(nothing());
+					if (!response.ok) return settle(0, nothing());
 					const answer = readAnswer(text);
-					if (answer.costUsd === undefined) at?.bucket.unpriced.push(model);
-					add({ ...nothing(), ...answer, costUsd: answer.costUsd ?? 0 });
+					const { costUsd } = answer;
+					if (costUsd === undefined) at?.bucket.unpriced.push(model);
+					else dearest.set(model, Math.max(costUsd, dearest.get(model) ?? 0));
+					settle(costUsd ?? reserved, { ...nothing(), ...answer, costUsd: costUsd ?? 0 });
 				})
 				.catch(lost);
 			at?.bucket.pending.push(settled);
@@ -156,9 +326,15 @@ export function createMeter(purposeOf: PurposeOf, cacheSaving: CacheSaving = () 
 		get spentUsd() {
 			return spentUsd;
 		},
-		add,
+		get stopped() {
+			return stopped;
+		},
+		add(call) {
+			spentUsd += call.costUsd;
+			record(call);
+		},
 		async collect<T>(fn: () => Promise<T>): Promise<Collected<T>> {
-			const bucket: Bucket = { calls: [], unpriced: [], pending: [], scoringMs: 0 };
+			const bucket: Bucket = { calls: [], unpriced: [], refused: 0, pending: [], scoringMs: 0 };
 			const started = performance.now();
 			let result: Collected<T>['result'];
 			try {
@@ -168,7 +344,8 @@ export function createMeter(purposeOf: PurposeOf, cacheSaving: CacheSaving = () 
 			}
 			const latencyMs = Math.max(0, Math.round(performance.now() - started - bucket.scoringMs));
 			await Promise.all(bucket.pending);
-			return { calls: bucket.calls, unpriced: bucket.unpriced, latencyMs, result };
+			const { calls, unpriced, refused } = bucket;
+			return { calls, unpriced, refused, latencyMs, result };
 		},
 		async scoring<T>(fn: () => Promise<T>): Promise<T> {
 			const at = context.getStore();
@@ -193,27 +370,63 @@ export function createMeter(purposeOf: PurposeOf, cacheSaving: CacheSaving = () 
 }
 
 const promptSchema = z.object({
+	maxOutputTokens: z.number().optional(),
 	prompt: z
 		.array(
 			z.object({
 				role: z.string(),
-				content: z.union([z.string(), z.array(z.object({ type: z.string() }))])
+				content: z.union([z.string(), z.array(z.looseObject({ type: z.string() }))])
 			})
 		)
 		.optional()
 });
 
-/** The system prompt and whether a file rides along, from a language model request body. */
-function readPrompt(body: unknown): { hasFile: boolean; system: string | null } {
-	if (typeof body !== 'string') return { hasFile: false, system: null };
-	const prompt = promptSchema.safeParse(JSON.parse(body)).data?.prompt ?? [];
+/** A tool that answers with more than JSON, a page rendered as a picture among it. */
+const contentResultSchema = z.object({
+	type: z.literal('tool-result'),
+	output: z.object({
+		type: z.literal('content'),
+		value: z.array(z.looseObject({ type: z.string() }))
+	})
+});
+
+/** The files of one message part: itself, or the ones a tool result carries. */
+function filesIn(part: { type: string }): object[] {
+	if (part.type === 'file') return [part];
+	const result = contentResultSchema.safeParse(part).data;
+	return result ? result.output.value.filter((value) => value.type !== 'text') : [];
+}
+
+/**
+ * The system prompt, whether a file rides along and how large the request can be, from a request
+ * body. Text is taken at two characters a token, which no language it sends goes under; a file
+ * is sent as base64, whose length says little, so it is taken at 2,000 tokens and one more per
+ * twenty characters.
+ */
+function readPrompt(body: unknown): {
+	hasFile: boolean;
+	system: string | null;
+	inputTokens: number;
+	maxOutputTokens: number | undefined;
+} {
+	if (typeof body !== 'string') {
+		return { hasFile: false, system: null, inputTokens: 0, maxOutputTokens: undefined };
+	}
+	const request = promptSchema.safeParse(JSON.parse(body)).data;
+	const prompt = request?.prompt ?? [];
 	const system = prompt
 		.flatMap((m) => (m.role === 'system' && typeof m.content === 'string' ? [m.content] : []))
 		.join('\n');
-	const hasFile = prompt.some(
-		(m) => typeof m.content !== 'string' && m.content.some((part) => part.type === 'file')
+	const files = prompt.flatMap((m) =>
+		typeof m.content === 'string' ? [] : m.content.flatMap(filesIn)
 	);
-	return { hasFile, system: system === '' ? null : system };
+	const fileChars = files.reduce((sum, part) => sum + JSON.stringify(part).length, 0);
+	return {
+		hasFile: files.length > 0,
+		system: system === '' ? null : system,
+		inputTokens: Math.ceil((body.length - fileChars) / 2 + files.length * 2000 + fileChars / 20),
+		maxOutputTokens: request?.maxOutputTokens
+	};
 }
 
 const answerSchema = z.object({

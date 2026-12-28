@@ -42,11 +42,12 @@ import {
 } from '@canonry/media';
 import { entityBySlug, markdownBody } from '../corpus/types.js';
 import { worldV1 } from '../corpus/valdoria-reach.js';
-import { dataDir, loadEnv, requireEnv } from '../env.js';
+import { dataDir, requireEnv } from '../env.js';
 import { benchFixture, topUpCredits } from '../fixture.js';
 import { JUDGES, splitSlug } from '../models/candidates.js';
 import { benchModelFactory } from '../models/factory.js';
 import { withRetry } from '../models/runner.js';
+import { capScript } from '../spend.js';
 
 /**
  * The six entries the arms are judged on, by corpus slug, and each one is here because of
@@ -573,7 +574,7 @@ function renderReport(results: ArmResult[]): string {
 }
 
 async function main(): Promise<void> {
-	loadEnv();
+	await capScript('scene-images');
 	const url = requireEnv('DATABASE_URL');
 	if (!/(_bench|_e2e)$/.test(new URL(url).pathname)) {
 		throw new Error('point DATABASE_URL at a database whose name ends in _bench or _e2e');

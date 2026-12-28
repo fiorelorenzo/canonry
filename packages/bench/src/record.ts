@@ -51,7 +51,9 @@ const caseSchema = z.strictObject({
 	metrics: metricValues,
 	calls: z.array(callSchema),
 	/** Why the case has no result. Only the error's name for a private world. */
-	error: z.string().nullable()
+	error: z.string().nullable(),
+	/** The budget refused one of its requests: it holds what it cost and no score. */
+	cut: z.literal(true).optional()
 });
 export type CaseRecord = z.infer<typeof caseSchema>;
 
@@ -230,6 +232,8 @@ export function toBaseline(
 	}
 	const cases = run.cases.filter((c) => c.suite === suite);
 	if (cases.length === 0) throw new Error(`${run.id} has no case of the suite ${suite}`);
+	const cut = cases.find((c) => c.cut);
+	if (cut) throw new Error(`${run.id} has a case of ${suite} cut at the budget: ${cut.id}`);
 	const failed = cases.filter((c) => c.error !== null);
 	if (failed.length > 0) {
 		throw new Error(`${run.id} has ${failed.length} failed case(s) of ${suite}: ${failed[0]!.id}`);

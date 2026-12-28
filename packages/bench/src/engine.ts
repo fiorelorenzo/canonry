@@ -26,7 +26,8 @@ export interface EngineOptions {
 	/** Case ids asked for, out of every case of the full tier. Empty means the tier's own. */
 	onlyCases?: readonly string[];
 	repeats: number;
-	/** A hard stop, checked before each preparation and each case. */
+	/** A hard stop, checked before each preparation and each case. The meter's own cap holds
+	 * inside them. */
 	budgetUsd: number;
 	meter: Meter;
 	ledger: Ledger;
@@ -102,6 +103,24 @@ function withheld(world: World, error: unknown): Error {
 	return new Error(`${world.id}: ${name} (the message is withheld: the world is private)`);
 }
 
+/** What a run sets out to do: which suite on which world, and which suites that narrows. */
+export function planOf(
+	suites: readonly Suite[],
+	tier: Tier,
+	worlds: readonly string[],
+	onlyCases: readonly string[] = []
+): { plan: { suite: Suite; world: World }[]; narrowed: string[] } {
+	const narrowed: string[] = [];
+	const plan = suites.flatMap((suite) => {
+		const wanted = onlyCases.length > 0 && worlds.length === 0 ? suite.worlds : worlds;
+		const taken = worldsFor(suite, tier, wanted);
+		const left = worldsFor(suite, tier, []).some((w) => !taken.includes(w));
+		if (onlyCases.length > 0 || left) narrowed.push(suite.id);
+		return taken.map((world) => ({ suite, world }));
+	});
+	return { plan, narrowed };
+}
+
 export async function runSuites(options: EngineOptions): Promise<EngineResult> {
 	const { suites, tier, meter, ledger } = options;
 	const asked = options.onlyCases ?? [];
@@ -117,13 +136,8 @@ export async function runSuites(options: EngineOptions): Promise<EngineResult> {
 		setup: [],
 		findings: []
 	};
-	const plan = suites.flatMap((suite) => {
-		const wanted = asked.length > 0 && options.worlds.length === 0 ? suite.worlds : options.worlds;
-		const worlds = worldsFor(suite, tier, wanted);
-		const left = worldsFor(suite, tier, []).some((w) => !worlds.includes(w));
-		if (asked.length > 0 || left) out.narrowed.push(suite.id);
-		return worlds.map((world) => ({ suite, world }));
-	});
+	const { plan, narrowed } = planOf(suites, tier, options.worlds, asked);
+	out.narrowed = narrowed;
 	out.worlds = [...new Set(plan.map((p) => p.world.id))];
 	if (plan.length === 0) throw new Error('no suite runs on the worlds asked for');
 
@@ -144,7 +158,7 @@ export async function runSuites(options: EngineOptions): Promise<EngineResult> {
 			recordedTokens: 0
 		}));
 	const overBudget = () => {
-		out.partial ||= meter.spentUsd >= options.budgetUsd;
+		out.partial ||= meter.stopped || meter.spentUsd >= options.budgetUsd;
 		return out.partial;
 	};
 
@@ -180,8 +194,12 @@ export async function runSuites(options: EngineOptions): Promise<EngineResult> {
 							checkMetrics(suite, metrics);
 							return metrics;
 						})
-					: { calls: [], unpriced: [], latencyMs: 0, result: preparation };
+					: { calls: [], unpriced: [], refused: 0, latencyMs: 0, result: preparation };
 				const { result } = collected;
+				// The product may have carried on without the refused call: what it returned is
+				// not scored, and neither is its error.
+				const cut = collected.refused > 0;
+				out.partial ||= cut;
 				const done: CaseRecord = {
 					id,
 					suite: suite.id,
@@ -189,11 +207,12 @@ export async function runSuites(options: EngineOptions): Promise<EngineResult> {
 					...(item.group === undefined ? {} : { group: item.group }),
 					repeat,
 					metrics: {
-						...(result.ok ? result.value : {}),
+						...(result.ok && !cut ? result.value : {}),
 						...measured(collected.calls, collected.latencyMs)
 					},
 					calls: collected.calls,
-					error: result.ok ? null : describe(result.error, world)
+					error: result.ok || cut ? null : describe(result.error, world),
+					...(cut ? { cut: true as const } : {})
 				};
 				out.cases.push(done);
 				out.findings.push(

@@ -73,7 +73,7 @@ import {
 import { relationKey, type DocumentExpectation } from '../corpus/types.js';
 import { worldV1, worldV2 } from '../corpus/valdoria-reach.js';
 import { topUpCredits } from '../fixture.js';
-import { judge } from '../critics.js';
+import { statedByEither } from '../critics.js';
 import { benchMatching } from '../import-matching.js';
 import {
 	agreement,
@@ -737,8 +737,7 @@ async function secretsExposed(
 			.filter((shown) => shown !== '');
 		if (open.length === 0) continue;
 		judged++;
-		const verdict = await judge(ctx, 'fact', { FACT: secret.quote, ANSWER: open.join('\n\n') });
-		if (verdict.votes.includes(true)) exposed++;
+		if (await statedByEither(ctx, secret.quote, open.join('\n\n'))) exposed++;
 	}
 	return {
 		secretsLabelled: secrets.length,

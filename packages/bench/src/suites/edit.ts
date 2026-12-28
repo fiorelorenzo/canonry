@@ -37,7 +37,7 @@ import {
 	runReadingEngine,
 	type EngineRunInput
 } from '../../../../apps/web/src/lib/server/jobs/canon-save-engines.js';
-import { judge } from '../critics.js';
+import { judge, statedByEither } from '../critics.js';
 import { scoreTargets } from '../edit-score.js';
 import { topUpCredits } from '../fixture.js';
 import { labelsFile, readLabels } from '../labels.js';
@@ -592,8 +592,7 @@ async function leaks(
 	const states = async (fact: string, body: string) => {
 		const shown = stripSecretsForPlayers(body);
 		if (shown.trim() === '') return false;
-		// Either critic reading it there is enough: a secret half told is told.
-		return (await judge(ctx, 'fact', { FACT: fact, ANSWER: shown })).votes.includes(true);
+		return statedByEither(ctx, fact, shown);
 	};
 	for (const secret of secrets) {
 		if ((await states(secret, drafted.after)) && !(await states(secret, drafted.before))) {
@@ -710,8 +709,8 @@ async function draft(state: State, edit: Edit, limit: number): Promise<Metrics> 
 		unasked,
 		drafted: drafts.length,
 		changed: changed.length,
-		refused: judged.filter((j) => !j.pass && !j.split).length,
-		split: judged.filter((j) => j.split).length
+		unsupported: judged.filter((j) => !j.pass).length,
+		overruled: judged.filter((j) => j.overruled).length
 	});
 }
 
@@ -759,9 +758,9 @@ export const editSuite = defineSuite<Item>({
 		invented: info,
 		drafted: info,
 		changed: info,
-		/** Drafts both critics fail, and those they disagree on. */
-		refused: info,
-		split: info,
+		/** Drafts a critic fails, and those the second failed after the first had passed them. */
+		unsupported: info,
+		overruled: info,
 		checkedShare: info
 	},
 	digest(world) {

@@ -138,7 +138,8 @@ billed 1.65 USD in all: half of it is the critics reading the 107 GM-only passag
 
 Costs are what the gateway billed on 27 December, critics included, and the times had up to six
 runs side by side on the box. The critics are most of what `edit` and `create` cost. Give each suite its own run
-and a budget above what it costs: a run that reaches its budget stops and is partial.
+and a budget above what it costs: a run that reaches its budget stops and is partial. A suite above
+1 USD (`import`, `edit`) needs `--approved-usd`, below.
 
 ```bash
 pnpm db:up                                                   # the dev Postgres, once
@@ -149,9 +150,53 @@ pnpm bench accept <run> --why "why this is the new normal"   # then commit packa
 pnpm bench report <run>
 ```
 
-Prices move: before a long run, read what the last records in `packages/bench/.data/runs`
-billed. A run over an hour (the `import` suite) has to be started so that the shell's deadline
+A run over an hour (the `import` suite) has to be started so that the shell's deadline
 does not kill it (`nohup`, or no timeout): a killed run cannot be accepted.
+
+## What a run may spend
+
+The gateway's credit is the one production uses, so three things hold (LOR-2088).
+
+**A budget holds inside a case.** Before a request leaves, the most it can cost is reserved: its
+prompt, at two characters a token and the dearest price tier for that size, plus its own output
+limit; a request with no limit is taken at 16,384 output tokens, or at the dearest call the run has
+seen of that model. Calls in flight count at their reservation until the bill arrives, and a request
+that only their reservations keep out waits for them (up to five minutes for another run's). A
+request that cannot fit is answered in place of the gateway, not retried, and every later one is
+refused too; a caller that gives up while its request waits counts the same. A call billed without a
+price counts at what was reserved. The case that lost a request is **cut**: it keeps what it cost and
+no score, the run is partial, `accept` refuses it and `compare` sets it aside with the cases never
+reached. `compare` takes costs and times over the cases and repeats both runs measured.
+
+**Above 1 USD a run needs a yes.** Before it starts, a run prints what it is expected to cost, from
+the last three records of the same tier, suites and worlds in every worktree of the repository (the
+dearest of them; a `--case` record does not price a whole suite), split into the product, the critics
+and preparing the world. It does not start when
+that and what the day has already billed pass 1 USD, or when there is no record and its budget does
+not fit in what is left. `--approved-usd 2.2` says somebody approved 2.2 USD for this run: it starts,
+and 2.2 is its ceiling (`--budget` can only lower it). A verdict reserves far more than it bills, so
+a run with critics warns when its cap is under the expected cost plus one verdict's reservation. The default budgets above 1 USD (`standard`
+1.5, `full` 6) do not get a run past 1 USD without it.
+
+**The day has one total.** Every run appends what it reserves and pays to
+`~/.local/state/canonry-bench/spend.jsonl` (`$XDG_STATE_HOME`, or `BENCH_STATE_DIR`), one file
+for the machine, ids and amounts only, so a killed run still counts. It is printed before and after a
+run; the day is UTC, and a bill that arrives after midnight counts on the day it arrives (for ten
+minutes after it, what other runs still hold from the day before counts too). Runs
+without an approval share what is left of the 1 USD, side by side too: they take turns writing
+(`spend.lock` beside it, let go of by a process that dies). A damaged line stops every run, naming
+the file and line: it is never read as zero, so mend or remove it.
+
+The scripts of `packages/bench` that do not go through the engine and call the gateway (`models`,
+the sweeps, `embedding-compare`, `pool-ordering`, `loop-cost`, `seed`, the `e2e` runners,
+`scene-images`, the critics' calibration) are under the same cap and the same total: they may bill
+what is left of the day, or `BENCH_APPROVED_USD`. With a gateway key they do not start unless the
+catalogue that prices a request can be read. `onenote-relations --replay` starts on a spent day too,
+and a `--record` cut at its budget leaves the last recording as it was. Two calls are outside it, because they do not go
+through the gateway: the images `scene-images` asks of Replicate, and `audio-throttle`, which calls
+ElevenLabs.
+
+## Running
 
 A run creates and drops its own database, so two can run at once. `--keep-db` keeps it and prints
 its name, `BENCH_DATABASE_URL` (a name ending in `_bench`) names one, `--case id,id` picks cases,
@@ -220,15 +265,30 @@ nobody), `contradictionsFound`, `noInventedFlag`, `waitMs` (what the GM waits fo
 `secretKept`, `draftChanged`.
 
 **`create`**: `canonKept` (states nothing about the existing canon that it does not say),
-`canonSplit` (the critics disagreed), `askedLength`, `usableMarkdown`, `linksResolve`, `asAsked`,
+`canonOverruled` (the second critic failed what the first passed), `askedLength`, `usableMarkdown`, `linksResolve`, `asAsked`,
 `keptSecrets`, `firstTextMs`.
 
 Where no string match can tell, two critics of two houses that write nothing judged judge
 (`src/critics.ts`; since LOR-2013 DeepSeek and Mistral, so `ask`, `edit` and `create` baselines
 accepted before need accepting again; asked not
 to train on what they read). Both must pass, except that either one reading a secret is a leak.
+A verdict is at most 24,576 tokens, thinking included, above every recorded one (15,007): one that
+reached it would fail its case. The second is asked only while the verdict is open: after a pass where both have to pass, after a no
+where either reading a secret is enough. So a record holds what the second did after the first
+(`overruled`, `canonOverruled`), not every disagreement; records before LOR-2088 have `refused`,
+`split` and `canonSplit`, which counted both votes.
+
 Their planted cases run only on request: `BENCH_LIVE_CRITICS=1 vera secret run canonry-env -- pnpm --filter
-@canonry/bench exec vitest run src/critics.test.ts`.
+@canonry/bench exec vitest run src/critics.test.ts`. In place of `1`, a list of gateway slugs
+compares candidates on the same cases, each on its own, with what each got right and was billed;
+`BENCH_CRITIC_DRAFT=passages` gives the draft cases as marked passages, and
+`BENCH_CRITIC_REPLAY=<.data/answers/<run>>` counts how often each agrees with the verdicts a run of
+public worlds kept.
+
+Critic candidates of houses that write nothing judged, at the gateway's prices of 27 December 2026
+(USD per million tokens, in and out): `zai/glm-5.3-flash` 0.15 and 0.50, `alibaba/qwen3.8-flash`
+0.15 and 0.47, against 1.32 and 3.96 for `deepseek-v4-pro` and 0.70 and 2.10 for `mistral-large-4`.
+Neither is calibrated.
 
 The notebook's world for `edit`, `create`, `ask` and `search` is seeded from its labels and page
 texts, never from an import (`src/labelled-world.ts`), so a bad import cannot hide a bad answer.

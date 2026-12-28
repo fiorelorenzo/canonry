@@ -59,7 +59,8 @@ import {
 	type RelationLabelThresholdScore
 } from '@canonry/copilot';
 import { cosineSimilarity } from '@canonry/import';
-import { dataDir, loadEnv, requireEnv } from './env.js';
+import { dataDir, requireEnv } from './env.js';
+import { capScript } from './spend.js';
 
 /** Five rather than two: two runs can only report the distance between two samples, and the
  * question is how wide the jitter is, which needs enough samples that a third does not move
@@ -114,7 +115,7 @@ const SWEEP_HEADER =
 	'| threshold | fMerge | dirErr | fSplit | merged | precision | cost |\n| --- | --- | --- | --- | --- | --- | --- |';
 
 async function main(): Promise<void> {
-	loadEnv();
+	await capScript('relation-label-sweep');
 	requireEnv('AI_GATEWAY_API_KEY');
 	const databaseUrl = requireEnv('DATABASE_URL');
 	const runs = parseRuns(process.argv.slice(2));
