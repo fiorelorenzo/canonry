@@ -167,8 +167,8 @@ class RecordingDriver implements ImportDriver {
 		return stream;
 	}
 
-	cancel(jobId: string): void {
-		this.inner.cancel(jobId);
+	cancel(jobId: string, why?: 'out_of_time'): void {
+		this.inner.cancel(jobId, why);
 	}
 }
 

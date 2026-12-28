@@ -18,6 +18,7 @@ const page = (outcomeNote: string) =>
 					interrupted: null,
 					matched: [],
 					missing: [],
+					left: [],
 					rulesPages: {
 						kept: [{ title: 'Harbour market' }],
 						updated: [],

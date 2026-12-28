@@ -23,6 +23,7 @@
 // is not an entry to start writing English into by default.
 
 import { isLocale, LOCALES, type Locale } from './locale.js';
+import { boundedMarks } from './sentences.js';
 
 /** Function words, and only function words. Nouns would drag proper nouns into the count, and
  * a world full of Italian place names written up in English is exactly the case this must not
@@ -146,7 +147,7 @@ interface Counted {
  * label anyway. Apostrophes split on purpose, because Italian elides constantly
  * ("dell'oste", "l'oste") and keeping the article attached would hide its strongest markers. */
 function count(text: string): Counted {
-	const tokens = text
+	const tokens = boundedMarks(text)
 		.normalize('NFC')
 		.split(/[^\p{Letter}\p{Mark}]+/u)
 		.filter(Boolean);

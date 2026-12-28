@@ -7,6 +7,7 @@ import { error } from '@sveltejs/kit';
 import { requireJobAccess } from '../job-access.ts';
 import { db } from '#lib/server/db.ts';
 import { importRulesReport } from '#lib/server/rules-pages.ts';
+import { importLeftReport } from '#lib/server/import-left.ts';
 import { importFeed } from '#lib/server/import-feed.ts';
 import { documentsSettled, proposalsForImportJob } from '#lib/server/onboarding.ts';
 import { interrupted } from '#lib/server/import-queue.ts';
@@ -23,6 +24,7 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 			documentCount: job.documentCount,
 			processed: documentsSettled(job.checkpoint),
 			rulesPages: await importRulesReport(db(), job),
+			left: await importLeftReport(db(), job),
 			outcomeNote: job.outcomeNote,
 			interrupted: interrupted(job)
 		},

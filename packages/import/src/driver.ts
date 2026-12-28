@@ -244,7 +244,9 @@ export interface CallCost {
 
 export interface ImportDriver {
 	startJob(job: ImportJob): JobStream;
-	cancel(jobId: string): void;
+	/** `out_of_time`: the job's own clock ran out, rather than somebody stopping it, and a
+	 * document already read to its end is delivered as read (LOR-2093). */
+	cancel(jobId: string, why?: 'out_of_time'): void;
 	/** Which sentences of a page say something new of entries that have their own page
 	 * (LOR-2011). A driver that reads with no model has none. */
 	newStatements?(

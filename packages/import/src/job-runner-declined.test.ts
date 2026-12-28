@@ -39,7 +39,7 @@ import {
 	type ImportModel,
 	type ModelSelector
 } from './gateway-driver.js';
-import { withoutPlot } from './test-driver.js';
+import { readingOnly } from './test-driver.js';
 import { loadBuiltinPlaybook } from './playbook.js';
 import { InMemorySourceReader } from './sources.js';
 import { InMemoryImageStore } from './images.js';
@@ -261,7 +261,7 @@ describe('issue #573: a document that produced no proposal', () => {
 		const documents = [{ id: 'doc-1', sourcePath: fixture.sourcePath }];
 		const model = cyclingModel(fixture.steps);
 		const jobIds: string[] = [];
-		const driver = withoutPlot(
+		const driver = readingOnly(
 			new GatewayDriver({
 				parallel: 1,
 				gateway: IDENTITY_GATEWAY,

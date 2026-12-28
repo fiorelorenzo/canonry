@@ -1102,6 +1102,27 @@ export async function entitiesByAliasIdentity(
 	return found;
 }
 
+/** What the cards say: the patches of the proposals named, or of every proposal a job filed
+ * (LOR-2093). */
+export async function proposalPatches(
+	db: Queryable,
+	of: { ids: readonly string[] } | { importJobId: string }
+): Promise<unknown[]> {
+	if ('ids' in of && of.ids.length === 0) return [];
+	const rows =
+		'ids' in of
+			? await db
+					.select({ patch: proposal.patch })
+					.from(proposal)
+					.where(inArray(proposal.id, [...new Set(of.ids)]))
+			: await db
+					.select({ patch: proposal.patch })
+					.from(proposal)
+					.innerJoin(proposalPlan, eq(proposalPlan.id, proposal.planId))
+					.where(eq(proposalPlan.importJobId, of.importJobId));
+	return rows.map((row) => row.patch);
+}
+
 /** A card an import of this world filed for a new entry and the GM has not accepted: still
  * waiting, or turned down (LOR-2006). */
 export interface ImportCard {

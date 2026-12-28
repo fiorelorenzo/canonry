@@ -207,6 +207,52 @@
 			</div>
 		{/if}
 
+		{#if job.left.length > 0}
+			<div class="grid gap-2" data-testid="import-left-passages">
+				<h2 class="text-body font-semibold text-ink">{t.job.uncarried.heading}</h2>
+				<p class="text-meta text-ink-2">{t.job.uncarried.explanation}</p>
+				<!-- Two files may hold a page of one title, which their paths tell apart. -->
+				{#each job.left as page, index (index)}
+					<details>
+						<summary
+							class="cursor-pointer text-body break-words text-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+						>
+							{page.title}
+							<span class="text-meta text-ink-2">
+								{t.job.uncarried.count(page.passages.length + page.more)}
+							</span>
+							{#if page.path}
+								<span class="block text-meta break-all text-ink-2">{page.path}</span>
+							{/if}
+						</summary>
+						<ul class="mt-2 grid gap-2">
+							{#each page.passages as passage, at (at)}
+								<li class="border-l-2 border-line pl-3 text-body break-words text-ink-2">
+									{passage.text}
+									{#if passage.gm}
+										<span class="block text-meta text-muted">{t.job.uncarried.gmOnly}</span>
+									{/if}
+								</li>
+							{/each}
+						</ul>
+						{#if page.more > 0}
+							<p class="mt-2 text-meta text-muted">{t.job.uncarried.more(page.more)}</p>
+						{/if}
+						{#if page.entries.length > 0}
+							<p class="mt-2 flex flex-wrap gap-x-3 text-meta text-ink-2">
+								<span>{t.job.uncarried.entries}</span>
+								{#each page.entries as entry (entry.slug)}
+									<InlineLink href={resolve(`w/${data.universe.slug}/e/${entry.slug}`)}>
+										{entry.name}
+									</InlineLink>
+								{/each}
+							</p>
+						{/if}
+					</details>
+				{/each}
+			</div>
+		{/if}
+
 		{#if data.resume?.generationOff && job.status === 'stopped_at_ceiling'}
 			<Notice tone="warn">{t.job.errors.generationOff}</Notice>
 		{/if}

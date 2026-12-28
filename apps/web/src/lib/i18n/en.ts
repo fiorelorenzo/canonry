@@ -1786,6 +1786,14 @@ export const en: Messages = {
 				count === 1
 					? `${path} could not be checked for what gives the plot away, because the check failed: read its text before you reveal it`
 					: `${count} pages could not be checked for what gives the plot away, ${path} among them, because the check failed: read their text before you reveal it`,
+			uncarried: (path, count) =>
+				count === 1
+					? `some passages of ${path} were not found on a card`
+					: `some passages of ${count} pages were not found on a card, ${path} among them`,
+			unlisted: (path, count) =>
+				count === 1
+					? `the passages of ${path} were not checked against the cards: read the page yourself`
+					: `the passages of ${count} pages were not checked against the cards, ${path} among them: read those pages yourself`,
 			generationOff: (documents, proposals) =>
 				`Generation was switched off, so nothing more was read: ${documents} document${documents === 1 ? '' : 's'} done, ${proposals} proposal${proposals === 1 ? '' : 's'} emitted`,
 			offenderReason: {
@@ -2117,6 +2125,18 @@ export const en: Messages = {
 					count === 1
 						? '1 document was not read, since generation is off.'
 						: `${count} documents were not read, since generation is off.`
+			},
+			uncarried: {
+				heading: 'Passages not found on a card',
+				explanation:
+					'These were not found on any card this import made or matched, though a card may say one in other words. Read them and write down what you need. Others may be missing too.',
+				count: (count) => (count === 1 ? '1 passage' : `${count} passages`),
+				more: (count) =>
+					count === 1
+						? '1 more in this page is not shown.'
+						: `${count} more in this page are not shown.`,
+				gmOnly: 'Kept from players',
+				entries: 'Entries this page matched:'
 			},
 			errors: {
 				generationOff:

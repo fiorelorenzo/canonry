@@ -27,6 +27,7 @@ import { GatewayDriver, type ImportModel } from './gateway-driver.js';
 import { loadBuiltinPlaybook } from './playbook.js';
 import { ArchiveSourceReader } from './archive.js';
 import { documentsForPlaybook } from './documents.js';
+import { readingOnly } from './test-driver.js';
 import { InMemoryImageStore } from './images.js';
 import { acceptImportProposal, admitAndCreateImportJob, ImportJobRunner } from './job-runner.js';
 import { EMBEDDING_MATCH_THRESHOLDS } from './matching.js';
@@ -210,11 +211,13 @@ describe('LOR-2004: a later export of the same world', () => {
 		});
 		const result = await new ImportJobRunner().run({
 			db,
-			driver: new GatewayDriver({
-				parallel: 1,
-				gateway: (inner) => inner,
-				models: { resolve: async () => model }
-			}),
+			driver: readingOnly(
+				new GatewayDriver({
+					parallel: 1,
+					gateway: (inner) => inner,
+					models: { resolve: async () => model }
+				})
+			),
 			dbJobId: admission.jobId,
 			universeId: at.universeId,
 			sourceSystem: playbookId,

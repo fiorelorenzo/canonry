@@ -140,6 +140,7 @@ export {
 	jaccard,
 	locateSpan,
 	quotedSentenceFromChunk,
+	boundedMarks,
 	SENTENCE_SPLIT_RE,
 	sentenceKey,
 	sentenceSpans,

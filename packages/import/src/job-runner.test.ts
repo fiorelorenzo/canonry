@@ -40,7 +40,7 @@ import {
 	type ImportModel,
 	type ModelSelector
 } from './gateway-driver.js';
-import { withoutPlot } from './test-driver.js';
+import { readingOnly } from './test-driver.js';
 import { loadBuiltinPlaybook, loadPlaybook, type LoadedPlaybook } from './playbook.js';
 import { InMemorySourceReader } from './sources.js';
 import { InMemoryImageStore } from './images.js';
@@ -359,7 +359,7 @@ describe('ImportJobRunner (issues #26, #27, #30, #36)', () => {
 			entityStep('r2', 'e1', 'Aldric Voss', 'doc-1'),
 			finishStep('r3')
 		]);
-		const driver1 = withoutPlot(
+		const driver1 = readingOnly(
 			new GatewayDriver({
 				parallel: 1,
 				gateway: IDENTITY_GATEWAY,
@@ -417,7 +417,7 @@ describe('ImportJobRunner (issues #26, #27, #30, #36)', () => {
 		});
 
 		const model2 = scriptedModel([finishStep('never')]);
-		const driver2 = withoutPlot(
+		const driver2 = readingOnly(
 			new GatewayDriver({
 				parallel: 1,
 				gateway: IDENTITY_GATEWAY,
@@ -490,7 +490,7 @@ describe('ImportJobRunner (issues #26, #27, #30, #36)', () => {
 			entityStep('r2', 'e1', 'Millbrook', 'doc-1'),
 			finishStep('r3')
 		]);
-		const driver = withoutPlot(
+		const driver = readingOnly(
 			new GatewayDriver({
 				parallel: 1,
 				gateway: IDENTITY_GATEWAY,
@@ -557,7 +557,7 @@ describe('ImportJobRunner (issues #26, #27, #30, #36)', () => {
 			entityStep('m2', 'e1', 'Aldric Voss', 'doc-1'),
 			finishStep('m3')
 		]);
-		const driver = withoutPlot(
+		const driver = readingOnly(
 			new GatewayDriver({
 				parallel: 1,
 				gateway: IDENTITY_GATEWAY,
@@ -877,14 +877,14 @@ describe('ImportJobRunner (issues #26, #27, #30, #36)', () => {
 				{ id: 'doc-b', sourcePath: 'notes/b.md' }
 			],
 			sources: new InMemorySourceReader({
-				files: { 'notes/a.md': 'Entity A.', 'notes/b.md': 'Entity B lives here.' }
+				files: { 'notes/a.md': 'Entity A.', 'notes/b.md': 'Entity B, as it is so.' }
 			}),
 			images: new InMemoryImageStore(),
 			similarity: () => 0,
 			thresholds: { matchAbove: 0.85, newBelow: 0.5 },
 			embedRelationLabel: stubEmbedRelationLabel,
 			timeoutMs: 30_000,
-			driver: withoutPlot(
+			driver: readingOnly(
 				new GatewayDriver({
 					parallel: 1,
 					gateway: IDENTITY_GATEWAY,
@@ -974,7 +974,7 @@ describe('ImportJobRunner (issues #26, #27, #30, #36)', () => {
 			thresholds: { matchAbove: 0.85, newBelow: 0.5 },
 			embedRelationLabel: stubEmbedRelationLabel,
 			timeoutMs: 30_000,
-			driver: withoutPlot(
+			driver: readingOnly(
 				new GatewayDriver({
 					parallel: 1,
 					gateway: IDENTITY_GATEWAY,
@@ -1057,7 +1057,7 @@ describe('ImportJobRunner (issues #26, #27, #30, #36)', () => {
 			thresholds: { matchAbove: 0.85, newBelow: 0.5 },
 			embedRelationLabel: stubEmbedRelationLabel,
 			timeoutMs: 30_000,
-			driver: withoutPlot(
+			driver: readingOnly(
 				new GatewayDriver({
 					parallel: 1,
 					gateway: IDENTITY_GATEWAY,
@@ -1120,7 +1120,7 @@ describe('ImportJobRunner (issues #26, #27, #30, #36)', () => {
 				{ id: 'doc-b', sourcePath: 'notes/b.md' }
 			],
 			sources: new InMemorySourceReader({
-				files: { 'notes/a.md': 'Entity A lives here.', 'notes/b.md': 'Entity B lives here.' }
+				files: { 'notes/a.md': 'Entity A lives here.', 'notes/b.md': 'Entity B, as it is so.' }
 			}),
 			images: new InMemoryImageStore(),
 			budget: { maxCredits: 1000 },
@@ -1128,7 +1128,7 @@ describe('ImportJobRunner (issues #26, #27, #30, #36)', () => {
 			thresholds: { matchAbove: 0.85, newBelow: 0.5 },
 			embedRelationLabel: stubEmbedRelationLabel,
 			timeoutMs: 30_000,
-			driver: withoutPlot(
+			driver: readingOnly(
 				new GatewayDriver({
 					parallel: 1,
 					gateway: IDENTITY_GATEWAY,
@@ -1149,8 +1149,8 @@ describe('ImportJobRunner (issues #26, #27, #30, #36)', () => {
 		const playbook = await loadBuiltinPlaybook('generic');
 		const sources = new InMemorySourceReader({
 			files: {
-				'notes/a.md': 'Entity A lives here.',
-				'notes/b.md': 'Entity B lives here.'
+				'notes/a.md': 'Entity A, as it is so.',
+				'notes/b.md': 'Entity B, as it is so.'
 			}
 		});
 
@@ -1191,7 +1191,7 @@ describe('ImportJobRunner (issues #26, #27, #30, #36)', () => {
 		};
 
 		const modelA = scriptedModel([entityStep('a1', 'ea', 'Entity A', 'doc-a')]);
-		const driverA = withoutPlot(
+		const driverA = readingOnly(
 			new GatewayDriver({
 				parallel: 1,
 				gateway: IDENTITY_GATEWAY,
@@ -1246,7 +1246,7 @@ describe('ImportJobRunner (issues #26, #27, #30, #36)', () => {
 			entityStep('b2', 'eb', 'Entity B', 'doc-b'),
 			finishStep('b3')
 		]);
-		const driverB = withoutPlot(
+		const driverB = readingOnly(
 			new GatewayDriver({
 				parallel: 1,
 				gateway: IDENTITY_GATEWAY,
@@ -1325,7 +1325,7 @@ describe('ImportJobRunner (issues #26, #27, #30, #36)', () => {
 				return fixedModelSelector(model).resolve(purpose);
 			}
 		};
-		cancellingDriver = withoutPlot(
+		cancellingDriver = readingOnly(
 			new GatewayDriver({
 				parallel: 1,
 				gateway: IDENTITY_GATEWAY,
@@ -1397,7 +1397,7 @@ One document.
    { "outcome": "completed" }
    \`\`\`
 `);
-		const sources = new InMemorySourceReader({ files: { 'notes/d.md': 'Entity D lives here.' } });
+		const sources = new InMemorySourceReader({ files: { 'notes/d.md': 'Entity D, as it is so.' } });
 
 		const admission = await admitAndCreateImportJob(db, {
 			universeId,
@@ -1419,7 +1419,7 @@ One document.
 			entityStep('s1', 'ed1', 'Entity D1', 'doc-d'),
 			entityStep('s2', 'ed2', 'Entity D2', 'doc-d')
 		]);
-		const driver = withoutPlot(
+		const driver = readingOnly(
 			new GatewayDriver({
 				parallel: 1,
 				gateway: IDENTITY_GATEWAY,
@@ -1487,7 +1487,7 @@ One document.
    { "outcome": "completed" }
    \`\`\`
 `);
-		const sources = new InMemorySourceReader({ files: { 'notes/e.md': 'irrelevant text' } });
+		const sources = new InMemorySourceReader({ files: { 'notes/e.md': 'irrelevant, as it is.' } });
 
 		const admission = await admitAndCreateImportJob(db, {
 			universeId,
@@ -1516,7 +1516,7 @@ One document.
 				return toolCallStep([{ id: `t${calls}`, name: 'source_list', input: { path: '' } }]);
 			}
 		});
-		const driver = withoutPlot(
+		const driver = readingOnly(
 			new GatewayDriver({
 				parallel: 1,
 				gateway: IDENTITY_GATEWAY,
@@ -1590,7 +1590,7 @@ One document.
    { "outcome": "completed" }
    \`\`\`
 `);
-		const sources = new InMemorySourceReader({ files: { 'notes/f.md': 'irrelevant text' } });
+		const sources = new InMemorySourceReader({ files: { 'notes/f.md': 'irrelevant, as it is.' } });
 
 		const admission = await admitAndCreateImportJob(db, {
 			universeId,
@@ -1627,7 +1627,7 @@ One document.
 				warnings: []
 			})
 		});
-		const driver = withoutPlot(
+		const driver = readingOnly(
 			new GatewayDriver({
 				parallel: 1,
 				gateway: IDENTITY_GATEWAY,
@@ -1699,7 +1699,7 @@ One document.
    { "outcome": "completed" }
    \`\`\`
 `);
-		const sources = new InMemorySourceReader({ files: { 'notes/h.md': 'irrelevant text' } });
+		const sources = new InMemorySourceReader({ files: { 'notes/h.md': 'irrelevant, as it is.' } });
 
 		const admission = await admitAndCreateImportJob(db, {
 			universeId,
@@ -1748,7 +1748,7 @@ One document.
 				]);
 			}
 		});
-		const driver = withoutPlot(
+		const driver = readingOnly(
 			new GatewayDriver({
 				parallel: 1,
 				gateway: IDENTITY_GATEWAY,
@@ -1839,7 +1839,7 @@ One document.
    { "outcome": "completed" }
    \`\`\`
 `);
-		const sources = new InMemorySourceReader({ files: { 'notes/g.md': 'irrelevant text' } });
+		const sources = new InMemorySourceReader({ files: { 'notes/g.md': 'irrelevant, as it is.' } });
 
 		const admission = await admitAndCreateImportJob(db, {
 			universeId,
@@ -1902,7 +1902,7 @@ One document.
 				]);
 			}
 		});
-		const driver = withoutPlot(
+		const driver = readingOnly(
 			new GatewayDriver({
 				parallel: 1,
 				gateway: IDENTITY_GATEWAY,
@@ -2030,7 +2030,7 @@ One document.
 			finishStep('i3')
 		]);
 
-		const driver = withoutPlot(
+		const driver = readingOnly(
 			new GatewayDriver({
 				parallel: 1,
 				gateway: IDENTITY_GATEWAY,
@@ -2162,7 +2162,7 @@ One document.
 				entityStep('b2', 'eb', 'Aldric Vane', 'doc-b'),
 				finishStep('b3')
 			]);
-			const driver = withoutPlot(
+			const driver = readingOnly(
 				new GatewayDriver({
 					parallel: 1,
 					gateway: IDENTITY_GATEWAY,
@@ -2240,7 +2240,7 @@ One document.
 				entityStep('c5', 'eb', 'Aldric Vane', 'doc-b'),
 				finishStep('c6')
 			]);
-			const driver = withoutPlot(
+			const driver = readingOnly(
 				new GatewayDriver({
 					parallel: 1,
 					gateway: IDENTITY_GATEWAY,
@@ -2360,7 +2360,7 @@ One document.
 			]),
 			finishStep('d5')
 		]);
-		const driver = withoutPlot(
+		const driver = readingOnly(
 			new GatewayDriver({
 				parallel: 1,
 				gateway: IDENTITY_GATEWAY,
@@ -2465,7 +2465,7 @@ One document.
 			entityStep('c2', 'e1', 'Aldric of the Watch', 'doc-1'),
 			finishStep('c3')
 		]);
-		const driver = withoutPlot(
+		const driver = readingOnly(
 			new GatewayDriver({
 				parallel: 1,
 				gateway: IDENTITY_GATEWAY,
@@ -2563,7 +2563,7 @@ One document.
 		]);
 		const result = await new ImportJobRunner().run({
 			db,
-			driver: withoutPlot(
+			driver: readingOnly(
 				new GatewayDriver({
 					parallel: 1,
 					gateway: IDENTITY_GATEWAY,
@@ -2685,7 +2685,7 @@ One document.
 				entityStep('m5', 'eb', 'Entity B', 'doc-b'),
 				finishStep('m6')
 			]);
-			const driver1 = withoutPlot(
+			const driver1 = readingOnly(
 				new GatewayDriver({
 					parallel: 1,
 					gateway: IDENTITY_GATEWAY,
@@ -2716,7 +2716,7 @@ One document.
 			// the whole run is the "skip everything, nothing to reprocess" early exit.
 			const admission2 = await admitJob(universeId, userId, playbook, 1, '2');
 			const model2 = scriptedModel([finishStep('never')]);
-			const driver2 = withoutPlot(
+			const driver2 = readingOnly(
 				new GatewayDriver({
 					parallel: 1,
 					gateway: IDENTITY_GATEWAY,
@@ -2778,7 +2778,7 @@ One document.
 				entityStep('r5', 'eb', 'Session 1', 'doc-b'),
 				finishStep('r6')
 			]);
-			const driver1 = withoutPlot(
+			const driver1 = readingOnly(
 				new GatewayDriver({
 					parallel: 1,
 					gateway: IDENTITY_GATEWAY,
@@ -2808,7 +2808,7 @@ One document.
 			// v2: session-1 is tidied out of the vault.
 			const admission2 = await admitJob(universeId, userId, playbook, 1, '4');
 			const model2 = scriptedModel([finishStep('never')]);
-			const driver2 = withoutPlot(
+			const driver2 = readingOnly(
 				new GatewayDriver({
 					parallel: 1,
 					gateway: IDENTITY_GATEWAY,
@@ -2837,7 +2837,7 @@ One document.
 			// v3: the GM restores it, unchanged.
 			const admission3 = await admitJob(universeId, userId, playbook, 2, '5');
 			const model3 = scriptedModel([finishStep('never')]);
-			const driver3 = withoutPlot(
+			const driver3 = readingOnly(
 				new GatewayDriver({
 					parallel: 1,
 					gateway: IDENTITY_GATEWAY,
@@ -2890,7 +2890,7 @@ One document.
 				entityStep('c5', 'eb', 'Entity B', 'doc-b'),
 				finishStep('c6')
 			]);
-			const driver1 = withoutPlot(
+			const driver1 = readingOnly(
 				new GatewayDriver({
 					parallel: 1,
 					gateway: IDENTITY_GATEWAY,
@@ -2927,7 +2927,7 @@ One document.
 				toolCallStep([{ id: 'c7', name: 'source_read', input: { path: 'notes/a.md' } }]),
 				finishStep('never')
 			]);
-			const driver2 = withoutPlot(
+			const driver2 = readingOnly(
 				new GatewayDriver({
 					parallel: 1,
 					gateway: IDENTITY_GATEWAY,
@@ -2982,7 +2982,7 @@ One document.
 				entityStep('k5', 'eb', 'Entity B', 'doc-b'),
 				finishStep('k6')
 			]);
-			const driver1 = withoutPlot(
+			const driver1 = readingOnly(
 				new GatewayDriver({
 					parallel: 1,
 					gateway: IDENTITY_GATEWAY,
@@ -3028,7 +3028,7 @@ One document.
 					return fixedModelSelector(model2).resolve(purpose);
 				}
 			};
-			cancellingDriver = withoutPlot(
+			cancellingDriver = readingOnly(
 				new GatewayDriver({
 					parallel: 1,
 					gateway: IDENTITY_GATEWAY,
@@ -3083,7 +3083,7 @@ One document.
 				entityStep('f5', 'eb', 'Entity B', 'doc-b'),
 				finishStep('f6')
 			]);
-			const driver1 = withoutPlot(
+			const driver1 = readingOnly(
 				new GatewayDriver({
 					parallel: 1,
 					gateway: IDENTITY_GATEWAY,
@@ -3122,7 +3122,7 @@ One document.
 					throw new Error('synthetic model failure');
 				}
 			});
-			const driver2 = withoutPlot(
+			const driver2 = readingOnly(
 				new GatewayDriver({
 					parallel: 1,
 					gateway: IDENTITY_GATEWAY,
@@ -3227,7 +3227,7 @@ One document.
 			thresholds: { matchAbove: 0.85, newBelow: 0.5 },
 			embedRelationLabel: stubEmbedRelationLabel,
 			timeoutMs: 30_000,
-			driver: withoutPlot(
+			driver: readingOnly(
 				new GatewayDriver({
 					parallel: 1,
 					gateway: IDENTITY_GATEWAY,

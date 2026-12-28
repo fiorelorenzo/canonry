@@ -136,6 +136,12 @@ export function renderOutcomeNote(locale: Locale, raw: string): string | null {
 	if (parsed.uncheckedPages) {
 		suffixes.push(t.uncheckedPages(parsed.uncheckedPages.path, parsed.uncheckedPages.count));
 	}
+	if (parsed.uncarried) {
+		suffixes.push(t.uncarried(parsed.uncarried.path, parsed.uncarried.count));
+	}
+	if (parsed.unlisted) {
+		suffixes.push(t.unlisted(parsed.unlisted.path, parsed.unlisted.count));
+	}
 	if (parsed.readSince) {
 		suffixes.push(t.readSince(parsed.readSince.path, parsed.readSince.count));
 	}

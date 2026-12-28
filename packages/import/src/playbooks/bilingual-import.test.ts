@@ -24,6 +24,7 @@
  * fixture is provably unambiguous input for the heuristic under test, not merely
  * assumed to be.
  */
+import { readingOnly } from '../test-driver.js';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { zipSync } from 'fflate';
@@ -204,11 +205,13 @@ describe('a bilingual archive export (issue #126, SPEC.md §17)', () => {
 			toolCallStep([{ id: 'i6', name: 'job_finish', input: { outcome: 'completed', summary: '' } }])
 		]);
 
-		const driver = new GatewayDriver({
-			parallel: 1,
-			gateway: IDENTITY_GATEWAY,
-			models: fixedModelSelector(model)
-		});
+		const driver = readingOnly(
+			new GatewayDriver({
+				parallel: 1,
+				gateway: IDENTITY_GATEWAY,
+				models: fixedModelSelector(model)
+			})
+		);
 		const job = buildJob({
 			id: 'job-bilingual',
 			playbook,
