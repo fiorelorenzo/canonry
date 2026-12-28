@@ -2955,7 +2955,7 @@ export const it: Messages = {
 			indexedBadge: 'indicizzata',
 			rulesPageLabel: 'la tua pagina di regole',
 			sourcesNote:
-				'Le frasi da cui è scritta la risposta, citate dalle voci in cui si trovano. Il Loremaster ha avuto queste e nient’altro.',
+				'Le frasi da cui è scritta la risposta, citate dalle pagine in cui si trovano. Il Loremaster ha avuto queste e nient’altro.',
 			sourcesEmpty:
 				'Il tuo canone non risponde ancora a questo: qui sopra c’è conoscenza generale.',
 			deletedEntry: 'Questa voce è stata eliminata nel frattempo.',
