@@ -5,9 +5,6 @@ import { sql } from 'drizzle-orm';
 import { check, index, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { universe } from './universe.js';
 
-/** The url a page's points are stored under, for what reads them (`@canonry/vector`). */
-export { RULES_PAGE_URL_PREFIX } from '@canonry/lang';
-
 /** Who the text is from: the GM typing it, or an import that kept a page of theirs. Never a
  * model: nothing writes a rules page from generated text. */
 export type RulesPageOrigin = 'gm' | 'import';

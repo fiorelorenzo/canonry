@@ -836,3 +836,7 @@ export {
 	type RulesPageToIndex
 } from './queries/rules-pages.js';
 export type { RulesPageOrigin } from './schema/rules-page.js';
+/** The url a page's points are stored under, for what reads them (`@canonry/vector`). Never
+ * exported from `./schema`: the image's migrator loads the schema and cannot load a workspace
+ * package that is TypeScript. */
+export { RULES_PAGE_URL_PREFIX } from '@canonry/lang';
