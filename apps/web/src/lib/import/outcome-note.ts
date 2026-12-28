@@ -51,6 +51,12 @@ export function leftWaiting(raw: string): boolean {
 	return parseOutcomeNote(raw)?.kind === 'waiting';
 }
 
+/** Whether the note itself says how many documents were left unread (LOR-2091), which the
+ * page then does not say again. */
+export function saysNotRead(raw: string): boolean {
+	return parseOutcomeNote(raw)?.kind === 'not_read';
+}
+
 export function renderOutcomeNote(locale: Locale, raw: string): string | null {
 	const parsed = parseOutcomeNote(raw);
 	if (parsed === null) return null;
@@ -64,6 +70,12 @@ export function renderOutcomeNote(locale: Locale, raw: string): string | null {
 			break;
 		case 'no_documents':
 			base = t.noDocuments;
+			break;
+		case 'rules_only':
+			base = t.rulesOnly;
+			break;
+		case 'not_read':
+			base = t.notRead(parsed.documents);
 			break;
 		case 'interrupted':
 			base = t.interrupted;

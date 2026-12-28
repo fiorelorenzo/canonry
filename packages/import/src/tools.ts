@@ -44,6 +44,8 @@ export interface DocumentRunContext {
 	 * own `sourcePath`, issue #186). The only place a proposal's `sourceRef.path` comes
 	 * from - `entity_propose`/`relation_propose` no longer accept one from the model. */
 	sourcePath: string;
+	/** `ImportJob.withheld`: files no tool shows the model (LOR-2091). */
+	withheld?: ReadonlySet<string>;
 	/** Current step number, set by the driver before each `generateText` call. */
 	step: number;
 	/** Events a tool call produced this step; the driver drains and yields these after
@@ -235,6 +237,7 @@ function documentHost(ctx: DocumentRunContext, deps: CreateImportToolsDeps): Imp
 			return { ok: true, entries: listed.flat() };
 		}),
 		source_read: guarded('source_read', async (input) => {
+			if (ctx.withheld?.has(input.path)) return withheld(input.path);
 			try {
 				const { content, truncated } = await deps.sources.read(input.path);
 				return { ok: true, content: shown(ctx, deps.sources, input.path, content), truncated };
@@ -243,6 +246,7 @@ function documentHost(ctx: DocumentRunContext, deps: CreateImportToolsDeps): Imp
 			}
 		}),
 		page_image: guarded('page_image', async (input) => {
+			if (ctx.withheld?.has(input.path)) return withheld(input.path);
 			try {
 				const rendered = await deps.sources.renderPage(input.path, input.page);
 				if (input.path === ctx.sourcePath) {
@@ -354,12 +358,18 @@ function shown(
 	return splitHidden(path, content).open;
 }
 
-/** Whether another document's file is the GM's alone as a whole. */
+const withheld = (path: string) => ({
+	ok: false as const,
+	error: `"${path}" is not part of this import.`
+});
+
+/** Whether another document's file is the GM's alone as a whole, or one no model reads. */
 async function keptWhole(
 	ctx: DocumentRunContext,
 	sources: SourceReader,
 	path: string
 ): Promise<boolean> {
+	if (ctx.withheld?.has(path)) return true;
 	if (path === ctx.sourcePath) return false;
 	if (sources.kanka?.()?.document(path)?.isPrivate) return true;
 	if (!/\.(md|markdown|mdx|txt)$/i.test(path)) return false;

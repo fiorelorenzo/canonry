@@ -113,6 +113,8 @@ import {
 	relationEndpointTypesByIds,
 	foldEntitySightingIntoPendingProposal,
 	getImportJob,
+	keepRulesPage,
+	type KeptRulesPage,
 	ImportJobNotFoundError,
 	ImportLeaseLostError,
 	InsufficientCreditsError,
@@ -218,6 +220,7 @@ import { PARALLEL_DOCUMENTS } from './driver.js';
 import type { LoadedPlaybook } from './playbook.js';
 import { SCANNED_PAGE_CHARS, sourceKey, type SourceReader } from './sources.js';
 import { fileHistory, pagesOf, readFileForImport, PARSED_HASH_PREFIX } from './file-history.js';
+import { filesOfDocument, rulesDraft } from './rules-draft.js';
 import type { ImageStore } from './images.js';
 import type { KankaDocument, KankaIndex } from './kanka.js';
 import { UploadReaderError } from './reader-process.js';
@@ -434,6 +437,11 @@ async function documentsNotSettled(db: Db, job: ImportJobRow) {
 	return (id: string) => !done.has(id) && !paid.has(id);
 }
 
+/** LOR-2091: a document no model reads and nobody pays for: a rules page, kept or left out, or
+ * one an import with generation off does not read. */
+const readByNobody = (counted: ImportDocumentPages | undefined): boolean =>
+	counted?.rules !== undefined || counted?.unread === true;
+
 /** A document's id is `doc-<n>`, counted in the order they are read (documents.ts). */
 const documentNumber = (id: string) => Number(id.slice(id.indexOf('-') + 1));
 
@@ -442,7 +450,7 @@ const documentNumber = (id: string) => Number(id.slice(id.indexOf('-') + 1));
 export async function importDocumentsToPay(db: Db, job: ImportJobRow) {
 	const open = await documentsNotSettled(db, job);
 	return Object.entries(job.documentPages)
-		.filter(([id, { unchanged }]) => !unchanged && open(id))
+		.filter(([id, counted]) => !counted.unchanged && !readByNobody(counted) && open(id))
 		.map(([id, { pages, path, waits, passed }]) => ({
 			id,
 			pages,
@@ -607,6 +615,11 @@ interface CheckpointDocument {
 	 * record the page earns once it has been asked about. It stays until the page has been asked:
 	 * a continued job asks it, and so does a later import of the unchanged page. */
 	unasked?: { recordAs?: string };
+	/** LOR-2091: a document of the rules pages the GM was asked about, what came of it and the
+	 * file it is in. No `path` beside `rules` on one left out: nothing has read it. */
+	rules?: { did: KeptRulesPage | 'left'; title: string; path: string };
+	/** LOR-2091: not read, generation being off. */
+	unread?: true;
 }
 
 /** Who reads an import's documents: a model, or a parser with no model (B199). */
@@ -633,9 +646,51 @@ export function importJobWorkLeft(
 		if (read?.status !== 'finished' && read?.status !== 'skipped_unchanged') unread += 1;
 		else if (read.unasked) unasked += 1;
 		else continue;
-		pages += documentPages[id]?.pages ?? 1;
+		const counted = documentPages[id];
+		pages += readByNobody(counted) ? 0 : (counted?.pages ?? 1);
 	}
 	return { unread, unasked, pages };
+}
+
+/** A page of an import's result: its path only where another listed page has its title. */
+export interface ReportedRulesPage {
+	title: string;
+	path?: string;
+}
+
+/** LOR-2091: what an import did with the pages it recognised as rules pages, by title, and how
+ * many documents it left unread with generation off. */
+export function importJobRulesPages(checkpoint: unknown): {
+	kept: ReportedRulesPage[];
+	updated: ReportedRulesPage[];
+	edited: ReportedRulesPage[];
+	left: ReportedRulesPage[];
+	unread: number;
+} {
+	const report = {
+		kept: [] as ReportedRulesPage[],
+		updated: [] as ReportedRulesPage[],
+		edited: [] as ReportedRulesPage[],
+		left: [] as ReportedRulesPage[],
+		unread: 0
+	};
+	const documents = Object.values(readCheckpoint(checkpoint).documents);
+	// A page that already said the same was kept before: this import did nothing with it.
+	const listed = documents.flatMap(({ rules }) =>
+		rules && rules.did !== 'unchanged' ? [{ ...rules, did: rules.did }] : []
+	);
+	const titles = new Map<string, number>();
+	for (const { title } of listed) titles.set(title, (titles.get(title) ?? 0) + 1);
+	for (const { did, title, path } of listed) {
+		report[did].push(titles.get(title)! > 1 ? { title, path } : { title });
+	}
+	for (const pages of [report.kept, report.updated, report.edited, report.left]) {
+		pages.sort(
+			(a, b) => a.title.localeCompare(b.title) || (a.path ?? '').localeCompare(b.path ?? '')
+		);
+	}
+	report.unread = documents.filter((document) => document.unread).length;
+	return report;
 }
 
 /** The notes of a job that turned out to be entries the world already had, by path. A note that
@@ -1048,6 +1103,10 @@ export class ImportJobRunner {
 				skippedImages: [],
 				detail
 			});
+		/** Documents this job did something with that no model reads (LOR-2091), and those of
+		 * them left unread with generation off. */
+		let unmodelled = 0;
+		let unread = 0;
 		for (const doc of params.documents) {
 			const recorded = checkpoint.documents[doc.id]?.status;
 			// After a restart, a document that stopped short is not read again either: its
@@ -1057,8 +1116,13 @@ export class ImportJobRunner {
 				recorded === 'skipped_unchanged' ||
 				(params.afterRestart && recorded)
 			) {
-				settledBefore += 1;
-				statusesBefore.add(recorded);
+				const before = checkpoint.documents[doc.id]!;
+				if (before.unread) unread += 1;
+				if (before.rules || before.unread) unmodelled += 1;
+				else {
+					settledBefore += 1;
+					statusesBefore.add(recorded);
+				}
 				continue;
 			}
 			// LOR-2077: passed over, it is not read by this job, which does not wait for it.
@@ -1075,6 +1139,33 @@ export class ImportJobRunner {
 				skip(doc, 'read by a later import');
 				checkpoint.documents[doc.id] = { status: 'skipped_unchanged', path: doc.sourcePath };
 				leftOut.push({ reason: 'read_since', path: doc.sourcePath });
+				continue;
+			}
+			if (counted[doc.id]?.unread) {
+				unmodelled += 1;
+				unread += 1;
+				checkpoint.documents[doc.id] = { status: 'skipped_unchanged', unread: true };
+				continue;
+			}
+			const choice = counted[doc.id]?.rules;
+			if (choice) {
+				// The page and the record of it are written together: a run that dies between two
+				// pages has listed every page it kept.
+				const entry = await db.transaction(async (handle) => {
+					const tx = handle as unknown as Db;
+					const settled = await settleRulesDocument({ ...params, db: tx }, doc, choice);
+					checkpoint.documents[doc.id] = settled;
+					await updateImportJobCheckpoint(tx, params.dbJobId, {
+						checkpoint,
+						spentCreditsDelta: 0,
+						inputTokensDelta: 0,
+						outputTokensDelta: 0,
+						...(leaseHolder ? { leaseHolder } : {})
+					});
+					return settled;
+				});
+				if (entry.rules?.did === 'unchanged') skip(doc, 'unchanged since the last import');
+				else unmodelled += 1;
 				continue;
 			}
 
@@ -1148,9 +1239,13 @@ export class ImportJobRunner {
 							documents: settledBefore + outcomes.length,
 							proposals: jobRow.proposalsEmitted
 						}
-					: outcomes.length > 0
-						? { v: 1, kind: 'unchanged', documents: outcomes.length }
-						: { v: 1, kind: 'no_documents' };
+					: unread > 0
+						? { v: 1, kind: 'not_read', documents: unread }
+						: unmodelled > 0
+							? { v: 1, kind: 'rules_only' }
+							: outcomes.length > 0
+								? { v: 1, kind: 'unchanged', documents: outcomes.length }
+								: { v: 1, kind: 'no_documents' };
 			const settled = await settleImportJob(db, params.dbJobId, {
 				status: finalStatus,
 				outcomeNote: JSON.stringify({ ...note, ...leftOutSuffixes(leftOut) }),
@@ -1235,6 +1330,11 @@ export class ImportJobRunner {
 			budget: params.budget,
 			sources: params.sources,
 			images: params.images,
+			withheld: new Set(
+				params.documents.flatMap(({ id, sourcePath }) =>
+					counted[id]?.rules ? filesOfDocument(sourcePath) : []
+				)
+			),
 			beforeCall: async () => {
 				switchedOff ||= await switchedOffNow();
 				if (switchedOff) params.driver.cancel(params.dbJobId);
@@ -1498,6 +1598,39 @@ export class ImportJobRunner {
 
 		return { jobId: params.dbJobId, finalStatus, documents: outcomes, proposalsEmitted };
 	}
+}
+
+/**
+ * LOR-2091: a document the GM chose to keep as a rules page, or to leave out. No model reads it.
+ * The page is stored as the file says it, or left as the GM edited it.
+ */
+async function settleRulesDocument(
+	params: RunImportJobParams,
+	doc: JobDocument,
+	choice: 'keep' | 'leave'
+): Promise<CheckpointDocument> {
+	const { content } = await params.sources.read(doc.sourcePath);
+	const draft = await rulesDraft(params.sources, doc.sourcePath, content);
+	// A file that holds no page any more is left out, and said so by its path.
+	if (choice === 'leave' || !draft) {
+		return {
+			status: 'skipped_unchanged',
+			rules: { did: 'left', title: draft?.title ?? doc.sourcePath, path: doc.sourcePath }
+		};
+	}
+	const key = sourceKey(params.sources, doc.sourcePath);
+	const did = await keepRulesPage(params.db, {
+		universeId: params.universeId,
+		sourceSystem: params.sourceSystem,
+		externalIds: key === doc.sourcePath ? [key] : [key, doc.sourcePath],
+		title: draft.title,
+		body: draft.body
+	});
+	return {
+		status: 'skipped_unchanged',
+		path: doc.sourcePath,
+		rules: { did, title: draft.title, path: doc.sourcePath }
+	};
 }
 
 /** Whether the job may still call a model. `paused` and `off` (the world's generation switched

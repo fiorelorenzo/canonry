@@ -518,6 +518,8 @@ interface RunDocumentParams {
 	playbook: LoadedPlaybook;
 	document: JobDocument;
 	sources: SourceReader;
+	/** `ImportJob.withheld`. */
+	withheld?: ReadonlySet<string> | undefined;
 	images: ImageStore;
 	entityKinds?: readonly ImportEntityKind[];
 	predicates?: readonly ImportPredicate[];
@@ -662,6 +664,7 @@ async function* runDocument(params: RunDocumentParams): AsyncGenerator<JobEvent>
 		sourceText
 	);
 	ctx.hidden = hidden;
+	if (params.withheld) ctx.withheld = params.withheld;
 	const enabledTools = new Set<string>(playbook.tools);
 	const tools = createImportTools(
 		ctx,
@@ -1149,6 +1152,7 @@ export class GatewayDriver implements ImportDriver {
 					playbook: job.playbook,
 					document,
 					sources,
+					withheld: job.withheld,
 					images: job.images,
 					...(job.entityKinds !== undefined ? { entityKinds: job.entityKinds } : {}),
 					...(job.predicates !== undefined ? { predicates: job.predicates } : {}),

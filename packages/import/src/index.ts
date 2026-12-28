@@ -105,7 +105,13 @@ export {
 } from './onestore.js';
 
 export { documentsForPlaybook, walkAllPaths } from './documents.js';
-export { countImportDocuments, IMPORT_PAGE_CHARS, type ImportFile } from './file-history.js';
+export {
+	countImportDocuments,
+	IMPORT_PAGE_CHARS,
+	type ImportFile,
+	type RecognisedRulesPage,
+	type RulesChoice
+} from './file-history.js';
 export { htmlToText, KANKA_KIND, KankaExport, type KankaDocument } from './kanka.js';
 
 export {
@@ -262,6 +268,7 @@ export {
 	isRelationTypeProposalKind,
 	ImportQuotaExceededError,
 	importJobMatches,
+	importJobRulesPages,
 	importJobWorkLeft,
 	type ImportMatchOutcome,
 	type ImportNoteMatch,

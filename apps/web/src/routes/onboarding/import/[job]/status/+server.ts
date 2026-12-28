@@ -4,6 +4,7 @@
  * `import_job` and `proposal` hold (issue #26).
  */
 import { error } from '@sveltejs/kit';
+import { importJobRulesPages } from '@canonry/import';
 import { requireJobAccess } from '../job-access.ts';
 import { db } from '#lib/server/db.ts';
 import { importFeed } from '#lib/server/import-feed.ts';
@@ -21,6 +22,7 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 			status: job.status,
 			documentCount: job.documentCount,
 			processed: documentsSettled(job.checkpoint),
+			rulesPages: importJobRulesPages(job.checkpoint),
 			outcomeNote: job.outcomeNote,
 			interrupted: interrupted(job)
 		},

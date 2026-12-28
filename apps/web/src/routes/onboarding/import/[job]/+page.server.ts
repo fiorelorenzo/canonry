@@ -17,7 +17,8 @@ import {
 	quoteImport,
 	UploadReaderBusyError,
 	uploadRefusalReason,
-	withUnread
+	withUnread,
+	importJobRulesPages
 } from '@canonry/import';
 import { messages } from '#lib/i18n/index.ts';
 import { db } from '#lib/server/db.ts';
@@ -91,6 +92,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 			status: job.status,
 			documentCount: job.documentCount,
 			processed: documentsSettled(job.checkpoint),
+			rulesPages: importJobRulesPages(job.checkpoint),
 			outcomeNote: job.outcomeNote,
 			interrupted: interrupted(job)
 		},

@@ -65,6 +65,10 @@ export interface OutcomeNoteLeftOut {
 export type OutcomeNotePayload = (
 	| { kind: 'finished'; documents: number; proposals: number }
 	| { kind: 'no_documents' }
+	/** LOR-2091: every document was a rules page, kept or left out, or not read. */
+	| { kind: 'rules_only' }
+	/** LOR-2091: nothing was read, and some documents were left unread with generation off. */
+	| { kind: 'not_read'; documents: number }
 	| { kind: 'unchanged'; documents: number }
 	| { kind: 'stopped_no_offender'; documents: number; proposals: number }
 	/** The world's generation was switched off under a running import. */

@@ -16,6 +16,8 @@ import { eq, getBalance, type Db, type ImportDocumentPages } from '@canonry/db';
 import { universe } from '@canonry/db/schema';
 import {
 	countImportDocuments,
+	type RecognisedRulesPage,
+	type RulesChoice,
 	coverImport,
 	createImportJobWithinQuota,
 	documentsForPlaybook,
@@ -87,6 +89,13 @@ export interface ImportPreview {
 	short: ImportShortfall | null;
 	/** The world has generation switched off: what can be read is read by rules alone. */
 	generationOff: boolean;
+	/** LOR-2091: the documents recognised as rules pages, each with the GM's choice. */
+	rulesPages: RecognisedRulesPage[];
+	/** With generation off and a format only a model reads: the documents this import does not
+	 * read, beside the rules pages it keeps. */
+	unreadCount: number;
+	/** False when no model reads this import: a page's `read` choice is then "not now". */
+	readable: boolean;
 	blocked: PreviewBlockedReason | null;
 	error?: string;
 }
@@ -161,6 +170,7 @@ async function preview(input: {
 	userId: string;
 	universeId: string | undefined;
 	generation: boolean;
+	choices: Record<string, RulesChoice>;
 }): Promise<{
 	shown: ImportPreview;
 	documentPages: Record<string, ImportDocumentPages>;
@@ -170,39 +180,48 @@ async function preview(input: {
 	const documents = await documentsForPlaybook(input.playbookId, input.reader);
 	const path = importPath(input.playbookId, input.generation);
 	const byRules = path === 'rules';
-	const blocked: PreviewBlockedReason | null =
-		documents.length === 0
-			? 'no_documents'
-			: path === 'needs_model'
-				? 'needs_live_model'
-				: path === 'generation_off'
-					? 'generation_off'
-					: null;
+	// LOR-2091: rules pages need no model, so with generation off a format only a model reads is
+	// still looked through for them.
+	const unreadable = path === 'generation_off';
+	const countable = documents.length > 0 && path !== 'needs_model';
 	// Reading a large PDF takes seconds, so what one preview read of these bytes serves the next
 	// and the start.
-	const known = blocked ? null : await readUploadFiles(input.tempId, input.playbookId);
+	const known = countable ? await readUploadFiles(input.tempId, input.playbookId) : null;
 	// What cannot be started is not read through, and is quoted nothing.
-	const { documentPages, files } = blocked
-		? { documentPages: {}, files: {} }
+	const { documentPages, files, recognised } = !countable
+		? { documentPages: {}, files: {}, recognised: [] }
 		: await countImportDocuments(db(), {
-				// A parser's import costs nothing, and a world not made yet holds nothing to
-				// compare with.
-				universeId: byRules ? undefined : input.universeId,
+				// A world not made yet holds nothing to compare with. A parser's import costs
+				// nothing, but the rules pages it kept before are still found.
+				universeId: input.universeId,
 				sourceSystem: input.playbookId,
 				playbook: (await loadBuiltinPlaybook(input.playbookId)).id,
 				sources: input.reader,
 				documents,
 				known,
-				reading: 'model'
+				reading: byRules ? 'rules' : 'model',
+				choices: input.choices,
+				readable: !unreadable
 			});
-	if (!blocked && !known) await keepUploadFiles(input.tempId, input.playbookId, files);
+	if (countable && !known) await keepUploadFiles(input.tempId, input.playbookId, files);
+	const keeps = recognised.some((page) => page.choice === 'keep');
+	const blocked: PreviewBlockedReason | null =
+		documents.length === 0
+			? 'no_documents'
+			: path === 'needs_model'
+				? 'needs_live_model'
+				: unreadable && !keeps
+					? 'generation_off'
+					: null;
 	const counted = Object.values(documentPages);
 	const unchangedCount = counted.filter((one) => one.unchanged).length;
-	const pages = counted.reduce((sum, one) => sum + (one.unchanged ? 0 : one.pages), 0);
+	// Who a model or a parser reads: not the unchanged, the rules pages or what is left unread.
+	const reads = (one: ImportDocumentPages) => !one.unchanged && !one.rules && !one.unread;
+	const pages = counted.reduce((sum, one) => sum + (reads(one) ? one.pages : 0), 0);
 	// In the order they are read, which is what a part of them is taken in.
 	const toRead = documents.flatMap(({ id }) => {
 		const one = documentPages[id];
-		return one && !one.unchanged ? [{ id, pages: one.pages }] : [];
+		return one && reads(one) ? [{ id, pages: one.pages }] : [];
 	});
 	const cover =
 		byRules || blocked
@@ -218,10 +237,7 @@ async function preview(input: {
 				(id) => documentPages[id]!.path!
 			)
 		: null;
-	const { estimatedMinutes } = await estimateFor(
-		input.playbookId,
-		documents.length - unchangedCount
-	);
+	const { estimatedMinutes } = await estimateFor(input.playbookId, toRead.length);
 	const shown: ImportPreview = {
 		stage: 'preview',
 		tempId: input.tempId,
@@ -232,7 +248,7 @@ async function preview(input: {
 		detail: input.detail,
 		notices: input.notices,
 		documentCount: documents.length,
-		estimatedMinutes: byRules ? 1 : estimatedMinutes,
+		estimatedMinutes: byRules || toRead.length === 0 ? 1 : estimatedMinutes,
 		estimatedCredits: quote?.credits ?? 0,
 		unchangedCount,
 		pages,
@@ -240,10 +256,16 @@ async function preview(input: {
 		pagePrice: quote?.pagePrice ?? 0,
 		short,
 		generationOff: !input.generation,
+		rulesPages: recognised,
+		unreadCount: counted.filter((one) => one.unread).length,
+		readable: !unreadable,
 		blocked
 	};
 	return { shown, documentPages, unread: cover ?? { waiting: [], passed: [] } };
 }
+
+const isRulesChoice = (value: unknown): value is RulesChoice =>
+	value === 'keep' || value === 'read' || value === 'leave';
 
 /** Who is importing, in which language, and whether the world they import into has
  * generation on (a world not made yet has). */
@@ -359,7 +381,8 @@ async function previewUploaded(
 		reader,
 		userId,
 		universeId,
-		generation
+		generation,
+		choices: {}
 	});
 	return { ok: true, preview: shown };
 }
@@ -378,7 +401,15 @@ function storedUpload(form: FormData) {
 		/** The button asked for what can be read now rather than all of it (LOR-2077). */
 		partial: form.get('partial') === '1',
 		/** The pages that button said, which the start never reads fewer than. */
-		pages: Number(form.get('pages'))
+		pages: Number(form.get('pages')),
+		/** LOR-2091: what the GM chose for each recognised rules page, by document. */
+		choices: Object.fromEntries(
+			[...form].flatMap(([name, value]) =>
+				name.startsWith('rules:') && isRulesChoice(value)
+					? [[name.slice('rules:'.length), value] as const]
+					: []
+			)
+		)
 	};
 }
 
@@ -524,10 +555,14 @@ async function admitStored(
 	}
 
 	const playbook = await loadBuiltinPlaybook(playbookId);
-	// The ceiling covers every page: a skipped document may still have pages to be asked about.
+	// The ceiling covers every page a model has anything to do with: a skipped document may still
+	// have pages to be asked about, a rules page never.
 	const { budgetCredits } = await estimateFor(
 		playbookId,
-		Object.values(documentPages).reduce((sum, counted) => sum + counted.pages, 0)
+		Object.values(documentPages).reduce(
+			(sum, counted) => sum + (counted.rules || counted.unread ? 0 : counted.pages),
+			0
+		)
 	);
 	const target = await input.target();
 	let job;
