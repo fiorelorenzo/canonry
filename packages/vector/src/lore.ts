@@ -23,7 +23,8 @@ import {
 	type SQL
 } from 'drizzle-orm';
 import { unionAll } from 'drizzle-orm/pg-core';
-import { lorePoint, RULES_PAGE_URL_PREFIX } from '@canonry/db/schema';
+import { RULES_PAGE_URL_PREFIX } from '@canonry/db';
+import { lorePoint } from '@canonry/db/schema';
 import { similarity, type Executor, type VectorScope } from './scope.js';
 
 /**

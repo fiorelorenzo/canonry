@@ -5,7 +5,7 @@
 # two copies of this logic drifting apart is how a check ends up green in one place and
 # meaningless in the other.
 #
-# Needs a reachable, empty Postgres server with pgvector (schema applied below) on
+# Needs a reachable, empty Postgres server with pgvector (migrated below) on
 # $PGHOST:$PGPORT, and docker.
 #
 # Usage: scripts/ci-image-boot.sh
@@ -26,28 +26,20 @@ CONTAINER_NAME="${CONTAINER_NAME:-canonry-web-boot-check}"
 version="0.0.0-ci.$(git rev-parse --short HEAD)"
 commit="$(git rev-parse HEAD)"
 
-# The image boots a canon-save worker (issue #115), which queries `canon_save_job` on its
-# first poll, so this check needs a migrated database rather than an empty one. That is also
-# what a real deployment does: migrations run explicitly, before the new release serves
-# traffic, never implicitly from inside the app.
-#
-# Applied with psql rather than `pnpm --filter @canonry/db migrate` because this needs no node
-# toolchain and none is required: what the boot check wants is the schema, and drizzle's own
-# runner is already exercised by every integration test in the unit test suite. ON_ERROR_STOP
-# is what makes a broken migration fail here instead of surfacing as a confusing 500 from the
-# container three steps later.
-echo "applying migrations to $PGDATABASE@$PGHOST:$PGPORT"
-for f in packages/db/migrations/*.sql; do
-	echo "applying $f"
-	docker run --rm --network host -v "$repo_root:/repo" -e PGPASSWORD="$PGPASSWORD" pgvector/pgvector:pg18-trixie \
-		psql -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$PGDATABASE" -v ON_ERROR_STOP=1 -q -f "/repo/$f"
-done
-
 echo "building canonry-web:ci ($version, $commit)"
 docker build -f docker/Dockerfile \
 	--build-arg APP_VERSION="$version" \
 	--build-arg APP_COMMIT="$commit" \
 	-t canonry-web:ci .
+
+# The image boots a canon-save worker (issue #115), which queries `canon_save_job` on its
+# first poll, so this check needs a migrated database rather than an empty one. It is migrated
+# with the image's own entrypoint, the command docker/deploy/compose.deploy.yml's `migrate` runs: applied with
+# psql, as it was, an image whose migrator could not start passed here and failed its deploy.
+echo "migrating $PGDATABASE@$PGHOST:$PGPORT with the image"
+docker run --rm --network host \
+	-e DATABASE_URL="postgres://$PGUSER:$PGPASSWORD@$PGHOST:$PGPORT/$PGDATABASE" \
+	canonry-web:ci node migrate/dist/migrate.js
 
 # --network host: the simplest way for the freshly built container to reach Postgres, which
 # GitHub-hosted runners publish to the runner's own loopback interface, not a shared docker

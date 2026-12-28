@@ -442,7 +442,10 @@ scoped lint, typecheck and test only; `push: main`, `preflight` and a PR that to
 lockfile run the unscoped version of all three, plus build. `docker-boot` builds the image
 and requests every major surface: nothing but `preflight`'s own `docker-boot` check and the
 main-only CI job of the same name reproduce it, so do not report either as verified from a
-`gate` run.
+`gate` run. It migrates with the image's own
+`migrate/dist/migrate.js`: `packages/db/src/schema` must import no workspace package at run time
+(types only), because in the image that is TypeScript under `node_modules`, which Node refuses, and
+the deploy stops at the `migrate` service (27 December, #986).
 
 **The root `typescript` is 6.x on purpose, and it is what makes `lsp` work at all.** The
 eleven `packages/*` that typecheck are on `^7.0.2`, the native port, and stay there: that is
