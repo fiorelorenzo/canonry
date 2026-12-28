@@ -205,6 +205,9 @@ export interface ImportJob {
 	budget: JobBudget;
 	sources: SourceReader;
 	images: ImageStore;
+	/** LOR-2091: the files of the pages kept as rules or left out, which no tool shows a model,
+	 * whatever document it is reading. */
+	withheld?: ReadonlySet<string>;
 	/** The kinds `entity_propose` may use, from the job's universe. Absent means the shipped
 	 * six, which is what every existing caller of this seam gets. */
 	entityKinds?: readonly ImportEntityKind[];

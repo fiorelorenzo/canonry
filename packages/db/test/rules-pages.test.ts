@@ -9,6 +9,7 @@ import {
 	deleteUniverse,
 	getRulesPage,
 	hasRulesPages,
+	keepRulesPage,
 	listRulesPages,
 	ownCanonDataSource,
 	rulesPageHash,
@@ -195,5 +196,45 @@ describe('rules pages', () => {
 			await deleteRulesPage(tx as unknown as Db, here.id, row.id);
 			expect((await written())[0]!.writes).toBe(before);
 		});
+	});
+});
+
+describe('keeping a document of an import (LOR-2091)', () => {
+	async function file() {
+		const here = await world();
+		const keep = (body: string, externalIds = ['prices.md']) =>
+			keepRulesPage(db, {
+				universeId: here.id,
+				sourceSystem: 'obsidian',
+				externalIds,
+				title: 'Prices',
+				body
+			});
+		const bodies = async () => (await listRulesPages(db, here.id)).map((p) => p.body);
+		return { universeId: here.id, keep, bodies };
+	}
+
+	it('makes it once, updates it while untouched and never over an edit', async () => {
+		const { universeId, keep, bodies } = await file();
+
+		expect(await keep('one')).toBe('kept');
+		expect(await keep('one')).toBe('unchanged');
+		expect(await keep('two')).toBe('updated');
+		expect(await bodies()).toEqual(['two']);
+		const [page] = await listRulesPages(db, universeId);
+		expect(page).toMatchObject({ origin: 'import', importHash: rulesPageHash('Prices', 'two') });
+
+		await updateRulesPage(db, universeId, page!.id, { title: 'Prices', body: 'mine' });
+		expect(await keep('two')).toBe('unchanged');
+		expect(await keep('three')).toBe('edited');
+		expect(await bodies()).toEqual(['mine']);
+	});
+
+	it('finds the page a file made under an earlier name', async () => {
+		const { keep, bodies } = await file();
+		await keep('one', ['path/prices.md']);
+
+		expect(await keep('two', ['source-id', 'path/prices.md'])).toBe('updated');
+		expect(await bodies()).toEqual(['two']);
 	});
 });

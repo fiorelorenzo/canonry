@@ -1792,6 +1792,11 @@ export const it: Messages = {
 			finished: (documents, proposals) =>
 				`${documents} ${documents === 1 ? 'documento elaborato' : 'documenti elaborati'}, ${proposals} ${proposals === 1 ? 'proposta generata' : 'proposte generate'}`,
 			noDocuments: 'Nessun documento da elaborare.',
+			rulesOnly: 'Nessun documento andava letto da un modello.',
+			notRead: (count) =>
+				count === 1
+					? 'La generazione è disattivata: 1 documento non è stato letto.'
+					: `La generazione è disattivata: ${count} documenti non sono stati letti.`,
 			interrupted:
 				'L’importazione si è fermata prima della fine. Quello che ha proposto resta: decidilo prima di riavviarla, così niente viene proposto due volte.',
 			noCredits:
@@ -1906,6 +1911,40 @@ export const it: Messages = {
 			turnOn: 'Riattiva la generazione',
 			rulesOnly:
 				'La generazione è spenta per questo mondo, quindi i file li legge un parser, senza modello. Ogni nota o scheda diventa una proposta con il testo com’è scritto, [[collegamenti]] compresi. Le relazioni sono proposte solo dove un file Kanka le elenca tra le sue schede. Le proprietà delle note, i file incorporati e i link delle pagine web non vengono letti. I commenti di Obsidian diventano note che vedi solo tu.',
+			rules: {
+				heading: 'Pagine che potrebbero essere regole',
+				intro:
+					'Una pagina tenuta come regole resta com’è scritta, non la legge nessun modello e non si paga. Non vengono tenute le immagini, né gli indirizzi dei link di file HTML, Word e PDF.',
+				sure: 'Quasi solo prezzi, dadi o statistiche.',
+				maybe: (count) =>
+					count === 1
+						? '1 pagina potrebbe essere di regole: ha molti prezzi, dadi o statistiche in mezzo ad altro testo. Se non scegli diversamente, viene trattata come le altre.'
+						: `${count} pagine potrebbero essere di regole: hanno molti prezzi, dadi o statistiche in mezzo ad altro testo. Se non scegli diversamente, vengono trattate come le altre.`,
+				choice: {
+					keep: 'Tieni come regole',
+					read: 'Leggi come voci',
+					later: 'Per ora non leggerla',
+					leave: 'Lascia fuori'
+				},
+				note: {
+					rules_page: 'È già una pagina di regole: questa importazione la aggiorna.',
+					edited:
+						'Hai modificato questa pagina di regole, quindi l’importazione non la sovrascrive.',
+					read_before: 'Un’importazione precedente ha letto questa pagina come voci.',
+					too_long: 'Troppo lunga per tenerla come pagina di regole.',
+					scanned: 'Ora ha pagine senza testo, quindi non viene tenuta come regole.'
+				},
+				update: 'Aggiorna le cifre',
+				kept: (count) =>
+					count === 1
+						? '1 pagina di regole resta com’è scritta: non viene letta né pagata.'
+						: `${count} pagine di regole restano come sono scritte: non vengono lette né pagate.`,
+				left: (count) => (count === 1 ? '1 pagina resta fuori.' : `${count} pagine restano fuori.`),
+				unread: (count) =>
+					count === 1
+						? 'La generazione è disattivata: questa importazione tiene le pagine di regole e non legge l’altro documento.'
+						: `La generazione è disattivata: questa importazione tiene le pagine di regole e non legge gli altri ${count} documenti.`
+			},
 			uploadButton: 'Carica',
 			uploading: 'Caricamento…',
 			confirm: {
@@ -2122,6 +2161,20 @@ export const it: Messages = {
 				'Da qui non si può riprendere. Ricominciando, il file viene letto dall’inizio.',
 			reviewNow: (count) => `Rivedi ${count} ora`,
 			goToUniverse: (universeName) => `Vai a ${universeName}`,
+			rules: {
+				heading: 'Pagine di regole',
+				kept: (count) => (count === 1 ? '1 tenuta' : `${count} tenute`),
+				updated: (count) => (count === 1 ? '1 aggiornata' : `${count} aggiornate`),
+				edited: (count) =>
+					count === 1
+						? '1 non sovrascritta, perché l’hai modificata'
+						: `${count} non sovrascritte, perché le hai modificate`,
+				left: (count) => (count === 1 ? '1 lasciata fuori' : `${count} lasciate fuori`),
+				unread: (count) =>
+					count === 1
+						? '1 documento non è stato letto, perché la generazione è disattivata.'
+						: `${count} documenti non sono stati letti, perché la generazione è disattivata.`
+			},
 			errors: {
 				generationOff:
 					'La generazione è spenta per questo mondo. Riattivala nelle impostazioni del mondo per continuare questo import.',

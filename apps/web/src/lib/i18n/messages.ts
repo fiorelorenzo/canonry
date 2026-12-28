@@ -1895,6 +1895,8 @@ export interface Messages {
 		outcomeNote: {
 			finished: (documents: number, proposals: number) => string;
 			noDocuments: string;
+			rulesOnly: string;
+			notRead: (documents: number) => string;
 			interrupted: string;
 			noCredits: string;
 			/** LOR-2077: an import read in part, what the credits covered. */
@@ -1961,6 +1963,30 @@ export interface Messages {
 			noLiveModelNotice: string;
 			turnOn: string;
 			rulesOnly: string;
+			/** LOR-2091: the pages an import recognises as rules, and what the GM chooses. */
+			rules: {
+				heading: string;
+				intro: string;
+				/** Why the pages preselected to be kept are listed. */
+				sure: string;
+				/** Why the pages that only may be rules are listed, over them. */
+				maybe: (count: number) => string;
+				/** `later` stands for `read` when no model reads this import. */
+				choice: { keep: string; read: string; later: string; leave: string };
+				note: {
+					rules_page: string;
+					edited: string;
+					read_before: string;
+					too_long: string;
+					scanned: string;
+				};
+				/** The button of a page without scripting. */
+				update: string;
+				kept: (count: number) => string;
+				left: (count: number) => string;
+				/** With generation off: what this import does not read. */
+				unread: (count: number) => string;
+			};
 			uploadButton: string;
 			uploading: string;
 			confirm: {
@@ -2101,6 +2127,16 @@ export interface Messages {
 			startAgainHint: string;
 			reviewNow: (count: number) => string;
 			goToUniverse: (universeName: string) => string;
+			/** LOR-2091: what the import did with the pages it recognised as rules. Each names
+			 * how many, and the titles follow. */
+			rules: {
+				heading: string;
+				kept: (count: number) => string;
+				updated: (count: number) => string;
+				edited: (count: number) => string;
+				left: (count: number) => string;
+				unread: (count: number) => string;
+			};
 			errors: {
 				generationOff: string;
 				notResumable: string;

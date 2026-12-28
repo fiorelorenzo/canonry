@@ -8,7 +8,7 @@
 	 * File-first (#790): choosing or dropping a file posts straight to `?/upload`. Without
 	 * scripting the file input and its button are there instead.
 	 */
-	import type { Snippet } from 'svelte';
+	import { tick, type Snippet } from 'svelte';
 	import { enhance } from '$app/forms';
 	import UploadIcon from '@lucide/svelte/icons/upload';
 	import type { SubmitFunction } from '$app/forms';
@@ -16,6 +16,7 @@
 	import { Button, buttonVariants } from '#lib/components/ui/button/index.ts';
 	import { Label } from '#lib/components/ui/label/index.ts';
 	import { Notice } from '#lib/components/ui/notice/index.ts';
+	import { Segmented } from '#lib/components/ui/segmented/index.ts';
 	import PlaybookSelect from '#lib/components/onboarding/PlaybookSelect.svelte';
 	import ImportShortfall from './ImportShortfall.svelte';
 	import { MAX_IMPORT_UPLOAD_BYTES, MAX_IMPORT_UPLOAD_MB } from '#lib/upload-limits.ts';
@@ -84,6 +85,47 @@
 			submitting = false;
 		};
 	};
+
+	// LOR-2091: a choice about a recognised rules page is quoted by the server before anything can
+	// be started. The radios are fields of the start form, so Start sends what is on screen, with
+	// or without scripting. They are off while a choice is quoted, so choices cannot cross, and the
+	// one that was being moved gets the focus back. A refused quote draws them again as the figures
+	// on screen have them.
+	let requoting = $state(false);
+	let reverted = $state(0);
+	let startForm: HTMLFormElement | undefined = $state();
+	let requoteButton: HTMLButtonElement | undefined = $state();
+	const requote: SubmitFunction = () => {
+		requoting = true;
+		const focused = document.activeElement?.id;
+		return async ({ result, update }) => {
+			refusal = refusalToKeep(result);
+			if (refusal === null) await update({ reset: false });
+			else reverted += 1;
+			requoting = false;
+			await tick();
+			if (focused) document.getElementById(focused)?.focus();
+		};
+	};
+	const startOrRequote: SubmitFunction = (input) =>
+		input.submitter === requoteButton ? requote(input) : submit(input);
+	const rulesPages = $derived(shown?.rulesPages ?? []);
+	// LOR-2091: the pages preselected to be kept, and after them those that only may be rules,
+	// folded away when there are many.
+	const MAYBE_SHOWN = 12;
+	const sureRules = $derived(rulesPages.filter((page) => !page.maybe));
+	const maybeRules = $derived(rulesPages.filter((page) => page.maybe));
+	let maybeOpen = $state(false);
+	// Two pages of one title are told apart by where they are.
+	const repeatedTitles = $derived(
+		new Set(
+			rulesPages
+				.map((page) => page.title)
+				.filter((title, at, titles) => titles.indexOf(title) !== at)
+		)
+	);
+	const chosen = (choice: 'keep' | 'leave') =>
+		rulesPages.filter((page) => page.choice === choice).length;
 
 	function onDrop(event: DragEvent): void {
 		event.preventDefault();
@@ -222,7 +264,7 @@
 						</div>
 					{/each}
 				</dl>
-				{#if paid > 0 || shown.freePages > 0 || shown.unchangedCount > 0}
+				{#if paid > 0 || shown.freePages > 0 || shown.unchangedCount > 0 || chosen('keep') + chosen('leave') > 0}
 					<ul class="grid gap-1 text-meta text-ink-2" data-testid="import-quote">
 						{#if paid > 0}
 							<li>
@@ -241,8 +283,98 @@
 						{#if shown.unchangedCount > 0}
 							<li>{t.upload.estimate.unchangedDocuments(shown.unchangedCount)}</li>
 						{/if}
+						{#if chosen('keep') > 0}
+							<li>{t.upload.rules.kept(chosen('keep'))}</li>
+						{/if}
+						{#if chosen('leave') > 0}
+							<li>{t.upload.rules.left(chosen('leave'))}</li>
+						{/if}
 					</ul>
 				{/if}
+			{/if}
+
+			{#if rulesPages.length > 0}
+				<div class="grid gap-2 border-t border-line pt-4" data-testid="import-rules-pages">
+					<h3 class="text-body font-semibold text-ink">{t.upload.rules.heading}</h3>
+					<p class="max-w-measure text-meta text-ink-2">{t.upload.rules.intro}</p>
+					{#snippet rows(pages: typeof rulesPages)}
+						<ul class="grid">
+							{#each pages as page (page.id)}
+								<li class="grid justify-items-start gap-2 border-b border-line py-3">
+									<p id="rules-{page.id}" class="min-w-0 text-body break-words text-ink">
+										{page.title}
+										{#if repeatedTitles.has(page.title)}
+											<span class="block text-meta break-all text-ink-2">{page.path}</span>
+										{/if}
+									</p>
+									{#if page.note}
+										<p class="text-meta text-ink-2">{t.upload.rules.note[page.note]}</p>
+									{/if}
+									<Segmented
+										name="rules:{page.id}"
+										form="import-start"
+										value={page.choice}
+										labelledby="rules-{page.id}"
+										disabled={requoting}
+										class="max-sm:flex max-sm:flex-col max-sm:flex-nowrap max-sm:justify-self-stretch"
+										options={page.choices.map((value) => ({
+											value,
+											label:
+												t.upload.rules.choice[value === 'read' && !shown.readable ? 'later' : value]
+										}))}
+										onchange={() => startForm?.requestSubmit(requoteButton)}
+									/>
+								</li>
+							{/each}
+						</ul>
+					{/snippet}
+					{#key reverted}
+						{#if sureRules.length > 0}
+							<p class="mt-2 text-meta text-ink-2">{t.upload.rules.sure}</p>
+							{@render rows(sureRules)}
+						{/if}
+						{#if maybeRules.length > MAYBE_SHOWN}
+							<details class="mt-2" bind:open={maybeOpen}>
+								<summary class="min-h-11 max-w-measure cursor-pointer py-2 text-meta text-ink-2">
+									{t.upload.rules.maybe(maybeRules.length)}
+								</summary>
+								{@render rows(maybeRules)}
+							</details>
+						{:else if maybeRules.length > 0}
+							<p class="mt-2 max-w-measure text-meta text-ink-2">
+								{t.upload.rules.maybe(maybeRules.length)}
+							</p>
+							{@render rows(maybeRules)}
+						{/if}
+					{/key}
+					<noscript>
+						<button
+							type="submit"
+							form="import-start"
+							formaction="?{query}/confirm"
+							formnovalidate
+							class={buttonVariants({ variant: 'secondary', size: 'sm' })}
+						>
+							{t.upload.rules.update}
+						</button>
+					</noscript>
+				</div>
+			{/if}
+
+			{#if shown.unreadCount > 0 && !shown.blocked}
+				<Notice tone="info">
+					<p>{t.upload.rules.unread(shown.unreadCount)}</p>
+					<form method="POST" action="?{query}/turnOn" class="mt-2" use:enhance={submit}>
+						<input type="hidden" name="tempId" value={shown.tempId} />
+						<input type="hidden" name="playbookId" value={shown.playbookId} />
+						<input type="hidden" name="fileName" value={shown.fileName} />
+						<input type="hidden" name="fileBytes" value={shown.fileBytes} />
+						{#each rulesPages as page (page.id)}
+							<input type="hidden" name="rules:{page.id}" value={page.choice} />
+						{/each}
+						<Button type="submit" variant="secondary" size="sm">{t.upload.turnOn}</Button>
+					</form>
+				</Notice>
 			{/if}
 
 			{#if shown.blocked === 'generation_off'}
@@ -253,6 +385,9 @@
 						<input type="hidden" name="playbookId" value={shown.playbookId} />
 						<input type="hidden" name="fileName" value={shown.fileName} />
 						<input type="hidden" name="fileBytes" value={shown.fileBytes} />
+						{#each rulesPages as page (page.id)}
+							<input type="hidden" name="rules:{page.id}" value={page.choice} />
+						{/each}
 						<Button type="submit" variant="secondary" size="sm">{t.upload.turnOn}</Button>
 					</form>
 				</Notice>
@@ -262,7 +397,7 @@
 						? t.upload.errors.noDocumentsFound
 						: t.upload.errors.needsLiveModel(labels[shown.playbookId])}
 				</Notice>
-			{:else if shown.generationOff}
+			{:else if shown.generationOff && shown.pages > 0}
 				<Notice tone="info">{t.upload.rulesOnly}</Notice>
 			{/if}
 
@@ -278,7 +413,14 @@
 				/>
 			{/if}
 
-			<form method="POST" action="?{query}/start" class="grid gap-3" use:enhance={submit}>
+			<form
+				id="import-start"
+				method="POST"
+				action="?{query}/start"
+				class="grid gap-3"
+				use:enhance={startOrRequote}
+				bind:this={startForm}
+			>
 				<input type="hidden" name="tempId" value={shown.tempId} />
 				<input type="hidden" name="playbookId" value={shown.playbookId} />
 				<input type="hidden" name="fileName" value={shown.fileName} />
@@ -292,7 +434,7 @@
 				<Button
 					type="submit"
 					class="justify-self-start"
-					disabled={shown.blocked !== null || (shown.short !== null && !part)}
+					disabled={requoting || shown.blocked !== null || (shown.short !== null && !part)}
 					busy={submitting}
 					busyLabel={t.upload.estimate.starting}
 				>
@@ -309,6 +451,16 @@
 					{/if}
 				</Button>
 				<p class="text-meta text-muted">{t.upload.estimate.consent}</p>
+				<!-- What a choice submits the form with. Last, so that Enter in a field still starts. -->
+				<button
+					bind:this={requoteButton}
+					type="submit"
+					formaction="?{query}/confirm"
+					formnovalidate
+					hidden
+				>
+					{t.upload.rules.update}
+				</button>
 			</form>
 		</div>
 	{/if}

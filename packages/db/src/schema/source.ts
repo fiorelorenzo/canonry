@@ -36,6 +36,12 @@ export interface ImportDocumentPages {
 	/** LOR-2077: on its own it takes more than the account's plan gives in a month, so the part
 	 * was read without it and nothing waits for it. */
 	passed?: boolean;
+	/** LOR-2091: recognised as a rules page, and what the GM chose: kept as a rules page, or left
+	 * out. Either way no model reads it and it is not charged. Unset on a document read as any. */
+	rules?: 'keep' | 'leave';
+	/** LOR-2091: an import with generation off keeping rules pages of a format only a model reads:
+	 * this document is not read by it. */
+	unread?: boolean;
 }
 
 // SPEC.md §4.6: one run of the import agent, which is what makes a run resumable,

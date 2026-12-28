@@ -1517,7 +1517,9 @@ export async function resumePlan(database: Db, job: ImportJobRow) {
 			playbook: job.playbook,
 			sources: reader,
 			documents: left,
-			reading: 'model'
+			reading: 'model',
+			// The GM's choices stand: a document not kept or left out is read.
+			choices: Object.fromEntries(left.map(({ id }) => [id, documentPages[id]?.rules ?? 'read']))
 		});
 		for (const { id, sourcePath } of left) {
 			const counted = { ...(documentPages[id] ?? now[id]!), path: sourcePath };

@@ -1,0 +1,249 @@
+/** LOR-2091: which pages of an upload are taken for rules, and how surely. Invented worlds. */
+import { describe, expect, it } from 'vitest';
+import { rulesTier } from './rules-detect.js';
+
+const lines = (...all: string[]) => all.join('\n');
+
+describe('rulesTier', () => {
+	it.each([
+		[
+			'a price table in English',
+			lines(
+				'| Ware | Cost |',
+				'| --- | --- |',
+				'| Rope | 1 gp |',
+				'| Torch | 1 cp |',
+				'| Lantern | 5 gp |',
+				'| Dagger | 2 gp |',
+				'| Shield | 10 gp |'
+			)
+		],
+		[
+			'a price list in Italian, one line each',
+			lines(
+				'- Corda 1 mo',
+				'- Torcia 1 mr',
+				'- Lanterna 5 mo',
+				'- Pugnale 2 mo',
+				'- Scudo 10 mo',
+				'- Sella 8 mo'
+			)
+		],
+		[
+			'a weapon table whose header names the figures',
+			lines(
+				'| Arma | Danni | Costo |',
+				'| --- | --- | --- |',
+				'| Spada | 1d8 | 15 |',
+				'| Ascia | 1d10 | 20 |',
+				'| Mazza | 1d6 | 5 |',
+				'| Arco | 1d8 | 25 |',
+				'| Lancia | 1d6 | 1 |'
+			)
+		],
+		[
+			'a long list of stat terms',
+			lines(...Array.from({ length: 16 }, (_, i) => `Brute ${i}: AC 12, HP ${10 + i}, +3, 1d6`))
+		],
+		[
+			'a price list with a line saying how to read it',
+			lines(
+				'The smith of the lower town sells these, and prices are given in silver.',
+				'',
+				...['Nail', 'Hinge', 'Spur', 'Horseshoe', 'Chain', 'Anvil', 'Plough', 'Sickle'].flatMap(
+					(ware, i) => [
+						`- ${ware}, forged to order ${i + 2} sp`,
+						`- ${ware}, second hand ${i + 1} sp`
+					]
+				)
+			)
+		],
+		[
+			'a list of wares, each described in a sentence beside its price',
+			lines(
+				...['Nail', 'Hinge', 'Spur', 'Horseshoe', 'Chain', 'Anvil', 'Plough', 'Sickle'].map(
+					(ware, i) => `- ${ware}: forged to order by the smith of the lower town, ${i + 2} sp.`
+				)
+			)
+		]
+	])('is sure of %s', (_, body) => {
+		expect(rulesTier(body)).toBe('sure');
+	});
+
+	it.each([
+		[
+			'a price table followed by the story of the town, a third of the page',
+			lines(
+				'| Ware | Cost |',
+				'| --- | --- |',
+				...[
+					'Rope',
+					'Torch',
+					'Lantern',
+					'Dagger',
+					'Shield',
+					'Saddle',
+					'Tent',
+					'Flask',
+					'Oar',
+					'Net',
+					'Sail',
+					'Keel',
+					'Anchor',
+					'Hook'
+				].map((ware, i) => `| ${ware} | ${i + 1} gp |`),
+				'',
+				'Nobody in Ferrow talks about the winter the river stood still.',
+				'The chandler lost two sons on the ice and keeps their boots by the door.'
+			)
+		],
+		[
+			'una tabella di prezzi seguita da quel che si dice in paese',
+			lines(
+				...[
+					'Corda',
+					'Torcia',
+					'Lanterna',
+					'Pugnale',
+					'Scudo',
+					'Sella',
+					'Tenda',
+					'Otre',
+					'Remo',
+					'Rete',
+					'Vela',
+					'Chiglia',
+					'Ancora',
+					'Amo',
+					'Botte',
+					'Sacco'
+				].map((ware, i) => `- ${ware} ${i + 1} mo`),
+				'',
+				'Nessuno a Ferrara Vecchia parla dell’inverno in cui il fiume si fermò.',
+				'Il candelaio perse due figli sul ghiaccio e tiene i loro stivali alla porta.'
+			)
+		],
+		[
+			'a price table followed by what people say, as a list',
+			lines(
+				'| Ware | Cost |',
+				'| --- | --- |',
+				...['Rope', 'Torch', 'Lantern', 'Dagger', 'Shield', 'Saddle', 'Tent', 'Flask', 'Oar'].map(
+					(ware, i) => `| ${ware} | ${i + 1} gp |`
+				),
+				'',
+				'- Nobody in Ferrow talks about the winter the river stood still.',
+				'- The chandler lost two sons on the ice and keeps their boots.'
+			)
+		],
+		[
+			'a whole book in one file: many tables and, among them, pages of the world',
+			lines(
+				...Array.from({ length: 400 }, (_, i) => `| Ware ${i} | ${i + 1} gp |`),
+				'',
+				...Array.from(
+					{ length: 30 },
+					(_, i) => `The ${i}th warden of the marsh kept the causeway open through a bad spring.`
+				)
+			)
+		],
+		[
+			'a page of rules written out in sentences, thick with dice and terms',
+			lines(
+				'A grapple takes an attack roll, and on a hit the target makes a saving throw, DC 12.',
+				'A shove pushes 5 feet and deals 1d4 damage if a wall stands behind the target.',
+				'Falling deals 1d6 damage for every 10 feet, to a maximum of 20d6.',
+				'A long rest gives back every hit point and half of the spent dice.',
+				'Climbing without a rope calls for a check at DC 15, or DC 10 with one.',
+				'Poison of the marsh deals 2d6 damage and allows a saving throw, DC 13.'
+			)
+		]
+	])('lists as a maybe %s', (_, body) => {
+		expect(rulesTier(body)).toBe('maybe');
+	});
+
+	it.each([
+		[
+			'a page about somebody, prices and all',
+			lines(
+				'Mira has run the ferry for twenty years, and she is the last who knows the sandbanks.',
+				'A crossing costs 2 cp, a horse 1 sp. Her son wants the oars and she is not sure he will.',
+				'When the flood came she was the only one who had a boat on the right side of the river.'
+			)
+		],
+		[
+			'una pagina su un luogo, con qualche prezzo',
+			lines(
+				'La locanda del Guado è la più vecchia della valle, e Berta la tiene da quando il marito è partito.',
+				'Una stanza costa 5 ma a notte, il vino 1 ma. Chi ha fretta dorme nella stalla per 2 mr.',
+				'Nessuno in paese vuole dire che cosa è successo nella cantina.'
+			)
+		],
+		[
+			'a place in an adventure with its stat block',
+			lines(
+				'The crypt is cold and the air smells of wax. Three niches are cut in the north wall.',
+				'The sexton was buried here with his keys, and his ghost has not left them.',
+				'If the party opens the middle niche he rises and asks who has come.',
+				'Ghost: AC 11, HP 45, +5 to hit, 4d6 damage.'
+			)
+		],
+		[
+			'a session log with dice, hit points and coins',
+			lines(
+				'## Session 4',
+				'- The gate ambush: 1d20+5 to hit, Bram took 2d6 damage, HP 14.',
+				'- We looted 40 gp, 12 sp and a ring.',
+				'- Saving throw DC 15 at the bridge, Mira lost 7 HP.',
+				'- Long rest at the mill, 5 gp for the rooms.',
+				'- Attack roll 1d20+3 on the miller, AC 12.'
+			)
+		],
+		[
+			'a log of the table with no session heading, told by those who played it',
+			lines(
+				'We hit the gate at dusk, 1d20+5, and Bram took 2d6 damage.',
+				'Then we looted 40 gp and 12 sp from the captain.',
+				'Our cleric failed a DC 15 saving throw and we lost 7 HP.',
+				'We paid the miller 5 gp and took a long rest.',
+				'In the morning we rolled 1d20+3 against the hound.',
+				'We left 2 gp behind for the trouble.'
+			)
+		],
+		[
+			'un diario di sessione con dadi e monete',
+			lines(
+				'Sessione 3',
+				'- Agguato al ponte: 1d20+5 per colpire, Bram subisce 2d6 danni, PF 14.',
+				'- Bottino: 40 mo, 12 ma e un anello.',
+				'- Tiro salvezza CD 15 sul molo, Mira perde 7 punti ferita.',
+				'- Riposo lungo al mulino, 5 mo per le stanze.',
+				'- Tiro per colpire 1d20+3 sul mugnaio, CA 12.'
+			)
+		],
+		[
+			'un racconto della partita senza intestazione',
+			lines(
+				'Siamo arrivati al ponte al tramonto, 1d20+5, e Bram ha preso 2d6 danni.',
+				'Abbiamo preso 40 mo e 12 ma dal capitano delle guardie.',
+				'Il nostro chierico fallì il tiro salvezza CD 15 e perdemmo 7 PF.',
+				'Pagammo il mugnaio 5 mo e facemmo un riposo lungo.',
+				'Al mattino tirammo 1d20+3 contro il mastino del mulino.',
+				'Lasciammo 2 mo per il disturbo e ripartimmo.'
+			)
+		],
+		[
+			'a gazetteer that tells of its people, figures and all',
+			lines(
+				...['Mira', 'Berto', 'Ossa', 'Tullio', 'Nadia', 'Corvin'].map(
+					(name, i) =>
+						`- ${name} is a ferrier who lives by the weir, has ${i + 2} children and wants ${i + 3} gp for a shoe (AC 1${i}).`
+				)
+			)
+		],
+		['three prices, too little to tell', lines('- Ale 2 cp', '- Bread 1 cp', '- Room 5 sp')],
+		['a page with no text', '']
+	])('leaves %s', (_, body) => {
+		expect(rulesTier(body)).toBeNull();
+	});
+});

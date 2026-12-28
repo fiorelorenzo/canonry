@@ -151,6 +151,29 @@ describe('source_read gives a model no passage kept from players (LOR-1988)', ()
 	});
 });
 
+describe('a page no model reads stays unread when another page points at it (LOR-2091)', () => {
+	const files = { 'notes.md': 'See [[market]].', 'market.md': '| Rope | 1 gp |' };
+
+	async function call(name: 'source_read' | 'source_list', path: string) {
+		const ctx = createDocumentRunContext('job-1', 'doc-1', 'notes.md');
+		ctx.withheld = new Set(['market.md']);
+		const tools = createImportTools(
+			ctx,
+			{ sources: new InMemorySourceReader({ files }), images: new InMemoryImageStore() },
+			new Set(IMPORT_TOOL_NAMES)
+		);
+		return JSON.stringify(
+			await tools[name]!.execute!({ path }, { toolCallId: 'call-1', messages: [], context: {} })
+		);
+	}
+
+	it('gives its text to no model and lists it nowhere', async () => {
+		expect(await call('source_read', 'market.md')).not.toContain('Rope');
+		expect(await call('source_list', '')).not.toContain('market.md');
+		expect(await call('source_read', 'notes.md')).toContain('[[market]]');
+	});
+});
+
 describe('the second reading of a document (LOR-1988)', () => {
 	async function reading() {
 		const ctx = createDocumentRunContext('job-1', 'doc-1', 'notes.md', null, 'Aldric.');

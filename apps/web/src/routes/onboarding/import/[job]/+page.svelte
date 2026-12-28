@@ -11,7 +11,12 @@
 	import { refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { messages } from '#lib/i18n/index.ts';
-	import { leftWaiting, renderOutcomeNote, stoppedBySwitch } from '#lib/import/outcome-note.ts';
+	import {
+		leftWaiting,
+		renderOutcomeNote,
+		saysNotRead,
+		stoppedBySwitch
+	} from '#lib/import/outcome-note.ts';
 	import { pollEvery, pollNext } from '#lib/components/onboarding/poll.ts';
 	import ImportShortfall from '#lib/components/import/ImportShortfall.svelte';
 	import LiveProposalFeed from '#lib/components/onboarding/LiveProposalFeed.svelte';
@@ -66,6 +71,15 @@
 		job.documentCount > 0 ? Math.round((job.processed / job.documentCount) * 100) : 0
 	);
 	const note = $derived(renderOutcomeNote(data.locale, job.outcomeNote));
+	// LOR-2091: what became of the pages recognised as rules, by name.
+	const rules = $derived(
+		(['kept', 'updated', 'edited', 'left'] as const).flatMap((did) => {
+			const pages = job.rulesPages[did];
+			return pages.length > 0 ? [{ did, pages }] : [];
+		})
+	);
+	// The documents left unread, unless the note above already says so.
+	const unread = $derived(saysNotRead(job.outcomeNote) ? 0 : job.rulesPages.unread);
 	const heading = $derived(
 		job.status === 'queued'
 			? t.job.headingQueued
@@ -160,6 +174,31 @@
 				<p class="text-body text-ink-2">{t.job.startAgainHint}</p>
 			{/if}
 		</div>
+
+		{#if rules.length > 0 || unread > 0}
+			<div class="grid gap-2" data-testid="import-rules-report">
+				<h2 class="text-body font-semibold text-ink">{t.job.rules.heading}</h2>
+				{#each rules as group (group.did)}
+					<div>
+						<p class="text-meta text-ink-2">{t.job.rules[group.did](group.pages.length)}</p>
+						<ul class="grid text-body break-words text-ink">
+							<!-- Two files may hold a page of one title, which their paths tell apart. -->
+							{#each group.pages as page, index (index)}
+								<li>
+									{page.title}
+									{#if page.path}
+										<span class="block text-meta break-all text-ink-2">{page.path}</span>
+									{/if}
+								</li>
+							{/each}
+						</ul>
+					</div>
+				{/each}
+				{#if unread > 0}
+					<p class="text-meta text-ink-2">{t.job.rules.unread(unread)}</p>
+				{/if}
+			</div>
+		{/if}
 
 		{#if data.resume?.generationOff && job.status === 'stopped_at_ceiling'}
 			<Notice tone="warn">{t.job.errors.generationOff}</Notice>

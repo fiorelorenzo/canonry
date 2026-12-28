@@ -47,6 +47,8 @@
 		labelledby,
 		ariaLabel,
 		onchange,
+		/** id of the form the radios are fields of, when they are not inside it. */
+		form,
 		leading,
 		class: className
 	}: {
@@ -57,6 +59,7 @@
 		labelledby?: string;
 		ariaLabel?: string;
 		onchange?: (value: string) => void;
+		form?: string;
 		/** Drawn before a segment's label, such as a language's flag. */
 		leading?: Snippet<[SegmentedOption]>;
 		class?: string;
@@ -86,6 +89,7 @@
 				type="radio"
 				id={`${name}-${option.value}`}
 				{name}
+				{form}
 				{disabled}
 				value={option.value}
 				checked={value === option.value}

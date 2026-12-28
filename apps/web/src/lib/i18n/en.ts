@@ -1742,6 +1742,11 @@ export const en: Messages = {
 			finished: (documents, proposals) =>
 				`${documents} document${documents === 1 ? '' : 's'} processed, ${proposals} proposal${proposals === 1 ? '' : 's'} emitted`,
 			noDocuments: 'No documents to process.',
+			rulesOnly: 'No document needed a model to read it.',
+			notRead: (count) =>
+				count === 1
+					? 'Generation is off, so 1 document was not read.'
+					: `Generation is off, so ${count} documents were not read.`,
 			interrupted:
 				'This import stopped before the end. What it proposed is kept: decide it before you start the import again, so nothing is proposed twice.',
 			noCredits:
@@ -1853,6 +1858,39 @@ export const en: Messages = {
 			turnOn: 'Turn generation on',
 			rulesOnly:
 				'Generation is switched off for this world, so a parser reads the files without a model. Each note or record becomes one proposal with its text as written, [[links]] included. Relations are proposed only where a Kanka file lists them between its own records. Note properties, embedded files and the links of web pages are not read. Obsidian comments become notes only you see.',
+			rules: {
+				heading: 'Pages that may be rules',
+				intro:
+					'A page kept as rules is stored as written, read by no model and not charged. Pictures are not kept, nor the link targets of HTML, Word and PDF files.',
+				sure: 'Mostly prices, dice or stat terms.',
+				maybe: (count) =>
+					count === 1
+						? '1 page may be rules: it has many prices, dice or stat terms among other text. Unless you choose otherwise, it is treated like any other page.'
+						: `${count} pages may be rules: they have many prices, dice or stat terms among other text. Unless you choose otherwise, they are treated like any other page.`,
+				choice: {
+					keep: 'Keep as rules',
+					read: 'Read as entries',
+					later: 'Not read now',
+					leave: 'Leave out'
+				},
+				note: {
+					rules_page: 'Already a rules page: this import brings it up to date.',
+					edited: 'You edited this rules page, so this import will not overwrite it.',
+					read_before: 'An earlier import read this page as entries.',
+					too_long: 'Too long to be kept as a rules page.',
+					scanned: 'It has pages with no text now, so it is not kept as rules.'
+				},
+				update: 'Update the figures',
+				kept: (count) =>
+					count === 1
+						? '1 rules page is kept as written: not read, not charged.'
+						: `${count} rules pages are kept as written: not read, not charged.`,
+				left: (count) => (count === 1 ? '1 page is left out.' : `${count} pages are left out.`),
+				unread: (count) =>
+					count === 1
+						? 'Generation is off, so this import keeps the rules pages and does not read the other document.'
+						: `Generation is off, so this import keeps the rules pages and does not read the other ${count} documents.`
+			},
 			uploadButton: 'Upload',
 			uploading: 'Uploading…',
 			confirm: {
@@ -2065,6 +2103,20 @@ export const en: Messages = {
 				'It cannot be continued from here. Starting it again reads the file from the beginning.',
 			reviewNow: (count) => `Review ${count} now`,
 			goToUniverse: (universeName) => `Go to ${universeName}`,
+			rules: {
+				heading: 'Rules pages',
+				kept: (count) => (count === 1 ? '1 kept' : `${count} kept`),
+				updated: (count) => (count === 1 ? '1 brought up to date' : `${count} brought up to date`),
+				edited: (count) =>
+					count === 1
+						? '1 not overwritten, since you edited it'
+						: `${count} not overwritten, since you edited them`,
+				left: (count) => (count === 1 ? '1 left out' : `${count} left out`),
+				unread: (count) =>
+					count === 1
+						? '1 document was not read, since generation is off.'
+						: `${count} documents were not read, since generation is off.`
+			},
 			errors: {
 				generationOff:
 					'Generation is switched off for this world. Turn it on in the world’s settings to continue this import.',

@@ -85,7 +85,11 @@ its own table. Their index points share `lore_point` under the url `canonry://ru
 with no `entity_id`, and `@canonry/vector` reads them **only when a search passes
 `rulesPagesOf`**, so a new reader gets none unless it asks; a reader that asks has to have
 checked the caller is on the GM side first. `searchCanon`, Ask and `sourcesFromHits` are the
-readers today. `apps/web`'s `rules-index.ts` sweeps the pages the index is behind on.
+readers today. `apps/web`'s `rules-index.ts` sweeps the pages the index is behind on. An import
+recognises them with `packages/import`'s `rules-detect.ts` (code, never a model; `sure` is
+preselected to be kept, `maybe` to be read as any page): a document with
+`rules` or `unread` in `documentPages` is read by nobody, so anything that counts pages to read,
+quote or charge skips it.
 
 **One rule about `packages/import` that is easy to break and expensive to fix:** it
 exposes `startJob`/`cancel` and nothing outside it knows which driver runs behind

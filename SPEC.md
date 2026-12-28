@@ -389,6 +389,14 @@ nothing from its knowledge of a game. A message that mentions the players is giv
 is clearly a question and orders no text.
 It is part of the world's Markdown archive and goes with the world.
 
+**An import asks before reading one** (§6). Code, not a model, recognises a page that is mostly
+rules, or that only may be, and the screen that quotes the import lists those pages with a choice
+each: keep as a rules page, read as entries, leave out. Keep is preselected for a page that is
+mostly rules, except one an earlier import read as entries; a page that only may be rules is
+preselected to be read as any page. A kept or left-out page is read by no model and not charged,
+so it works with generation off. A second import updates a rules page the GM has not edited and never one they
+have.
+
 ## 5. The Loremaster
 
 One agent, four modes, one output shape — a `proposal`, so everything lands in the
