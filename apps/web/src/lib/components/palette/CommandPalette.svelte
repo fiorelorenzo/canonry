@@ -99,12 +99,14 @@
 		CREATE_ROW,
 		actionRowValue,
 		entryRowValue,
+		rulesRowValue,
 		selectedRow,
 		typedRows
 	} from './rows';
 	import { looksLikeQuestion } from './question';
 	import { paletteState } from './palette-state.svelte';
-	import { tableEntryPath } from '#lib/table-view.ts';
+	import { tableEntryPath, tableRulesPath } from '#lib/table-view.ts';
+	import ScrollTextIcon from '@lucide/svelte/icons/scroll-text';
 	import OnlyYou from '#lib/components/table/OnlyYou.svelte';
 	import { quickAskState } from '#lib/components/copilot/quick-ask-state.svelte.ts';
 
@@ -175,6 +177,7 @@
 	 * the box (#413). */
 	let inputEl = $state<HTMLInputElement | null>(null);
 	let entityHits = $state<EntitySearchHit[]>([]);
+	let rulesHits = $state<{ id: string; title: string }[]>([]);
 	let searching = $state(false);
 	let requestSeq = 0;
 	/** Docked only: the question already sent, so the suggestion list gets out of the
@@ -205,10 +208,16 @@
 		const response = await fetch(`/w/${slug}/palette-search?q=${encodeURIComponent(q)}`).catch(
 			() => null
 		);
-		const body = response?.ok ? ((await response.json()) as { hits: EntitySearchHit[] }) : null;
+		const body = response?.ok
+			? ((await response.json()) as {
+					hits: EntitySearchHit[];
+					rules: { id: string; title: string }[];
+				})
+			: null;
 		if (seq !== requestSeq) return; // a later keystroke's search is the one that counts
 		searching = false;
 		entityHits = body?.hits ?? [];
+		rulesHits = body?.rules ?? [];
 	}
 
 	let debounceHandle: ReturnType<typeof setTimeout> | undefined;
@@ -222,6 +231,7 @@
 		// Pending from the keystroke, not from the request: the rows of the words before are
 		// gone at once, so nothing stale can be run while the new ones are on their way.
 		entityHits = [];
+		rulesHits = [];
 		// A local, not `searching`: reading that back would run this again when the answer lands.
 		const search = !!slug && showResults && q.length > 0;
 		searching = search;
@@ -248,6 +258,7 @@
 			rows,
 			isQuestion,
 			hits: entityHits,
+			rules: rulesHits,
 			actions: actionGroups.flatMap(({ rows: shown }) => shown)
 		});
 		// After the rows are in the list, which would otherwise keep what it had.
@@ -264,6 +275,7 @@
 		query = '';
 		selection = '';
 		entityHits = [];
+		rulesHits = [];
 		searching = false;
 		requestSeq += 1;
 	});
@@ -410,6 +422,30 @@
 			</Command.LinkItem>
 		{/snippet}
 
+		{#snippet rulesGroup()}
+			{#if rulesHits.length > 0}
+				<Command.Group heading={t.rulesHeading}>
+					{#each rulesHits as page (page.id)}
+						<Command.LinkItem
+							value={rulesRowValue(page.id)}
+							href={resolve(
+								onTable
+									? tableRulesPath(universeSlug!, page.id)
+									: `w/${universeSlug}/rules/${page.id}`
+							)}
+							onSelect={rowSelected}
+						>
+							<ScrollTextIcon aria-hidden="true" />
+							<span class="min-w-0 truncate font-semibold">{page.title}</span>
+							{#if onTable}
+								<OnlyYou {locale} />
+							{/if}
+						</Command.LinkItem>
+					{/each}
+				</Command.Group>
+			{/if}
+		{/snippet}
+
 		{#if docked}
 			<!-- #416, S11: no ask row (Enter and the send control beside the input do
 			     that job) and no empty-entry state - "no entries match that sentence"
@@ -426,6 +462,7 @@
 						{/each}
 					</Command.Group>
 				{/if}
+				{@render rulesGroup()}
 			{/if}
 		{:else}
 			{#if isQuestion && rows.ask}
@@ -444,6 +481,7 @@
 						{/each}
 					{/if}
 				</Command.Group>
+				{@render rulesGroup()}
 			{/if}
 
 			{#if !isQuestion && (rows.create || rows.ask)}

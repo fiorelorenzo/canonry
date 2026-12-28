@@ -112,6 +112,7 @@ export {
 	type RecognisedRulesPage,
 	type RulesChoice
 } from './file-history.js';
+export { MAX_RULES_PAGE_CHARS } from './rules-draft.js';
 export { htmlToText, KANKA_KIND, KankaExport, type KankaDocument } from './kanka.js';
 
 export {

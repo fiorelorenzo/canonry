@@ -22,6 +22,7 @@
 	import LiveProposalFeed from '#lib/components/onboarding/LiveProposalFeed.svelte';
 	import LoremasterFace from '#lib/components/loremaster/LoremasterFace.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
+	import { InlineLink } from '#lib/components/ui/link/index.ts';
 	import { Notice } from '#lib/components/ui/notice/index.ts';
 	import { Page } from '#lib/components/ui/page/index.ts';
 	import type { PageProps } from './$types';
@@ -185,7 +186,13 @@
 							<!-- Two files may hold a page of one title, which their paths tell apart. -->
 							{#each group.pages as page, index (index)}
 								<li>
-									{page.title}
+									{#if page.id}
+										<InlineLink href={resolve(`w/${data.universe.slug}/rules/${page.id}`)}>
+											{page.title}
+										</InlineLink>
+									{:else}
+										{page.title}
+									{/if}
 									{#if page.path}
 										<span class="block text-meta break-all text-ink-2">{page.path}</span>
 									{/if}

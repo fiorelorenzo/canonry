@@ -5,7 +5,7 @@
  * by meaning the client asks for when the instant lane found nothing. The response says which
  * lane answered, so a vector match is never claimed to be an exact name.
  */
-import { instantSearch, fastLaneSearch } from '../_server/search.js';
+import { instantRules, instantSearch, fastLaneSearch } from '../_server/search.js';
 import { tableGatewayCredentials } from '../_server/deps.js';
 import { requireTableAccess } from '../_server/guard.js';
 import { db } from '#lib/server/db.ts';
@@ -29,8 +29,12 @@ export const GET: RequestHandler = async (event) => {
 	const conn = db();
 
 	if (event.url.searchParams.get('lane') !== 'fast' || q.trim().length === 0) {
-		const hits = await instantSearch(conn, access.universe.id, q, { type });
-		return Response.json({ lane: 'instant', hits });
+		// A search narrowed to a kind of entry asks for no rules page.
+		const [hits, rules] = await Promise.all([
+			instantSearch(conn, access.universe.id, q, { type }),
+			type ? [] : instantRules(conn, access.universe.id, q.slice(0, MAX_SEARCH_CHARS))
+		]);
+		return Response.json({ lane: 'instant', hits, rules });
 	}
 
 	// LOR-1972: search by meaning is free to the GM and not to us: bounded in size and rate.

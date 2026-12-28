@@ -54,8 +54,16 @@
 								{/if}
 								<span>{t.ownCanonLabel}</span>
 							{:else if source.rulesPage}
-								<!-- LOR-2090: no screen opens a rules page yet, so its name is not a link. -->
-								<span class="font-semibold text-ink">{source.name}</span>
+								{#if source.rulesPage.id}
+									<a
+										href={resolve(`w/${universeSlug}/rules/${source.rulesPage.id}`)}
+										class={linkClass}
+									>
+										{source.name}
+									</a>
+								{:else}
+									<span class="font-semibold text-ink">{source.name}</span>
+								{/if}
 								<span>{t.rulesPageLabel}</span>
 							{:else}
 								<!-- eslint-disable svelte/no-navigation-without-resolve -- an external page the model cited, not an app route -->

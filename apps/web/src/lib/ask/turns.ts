@@ -25,9 +25,8 @@ export interface SourceRef {
 	/** Set for a page of an indexed source, with who it is credited to. */
 	url: string | null;
 	credit: string | null;
-	/** LOR-2090: one of the GM's rules pages, which has no screen to open yet (LOR-2092 gives it
-	 * `/w/<slug>/rules/<id>`). */
-	rulesPage: boolean;
+	/** Set for one of the GM's rules pages. `id` is null once the page is deleted. */
+	rulesPage: { id: string | null } | null;
 }
 
 export interface Turn {
@@ -92,14 +91,22 @@ function creditOf(attribution: string | null, licence: string | null): string {
 	return [attribution, named ? null : licence].filter(Boolean).join(', ');
 }
 
-function rulesRef(key: string, title: string, statement: string): SourceRef {
-	return { key, statement, name: title, slug: null, url: null, credit: null, rulesPage: true };
+function rulesRef(key: string, id: string | null, title: string, statement: string): SourceRef {
+	return {
+		key,
+		statement,
+		name: title,
+		slug: null,
+		url: null,
+		credit: null,
+		rulesPage: { id }
+	};
 }
 
 export function liveSource(source: AskSource, index: number): SourceRef {
 	const statement = stripMentionSyntax(source.statement);
 	if (source.kind === 'rules_page') {
-		return rulesRef(`${source.pageId}-${index}`, source.pageTitle, statement);
+		return rulesRef(`${source.pageId}-${index}`, source.pageId, source.pageTitle, statement);
 	}
 	return source.kind === 'own_canon'
 		? {
@@ -109,7 +116,7 @@ export function liveSource(source: AskSource, index: number): SourceRef {
 				slug: source.entitySlug,
 				url: null,
 				credit: null,
-				rulesPage: false
+				rulesPage: null
 			}
 		: {
 				key: `${source.url}-${index}`,
@@ -118,14 +125,14 @@ export function liveSource(source: AskSource, index: number): SourceRef {
 				slug: null,
 				url: source.url,
 				credit: creditOf(source.attribution, source.licence),
-				rulesPage: false
+				rulesPage: null
 			};
 }
 
 export function keptSource(source: AskSourceView, index: number): SourceRef {
 	const statement = stripMentionSyntax(source.statement);
 	if (source.kind === 'rules_page') {
-		return rulesRef(`rules-${index}`, source.pageTitle, statement);
+		return rulesRef(`rules-${index}`, source.pageId, source.pageTitle, statement);
 	}
 	return source.kind === 'own_canon'
 		? {
@@ -135,7 +142,7 @@ export function keptSource(source: AskSourceView, index: number): SourceRef {
 				slug: source.entity?.slug ?? null,
 				url: null,
 				credit: null,
-				rulesPage: false
+				rulesPage: null
 			}
 		: {
 				key: `${source.url}-${index}`,
@@ -144,7 +151,7 @@ export function keptSource(source: AskSourceView, index: number): SourceRef {
 				slug: null,
 				url: source.url,
 				credit: creditOf(source.attribution, source.licence),
-				rulesPage: false
+				rulesPage: null
 			};
 }
 

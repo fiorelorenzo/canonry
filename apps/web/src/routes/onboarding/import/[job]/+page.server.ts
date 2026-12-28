@@ -17,11 +17,11 @@ import {
 	quoteImport,
 	UploadReaderBusyError,
 	uploadRefusalReason,
-	withUnread,
-	importJobRulesPages
+	withUnread
 } from '@canonry/import';
 import { messages } from '#lib/i18n/index.ts';
 import { db } from '#lib/server/db.ts';
+import { importRulesReport } from '#lib/server/rules-pages.ts';
 import { importShortfall } from '#lib/server/import-flow.ts';
 import { importFeed } from '#lib/server/import-feed.ts';
 import { takeStoredRead } from '#lib/server/large-work.ts';
@@ -92,7 +92,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 			status: job.status,
 			documentCount: job.documentCount,
 			processed: documentsSettled(job.checkpoint),
-			rulesPages: importJobRulesPages(job.checkpoint),
+			rulesPages: await importRulesReport(db(), job),
 			outcomeNote: job.outcomeNote,
 			interrupted: interrupted(job)
 		},

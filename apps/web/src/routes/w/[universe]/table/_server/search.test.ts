@@ -1,7 +1,15 @@
 /** LOR-1793: what the table's search by meaning sends and shows, over real points. Only the
  * embedding call and the configured model are stood in for. */
 import { randomUUID } from 'node:crypto';
-import { addExclusion, closeDb, createDataSource, createDb, eq, type Db } from '@canonry/db';
+import {
+	addExclusion,
+	closeDb,
+	createDataSource,
+	createDb,
+	createRulesPage,
+	eq,
+	type Db
+} from '@canonry/db';
 import { entity, SHIPPED_ENTITY_KIND_ID, universe, user } from '@canonry/db/schema';
 import { embeddingModelKey, upsertLoreChunks, type LoreChunk } from '@canonry/vector';
 import type * as Ai from '@canonry/ai';
@@ -107,17 +115,22 @@ describe('fastLaneSearch', () => {
 		return { universeId, sourceId: source.id, point, index, search };
 	}
 
-	// LOR-2090: how this screen reaches a rule is LOR-2092's; until then it reads none.
-	it('shows no row for a rules page, however near its points are', async () => {
+	// LOR-2092: the players may see this screen, so a rules page is its name beside the rows.
+	it('names a rules page it found by meaning, in a world with nothing else indexed', async () => {
 		const w = await world();
-		await w.index([
-			w.point(`canonry://rules/${randomUUID()}`, 0.99),
-			w.point('https://wiki/a', 0.9)
-		]);
+		const page = await createRulesPage(db, {
+			universeId: w.universeId,
+			title: 'Poisons',
+			body: 'Whoever drinks nightshade rolls against Constitution.',
+			origin: 'gm'
+		});
+		await w.index([w.point(`canonry://rules/${page.id}`, 0.99)]);
 
-		const result = await w.search('zzz');
-
-		expect(urls(result.hits)).toEqual(['https://wiki/a']);
+		expect(await w.search('zzz')).toEqual({
+			lane: 'fast',
+			hits: [],
+			rules: [{ id: page.id, title: 'Poisons' }]
+		});
 	});
 
 	it("shows an entry's own point as the entry, with a sentence of its text", async () => {

@@ -22,7 +22,7 @@ import {
 	type GatewayCredentials
 } from '@canonry/ai';
 import type { Db, EntitySearchHit } from '@canonry/db';
-import { offScreenEntries, searchEntitiesByNameOrAlias } from '@canonry/db';
+import { findRulesPages, offScreenEntries, searchEntitiesByNameOrAlias } from '@canonry/db';
 import {
 	searchNearest,
 	TABLE_SEARCH_CANDIDATES,
@@ -35,11 +35,12 @@ import { sourcesFromHits } from '@canonry/tools';
 import { embeddingModelKey, hasLorePoints } from '@canonry/vector';
 import { messages, type Locale } from '#lib/i18n/index.ts';
 import { stripMentionSyntax } from '#lib/markdown.ts';
-import type { FastLaneHit } from '#lib/components/table/types.ts';
+import type { FastLaneHit, RulesHit } from '#lib/components/table/types.ts';
 
 export type SearchResult =
-	| { lane: 'instant'; hits: EntitySearchHit[] }
-	| { lane: 'fast'; hits: FastLaneHit[] }
+	| { lane: 'instant'; hits: EntitySearchHit[]; rules: RulesHit[] }
+	/** `rules` are the GM's rules pages found by meaning: a name and nothing they say (LOR-2092). */
+	| { lane: 'fast'; hits: FastLaneHit[]; rules?: RulesHit[] }
 	| { lane: 'fast'; hits: []; unavailableReason: string };
 
 /** #75's instant lane, standing alone - the primary path, and the only one most searches
@@ -66,6 +67,12 @@ export async function instantSearch(
 			? { ...hit, excerpt: '', aliases: [], matchedAlias: null, matchedAliasLanguage: null }
 			: { ...hit, excerpt: stripMentionSyntax(hit.excerpt) }
 	);
+}
+
+/** LOR-2092: the rules pages that say the words typed, beside the instant lane. The players may
+ * see this screen, so a page is its name and nothing it says. */
+export function instantRules(db: Db, universeId: string, query: string): Promise<RulesHit[]> {
+	return findRulesPages(db, universeId, query);
 }
 
 /**
@@ -103,7 +110,8 @@ export async function fastLaneSearch(
 		return { lane: 'fast', hits: [], unavailableReason: err.message };
 	}
 
-	const scope = { universeId, model: embeddingModelKey(resolved) };
+	// The GM's rules pages are searched too (LOR-2092): a world may have nothing else indexed.
+	const scope = { universeId, model: embeddingModelKey(resolved), rulesPagesOf: universeId };
 	if (!(await hasLorePoints(deps.db, scope))) {
 		return {
 			lane: 'fast',
@@ -138,18 +146,20 @@ export async function fastLaneSearch(
 		embeddingModel: scope.model,
 		universeId,
 		queryVector: vector,
-		candidateLimit: TABLE_SEARCH_CANDIDATES
+		candidateLimit: TABLE_SEARCH_CANDIDATES,
+		rulesPagesOf: scope.rulesPagesOf
 	});
-	// No rules page is searched here (`searchNearest` reads none unless asked): this screen is
-	// LOR-2092's to give them a place on. The filter says so to the type as well.
-	const sources = (
-		await sourcesFromHits(
-			// The table searches this world's own points, so there is no base universe to read.
-			{ db: deps.db, universe: { id: universeId, baseUniverseId: null } },
-			hits.filter((hit) => hit.score >= sent.floor),
-			{ question: query, locale: deps.locale, audience: 'gm', outsideFences: true }
-		)
-	).filter((found) => found.kind !== 'rules');
+	const found = await sourcesFromHits(
+		// The table searches this world's own points, so there is no base universe to read.
+		{ db: deps.db, universe: { id: universeId, baseUniverseId: null } },
+		hits.filter((hit) => hit.score >= sent.floor),
+		{ question: query, locale: deps.locale, audience: 'gm', outsideFences: true }
+	);
+	// A rules page is the GM's alone: its name goes to the screen, and nothing it says.
+	const rules = found
+		.flatMap((source) => (source.kind === 'rules' ? [source.page] : []))
+		.slice(0, TABLE_SEARCH_ROWS);
+	const sources = found.filter((source) => source.kind !== 'rules');
 
 	// Best first. The builder gives an entry once; a page comes once per chunk, and the list is
 	// keyed by url, so its first chunk is its row.
@@ -183,5 +193,5 @@ export async function fastLaneSearch(
 		}
 	}
 
-	return { lane: 'fast', hits: [...rows.values()] };
+	return { lane: 'fast', hits: [...rows.values()], rules };
 }

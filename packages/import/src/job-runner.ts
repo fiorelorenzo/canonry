@@ -617,7 +617,8 @@ interface CheckpointDocument {
 	unasked?: { recordAs?: string };
 	/** LOR-2091: a document of the rules pages the GM was asked about, what came of it and the
 	 * file it is in. No `path` beside `rules` on one left out: nothing has read it. */
-	rules?: { did: KeptRulesPage | 'left'; title: string; path: string };
+	/** `id` is the world's rules page, none for a document left out. */
+	rules?: { did: KeptRulesPage | 'left'; title: string; path: string; id?: string };
 	/** LOR-2091: not read, generation being off. */
 	unread?: true;
 }
@@ -652,10 +653,12 @@ export function importJobWorkLeft(
 	return { unread, unasked, pages };
 }
 
-/** A page of an import's result: its path only where another listed page has its title. */
+/** A page of an import's result: its path only where another listed page has its title, and the
+ * id of the rules page it is, where it is one. */
 export interface ReportedRulesPage {
 	title: string;
 	path?: string;
+	id?: string;
 }
 
 /** LOR-2091: what an import did with the pages it recognised as rules pages, by title, and how
@@ -681,8 +684,12 @@ export function importJobRulesPages(checkpoint: unknown): {
 	);
 	const titles = new Map<string, number>();
 	for (const { title } of listed) titles.set(title, (titles.get(title) ?? 0) + 1);
-	for (const { did, title, path } of listed) {
-		report[did].push(titles.get(title)! > 1 ? { title, path } : { title });
+	for (const { did, title, path, id } of listed) {
+		report[did].push({
+			title,
+			...(titles.get(title)! > 1 ? { path } : {}),
+			...(id ? { id } : {})
+		});
 	}
 	for (const pages of [report.kept, report.updated, report.edited, report.left]) {
 		pages.sort(
@@ -1619,7 +1626,7 @@ async function settleRulesDocument(
 		};
 	}
 	const key = sourceKey(params.sources, doc.sourcePath);
-	const did = await keepRulesPage(params.db, {
+	const { did, id } = await keepRulesPage(params.db, {
 		universeId: params.universeId,
 		sourceSystem: params.sourceSystem,
 		externalIds: key === doc.sourcePath ? [key] : [key, doc.sourcePath],
@@ -1629,7 +1636,7 @@ async function settleRulesDocument(
 	return {
 		status: 'skipped_unchanged',
 		path: doc.sourcePath,
-		rules: { did, title: draft.title, path: doc.sourcePath }
+		rules: { did, title: draft.title, path: doc.sourcePath, id }
 	};
 }
 

@@ -11,6 +11,7 @@ import path from 'node:path';
 import {
 	closeDb,
 	createDb,
+	deleteRulesPage,
 	eq,
 	getBalance,
 	getImportJob,
@@ -266,6 +267,7 @@ async function imported(who: Account, shown: ImportPreview, generation = true) {
 		locals: { user: { id: who.userId }, locale: 'en' }
 	} as unknown as Parameters<typeof load>[0]);
 	return {
+		jobId,
 		status: job.status,
 		note: JSON.parse(job.outcomeNote) as { kind: string },
 		rules: (data as Exclude<typeof data, void>).job.rulesPages
@@ -318,8 +320,21 @@ describe('the screen that quotes an import with rules pages', () => {
 				origin: 'import'
 			}
 		]);
-		expect(done.rules).toMatchObject({ kept: [{ title: 'Harbour market' }], left: [] });
+		// The result names the page it made, which is what its title links to (LOR-2092).
+		const [stored] = await listRulesPages(db, who.universeId);
+		expect(done.rules).toMatchObject({
+			kept: [{ title: 'Harbour market', id: stored!.id }],
+			left: []
+		});
 		expect((await spent(who)).credits).toBe(2);
+
+		// Once the page is deleted its title is no longer a link.
+		await deleteRulesPage(db, who.universeId, stored!.id);
+		const later = (await load({
+			params: { job: done.jobId },
+			locals: { user: { id: who.userId }, locale: 'en' }
+		} as unknown as Parameters<typeof load>[0])) as Exclude<Awaited<ReturnType<typeof load>>, void>;
+		expect(later.job.rulesPages.kept).toEqual([{ title: 'Harbour market' }]);
 	});
 
 	it('takes no free page for a kept page', async () => {
@@ -339,7 +354,7 @@ describe('the screen that quotes an import with rules pages', () => {
 
 		expect(read).toEqual(['mira.md']);
 		expect(await pagesOf(who)).toEqual([]);
-		expect(done.rules.left).toEqual([{ title: 'Harbour market' }]);
+		expect(done.rules.left).toMatchObject([{ title: 'Harbour market' }]);
 		expect((await spent(who)).credits).toBe(2);
 	});
 
@@ -450,8 +465,8 @@ describe('the result of two pages of one title', () => {
 
 		const done = await imported(who, await choose(who, shown, 'leave'));
 
-		expect(done.rules.left).toEqual([{ title: 'Harbour market', path: 'north/a.md' }]);
-		expect(done.rules.kept).toEqual([{ title: 'Harbour market', path: 'south/b.md' }]);
+		expect(done.rules.left).toMatchObject([{ title: 'Harbour market', path: 'north/a.md' }]);
+		expect(done.rules.kept).toMatchObject([{ title: 'Harbour market', path: 'south/b.md' }]);
 	});
 });
 
@@ -511,7 +526,7 @@ describe('a second import', () => {
 
 		expect((await pagesOf(who))[0]!.body).toContain('| Rope | 2 gp |');
 		expect(await pagesOf(who)).toHaveLength(1);
-		expect(done.rules.updated).toEqual([{ title: 'Harbour market' }]);
+		expect(done.rules.updated).toMatchObject([{ title: 'Harbour market' }]);
 	});
 
 	it('never overwrites a page the GM edited, and says so before and after', async () => {
@@ -565,7 +580,7 @@ describe('with generation off', () => {
 		expect(shown).toMatchObject({ blocked: null, unreadCount: 0, estimatedCredits: 0 });
 		const done = await imported(who, shown, false);
 
-		expect(done.rules.kept).toEqual([{ title: 'Harbour market' }]);
+		expect(done.rules.kept).toMatchObject([{ title: 'Harbour market' }]);
 		expect(await pagesOf(who)).toHaveLength(1);
 		expect((await spent(who)).credits).toBe(0);
 	});
@@ -666,7 +681,7 @@ describe('a run that dies between two rules pages', () => {
 
 		expect(done.status).toBe('failed');
 		expect(await pagesOf(who)).toHaveLength(1);
-		expect(done.rules.kept).toEqual([{ title: 'Harbour market' }]);
+		expect(done.rules.kept).toMatchObject([{ title: 'Harbour market' }]);
 	});
 });
 

@@ -12,8 +12,9 @@ import { rulesPageIdOfUrl } from '@canonry/lang';
 
 export type AskSourceView =
 	| { kind: 'own_canon'; entity: { name: string; slug: string } | null; statement: string }
-	/** LOR-2090: kept as a page of a source with the rules url, the title and sentence as cited. */
-	| { kind: 'rules_page'; pageTitle: string; statement: string }
+	/** LOR-2090: kept as a page of a source with the rules url, the title and sentence as cited.
+	 * `pageId` is null once the page is deleted. */
+	| { kind: 'rules_page'; pageId: string | null; pageTitle: string; statement: string }
 	| {
 			kind: 'indexed';
 			pageTitle: string;
@@ -72,7 +73,12 @@ function toAskSourceView(source: KeptAnswerSourceRecord): AskSourceView {
 	// The check constraint on `kept_answer_source` guarantees these two are non-null for
 	// an `indexed` row - see that table's own comment in `packages/db/src/schema/ask.ts`.
 	if (rulesPageIdOfUrl(source.url!)) {
-		return { kind: 'rules_page', pageTitle: source.pageTitle!, statement: source.statement };
+		return {
+			kind: 'rules_page',
+			pageId: source.rulesPageId,
+			pageTitle: source.pageTitle!,
+			statement: source.statement
+		};
 	}
 	return {
 		kind: 'indexed',

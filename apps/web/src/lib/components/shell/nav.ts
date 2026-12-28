@@ -6,7 +6,16 @@
  * Deciding is `/proposals`, the campaign is `/campaign`, play is `/table`.
  */
 export type NavId =
-	'decide' | 'home' | 'entries' | 'map' | 'campaign' | 'table' | 'players' | 'settings' | 'import';
+	| 'decide'
+	| 'home'
+	| 'entries'
+	| 'map'
+	| 'rules'
+	| 'campaign'
+	| 'table'
+	| 'players'
+	| 'settings'
+	| 'import';
 
 export interface NavItem {
 	id: NavId;
@@ -22,13 +31,14 @@ const DECIDE: NavItem = { id: 'decide', href: (slug) => `w/${slug}/proposals` };
 const HOME: NavItem = { id: 'home', href: (slug) => `w/${slug}` };
 const ENTRIES: NavItem = { id: 'entries', href: (slug) => `w/${slug}/entries` };
 const MAP: NavItem = { id: 'map', href: (slug) => `w/${slug}/map` };
+const RULES: NavItem = { id: 'rules', href: (slug) => `w/${slug}/rules` };
 const CAMPAIGN: NavItem = { id: 'campaign', href: (slug) => `w/${slug}/campaign` };
 const TABLE: NavItem = { id: 'table', href: (slug) => `w/${slug}/table` };
 const PLAYERS: NavItem = { id: 'players', href: (slug) => `w/${slug}/players` };
 
 export const NAV_GROUPS: readonly NavGroup[] = [
 	{ id: 'decide', items: [DECIDE] },
-	{ id: 'world', items: [HOME, ENTRIES, MAP] },
+	{ id: 'world', items: [HOME, ENTRIES, MAP, RULES] },
 	{ id: 'play', items: [CAMPAIGN, TABLE, PLAYERS] }
 ];
 

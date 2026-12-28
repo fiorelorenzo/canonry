@@ -16,7 +16,7 @@ describe('the places of the app (RD7)', () => {
 	it('lists deciding first, then the world, then the table', () => {
 		expect(NAV_GROUPS.map((group) => group.items.map((item) => item.id))).toEqual([
 			['decide'],
-			['home', 'entries', 'map'],
+			['home', 'entries', 'map', 'rules'],
 			['campaign', 'table', 'players']
 		]);
 	});

@@ -52,6 +52,7 @@
 		onCommand,
 		locale,
 		imageInsertEnabled = false,
+		mentions = true,
 		disabled = false
 	}: {
 		onCommand: (command: FormatCommand) => void;
@@ -61,6 +62,8 @@
 		 * toolbar with no entity behind it, so the button stays hidden there rather than
 		 * opening a picker with nothing to pick from. */
 		imageInsertEnabled?: boolean;
+		/** False where the text is not canon and names no entry. */
+		mentions?: boolean;
 		/** True while the preview is showing: these buttons edit a textarea nobody can see
 		 * from there, so they go disabled rather than silently rewriting hidden text. */
 		disabled?: boolean;
@@ -123,11 +126,13 @@
 		     is a different kind of act, so it keeps a different position in the row. What
 		     it loses is the monospaced styling, which existed only to make the bare `@`
 		     read as a character rather than as a word. -->
-		<div class="mx-1 h-5 w-px bg-line-2"></div>
-		{@render iconButton({
-			command: 'mention',
-			icon: AtSignIcon,
-			name: t.entry.toolbar.mention
-		})}
+		{#if mentions}
+			<div class="mx-1 h-5 w-px bg-line-2"></div>
+			{@render iconButton({
+				command: 'mention',
+				icon: AtSignIcon,
+				name: t.entry.toolbar.mention
+			})}
+		{/if}
 	</div>
 </Tooltip.Provider>

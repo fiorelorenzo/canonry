@@ -154,6 +154,7 @@ export const en: Messages = {
 			createEntry: 'Create the entry',
 			askAbout: 'Ask the Loremaster about',
 			askQuestion: 'Ask the Loremaster:',
+			rulesHeading: 'Rules',
 			goHeading: 'Go to',
 			close: 'Close'
 		},
@@ -1861,7 +1862,7 @@ export const en: Messages = {
 			rules: {
 				heading: 'Pages that may be rules',
 				intro:
-					'A page kept as rules is stored as written, read by no model and not charged. Pictures are not kept, nor the link targets of HTML, Word and PDF files.',
+					'A page kept as rules is stored as written, read by no model and not charged, and you find it under Rules, in the menu. Pictures are not kept, nor the link targets of HTML, Word and PDF files.',
 				sure: 'Mostly prices, dice or stat terms.',
 				maybe: (count) =>
 					count === 1
@@ -2288,7 +2289,7 @@ export const en: Messages = {
 
 		instantSearch: {
 			whoIsThis: 'Who is this?',
-			placeholder: 'Who is this? Type a name or alias',
+			placeholder: 'Who is this? A name, an alias, a rule',
 			searching: 'searching…',
 			searchingByMeaning: 'No exact name. Searching by meaning…',
 			byName: 'by name',
@@ -2296,6 +2297,17 @@ export const en: Messages = {
 			found: (count) => `${count} result${count === 1 ? '' : 's'}`,
 			noMatch: (query) => `No match for "${query}".`,
 			aka: (alias) => `aka ${alias}`
+		},
+
+		rulesPage: {
+			label: 'Rules page',
+			closed: 'The page is not on screen.',
+			open: 'The page is on screen.',
+			show: 'Show the page',
+			hide: 'Hide the page',
+			failed: 'The page could not be loaded. Try again.',
+			back: 'Back to the table',
+			edit: 'Edit (leaves the table)'
 		},
 
 		ambientPlayer: {
@@ -2540,12 +2552,61 @@ export const en: Messages = {
 		noPlaces: 'No place in this world yet.'
 	},
 
+	rules: {
+		title: 'Rules',
+		headTitle: (world) => `Rules \u00b7 ${world}`,
+		description: 'The rules you use at the table, as you wrote them. Players do not see them.',
+		newPage: 'New page',
+		searchPlaceholder: 'Search the rules',
+		searchClear: 'Clear the search',
+		found: (count) => `${count} ${pluralRules('en').select(count) === 'one' ? 'page' : 'pages'}`,
+		noMatch: (query) => `No rules page says "${query}".`,
+		empty: 'No rules page yet: write one, or bring in the files where you keep them.',
+		writtenByYou: 'Written by you',
+		fromFile: (file) => `From ${file}`,
+		fromImport: 'From an import',
+		notForPlayers: 'Players do not see it.',
+		edit: 'Edit',
+		delete: 'Delete',
+		deleteTitle: (title) => `Delete ${title}?`,
+		deleteBody: 'The page and its text are deleted. This cannot be undone.',
+		deleteConfirm: 'Delete the page',
+		deleting: 'Deleting\u2026',
+		deleteChanged:
+			'This page was changed after you opened it, so it was not deleted. Read it again first.',
+		cancel: 'Cancel',
+		newTitle: 'New rules page',
+		editTitle: 'Edit the page',
+		titleLabel: 'Title',
+		titlePlaceholder: 'Price list, house rules, a table',
+		textLabel: 'Page text, markdown',
+		save: 'Save',
+		saving: 'Saving\u2026',
+		leaveAsk: 'Leave without saving? What you typed is lost.',
+		saveFailed:
+			'The save did not go through. Your text is still here. If you were signed out, sign in in another tab, then save again.',
+		titleRequired: 'Give the page a title.',
+		titleTooLong: (max) =>
+			`A title holds at most ${numberFormat('en', { useGrouping: 'always' }).format(max)} characters.`,
+		bodyTooLong: (max) =>
+			`A rules page holds at most ${numberFormat('en', { useGrouping: 'always' }).format(max)} characters.`,
+		conflict:
+			'This page was changed after you opened it. Nothing was saved, and your text is still here.',
+		conflictShow: 'What the page says now',
+		saveOver: 'Save mine over it',
+		gone: 'This page was deleted after you opened it. Your text is still here.',
+		saveAsNew: 'Save it as a new page',
+		notFound: 'There is no such rules page. It may have been deleted.',
+		tableLabel: 'Table'
+	},
+
 	universe: {
 		nav: {
 			decide: 'To decide',
 			home: 'Overview',
 			entries: 'Entries',
 			map: 'Map of links',
+			rules: 'Rules',
 			campaign: 'Campaign',
 			table: 'Play',
 			players: 'Players',

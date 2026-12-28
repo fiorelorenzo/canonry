@@ -140,3 +140,9 @@ export type FastLaneHit =
 	| { url: string; title: string; breadcrumb: string; excerpt: string };
 
 export type SearchHit = EntitySearchHit | FastLaneHit;
+
+/** One of the GM's rules pages among the table's search results (LOR-2092). */
+export interface RulesHit {
+	id: string;
+	title: string;
+}

@@ -397,6 +397,12 @@ preselected to be read as any page. A kept or left-out page is read by no model 
 so it works with generation off. A second import updates a rules page the GM has not edited and never one they
 have.
 
+The GM reads and writes them in **Rules**, the last place of the World group (`/w/<slug>/rules`):
+a searchable list, one page rendered from its Markdown, and an editor with nothing of canon in
+it. A save or a delete over a change made since the page was opened is refused. A page holds at
+most 200,000 characters. The GM's quick searches find a page by its words; on the table screen,
+which the players may see, a result is its name alone and its view shows the text only on a press.
+
 ## 5. The Loremaster
 
 One agent, four modes, one output shape — a `proposal`, so everything lands in the
