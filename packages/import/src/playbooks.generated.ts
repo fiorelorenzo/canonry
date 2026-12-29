@@ -558,7 +558,7 @@ and leave the entity to the note that actually describes it.
 `,
 	"onenote": `---
 id: onenote
-version: 6
+version: 7
 name: OneNote page export
 description: Imports one page from a folder tree of exported OneNote pages, trusting the folder hierarchy for parent/subpage relations.
 modelPurpose: import
@@ -726,7 +726,12 @@ its own children.
 
 1. **Read the page.** Call \`source_read\` on the path you were given.
 
-2. **Propose this page's own entity**, typed from what it actually describes:
+2. **Propose an entry for everything the page describes.** The page's own subject first,
+   typed from what it actually describes; then, in the same turn, every other character,
+   place, faction, item or event the page names and says something about, each in its own
+   \`entity_propose\`. A page of notes often holds many, inside one paragraph: naming one in
+   another entry's \`summary\` does not record it, so it gets its own entry too. A name the
+   page only drops, saying nothing about it, gets none.
 
    \`\`\`json
    {
