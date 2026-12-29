@@ -107,6 +107,28 @@ served the call, so text keys are off unless a stack's `secrets.env` sets
 While on, watch the logs for `own_key_unconfirmed`. Removing the variable and restarting
 puts every call back on credits.
 
+## Selling plans (LOR-1974)
+
+Plus and Pro are sold through Stripe Managed Payments: Stripe, as Link, is the merchant of
+record. A stack sells only when its `secrets.env` sets `STRIPE_SECRET_KEY` and
+`STRIPE_WEBHOOK_SECRET`. Set up a Stripe account (test mode for preview, live for prod) with:
+
+```bash
+STRIPE_SECRET_KEY=sk_... node scripts/stripe-setup.mjs \
+  https://preview.canonry.io/settings/billing/webhook ~/canonry-stripe-webhook.secret
+```
+
+It creates or reconciles the two products and prices (by `lookup_key`), the customer portal
+and that URL's webhook endpoint, and writes the signing secret, which Stripe shows only once,
+to the file with mode 600. Running it again changes nothing that already matches.
+
+Only the dashboard can do the rest: activate the account, turn Managed Payments on, set the
+statement descriptor and the support address, choose the emails for failed payments and
+expiring cards, and under Billing, Revenue recovery, Retries, set what happens to a
+subscription when every retry fails to "cancel the subscription" (the app cancels an `unpaid`
+one itself; one left `past_due` for ever stays on its paid plan's page). Link answers payment support and may refund if a question goes unanswered
+for 48 hours.
+
 ## One-time setup on prodbox
 
 Everything below happens once per stack. Run as a user with docker access.

@@ -292,6 +292,58 @@ export const it: Messages = {
 			perMonth: '/mese',
 			currentPlanBadge: 'Piano attuale',
 			switchTo: (planName) => `Passa a ${planName}`,
+			subscription: {
+				endsOn: (planName, date) =>
+					`Disdetto. Tieni ${planName} fino al ${date}; dopo, l'account è su Free e non paghi più.`,
+				movesTo: (planName, date, price) =>
+					`Il ${date} passi a ${planName}, a ${price} al mese. Fino ad allora non cambia niente.`,
+				pastDue:
+					"L'ultimo pagamento non è andato a buon fine, e Stripe ci riproverà. Controlla la carta in Carta e fatture. Finché non è pagato non arrivano nuovi crediti. Se tutti i tentativi falliscono, l'abbonamento viene disdetto, l'account torna a Free e puoi abbonarti di nuovo.",
+				incomplete: 'Il primo pagamento non è ancora confermato.',
+				confirming:
+					'Stiamo aspettando la conferma del pagamento. Ricarica la pagina tra un minuto.',
+				portal: 'Carta e fatture',
+				portalNote: 'Apre Stripe, dove cambi la carta e scarichi le fatture.',
+				cancel: "Disdici l'abbonamento",
+				cancelNote: (planName, date) =>
+					`Tieni ${planName} fino al ${date}, poi l'account passa a Free. Fino ad allora puoi ripensarci.`,
+				cancelNow: 'Disdici subito',
+				cancelNowNote:
+					"Finisce subito. L'account passa a Free e non viene preso nessun altro pagamento.",
+				resume: "Tieni l'abbonamento",
+				resumeNote: (date, price) =>
+					`Annulla la disdetta: il ${date} si rinnova, a ${price} al mese.`,
+				checkoutNote: (price) =>
+					`Apre Stripe per pagare. ${price} al mese, IVA inclusa, finché non disdici.`,
+				upgradeTo: (planName) => `Sali a ${planName}`,
+				upgradeNote: (now, credits, tablePrep, price, date) =>
+					`Paghi ora circa ${now}, la differenza di prezzo per il resto di questo periodo. Ricevi subito altri ${credits} e ${numberFormat('it', { useGrouping: 'always' }).format(tablePrep)} in più per la preparazione al tavolo. Dal ${date} paghi ${price} al mese.`,
+				downgradeTo: (planName) => `Scendi a ${planName}`,
+				downgradeNote: (currentPlan, price, date) =>
+					`Ora non paghi niente. Tieni ${currentPlan} fino al ${date}; da quel giorno paghi ${price} al mese, con i crediti di quel piano.`,
+				keep: (planName) => `Resta su ${planName}`,
+				keepNote: (pendingPlan, date) =>
+					`Annulla il passaggio a ${pendingPlan} previsto per il ${date}. Ora non paghi niente.`,
+				paymentPending:
+					'Il pagamento non è andato a buon fine, quindi il piano non è cambiato. Completalo su Stripe entro 23 ore, oppure cambia carta e riprova.',
+				paymentLink: 'Completa il pagamento',
+				seller:
+					"Chi vende è Link, di Stripe: sull'estratto conto della carta compare LINK.COM* seguito dal nostro nome, e le ricevute arrivano da Link.",
+				errors: {
+					signIn: 'Accedi per cambiare piano.',
+					pickPlan: 'Scegli un piano in vendita.',
+					already_subscribed:
+						'Hai già un abbonamento. Cambia il suo piano da qui invece di comprarne un secondo.',
+					no_subscription: "Su questo account non c'è nessun abbonamento.",
+					payment_problem:
+						'Il piano non si può cambiare mentre un pagamento sta fallendo o non è ancora confermato.',
+					period_unpaid:
+						"Il pagamento di questo periodo non è ancora confermato, quindi il piano non si può cambiare. Riprova tra un'ora.",
+					cancelling: "Prima tieni l'abbonamento, poi cambia piano.",
+					notConfigured: 'Qui i pagamenti non sono configurati.',
+					stripeFailed: 'Stripe non ha risposto come previsto. Riprova tra un minuto.'
+				}
+			},
 			ownKeyNote:
 				'Le chiamate che partono con una tua chiave non consumano crediti. Se la chiave non funziona, la chiamata non viene addebitata.',
 			ownKeyNoteOff:
@@ -461,6 +513,10 @@ export const it: Messages = {
 			deleteWrongPassword: 'Quella password non \u00e8 corretta.',
 			deleteSendFailed:
 				'La mail di conferma non \u00e8 stata inviata. Nulla \u00e8 stato eliminato; riprova.',
+			deleteSubscription:
+				"Eliminando l'account l'abbonamento viene disdetto subito, e il resto del periodo non è rimborsato.",
+			deleteBillingFailed:
+				"Stripe non ha confermato la disdetta dell'abbonamento, quindi l'account non è stato eliminato. Chiedi un nuovo link di conferma tra qualche minuto, e scrivi a privacy@canonry.io se succede ancora.",
 			deleteRequested:
 				"Controlla la posta in arrivo: il link in quella mail \u00e8 ci\u00f2 che elimina davvero l'account, e scade tra 24 ore.",
 			profileHeading: 'Profilo pubblico',

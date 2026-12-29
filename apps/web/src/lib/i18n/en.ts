@@ -294,6 +294,56 @@ export const en: Messages = {
 			perMonth: '/month',
 			currentPlanBadge: 'Current plan',
 			switchTo: (planName) => `Switch to ${planName}`,
+			subscription: {
+				endsOn: (planName, date) =>
+					`Cancelled. You keep ${planName} until ${date}; after that the account is on Free and you are not charged again.`,
+				movesTo: (planName, date, price) =>
+					`On ${date} you move to ${planName}, at ${price} a month. Until then nothing changes.`,
+				pastDue:
+					'The last payment did not go through, and Stripe will try it again. Check your card under Card and invoices. No new credits are added until it is paid. If every attempt fails, the subscription is cancelled, the account goes back to Free and you can subscribe again.',
+				incomplete: 'The first payment is not confirmed yet.',
+				confirming: 'Your payment is being confirmed. Reload this page in a minute.',
+				portal: 'Card and invoices',
+				portalNote: 'Opens Stripe, where you change your card and download your invoices.',
+				cancel: 'Cancel subscription',
+				cancelNote: (planName, date) =>
+					`You keep ${planName} until ${date}, then the account is on Free. You can undo this until then.`,
+				cancelNow: 'Cancel now',
+				cancelNowNote: 'Ends at once. The account is on Free and no further payment is taken.',
+				resume: 'Keep my subscription',
+				resumeNote: (date, price) =>
+					`Undoes the cancellation: it renews on ${date} at ${price} a month.`,
+				checkoutNote: (price) =>
+					`Opens Stripe to pay. ${price} a month, VAT included, until you cancel.`,
+				upgradeTo: (planName) => `Upgrade to ${planName}`,
+				upgradeNote: (now, credits, tablePrep, price, date) =>
+					`Charged now: about ${now}, the price difference for the rest of this period. ${credits} more and ${numberFormat('en').format(tablePrep)} more for table prep are added at once. From ${date} it is ${price} a month.`,
+				downgradeTo: (planName) => `Move to ${planName}`,
+				downgradeNote: (currentPlan, price, date) =>
+					`Nothing is charged now. You keep ${currentPlan} until ${date}; from then it is ${price} a month, with that plan's credits.`,
+				keep: (planName) => `Keep ${planName}`,
+				keepNote: (pendingPlan, date) =>
+					`Drops the move to ${pendingPlan} planned for ${date}. Nothing is charged now.`,
+				paymentPending:
+					'The payment did not go through, so your plan has not changed. Finish it on Stripe within 23 hours, or change your card and try again.',
+				paymentLink: 'Finish the payment',
+				seller:
+					'Payments are sold through Link, part of Stripe, which is the seller: your card statement shows LINK.COM* and our name, and Link sends the receipts.',
+				errors: {
+					signIn: 'Sign in to change plans.',
+					pickPlan: 'Pick a plan on sale.',
+					already_subscribed:
+						'You already have a subscription. Change its plan here instead of buying a second one.',
+					no_subscription: 'There is no subscription on this account.',
+					payment_problem:
+						'The plan cannot change while a payment is failing or not yet confirmed.',
+					period_unpaid:
+						'The payment for this period is not confirmed yet, so the plan cannot change. Try again in an hour.',
+					cancelling: 'Keep your subscription first, then change the plan.',
+					notConfigured: 'Payments are not set up here.',
+					stripeFailed: 'Stripe did not answer as expected. Try again in a minute.'
+				}
+			},
 			ownKeyNote:
 				'Calls that run on a provider key of your own draw no credits. A call whose key fails is not charged.',
 			ownKeyNoteOff:
@@ -460,6 +510,10 @@ export const en: Messages = {
 			deletePasswordRequired: 'Enter the current password to request the confirmation link.',
 			deleteWrongPassword: 'That password is not correct.',
 			deleteSendFailed: 'The confirmation mail could not be sent. Nothing was deleted; try again.',
+			deleteSubscription:
+				'Your subscription is cancelled at once when the account is deleted, and the rest of the period is not refunded.',
+			deleteBillingFailed:
+				'Stripe did not confirm that your subscription is cancelled, so your account has not been deleted. Ask for a new confirmation link in a few minutes, and write to privacy@canonry.io if it happens again.',
 			deleteRequested:
 				'Check the inbox: the link in that mail is what actually deletes the account, and it expires in 24 hours.',
 			profileHeading: 'Public profile',

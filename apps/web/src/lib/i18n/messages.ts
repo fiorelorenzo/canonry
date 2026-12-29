@@ -420,6 +420,53 @@ export interface Messages {
 			perMonth: string;
 			currentPlanBadge: string;
 			switchTo: (planName: string) => string;
+			/** LOR-1974: the one subscription. Each note is read before its button is pressed. */
+			subscription: {
+				/** Cancelled: the paid plan stays until the date. */
+				endsOn: (planName: string, date: string) => string;
+				/** A downgrade waiting for the end of the period. */
+				movesTo: (planName: string, date: string, price: string) => string;
+				pastDue: string;
+				incomplete: string;
+				/** Back from Checkout, before the payment has been confirmed. */
+				confirming: string;
+				portal: string;
+				portalNote: string;
+				cancel: string;
+				cancelNote: (planName: string, date: string) => string;
+				cancelNow: string;
+				cancelNowNote: string;
+				resume: string;
+				resumeNote: (date: string, price: string) => string;
+				checkoutNote: (price: string) => string;
+				upgradeTo: (planName: string) => string;
+				upgradeNote: (
+					now: string,
+					credits: string,
+					tablePrep: number,
+					price: string,
+					date: string
+				) => string;
+				downgradeTo: (planName: string) => string;
+				downgradeNote: (currentPlan: string, price: string, date: string) => string;
+				keep: (planName: string) => string;
+				keepNote: (pendingPlan: string, date: string) => string;
+				paymentPending: string;
+				paymentLink: string;
+				/** Who sells: Stripe's Managed Payments is the merchant of record. */
+				seller: string;
+				errors: {
+					signIn: string;
+					pickPlan: string;
+					already_subscribed: string;
+					no_subscription: string;
+					payment_problem: string;
+					period_unpaid: string;
+					cancelling: string;
+					notConfigured: string;
+					stripeFailed: string;
+				};
+			};
 			/** LOR-1695: what a saved provider key changes about the balance above. */
 			ownKeyNote: string;
 			ownKeyNoteOff: string;
@@ -570,6 +617,10 @@ export interface Messages {
 			deleteWrongPassword: string;
 			deleteSendFailed: string;
 			deleteRequested: string;
+			/** LOR-1974: said before the press, to an account with a subscription. */
+			deleteSubscription: string;
+			/** Stripe did not confirm the cancellation, so the account was kept. */
+			deleteBillingFailed: string;
 			/** Issue #158: the Public profile section of this pane, which is where a handle is
 			 * taken, changed and given up. The handle is opt-in and chosen here rather than at
 			 * sign-up (decision recorded on #158), so this section is the entire path to a

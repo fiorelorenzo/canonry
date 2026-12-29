@@ -12,14 +12,14 @@ import {
 	userBilling
 } from '../schema/billing.js';
 import { modelCall } from '../schema/model.js';
+import {
+	FREE_PLAN_SUBSCRIPTION_CREDITS,
+	FREE_PLAN_WARM_BUDGET_CREDITS,
+	getSubscriptionPlan
+} from '../plans.js';
 import type { ModelCallAgent, WarmArtifactKind } from '../schema/enums.js';
 
-// SPEC.md §15: "never the word unlimited" - a stated ceiling every account has from the
-// moment it exists. This is the number a brand new free account gets; it has nothing to
-// do with what a paid plan grants later (that is #91's subscription issue), it only has
-// to be real and finite so quota enforcement has something to check from request one.
-export const FREE_PLAN_SUBSCRIPTION_CREDITS = 100;
-export const FREE_PLAN_WARM_BUDGET_CREDITS = 50;
+export { FREE_PLAN_SUBSCRIPTION_CREDITS, FREE_PLAN_WARM_BUDGET_CREDITS };
 /** LOR-1323: the imported pages an account is not charged for, once, whatever its plan. A
  * document of an import counts one page for every started 10,000 characters of its text, a PDF
  * page with none counting as 2,500. */
@@ -28,6 +28,8 @@ export const FREE_IMPORT_PAGES = 200;
 export interface Balance {
 	userId: string;
 	subscriptionCredits: number;
+	/** What `subscriptionCredits` started the period from. */
+	subscriptionCeiling: number;
 	purchasedCredits: number;
 	/** subscriptionCredits + purchasedCredits: the interactive ceiling issue #88 checks
 	 * before expensive work. Warm spend (issue #89) never touches this and this never
@@ -80,6 +82,11 @@ export function toBalance(row: typeof userBilling.$inferSelect): Balance {
 	return {
 		userId: row.userId,
 		subscriptionCredits: row.subscriptionCredits,
+		// A plan this deployment stopped selling has no figure, so what is left is the whole.
+		subscriptionCeiling:
+			row.subscriptionCeiling ??
+			getSubscriptionPlan(row.plan)?.subscriptionCreditsPerPeriod ??
+			row.subscriptionCredits,
 		purchasedCredits: row.purchasedCredits,
 		totalCredits: row.subscriptionCredits + row.purchasedCredits,
 		warmBudgetCredits: row.warmBudgetCredits,

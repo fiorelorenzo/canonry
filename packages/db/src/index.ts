@@ -370,11 +370,21 @@ export {
 export {
 	SUBSCRIPTION_PLANS,
 	getSubscriptionPlan,
-	applySubscriptionWebhookEvent,
+	upgradeDifference,
+	type SubscriptionPlan
+} from './plans.js';
+export {
+	getBillingAccount,
+	userIdForStripeCustomer,
+	setStripeCustomerId,
+	setSubscriptionState,
+	grantPaidInvoice,
+	isLiveSubscriptionStatus,
 	UnknownSubscriptionPlanError,
-	type SubscriptionPlan,
-	type SubscriptionWebhookEvent,
-	type ApplyWebhookEventResult
+	type BillingAccount,
+	type GrantResult,
+	type PaidInvoice,
+	type SubscriptionState
 } from './queries/subscriptions.js';
 export {
 	universeAccessBySlug,
