@@ -15,6 +15,7 @@ export {
 
 export {
 	parseAmbientLayers,
+	AMBIENT_MAX_LAYERS,
 	AMBIENT_LAYERS_OPERATION,
 	type LanguageModelFactory,
 	type ParsedAmbientLayer,

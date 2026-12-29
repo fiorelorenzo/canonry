@@ -2381,11 +2381,24 @@ export interface Messages {
 			layer: (n: number) => string;
 			showAudioGraph: string;
 			hideAudioGraph: string;
-			/** #793: says plainly that sound is unavailable, not "not generated yet" - no
-			 * trigger anywhere in the shipped product ever asks for one (issue #798), so
-			 * "yet" would promise a background job that does not exist. */
-			noPackYet: string;
-			layerSummary: (count: number, stale: boolean) => string;
+			/** A place with no sound while generation is off: a fact, with nothing to press. */
+			noSound: string;
+			notYet: string;
+			/** What the button will do and what each sound costs, read before pressing
+			 * (LOR-72). `perSound` is 0 on the GM's own key. */
+			explain: (sounds: number, perSound: number) => string;
+			/** The button, with the most it can cost. */
+			createFor: (credits: number) => string;
+			create: string;
+			creating: string;
+			createFailed: string;
+			someFailed: (count: number) => string;
+			/** A sound made only in part: what is left, with the button that makes just that. */
+			missing: (count: number, perSound: number) => string;
+			createMissingFor: (credits: number) => string;
+			createMissing: string;
+			loopType: Record<'continuous' | 'oneshot' | 'interval', string>;
+			layerSummary: (count: number) => string;
 			play: string;
 			starting: string;
 			audioPausedByBrowser: string;
@@ -2458,6 +2471,12 @@ export interface Messages {
 			entryNotFound: string;
 			gmOnly: (name: string) => string;
 			generationOff: string;
+			soundAiOff: string;
+			soundRunning: string;
+			soundNoCredits: string;
+			/** Refused before any model reads the entry: `credits` is one sound's price. */
+			soundNoCreditsToStart: (credits: number) => string;
+			soundFailed: string;
 			/** An action pressed on a place the table has since left. */
 			placeMoved: string;
 			noteProposalFailed: string;

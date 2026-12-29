@@ -2345,28 +2345,49 @@ export const en: Messages = {
 
 		ambientPlayer: {
 			heading: 'Atmosphere',
-			layer: (n) => `Sound layer ${n}`,
+			layer: (n) => `Sound ${n}`,
 			showAudioGraph: 'Show audio graph',
 			hideAudioGraph: 'Hide audio graph',
-			noPackYet:
-				'Ambient sound is not available for this place - nothing generates a soundscape here yet.',
-			layerSummary: (count, stale) => {
-				const layers = count === 1 ? 'layer' : 'layers';
-				return `${count} ${layers}${stale ? ' · stale, refreshes next trigger' : ''}`;
+			noSound: 'This place has no sound.',
+			notYet: 'This place has no sound yet.',
+			explain: (sounds, perSound) => {
+				const read = `The Loremaster reads this place's entry, without its secrets, and makes up to ${sounds} sounds for it.`;
+				return perSound > 0
+					? `${read} Each new sound costs ${perSound} credits; one already made is reused for free.`
+					: `${read} They are made on your own ElevenLabs key and cost no credits.`;
 			},
+			createFor: (credits) => `Create the sound · up to ${credits} credits`,
+			create: 'Create the sound',
+			creating: 'Creating the sound…',
+			createFailed: 'The sound could not be made.',
+			someFailed: (count) =>
+				count === 1
+					? 'One sound could not be made and was not charged.'
+					: `${count} sounds could not be made and were not charged.`,
+			missing: (count, perSound) => {
+				const left =
+					count === 1 ? 'One sound is still missing.' : `${count} sounds are still missing.`;
+				return perSound > 0
+					? `${left} Each new sound costs ${perSound} credits; one already made is reused for free.`
+					: `${left} They are made on your own ElevenLabs key and cost no credits.`;
+			},
+			createMissingFor: (credits) => `Complete the sound · up to ${credits} credits`,
+			createMissing: 'Complete the sound',
+			loopType: { continuous: 'loop', oneshot: 'once', interval: 'at times' },
+			layerSummary: (count) => `${count} ${count === 1 ? 'sound' : 'sounds'}`,
 			play: 'Play',
 			starting: 'Starting…',
 			audioPausedByBrowser: 'Audio is paused by the browser until you interact with the page.',
 			enableAudio: 'Enable audio',
-			layersFailedToLoad: (count) => `${count} layer${count === 1 ? '' : 's'} failed to load.`,
+			layersFailedToLoad: (count) => `${count} sound${count === 1 ? '' : 's'} failed to load.`,
 			master: 'Master',
 			crossfade: 'Crossfade',
 			muteLayer: (prompt) => `Mute ${prompt}`,
 			unmuteLayer: (prompt) => `Unmute ${prompt}`,
-			couldNotLoadPack: (status) => `Could not load the ambient pack (${status})`,
-			couldNotStart: 'Could not start the soundscape',
+			couldNotLoadPack: (status) => `Could not load the sound (${status})`,
+			couldNotStart: 'Could not start the sound',
 			crossfadeFailed: 'Crossfade failed',
-			layersAriaLabel: 'Ambient layers',
+			layersAriaLabel: 'Sounds',
 			/** #725: names the diagnostics `<pre>`, which becomes a focusable scroll region
 			 * when it overflows. Everything else on screen about it is the verb on its
 			 * toggle ("Show audio graph"), and a region has to be named by a noun. */
@@ -2429,6 +2450,12 @@ export const en: Messages = {
 			entryNotFound: 'that entry does not exist in this universe',
 			gmOnly: (name) => `${name} is for the GM only, so the players cannot be shown it`,
 			generationOff: 'the Loremaster is off for this world',
+			soundAiOff: 'Generation is switched off for this world.',
+			soundRunning: 'This sound is already being made. It appears here when it is ready.',
+			soundNoCredits: 'You do not have enough credits to create this sound.',
+			soundNoCreditsToStart: (credits) =>
+				`You need at least ${credits} credits: which sounds can be reused is only known after reading the entry.`,
+			soundFailed: 'The sound could not be made.',
 			placeMoved:
 				'The table has moved to another place, so nothing was done. Check where you are and tap again.',
 			noteProposalFailed: 'could not create the note proposal',
@@ -3122,7 +3149,7 @@ export const en: Messages = {
 			},
 			sounds: {
 				heading: 'Sounds',
-				text: 'Ambient sound starts from the table, place by place. A sound already made is reused.',
+				text: 'Ambient sound is created and played from the table, place by place, with a button that says what it costs. A sound already made is reused.',
 				openTable: 'Open the table'
 			},
 			export: {

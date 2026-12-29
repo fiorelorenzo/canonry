@@ -20,6 +20,10 @@ import { z } from 'zod';
 
 export const AMBIENT_LAYERS_OPERATION = 'audio.layers_parse';
 
+/** The most layers one scene is made of. Each new one is priced, and the GM is shown the
+ * price of all of them before pressing. */
+export const AMBIENT_MAX_LAYERS = 3;
+
 // Exported so tools.test.ts-style JSON Schema regression coverage (issue #293, guard
 // extended from #269's packages/import/src/tools.test.ts) can reach it directly rather
 // than exercising it only through parseAmbientLayers.
@@ -80,7 +84,7 @@ const AMBIENT_LAYERS_SYSTEM_PROMPT = `You decompose an ambient soundscape descri
 - interval: sounds that repeat at random intervals (thunder claps, bird chirps, wolf howls, dripping water, creaking wood)
 
 ## Guidelines
-- Use as many layers as needed to faithfully recreate the soundscape
+- Use at most ${AMBIENT_MAX_LAYERS} layers: the sounds the scene cannot do without
 - Each layer is a SINGLE, distinct sound that can be generated independently - never combine multiple sounds into one layer
 - For interval layers, set realistic intervals (thunder: 15-45s, bird chirps: 5-15s, dripping: 3-8s)
 - Volume reflects the sound's prominence in the scene
@@ -108,6 +112,8 @@ export interface ParseAmbientLayersInput {
 	description: string;
 	userId: string;
 	universeId: string;
+	/** Layers past this many are dropped. */
+	maxLayers?: number;
 }
 
 /** Decomposes one ambient description into layers through the 'cheap' purpose model,
@@ -145,5 +151,5 @@ export async function parseAmbientLayers(
 		}
 	);
 
-	return result.object.layers;
+	return result.object.layers.slice(0, input.maxLayers);
 }

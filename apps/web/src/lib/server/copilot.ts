@@ -134,9 +134,10 @@ function devMockTextStream(text: string): ReadableStream {
  * - Import. `#lib/server/onboarding.ts` builds its own `GatewayDriver` over
  *   `createLanguageModel` rather than going through `modelFactory`, so this env var does
  *   nothing to it.
- * - Embeddings, media and audio. Retrieval falls back to `hashingEmbedder` on its own when
- *   there is no credential (see this file's header), and Replicate and ElevenLabs are called
- *   directly rather than through the gateway.
+ * - Embeddings and images. Retrieval falls back to `hashingEmbedder` on its own when there is
+ *   no credential (see this file's header), and Replicate is called directly rather than
+ *   through the gateway. Ambient sound is mocked too, in `#lib/server/place-sound.ts`, which
+ *   reads `useDevMockModel`: a tone stands in for ElevenLabs.
  * - Token and credit accounting, per this file's header: the `usage` numbers below are made
  *   up.
  * - Any response a real model gets wrong: a truncated answer, an unexpected finish reason, a
@@ -202,6 +203,24 @@ function devMockModel(purpose: string): LanguageModel {
 		doGenerate: async (options) => {
 			const promptText = JSON.stringify(options.prompt);
 			const wantsAliasesShape = JSON.stringify(options.responseFormat ?? '').includes('"aliases"');
+			if (promptText.includes('Decompose this ambient soundscape')) {
+				const layer = (prompt: string, volume: number) => ({
+					prompt,
+					loopType: 'continuous',
+					intervalMinSeconds: null,
+					intervalMaxSeconds: null,
+					volume
+				});
+				const object = {
+					layers: [layer('dev mock: wind over open ground', 0.6), layer('dev mock: fire', 0.4)]
+				};
+				return {
+					content: [{ type: 'text', text: JSON.stringify(object) }],
+					finishReason: { unified: 'stop', raw: undefined },
+					usage: devMockUsage(120, 60),
+					warnings: []
+				};
+			}
 			if (purpose === 'premium') {
 				const object = {
 					summary: 'Drafted by the dev mock model.',
@@ -281,7 +300,7 @@ function devMockModel(purpose: string): LanguageModel {
 
 const devMockModelFactory: ModelFactory = (resolved) => devMockModel(resolved.purpose);
 
-const useDevMockModel = import.meta.env.DEV && env.COPILOT_DEV_MOCK_MODEL === '1';
+export const useDevMockModel = import.meta.env.DEV && env.COPILOT_DEV_MOCK_MODEL === '1';
 if (useDevMockModel) {
 	console.warn(
 		'*** COPILOT_DEV_MOCK_MODEL=1: every Loremaster model call in this process is a MockLanguageModelV4, not a real AI Gateway call. Dev-only; unreachable from a production build. ***'

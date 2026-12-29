@@ -168,6 +168,16 @@ export async function putArtifact(
 	}
 }
 
+/** Rewrites what an artifact holds, for one that is filled a part at a time (a place's sound,
+ * LOR-72). */
+export async function updateArtifact(
+	db: Db,
+	artifactId: string,
+	input: { payload: unknown; credits: number }
+): Promise<void> {
+	await db.update(warmArtifact).set(input).where(eq(warmArtifact.id, artifactId));
+}
+
 /** Makes an artifact written earlier the newest of its slot again, and current. */
 export async function restoreArtifact(db: Db, artifactId: string): Promise<WarmArtifactRow> {
 	const [row] = await db

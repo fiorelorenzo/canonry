@@ -82,13 +82,15 @@
 
 		<h2>Sound</h2>
 		<p>
-			Ambient sound layers and one-shot effects are generated directly with
-			<strong>ElevenLabs</strong>, for the same reason images go direct to Replicate: Vercel's
-			gateway carries no ElevenLabs sound-generation route either. That connection also runs on our
-			own account, or on yours if you have saved an ElevenLabs key. A generated layer is cached and
-			reused for similar-enough descriptions, so the same prompt does not necessarily mean a fresh
-			call to ElevenLabs every time. Ambient sound can be switched off the same way image generation
-			can.
+			Ambient sound is made only when you press the button for it on the table screen. The place's
+			name and its entry's text, with the secrets left out, go to the text model to pick the sounds,
+			and a short description of each sound goes directly to <strong>ElevenLabs</strong>, for the
+			same reason images go direct to Replicate. That description also goes, through the gateway, to
+			the embedding provider, to look for a sound already made. Vercel's gateway carries no
+			ElevenLabs sound-generation route either. That connection also runs on our own account, or on
+			yours if you have saved an ElevenLabs key. A sound already made is reused for similar-enough
+			descriptions, so the same place does not necessarily mean a fresh call to ElevenLabs. With
+			generation switched off for a universe no new sound is made, and the ones it has still play.
 		</p>
 
 		<h2>Connected assistants</h2>

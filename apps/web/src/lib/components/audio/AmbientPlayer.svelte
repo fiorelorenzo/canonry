@@ -6,8 +6,9 @@
 	 * `w/[universe]/table/+layout.server.ts` - reactive to it, not owning it: when the
 	 * GM declares a new place, `pack.id` changes and this component crossfades to it on
 	 * its own, which is SPEC.md §8's "the GM commands, the system anticipates" applied to
-	 * sound. `null` means no pack has been generated for the declared place yet, which is
-	 * shown as a quiet fact (decision E2: no spinner, no promised time), not an error.
+	 * sound. `null` means the declared place has no sound yet. `offer` is then what the GM
+	 * can make it for (LOR-72): the button states the credits before anything runs, and
+	 * nothing is ever made without it. Without an offer (generation off) it is a quiet fact.
 	 *
 	 * Everything below `AudioContext` creation lives in `ambient-player.ts`; this file
 	 * owns the UI, the localStorage preferences (`prefs.ts`) and reacting to prop
@@ -16,6 +17,7 @@
 	 * and touches nothing this component does not already expose through its own state.
 	 */
 	import { onDestroy, onMount } from 'svelte';
+	import { refreshAll } from '$app/navigation';
 	import Volume2Icon from '@lucide/svelte/icons/volume-2';
 	import VolumeXIcon from '@lucide/svelte/icons/volume-x';
 	import { Notice } from '#lib/components/ui/notice/index.ts';
@@ -40,7 +42,6 @@
 		id: string;
 		description: string;
 		layerCount: number;
-		stale: boolean;
 		/** LOR-1795: the pack is for a place that keeps something off the screen, so none of
 		 * its words are shown. */
 		quiet?: boolean;
@@ -50,11 +51,16 @@
 		universeSlug,
 		userId,
 		pack,
+		offer,
+		placeId,
 		locale
 	}: {
 		universeSlug: string;
 		userId: string;
 		pack: PackSummary | null;
+		/** How many sounds at most, and the credits each new one costs (0 on the GM's own key). */
+		offer: { sounds: number; perSound: number } | null;
+		placeId: string | null;
 		locale: Locale;
 	} = $props();
 
@@ -68,13 +74,46 @@
 	let loading = $state(false);
 	let error = $state<string | null>(null);
 	let contextState = $state<AudioContextState | 'unstarted'>('unstarted');
-	let currentPackId = $state<string | null>(null);
+	// The pack and how many sounds it had when loaded: one completed since is loaded again.
+	let currentPack = $state<string | null>(null);
 	let currentDescription = $state<string | null>(null);
 	let activeLayers = $state<LayerSpec[]>([]);
 	let loadErrors = $state<Array<{ layerId: string; message: string }>>([]);
 	let crossfadeSeconds = $state(DEFAULT_CROSSFADE_SECONDS);
 	let showDiagnostics = $state(false);
 	let diagnosticsTick = $state(0);
+	// Each is about one place, so a screen that has moved on shows none of it.
+	let creatingFor = $state<string | null>(null);
+	let createProblem = $state<{ placeId: string; message: string } | null>(null);
+	let partlyMade = $state<{ placeId: string; failed: number } | null>(null);
+
+	async function create(): Promise<void> {
+		const place = placeId;
+		if (!place || creatingFor === place) return;
+		creatingFor = place;
+		createProblem = null;
+		partlyMade = null;
+		try {
+			const response = await fetch(`/w/${universeSlug}/table/sound`, {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ placeEntityId: place })
+			});
+			const body = (await response.json().catch(() => null)) as {
+				failed?: number;
+				message?: string;
+			} | null;
+			if (!response.ok)
+				createProblem = { placeId: place, message: body?.message ?? t.createFailed };
+			else if (body?.failed) partlyMade = { placeId: place, failed: body.failed };
+			// A press that failed part way still leaves the sounds it made.
+			await refreshAll();
+		} catch {
+			createProblem = { placeId: place, message: t.createFailed };
+		} finally {
+			if (creatingFor === place) creatingFor = null;
+		}
+	}
 
 	let prefs: AudioPrefs = { masterVolume: DEFAULT_MASTER_VOLUME, layers: {} };
 	let masterVolume = $state(DEFAULT_MASTER_VOLUME);
@@ -145,7 +184,7 @@
 			applyStoredPrefs(voice);
 
 			activeVoice = voice;
-			currentPackId = spec.id;
+			currentPack = `${spec.id}:${spec.layers.length}`;
 			currentDescription = spec.description;
 			activeLayers = spec.layers;
 			loadErrors = voice.loadErrors;
@@ -167,7 +206,7 @@
 			applyStoredPrefs(voice);
 
 			activeVoice = voice;
-			currentPackId = spec.id;
+			currentPack = `${spec.id}:${spec.layers.length}`;
 			currentDescription = spec.description;
 			activeLayers = spec.layers;
 			loadErrors = voice.loadErrors;
@@ -182,12 +221,12 @@
 	// watches it. Nothing runs before `start()` has been clicked once - autoplay stays
 	// blocked until the explicit user gesture issue #69 requires.
 	$effect(() => {
-		const nextId = pack?.id ?? null;
+		const next = pack ? `${pack.id}:${pack.layerCount}` : null;
 		if (!started || loading) return;
-		if (nextId && nextId !== currentPackId) {
-			crossfadeToPack(nextId);
-		} else if (!nextId && currentPackId) {
-			currentPackId = null;
+		if (pack && next !== currentPack) {
+			crossfadeToPack(pack.id);
+		} else if (!pack && currentPack) {
+			currentPack = null;
 			currentDescription = null;
 			activeLayers = [];
 			engine?.stopWithFade(crossfadeSeconds);
@@ -230,6 +269,21 @@
 	});
 </script>
 
+{#snippet createButton(label: string)}
+	<Button
+		type="button"
+		class="mt-2 h-auto min-h-11 py-2 whitespace-normal"
+		onclick={create}
+		busy={creatingFor === placeId}
+		busyLabel={t.creating}
+	>
+		{label}
+	</Button>
+	{#if createProblem && createProblem.placeId === placeId}
+		<Notice tone="danger" class="mt-2" role="alert">{createProblem.message}</Notice>
+	{/if}
+{/snippet}
+
 <div class="rounded-lg border-[1.5px] border-line-2 bg-panel p-3" data-testid="ambient-player">
 	<div class="flex items-center justify-between gap-2">
 		<h3 class="text-title font-semibold text-ink">{t.heading}</h3>
@@ -246,19 +300,25 @@
 		{/if}
 	</div>
 
-	<!-- `started` is read FIRST on purpose. Svelte 5 tracks dependencies as they are
-		actually read, so `!pack && !started` never reads `started` while a pack exists,
-		the chain never re-runs when playback begins, and the body stays on the Play
-		button forever while the header above it updates. Do not reorder this. -->
-	{#if !started && !pack}
-		<p class="mt-2 text-body text-muted">{t.noPackYet}</p>
+	{#if partlyMade && partlyMade.placeId === placeId && pack}
+		<p class="mt-2 text-body text-ink-2" role="status">{t.someFailed(partlyMade.failed)}</p>
+	{/if}
+
+	{#if !pack}
+		{#if offer}
+			<p class="mt-2 text-body text-ink-2">{t.notYet}</p>
+			<p class="mt-1 text-meta text-muted">{t.explain(offer.sounds, offer.perSound)}</p>
+			{@render createButton(
+				offer.perSound > 0 ? t.createFor(offer.sounds * offer.perSound) : t.create
+			)}
+		{:else}
+			<p class="mt-2 text-body text-muted">{t.noSound}</p>
+		{/if}
 	{:else if !started}
-		{#if pack?.description}
+		{#if pack.description}
 			<p class="mt-2 text-body text-ink-2">{pack.description}</p>
 		{/if}
-		<p class="text-meta text-muted">
-			{t.layerSummary(pack?.layerCount ?? 0, pack?.stale ?? false)}
-		</p>
+		<p class="text-meta text-muted">{t.layerSummary(pack.layerCount)}</p>
 		<Button type="button" class="mt-2 h-11" onclick={start} busy={loading} busyLabel={t.starting}>
 			{t.play}
 		</Button>
@@ -345,9 +405,9 @@
 						{/if}
 					</button>
 					<span
-						class="w-16 flex-none rounded-full bg-panel-2 px-2 py-0.5 text-center text-meta text-ink-2"
+						class="w-20 flex-none rounded-full bg-panel-2 px-2 py-0.5 text-center text-meta text-ink-2"
 					>
-						{layer.loopType}
+						{t.loopType[layer.loopType]}
 					</span>
 					<span class="min-w-0 flex-1 truncate text-ink-2">{name}</span>
 					<input
@@ -373,6 +433,15 @@
 					2
 				)}</pre>
 		{/if}
+	{/if}
+
+	{#if pack && offer}
+		<div class="mt-3 border-t border-line pt-3">
+			<p class="text-meta text-muted">{t.missing(offer.sounds, offer.perSound)}</p>
+			{@render createButton(
+				offer.perSound > 0 ? t.createMissingFor(offer.sounds * offer.perSound) : t.createMissing
+			)}
+		</div>
 	{/if}
 
 	{#if error}
