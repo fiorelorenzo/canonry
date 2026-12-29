@@ -383,7 +383,7 @@ describe('reranking what was found (LOR-1894)', () => {
 		let read: string[] = [];
 		const after = await found(async (_query, passages) => {
 			read = passages;
-			return passages.map((_, index) => passages.length - 1 - index);
+			return passages.map((_, index) => ({ index: passages.length - 1 - index, score: 0 }));
 		});
 		expect(before.length).toBeGreaterThan(1);
 		expect(after).toEqual([...before].reverse());
@@ -398,7 +398,7 @@ describe('reranking what was found (LOR-1894)', () => {
 				embedder: hashingEmbedder,
 				reranker: async (_query, passages) => {
 					read = passages;
-					return passages.map((_, index) => index);
+					return passages.map((_, index) => ({ index, score: 1 }));
 				}
 			},
 			'Aldric Vane, the hidden vault and the port city bank that lends against reputation',
@@ -480,7 +480,10 @@ describe('reranking what was found (LOR-1894)', () => {
 				universeId: world.universeId,
 				credentials: server.credentials
 			});
-			expect(await rerank('who is Vane', ['a ruin', 'Vane is a captain'])).toEqual([1, 0]);
+			expect(await rerank('who is Vane', ['a ruin', 'Vane is a captain'])).toEqual([
+				{ index: 1, score: 0.9 },
+				{ index: 0, score: 0.1 }
+			]);
 		} finally {
 			server.close();
 		}

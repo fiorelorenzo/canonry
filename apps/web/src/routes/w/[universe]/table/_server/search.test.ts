@@ -11,6 +11,7 @@ import {
 	type Db
 } from '@canonry/db';
 import { entity, SHIPPED_ENTITY_KIND_ID, universe, user } from '@canonry/db/schema';
+import type { Reranker } from '@canonry/indexing';
 import { embeddingModelKey, upsertLoreChunks, type LoreChunk } from '@canonry/vector';
 import type * as Ai from '@canonry/ai';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -106,9 +107,16 @@ describe('fastLaneSearch', () => {
 		});
 		const index = (points: LoreChunk[]) =>
 			upsertLoreChunks(db, embeddingModelKey(stub.model), points);
-		const search = (query = 'the surgeon', signal?: AbortSignal) =>
+		const search = (query = 'the surgeon', signal?: AbortSignal, reranker?: Reranker) =>
 			fastLaneSearch(
-				{ db, userId, gatewayCredentials: () => ({ apiKey: 'k' }), locale: 'en', signal },
+				{
+					db,
+					userId,
+					gatewayCredentials: () => ({ apiKey: 'k' }),
+					locale: 'en',
+					signal,
+					reranker
+				},
 				universeId,
 				query
 			);
@@ -206,6 +214,98 @@ describe('fastLaneSearch', () => {
 		const { hits } = await search();
 
 		expect(urls(hits)).toEqual(['wiki://a', 'wiki://b', 'wiki://c']);
+	});
+
+	it('shows the rows the reranker says answer, best first, and none when none does', async () => {
+		const { point, index, search } = await world();
+		await index([point('wiki://a', 0.9), point('wiki://b', 0.8), point('wiki://c', 0.3)]);
+		const scores =
+			(of: Record<string, number>): Reranker =>
+			async (_query, passages) =>
+				passages
+					.map((passage, at) => ({ index: at, score: of[passage.split('\n')[0]!]! }))
+					.sort((a, b) => b.score - a.score);
+
+		const some = await search(
+			'the surgeon',
+			undefined,
+			// `c` is under the cosine floor: a row the reranker reads and finds needs none.
+			scores({ 'wiki://a': 0.2, 'wiki://b': 0.6, 'wiki://c': 0.7 })
+		);
+		const none = await search(
+			'the printing press',
+			undefined,
+			scores({ 'wiki://a': 0.49, 'wiki://b': 0.3, 'wiki://c': 0.1 })
+		);
+
+		expect(urls(some.hits)).toEqual(['wiki://c', 'wiki://b']);
+		expect(none.hits).toEqual([]);
+	});
+
+	// LOR-2003: rules pages are listed apart, so however near they are they take no entry's place.
+	it('reads the rules pages apart from the entries and pages', async () => {
+		const w = await world();
+		const rules = await Promise.all(
+			Array.from({ length: 12 }, (_, at) =>
+				createRulesPage(db, {
+					universeId: w.universeId,
+					title: `Rule ${at}`,
+					body: 'A rule.',
+					origin: 'gm'
+				})
+			)
+		);
+		await w.index([
+			...rules.map((page) => w.point(`canonry://rules/${page.id}`, 0.9)),
+			w.point('wiki://a', 0.6)
+		]);
+
+		const found = await w.search('the surgeon', undefined, async (_query, passages) =>
+			passages.map((_, index) => ({ index, score: 0.9 }))
+		);
+
+		expect(urls(found.hits)).toEqual(['wiki://a']);
+		expect('rules' in found && found.rules).toHaveLength(3);
+	});
+
+	it('asks the reranker nothing for a query too short to judge', async () => {
+		const { point, index, search } = await world();
+		await index([point('wiki://near', 0.45)]);
+		let asked = false;
+
+		const { hits } = await search('ab', undefined, async () => {
+			asked = true;
+			return [];
+		});
+
+		expect(asked).toBe(false);
+		expect(urls(hits)).toEqual(['wiki://near']);
+	});
+
+	it('drops the reranker call with the query the GM has typed past', async () => {
+		const { point, index, search } = await world();
+		await index([point('wiki://near', 0.45)]);
+		const typedOn = new AbortController();
+		let dropped: boolean | undefined;
+
+		await search('the surgeon', typedOn.signal, async (_query, _passages, signal) => {
+			typedOn.abort();
+			dropped = signal?.aborted;
+			throw new Error('aborted');
+		});
+
+		expect(dropped).toBe(true);
+	});
+
+	it('keeps the rows over the floor when the reranker fails', async () => {
+		const { point, index, search } = await world();
+		await index([point('wiki://near', 0.45), point('wiki://far', 0.3)]);
+
+		const { hits } = await search('the surgeon', undefined, async () => {
+			throw new Error('gateway down');
+		});
+
+		expect(urls(hits)).toEqual(['wiki://near']);
 	});
 
 	it("sends a Qwen3 model its query instruction, and shows what clears that model's floor", async () => {

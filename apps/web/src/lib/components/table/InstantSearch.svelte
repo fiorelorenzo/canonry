@@ -1,11 +1,12 @@
 <script lang="ts">
 	/**
 	 * "Who is this" while a player waits (#75). Every keystroke asks the instant lane, an
-	 * indexed name and alias query, and shows its answer at once. Only when that finds nothing
-	 * does a second request search by meaning, which calls an embedding model: it says so
-	 * while it runs and nothing else on the page waits for it. Which lane answered is written
-	 * under the field. Typing on drops the request in flight, so the server drops the embedding
-	 * call for a query nobody is waiting for.
+	 * indexed name and alias query, and shows what it finds at once. Only when that finds nothing
+	 * does a second request search by meaning, which calls models: it says so while it runs and
+	 * nothing else on the page waits for it. Until its answer is in, what was shown stays, so a
+	 * half-typed query never reads "No match" (LOR-2003). Which lane answered is written under
+	 * the field. Typing on drops the request in flight, so the server drops the model calls for a
+	 * query nobody is waiting for.
 	 */
 	import { MAX_SEARCH_CHARS } from '#lib/bounds.ts';
 	import { resolve } from '$app/paths';
@@ -42,6 +43,8 @@
 	/** The rules pages the words or the meaning found. */
 	let rules = $state<RulesHit[]>([]);
 	let lane = $state<'instant' | 'fast' | null>(null);
+	/** The text the rows shown answer, which may be behind the text in the field. */
+	let answered = $state('');
 	let fastLaneNote = $state<string | null>(null);
 	let loading = $state(false);
 	let byMeaning = $state(false);
@@ -72,15 +75,13 @@
 		}
 	}
 
-	function show(body: SearchResponse) {
+	/** `words` are the rules pages the instant lane found, which the meaning lane adds to. */
+	function show(q: string, body: SearchResponse, words: RulesHit[] = []) {
+		answered = q;
 		lane = body.lane;
 		hits = body.hits;
-		// The meaning lane adds to the pages the words found.
 		const found = body.rules ?? [];
-		rules =
-			body.lane === 'instant'
-				? found
-				: [...rules, ...found.filter((page) => !rules.some((held) => held.id === page.id))];
+		rules = [...words, ...found.filter((page) => !words.some((held) => held.id === page.id))];
 		fastLaneNote = body.unavailableReason ?? null;
 	}
 
@@ -99,13 +100,18 @@
 		if (signal.aborted) return;
 		loading = false;
 		if (!instant) return;
-		show(instant);
-		if (instant.hits.length > 0) return;
+		if (instant.hits.length > 0) {
+			show(q, instant);
+			return;
+		}
+		// Pages the words found are an answer to show already; nothing found is not one yet.
+		if ((instant.rules?.length ?? 0) > 0) show(q, instant);
 		byMeaning = true;
 		const fast = await ask(q, 'fast', signal);
 		if (signal.aborted) return;
 		byMeaning = false;
-		if (fast) show(fast);
+		if (fast) show(q, fast, instant.rules);
+		else show(q, instant);
 	}
 
 	let debounceHandle: ReturnType<typeof setTimeout> | undefined;
@@ -158,7 +164,7 @@
 						{/if}
 					</p>
 					{#if hits.length + rules.length === 0}
-						<p class="text-body text-muted">{fastLaneNote ?? t.noMatch(query)}</p>
+						<p class="text-body text-muted">{fastLaneNote ?? t.noMatch(answered)}</p>
 					{/if}
 				{/if}
 			</div>

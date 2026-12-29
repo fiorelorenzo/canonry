@@ -188,6 +188,10 @@ async function legQuery(options: SearchNearestOptions) {
 	};
 }
 
+/** A hit as the reranker reads it: where it is, then what it says. */
+export const passageOf = ({ payload }: RetrievalHit): string =>
+	`${payload.breadcrumb}\n${payload.text}`;
+
 const hitOf = (point: LoreHit): RetrievalHit => ({
 	chunkId: point.id,
 	score: point.score,
@@ -268,11 +272,9 @@ export async function retrieveForUniverse(
 	const fused = keep ? merged.filter(keep).slice(0, wanted) : merged;
 	if (!reranker || fused.length < 2) return fused.slice(0, topK);
 	try {
-		const order = await reranker(
-			queryText,
-			fused.map((hit) => `${hit.payload.breadcrumb}\n${hit.payload.text}`)
-		);
-		return order.slice(0, topK).map((index) => fused[index]!);
+		const ranked = await reranker(queryText, fused.map(passageOf));
+		if (!ranked) return fused.slice(0, topK);
+		return ranked.slice(0, topK).map(({ index }) => fused[index]!);
 	} catch (error) {
 		console.warn('rerank_failed', {
 			universeId: options.universeId,

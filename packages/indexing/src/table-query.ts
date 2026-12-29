@@ -1,3 +1,7 @@
+import { RULES_PAGE_URL_PREFIX } from '@canonry/lang';
+import type { Reranker } from './rerank.js';
+import { passageOf, type RetrievalHit } from './retriever.js';
+
 /**
  * How the table's search by meaning asks (LOR-1793): the rows it shows, one per entry or
  * imported page, how it sends the query and the cosine below which it shows nothing. Here so
@@ -10,6 +14,11 @@
  *
  * Three rows, not eight: rows four to eight find two to five more queries in 100 and are
  * almost all wrong.
+ *
+ * A cosine floor cannot tell a query nothing answers: it showed rows for one in four of them on
+ * a community world. So the reranker reads the nearest rows against the query, and a row is
+ * shown only if it scores `TABLE_SEARCH_MIN_RELEVANCE` (LOR-2003, decision B1080, measured
+ * with `search-quiet-sweep`). The floor stays for when there is no reranker.
  *
  * A Qwen3 model gets its model card's query instruction, and 0.40 (decision B592). A bare
  * short query scores every chunk of an imported source above the entry it means: with a 2300
@@ -26,6 +35,22 @@ export const TABLE_SEARCH_ROWS = 3;
 /** Points read to fill the rows, as many as Ask reads: an entry has its own point beside its
  * body chunks, and an imported page several chunks. */
 export const TABLE_SEARCH_CANDIDATES = 48;
+/** Entries and imported pages the reranker reads for a search, the nearest first. */
+export const TABLE_SEARCH_JUDGED = 10;
+/** Rules pages it reads beside them (LOR-2090): they are listed apart, so they take no entry's
+ * place. */
+export const TABLE_SEARCH_JUDGED_RULES = 5;
+/** A shorter query is not worth a second call: the floor decides. */
+export const TABLE_SEARCH_RERANK_CHARS = 3;
+/** The table waits this long for the reranker, under Ask's `RERANK_TIMEOUT_MS`: a player is
+ * waiting (SPEC.md §8). */
+export const TABLE_RERANK_TIMEOUT_MS = 700;
+/** The reranker's score under which a row does not answer the query. A property of the rerank
+ * model: derive it again for another. */
+export const TABLE_SEARCH_MIN_RELEVANCE = 0.5;
+/** The same for a rules page, whose right answers score lower: at 0.5 three in sixteen were
+ * lost, at 0.4 none (decision B1085). */
+export const TABLE_SEARCH_MIN_RULES_RELEVANCE = 0.4;
 
 const QWEN3_QUERY =
 	'Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:';
@@ -38,4 +63,69 @@ export function tableQueryAsSent(
 	return model.provider === 'alibaba' && model.modelId.startsWith('qwen3-embedding')
 		? { text: QWEN3_QUERY + query, floor: 0.4 }
 		: { text: query, floor: 0.5 };
+}
+
+/**
+ * The hits the table's rows are made of, best row first. With a reranker they are those of the
+ * entries, pages and rules pages that answer the query; without one, when it fails or is late,
+ * or for a query too short to judge, those at the floor.
+ */
+export async function answeringHits(
+	nearest: readonly RetrievalHit[],
+	{
+		query,
+		floor,
+		reranker,
+		signal
+	}: {
+		query: string;
+		floor: number;
+		reranker?: Reranker | undefined;
+		/** Aborted when the query has been typed past: the reranker's call goes with it. */
+		signal?: AbortSignal | undefined;
+	}
+): Promise<RetrievalHit[]> {
+	const rows = new Map<string, RetrievalHit>();
+	const rules = new Map<string, RetrievalHit>();
+	for (const hit of nearest) {
+		const { url } = hit.payload;
+		const rule = url.startsWith(RULES_PAGE_URL_PREFIX);
+		const read = rule ? rules : rows;
+		const most = rule ? TABLE_SEARCH_JUDGED_RULES : TABLE_SEARCH_JUDGED;
+		if (read.size < most && !read.has(url)) read.set(url, hit);
+	}
+	const judged = [...rows.values(), ...rules.values()];
+	if (
+		reranker &&
+		judged.length > 0 &&
+		query.trim().length >= TABLE_SEARCH_RERANK_CHARS &&
+		!signal?.aborted
+	) {
+		const late = AbortSignal.timeout(TABLE_RERANK_TIMEOUT_MS);
+		try {
+			const ranked = await reranker(
+				query,
+				judged.map(passageOf),
+				signal ? AbortSignal.any([signal, late]) : late
+			);
+			if (ranked) {
+				return ranked
+					.filter(
+						({ index, score }) =>
+							score >=
+							(index < rows.size ? TABLE_SEARCH_MIN_RELEVANCE : TABLE_SEARCH_MIN_RULES_RELEVANCE)
+					)
+					.flatMap(({ index }) =>
+						nearest.filter((hit) => hit.payload.url === judged[index]!.payload.url)
+					);
+			}
+		} catch (error) {
+			if (!signal?.aborted) {
+				console.warn('rerank_failed', {
+					error: error instanceof Error ? error.name : 'UnknownError'
+				});
+			}
+		}
+	}
+	return nearest.filter((hit) => hit.score >= floor);
 }

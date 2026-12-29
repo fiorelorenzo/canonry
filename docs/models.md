@@ -358,6 +358,18 @@ lost 4 of 75 held out. The floors that lose none (0.30 and under) empty 5 of 63.
 unanswerable questions about the real world written apart is emptied under 0.50: they score like
 answers (median 0.62). Ask would still list what the words find for 19 of the 63.
 
+**The table's search reads it too, with a floor** (LOR-2003). There the question is different: not
+whether a dozen passages may help an answer, but whether a row on a screen is one. When no name
+matches, the reranker scores the 10 nearest entries and pages, and those under 0.5 are not shown;
+5 rules pages are read apart and shown from 0.4 (decisions B1080 to B1085). The threshold was
+chosen at 0.45 on three small worlds and raised to 0.5 after the four checking worlds' first
+queries showed rows too often, so those do not test it. On 49 unanswerable queries written
+afterwards, rows show for 12% against 41% before (0% on the public corpora's set, 11% and 13% on two
+campaigns of 250 and 1,000 entries): short of the 10% asked. A right row was found more often (84%
+to 95% on the later set), and 9 queries of all the measured lost one the floor showed. The table
+waits 700 ms for the reranker, then keeps the floor's rows. A search costs about EUR 0.0001.
+`search-quiet-sweep` reads the scores once and reports from them.
+
 ## December 2026: which model reads an import (LOR-1792)
 
 Reading an imported document has a `model_config` purpose of its own, `import`, apart from what a

@@ -1090,7 +1090,17 @@ training on the text, is recorded with what the gateway billed, and costs the GM
 1.5 s and no retry: when it fails or is late the search keeps its own order. On a real world of
 1,044 entries the first right source went from an MRR of 0.665 to 0.932 over 92 questions
 (`docs/models.md`). No floor on its score is applied: none separates the questions the canon
-answers from those it does not. The table's search does not use it.
+answers from those it does not.
+
+**The table's search shows only what answers** (LOR-2003). When no name matches what is typed,
+the same reranker reads the 10 entries and pages nearest to it by meaning, and apart from them 5
+rules pages. Entries and pages that score 0.5 or more are shown, and rules pages from 0.4, at most
+three of each, the best first, so that most queries nothing in the world answers show nothing (on a
+campaign of 1,000 entries one in eight still shows a row). Unlike Ask, which reads a dozen passages
+and lets the model say what is missing, a row on this screen is read as the answer. Exact name
+matches are never filtered. The table waits 700 ms for the reranker: without it, when it fails or
+is late, and for a query under 3 characters, the rows are the nearest ones above the cosine floor.
+While a search runs, the rows already shown stay.
 Re-derive these, from a measurement, whenever the embedding model or the corpus
 changes, and re-run the retrieval eval in the same breath.
 

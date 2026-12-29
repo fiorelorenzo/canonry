@@ -343,5 +343,5 @@ A new suite is a file in `src/suites/` exporting `defineSuite({...})`, listed in
 own functions, wrap a judge in `ctx.scoring`, keep smoke to a few cents.
 
 The threshold sweeps (`retrieval-sweep`, `table-search-sweep`, `matching-sweep`,
-`relation-label-sweep`) and the model comparison (`models`, `docs/models.md`) answer other
+`relation-label-sweep`, `search-quiet-sweep`) and the model comparison (`models`, `docs/models.md`) answer other
 questions and stay in `packages/bench/package.json`.
