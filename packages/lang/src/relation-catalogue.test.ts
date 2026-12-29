@@ -15,6 +15,7 @@ import {
 	normalizeRelationLabel,
 	opposesRelationType,
 	RELATION_TYPE_CATALOGUE,
+	wordPredicates,
 	relationTypeMatchCandidates
 } from './relation-catalogue.js';
 import { LOCALES } from './locale.js';
@@ -530,5 +531,21 @@ describe('a phrase that says the opposite of a relation (LOR-69)', () => {
 		expect(opposesRelationType('combatte contro', own)).toBe(true);
 		const other = { key: 'y', label: 'nemico di', inverseLabel: 'nemico di', universeId: 'u' };
 		expect(opposesRelationType('combatte contro', other)).toBe(false);
+	});
+});
+
+describe('wordPredicates', () => {
+	const flag = (label: string) => ({
+		claims: [{ predicate: { key: 'located_in', label } }]
+	});
+
+	it('words a shipped predicate in the reader’s language', () => {
+		expect(wordPredicates(flag('located in'), 'it').claims[0]!.predicate.label).toBe(
+			RELATION_TYPE_CATALOGUE.it.located_in!.label
+		);
+	});
+
+	it('leaves a label of the GM’s own as written', () => {
+		expect(wordPredicates(flag('moored at'), 'it').claims[0]!.predicate.label).toBe('moored at');
 	});
 });

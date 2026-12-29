@@ -530,7 +530,11 @@ async function admitStored(
 	});
 	const refused = (error: string) => ({ ok: false as const, status: 400, error, preview: shown });
 	if (shown.blocked) {
-		const label = PLAYBOOK_LABELS[playbookId];
+		// Every other label is a product's name.
+		const label =
+			playbookId === 'generic'
+				? messages(input.locale).import.upload.confirm.otherFormat
+				: PLAYBOOK_LABELS[playbookId];
 		return refused(
 			shown.blocked === 'no_documents'
 				? t.noDocumentsFound

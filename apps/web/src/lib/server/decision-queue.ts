@@ -2,6 +2,7 @@
  * RD8 (LOR-1595): the one list of what waits. Light rows only: a card is read when the GM opens
  * it, so a long import costs one query to list, whatever its length.
  */
+import { RELATION_TYPE_CATALOGUE, shippedRelationKey, type Locale } from '@canonry/lang';
 import {
 	eq,
 	and,
@@ -159,8 +160,13 @@ function sourceOf(row: WaitingRow): { key: string; category: QueueCategory; sour
 	return { key: 'other', category: 'edit', source: { type: 'other' } };
 }
 
-function titleOf(row: WaitingRow): string | null {
-	if (isRelationTypeProposalKind(row.kind)) return row.patchLabel ?? row.relationLabel;
+function titleOf(row: WaitingRow, locale: Locale): string | null {
+	if (isRelationTypeProposalKind(row.kind)) {
+		const label = row.patchLabel ?? row.relationLabel;
+		// A wider copy of a shipped type is worded as that type is, as its card is.
+		const key = label === null ? null : shippedRelationKey(label);
+		return key === null ? label : RELATION_TYPE_CATALOGUE[locale][key]!.label;
+	}
 	if (row.kind === 'relation') return `${row.targetName ?? '?'} \u2192 ${row.relatedName ?? '?'}`;
 	if (row.kind === 'flag') {
 		return [row.targetName, row.relatedName].filter(Boolean).join(' \u00b7 ') || null;
@@ -240,7 +246,7 @@ async function jobsFor(db: Db, universeId: string, ids: string[]): Promise<Queue
 export async function decisionQueue(
 	db: Db,
 	universeId: string,
-	wanted: { importJobId?: string | null } = {}
+	wanted: { importJobId?: string | null; locale?: Locale } = {}
 ): Promise<QueueData> {
 	const [rows, kinds] = await Promise.all([
 		waitingRows(db, universeId),
@@ -260,7 +266,7 @@ export async function decisionQueue(
 			category,
 			card: cardOf(row),
 			kind: row.kind,
-			title: titleOf(row),
+			title: titleOf(row, wanted.locale ?? 'en'),
 			endsTie: row.endsTie,
 			manySides: row.manySides,
 			entryKind,

@@ -24,7 +24,6 @@
 	import { ProposalFrame } from '#lib/components/ui/proposal-frame/index.ts';
 	import type { EndedLine, Paused, PauseLine } from '#lib/pause.ts';
 	import type { EntityKindKey } from '@canonry/db/schema';
-	import { stripMentionSyntax } from '#lib/markdown.ts';
 
 	let {
 		paused,
@@ -262,7 +261,7 @@
 						{t.entry.pause.ended(line.name, line.value, line.since)}
 					</p>
 					{#if line.quote}
-						<EvidenceQuote quote={stripMentionSyntax(line.quote)}>
+						<EvidenceQuote quote={line.quote}>
 							{t.entry.pause.quoted}
 						</EvidenceQuote>
 					{:else}
@@ -278,7 +277,7 @@
 					data-pause-name={chip.name}
 				>
 					<p class="text-body font-semibold text-ink">{t.entry.pause.newName(chip.name)}</p>
-					<EvidenceQuote quote={stripMentionSyntax(chip.sentence)}>
+					<EvidenceQuote quote={chip.sentence}>
 						{t.entry.review.sentenceMentions(entryName)}
 					</EvidenceQuote>
 					<label class="flex items-center gap-2 text-meta text-muted">
@@ -355,7 +354,7 @@
 								})}
 								{claim.object}
 							</p>
-							<EvidenceQuote quote={stripMentionSyntax(claim.quote)}>
+							<EvidenceQuote quote={claim.quote}>
 								{t.entry.review.sentenceMentions(entryName)}
 							</EvidenceQuote>
 						</div>

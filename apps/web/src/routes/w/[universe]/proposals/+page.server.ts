@@ -39,7 +39,10 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 	const openImportId = asUuid(url.searchParams.get('import'));
 
 	const [queue, draftPrice, unanswered] = await Promise.all([
-		decisionQueue(conn, access.universe.id, { importJobId: openImportId }),
+		decisionQueue(conn, access.universe.id, {
+			importJobId: openImportId,
+			locale: locals.locale
+		}),
 		providerFor(conn, 'premium').then((provider) =>
 			priceShown(conn, locals.user!.id, 'propagate.diff', provider)
 		),

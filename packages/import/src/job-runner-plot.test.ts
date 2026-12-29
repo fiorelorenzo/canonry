@@ -381,9 +381,11 @@ describe('LOR-2085: what gives a plot away is not in the open text of an import'
 		// The page read again opens nothing the GM kept back.
 		await importVault(at, [changed], /secretly/);
 		const [again] = await cards(at.universeId);
-		expect(open(again!.patch.body!)).toBe(
-			'Odile Marrow runs the ferry at the ford. She keeps a dog.'
-		);
+		// The secret stays where it stood, so it parts what was one paragraph.
+		expect(open(again!.patch.body!).split(/\n+/)).toEqual([
+			'Odile Marrow runs the ferry at the ford.',
+			'She keeps a dog.'
+		]);
 		expect(cardPlot(again!.patch)).toEqual([]);
 	});
 

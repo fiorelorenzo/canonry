@@ -465,6 +465,18 @@ export async function recoverImportJobs(
 	});
 }
 
+/** Adds the `n` proposals written for a document after its checkpoint was. */
+export async function addImportJobProposals(
+	db: Pick<Db, 'update'>,
+	jobId: string,
+	n: number
+): Promise<void> {
+	await db
+		.update(importJob)
+		.set({ proposalsEmitted: sql`${importJob.proposalsEmitted} + ${n}` })
+		.where(eq(importJob.id, jobId));
+}
+
 export class ImportLeaseLostError extends Error {
 	constructor(jobId: string) {
 		super(`import job "${jobId}" is no longer this process's to write`);

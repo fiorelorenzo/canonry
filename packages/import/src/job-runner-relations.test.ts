@@ -33,6 +33,7 @@ import {
 	rejectProposal,
 	RelationEndpointNotAcceptedError,
 	RELATION_ENDPOINT_REJECTED,
+	getImportJob,
 	type Db
 } from '@canonry/db';
 import {
@@ -571,7 +572,7 @@ describe('a first import of a page hierarchy: both ends of every relation are ne
 	});
 
 	it('asks one question for a new link told from both ends, and every card can be accepted', async () => {
-		const { proposals, universeId } = await runImport([
+		const { proposals, universeId, jobId } = await runImport([
 			page('doc-1', [
 				{ fromLocalId: 'e1', toLocalId: 'e2', span, label: 'feeds', inverseLabel: 'fed by' }
 			]),
@@ -582,6 +583,8 @@ describe('a first import of a page hierarchy: both ends of every relation are ne
 
 		const questions = proposals.filter((p) => p.kind === 'relation_type_new');
 		expect(questions).toHaveLength(1);
+		// The report counts the question too, as the queue does (LOR-2171).
+		expect((await getImportJob(db, jobId)).proposalsEmitted).toBe(proposals.length);
 		for (const card of proposals.filter((p) => p.kind === 'create')) {
 			await acceptProposal(db, { proposalId: card.id });
 		}

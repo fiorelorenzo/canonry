@@ -18,7 +18,13 @@ import type { EntityAlias } from './aliases.js';
  * than moving its many existing callers.
  */
 export function stripMentionSyntax(text: string): string {
-	return text.replace(/\[\[([^\]\n]+)\]\]/g, '$1');
+	return (
+		text
+			// A source file may write `[[Target|label]]`: the label is what its reader saw.
+			.replace(/\[\[([^\]\n]+)\]\]/g, (_, inner: string) => inner.slice(inner.indexOf('|') + 1))
+			// A quote cut short can end inside a link.
+			.replace(/\[\[(?:[^[\]\n|]*\|)?/g, '')
+	);
 }
 
 /** Every name a text mentions with `[[Name]]`, trimmed, each once. */

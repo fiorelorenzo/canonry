@@ -8,6 +8,7 @@ import {
 	renderSource,
 	type FlagLocale
 } from '@canonry/canon';
+import { wordPredicates } from '@canonry/lang';
 import { z } from 'zod';
 import { requireGm } from '../context.js';
 import { findEntry } from '../queries/entries.js';
@@ -121,7 +122,7 @@ export const openFlags = defineTool({
 			flags: parsed.map((p) => {
 				const base = { id: p.row.id, raisedAt: p.row.createdAt.toISOString() };
 				if (p.kind === 'rules') {
-					const evidence = withLiveNames(p.evidence, names);
+					const evidence = wordPredicates(withLiveNames(p.evidence, names), locale);
 					return {
 						...base,
 						source: 'rules' as const,

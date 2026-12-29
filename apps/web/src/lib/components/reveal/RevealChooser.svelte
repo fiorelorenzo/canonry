@@ -318,7 +318,11 @@
 				{#if offer.sessions.some((session) => session.id === offer.entity.id)}
 					<p class="text-meta text-ink-2">{t.diaryText}</p>
 				{:else if sessionId}
-					<p class="text-meta text-ink-2">{t.diaryName}</p>
+					<p class="text-meta text-ink-2">
+						{offer.sessions.find((session) => session.id === sessionId)?.kept
+							? t.diaryKept
+							: t.diaryName}
+					</p>
 				{/if}
 
 				{#if plot.length > 0}

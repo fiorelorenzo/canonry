@@ -156,7 +156,7 @@
 			markRevealed(payload.entityId);
 			const text = payload.older
 				? t.home.revealedOlder(payload.name)
-				: t.home.markedRevealed(payload.name);
+				: t.home.markedRevealed(payload.name, context?.sessionOnlyYou ?? false);
 			if (live) showToast(text);
 			arrivals = [{ id: message.id, text }, ...arrivals];
 		} else if (message.type === 'session-ended' && live) {
@@ -357,6 +357,7 @@
 				placeName={context.placeName ?? ''}
 				locale={data.locale}
 				canReveal={context.sessionEntityId !== null}
+				sessionKept={context.sessionOnlyYou}
 				revealing={revealing === context.placeEntityId}
 				{npcPending}
 				locationPending={locationCreating}
@@ -465,6 +466,7 @@
 							universeSlug={data.universeSlug}
 							locale={data.locale}
 							canReveal={context.sessionEntityId !== null}
+							sessionKept={context.sessionOnlyYou}
 							{revealing}
 							onReveal={(entityId, confirmed) => fireAction('reveal', { entityId, confirmed })}
 							onNote={noteAbout}

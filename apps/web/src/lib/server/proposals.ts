@@ -15,6 +15,7 @@
 import {
 	aliasTexts,
 	mentionSentences,
+	shippedRelationKey,
 	stripMentionSyntax,
 	unlinkMentions,
 	untaggedAliases
@@ -245,7 +246,7 @@ export interface RelationVocabWaitingRelation {
  * pair rather than half of one. */
 export interface RelationVocabCandidate {
 	kind: 'relation_type_reuse' | 'relation_type_widen' | 'relation_type_new';
-	/** #196: the existing type's key for reuse/widen, null for `relation_type_new` -
+	/** #196: the existing type's key for reuse/widen, null for a `relation_type_new` of its own words -
 	 * there is no row yet, so the model's own proposed words are always what renders,
 	 * exactly as guardrail 1 requires. */
 	key: string | null;
@@ -530,7 +531,8 @@ function relationVocabFor(
 	if (patch.kind === 'relation_type_new') {
 		return {
 			kind: patch.kind,
-			key: null,
+			// A wider copy of a shipped type is worded as that type is.
+			key: shippedRelationKey(patch.label),
 			label: patch.label,
 			inverseLabel: patch.inverseLabel,
 			cardinality: patch.cardinality,

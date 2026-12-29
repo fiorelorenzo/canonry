@@ -293,6 +293,9 @@
 	);
 
 	/** The block a row is the first of, whose label goes above it. */
+	/** Every row of a kept passage is tinted, so where it ends shows: open text may follow it. */
+	const KEPT_ROW = 'bg-panel-2';
+
 	const opensBlock = (at: number) => {
 		const row = candidate.diff.rows[at]!;
 		const previous = candidate.diff.rows[at - 1];
@@ -376,8 +379,9 @@
 				{#if candidate.relationLabel && !candidate.relationVocab}
 					<span>{relationLabel}</span>
 				{/if}
-				<!-- A GM's own predicate shows its reason below, framed as theirs. -->
-				{#if !(writtenByGm && candidate.relationVocab)}
+				<!-- A link type's stored reason is the importer's English: the card says why below, in
+				     the reader's language, and shows a GM's own reason there as theirs. -->
+				{#if !candidate.relationVocab}
 					<span>{candidate.rationale}</span>
 				{/if}
 			</p>
@@ -620,7 +624,7 @@
 				{@const block = opensBlock(i)}
 				{#if block}
 					<p
-						class="mt-2 mb-1.5 pl-3 font-sans text-meta font-semibold text-ink-2"
+						class="mt-2 bg-panel-2 pt-1 pb-1.5 pl-3 font-sans text-meta font-semibold text-ink-2"
 						data-kept={block}
 					>
 						{t.diffCard.keptPassage(block)}
@@ -633,7 +637,7 @@
 					</p>
 				{:else if row.kind === 'kept'}
 					<p
-						class="mb-1.5 border-l-2 border-transparent pl-3"
+						class={['mb-1.5 border-l-2 border-transparent pl-3', row.secret && KEPT_ROW]}
 						class:font-semibold={row.heading}
 						class:text-ink={row.heading}
 					>
@@ -641,7 +645,7 @@
 					</p>
 				{:else}
 					<p
-						class={['mb-1.5 border-l-2 py-0.5 pr-2 pl-3', changeBar]}
+						class={['mb-1.5 border-l-2 py-0.5 pr-2 pl-3', changeBar, row.secret && KEPT_ROW]}
 						class:font-semibold={row.heading}
 					>
 						<!-- Removal and addition are carried by strikethrough and by weight, so the

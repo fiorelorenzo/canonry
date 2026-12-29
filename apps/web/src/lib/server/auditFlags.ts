@@ -19,7 +19,7 @@
  */
 import { and, desc, eq, inArray, or, type Db, type ProposalRow } from '@canonry/db';
 import { entity, proposal } from '@canonry/db/schema';
-import { hiddenSentences } from '@canonry/lang';
+import { hiddenSentences, wordPredicates } from '@canonry/lang';
 import {
 	isRuleFlagEvidence,
 	renderClaimLine,
@@ -200,21 +200,22 @@ export function flagView(flag: OpenFlag, locale: Locale): FlagView {
 	}
 	// LOR-1306: the words are written from what the flag stored (guardrail 7's vocabulary check
 	// holds every template).
+	const evidence = wordPredicates(flag.evidence, locale);
 	const entries = new Map<string, AuditFlagEntityRef>();
 	const note = (id: string) => {
 		const found = flag.entities.get(id);
 		if (found) entries.set(id, found);
 	};
-	note(flag.evidence.subject.id);
-	for (const claim of flag.evidence.claims) {
+	note(evidence.subject.id);
+	for (const claim of evidence.claims) {
 		if (claim.quote) note(claim.quote.entityId);
 		if ('entity' in claim.object) note(claim.object.entity.id);
 	}
 	return {
 		id: flag.proposal.id,
 		source: 'rules',
-		reason: renderFlagReason(flag.evidence, locale),
-		sides: flag.evidence.claims.map((claim) => {
+		reason: renderFlagReason(evidence, locale),
+		sides: evidence.claims.map((claim) => {
 			const entityId = claim.quote?.entityId ?? claim.subject.id;
 			const entry = flag.entities.get(entityId);
 			return {

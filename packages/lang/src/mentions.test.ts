@@ -15,4 +15,13 @@ describe('stripMentionSyntax', () => {
 			'Aldric Vane and The Ashen Ledger'
 		);
 	});
+
+	// LOR-2171: a quote is cut out of the uploaded file, in the file's own link syntax.
+	it('says a labelled link as its label, and drops the brackets of one cut short', () => {
+		expect(stripMentionSyntax('la [[La Bilancia|Bilancia di Madreperla]] viene portata')).toBe(
+			'la Bilancia di Madreperla viene portata'
+		);
+		expect(stripMentionSyntax('La [[Gilda dei …')).toBe('La Gilda dei …');
+		expect(stripMentionSyntax('la [[La Bilancia|Bilancia …')).toBe('la Bilancia …');
+	});
 });
