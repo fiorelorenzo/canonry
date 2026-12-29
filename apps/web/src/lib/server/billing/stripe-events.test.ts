@@ -1,137 +1,44 @@
 import { describe, expect, it } from 'vitest';
-import { MalformedStripeEventError, normalizeStripeEvent } from './stripe-events.js';
+import { MalformedStripeEventError, readStripeEvent } from './stripe-events.js';
 
-function invoicePaidPayload(overrides: {
-	id?: string;
-	created?: number;
-	userId?: string | null;
-	planId?: string | null;
-	periodStart?: number | null;
-	periodEnd?: number | null;
-}) {
-	return {
-		id: overrides.id ?? 'evt_invoice_1',
-		object: 'event',
-		type: 'invoice.paid',
-		created: overrides.created ?? 1_800_000_000,
-		data: {
-			object: {
-				id: 'in_1',
-				subscription_details:
-					overrides.userId === null
-						? null
-						: {
-								metadata: {
-									userId: overrides.userId ?? 'user_123',
-									planId: overrides.planId ?? 'plus'
-								}
-							},
-				lines: {
-					data:
-						overrides.periodStart === null
-							? []
-							: [
-									{
-										period: {
-											start: overrides.periodStart ?? 1_800_000_000,
-											end: overrides.periodEnd ?? 1_802_592_000
-										}
-									}
-								]
-				}
-			}
-		}
-	};
-}
+const event = (type: string, object: Record<string, unknown>) => ({
+	id: 'evt_1',
+	type,
+	data: { object }
+});
 
-function subscriptionDeletedPayload(overrides: { userId?: string | null }) {
-	return {
-		id: 'evt_sub_deleted_1',
-		object: 'event',
-		type: 'customer.subscription.deleted',
-		created: 1_800_000_000,
-		data: {
-			object: {
-				id: 'sub_1',
-				metadata: overrides.userId === null ? {} : { userId: overrides.userId ?? 'user_123' }
-			}
-		}
-	};
-}
-
-describe('normalizeStripeEvent - invoice.paid', () => {
-	it('reads userId/planId from subscription_details.metadata and the period from the first line item', () => {
-		const event = normalizeStripeEvent(
-			invoicePaidPayload({
-				userId: 'user_abc',
-				planId: 'plus',
-				periodStart: 1_800_000_000,
-				periodEnd: 1_802_592_000
-			})
-		);
-
-		expect(event).toEqual({
-			id: 'evt_invoice_1',
+describe('readStripeEvent', () => {
+	it('reads the customer, and the invoice of a payment', () => {
+		expect(readStripeEvent(event('invoice.paid', { id: 'in_1', customer: 'cus_1' }))).toEqual({
 			type: 'invoice.paid',
-			occurredAt: new Date(1_800_000_000 * 1000),
-			userId: 'user_abc',
-			planId: 'plus',
-			periodStart: new Date(1_800_000_000 * 1000),
-			periodEnd: new Date(1_802_592_000 * 1000)
+			customerId: 'cus_1',
+			invoiceId: 'in_1'
 		});
+		expect(
+			readStripeEvent(event('customer.subscription.updated', { id: 'sub_1', customer: 'cus_1' }))
+		).toEqual({ type: 'customer.subscription.updated', customerId: 'cus_1' });
 	});
 
-	it('throws MalformedStripeEventError when subscription_details.metadata is missing', () => {
-		expect(() => normalizeStripeEvent(invoicePaidPayload({ userId: null }))).toThrow(
-			MalformedStripeEventError
-		);
+	it('marks a subscription checkout that was not sold as a managed payment', () => {
+		const session = { customer: 'cus_1', mode: 'subscription' };
+		expect(
+			readStripeEvent(
+				event('checkout.session.completed', { ...session, managed_payments: { enabled: true } })
+			)?.notManaged
+		).toBe(false);
+		expect(readStripeEvent(event('checkout.session.completed', session))?.notManaged).toBe(true);
 	});
 
-	it('throws MalformedStripeEventError when there is no line item to read a period from', () => {
-		expect(() => normalizeStripeEvent(invoicePaidPayload({ periodStart: null }))).toThrow(
-			MalformedStripeEventError
-		);
-	});
-});
-
-describe('normalizeStripeEvent - customer.subscription.deleted', () => {
-	it('reads userId directly off the subscription object', () => {
-		const event = normalizeStripeEvent(subscriptionDeletedPayload({ userId: 'user_xyz' }));
-		expect(event).toEqual({
-			id: 'evt_sub_deleted_1',
-			type: 'customer.subscription.deleted',
-			occurredAt: new Date(1_800_000_000 * 1000),
-			userId: 'user_xyz'
-		});
+	it('is null for what this app does not act on', () => {
+		expect(readStripeEvent(event('payment_intent.succeeded', { customer: 'cus_1' }))).toBeNull();
+		expect(
+			readStripeEvent(event('checkout.session.completed', { customer: 'cus_1', mode: 'payment' }))
+		).toBeNull();
+		expect(readStripeEvent(event('invoice.paid', { id: 'in_1', customer: null }))).toBeNull();
 	});
 
-	it('throws MalformedStripeEventError when metadata.userId is missing', () => {
-		expect(() => normalizeStripeEvent(subscriptionDeletedPayload({ userId: null }))).toThrow(
-			MalformedStripeEventError
-		);
-	});
-});
-
-describe('normalizeStripeEvent - event types this deployment does not act on', () => {
-	it('returns null rather than throwing, for a verified but irrelevant event type', () => {
-		const event = normalizeStripeEvent({
-			id: 'evt_other',
-			object: 'event',
-			type: 'payment_intent.succeeded',
-			created: 1_800_000_000,
-			data: { object: { id: 'pi_1' } }
-		});
-		expect(event).toBeNull();
-	});
-});
-
-describe('normalizeStripeEvent - malformed top level', () => {
-	it('throws on a payload missing id/type/created/data.object entirely', () => {
-		expect(() => normalizeStripeEvent({ not: 'an event' })).toThrow(MalformedStripeEventError);
-	});
-
-	it('throws on a non-object payload', () => {
-		expect(() => normalizeStripeEvent('not even json')).toThrow(MalformedStripeEventError);
-		expect(() => normalizeStripeEvent(null)).toThrow(MalformedStripeEventError);
+	it('throws on a payload that is not an event', () => {
+		expect(() => readStripeEvent({ not: 'an event' })).toThrow(MalformedStripeEventError);
+		expect(() => readStripeEvent(null)).toThrow(MalformedStripeEventError);
 	});
 });

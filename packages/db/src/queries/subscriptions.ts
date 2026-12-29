@@ -1,73 +1,26 @@
 /**
- * SPEC.md §15, issue #91: the subscription side of billing. `billing.ts` owns the
- * balance primitives (recordAndCharge, spendCredits, spendWarmBudget) - every one of
- * them moves a fixed amount. A subscription renewal is a different shape of write: it
- * resets a ceiling for a new period, and it has to survive a payment provider's webhook
- * arriving twice, or arriving out of order, without granting credits twice or letting a
- * stale delivery roll back a newer period. That is what this file is for.
+ * SPEC.md §15, issues #91 and LOR-1974: the subscription side of billing. `billing.ts` owns the
+ * balance primitives (recordAndCharge, spendCredits, spendWarmBudget), each of which moves a
+ * fixed amount. A subscription is two other kinds of write: what Stripe currently says about it,
+ * and the credits a paid invoice grants, which must survive a webhook delivered twice or out of
+ * order without granting twice or rolling back a newer period.
  *
- * No Stripe types or HTTP concerns live here, on purpose - the same driver-boundary rule
- * `AGENTS.md` states for packages/import applies just as much to a payment provider as to
- * a model provider. `SubscriptionWebhookEvent` is a normalized shape apps/web's own
- * provider adapter (`$lib/server/billing/provider.ts`) builds from a real Stripe event
- * after verifying its signature, so this function and its tests never need to know what
- * Stripe's webhook payload looks like, and are runnable with no Stripe account at all.
+ * No Stripe types or HTTP concerns live here, on purpose: apps/web's `$lib/server/billing`
+ * reads Stripe and calls these with plain values, so they run with no Stripe account at all.
  */
 import { and, eq } from 'drizzle-orm';
 import type { Db } from '../client.js';
-import { creditTransaction, userBilling } from '../schema/billing.js';
 import {
-	ensureBilling,
 	FREE_PLAN_SUBSCRIPTION_CREDITS,
 	FREE_PLAN_WARM_BUDGET_CREDITS,
-	toBalance,
-	type Balance
-} from './billing.js';
+	getSubscriptionPlan,
+	upgradeDifference
+} from '../plans.js';
+import { creditTransaction, userBilling } from '../schema/billing.js';
+import { ensureBilling, toBalance, type Balance } from './billing.js';
 
-/** Structural rather than `Db` - see billing.ts's own `Queryable` for why: a transaction
- * handle satisfies this but not the full `Db` type. */
+/** A transaction handle satisfies this but not the full `Db` type. */
 type Queryable = Pick<Db, 'select' | 'insert' | 'update'>;
-
-// SPEC.md §15: "no opaque credits... never the word unlimited" - every plan states a
-// real, finite ceiling in its own copy, not just in the numbers a settings page renders
-// next to it. The prices and the included credits are LOR-1323's (decision B897); the table
-// preparation budgets are their own line. The free plan reuses billing.ts's own constants
-// rather than restating them, so the two can never drift apart.
-export interface SubscriptionPlan {
-	id: string;
-	name: string;
-	priceEurPerMonth: number;
-	subscriptionCreditsPerPeriod: number;
-	warmBudgetCreditsPerPeriod: number;
-}
-
-export const SUBSCRIPTION_PLANS: readonly SubscriptionPlan[] = [
-	{
-		id: 'free',
-		name: 'Free',
-		priceEurPerMonth: 0,
-		subscriptionCreditsPerPeriod: FREE_PLAN_SUBSCRIPTION_CREDITS,
-		warmBudgetCreditsPerPeriod: FREE_PLAN_WARM_BUDGET_CREDITS
-	},
-	{
-		id: 'plus',
-		name: 'Plus',
-		priceEurPerMonth: 9,
-		subscriptionCreditsPerPeriod: 1200,
-		warmBudgetCreditsPerPeriod: 600
-	},
-	{
-		id: 'pro',
-		name: 'Pro',
-		priceEurPerMonth: 19,
-		subscriptionCreditsPerPeriod: 2500,
-		warmBudgetCreditsPerPeriod: 2400
-	}
-] as const;
-
-export function getSubscriptionPlan(id: string): SubscriptionPlan | undefined {
-	return SUBSCRIPTION_PLANS.find((plan) => plan.id === id);
-}
 
 export class UnknownSubscriptionPlanError extends Error {
 	constructor(planId: string) {
@@ -76,46 +29,173 @@ export class UnknownSubscriptionPlanError extends Error {
 	}
 }
 
-/** Normalized webhook events this file understands. apps/web's provider adapter builds
- * one of these from a verified Stripe event before calling applySubscriptionWebhookEvent -
- * every other Stripe event type is accepted and ignored at that boundary, not here. */
-export type SubscriptionWebhookEvent =
-	| {
-			id: string;
-			type: 'invoice.paid';
-			occurredAt: Date;
-			userId: string;
-			planId: string;
-			periodStart: Date;
-			periodEnd: Date;
-	  }
-	| {
-			id: string;
-			type: 'customer.subscription.deleted';
-			occurredAt: Date;
-			userId: string;
-	  };
+/** Whether a subscription in this Stripe status still exists and can still bill. */
+export function isLiveSubscriptionStatus(status: string): boolean {
+	return status !== 'canceled' && status !== 'incomplete_expired';
+}
 
-export interface ApplyWebhookEventResult {
-	/** True only when this call actually moved the balance or changed the plan. */
+export interface SubscriptionState {
+	id: string;
+	status: string;
+	/** The end of the period Stripe is in, or the date it ends when cancelled. */
+	periodEnd: Date | null;
+	cancelAtPeriodEnd: boolean;
+	/** The plan of its price: what the next period is charged at. */
+	planId: string | null;
+}
+
+export interface BillingAccount {
+	userId: string;
+	/** What was paid for. */
+	plan: string;
+	periodStart: Date;
+	periodEnd: Date | null;
+	stripeCustomerId: string | null;
+	subscription: SubscriptionState | null;
+}
+
+export async function getBillingAccount(db: Db, userId: string): Promise<BillingAccount> {
+	await ensureBilling(db, userId);
+	const [row] = await db.select().from(userBilling).where(eq(userBilling.userId, userId));
+	if (!row) throw new Error(`getBillingAccount: no user_billing row for ${userId}`);
+	return {
+		userId,
+		plan: row.plan,
+		periodStart: row.periodStart,
+		periodEnd: row.periodEnd,
+		stripeCustomerId: row.stripeCustomerId,
+		subscription:
+			row.stripeSubscriptionId && row.subscriptionStatus
+				? {
+						id: row.stripeSubscriptionId,
+						status: row.subscriptionStatus,
+						periodEnd: row.subscriptionPeriodEnd,
+						cancelAtPeriodEnd: row.subscriptionCancelAtPeriodEnd,
+						planId: row.subscriptionPlan
+					}
+				: null
+	};
+}
+
+export async function userIdForStripeCustomer(
+	db: Db,
+	customerId: string
+): Promise<string | undefined> {
+	const [row] = await db
+		.select({ userId: userBilling.userId })
+		.from(userBilling)
+		.where(eq(userBilling.stripeCustomerId, customerId));
+	return row?.userId;
+}
+
+export async function setStripeCustomerId(
+	db: Db,
+	userId: string,
+	customerId: string | null
+): Promise<void> {
+	await ensureBilling(db, userId);
+	await db
+		.update(userBilling)
+		.set({ stripeCustomerId: customerId, updatedAt: new Date() })
+		.where(eq(userBilling.userId, userId));
+}
+
+async function lockRow(tx: Queryable, userId: string): Promise<typeof userBilling.$inferSelect> {
+	const [row] = await tx
+		.select()
+		.from(userBilling)
+		.where(eq(userBilling.userId, userId))
+		.for('update')
+		.limit(1);
+	if (!row) throw new Error(`subscription write: no user_billing row for ${userId}`);
+	return row;
+}
+
+/** Writes what Stripe says about the account's subscription; null when it has no live one.
+ * A subscription that is gone returns the account to Free: what was left of its paid credits
+ * expires and Free's own take their place (decision B1052). Writing the same state twice changes
+ * nothing. */
+export async function setSubscriptionState(
+	db: Db,
+	userId: string,
+	state: SubscriptionState | null
+): Promise<void> {
+	await ensureBilling(db, userId);
+	await db.transaction(async (tx) => {
+		const row = await lockRow(tx, userId);
+		const gone = row.stripeSubscriptionId !== null && state?.id !== row.stripeSubscriptionId;
+		const toFree = row.plan !== 'free' && gone;
+		const now = new Date();
+		await tx
+			.update(userBilling)
+			.set({
+				stripeSubscriptionId: state?.id ?? null,
+				subscriptionStatus: state?.status ?? null,
+				subscriptionPeriodEnd: state?.periodEnd ?? null,
+				subscriptionCancelAtPeriodEnd: state?.cancelAtPeriodEnd ?? false,
+				subscriptionPlan: state?.planId ?? null,
+				...(toFree
+					? {
+							plan: 'free',
+							periodEnd: null,
+							subscriptionCredits: FREE_PLAN_SUBSCRIPTION_CREDITS,
+							subscriptionCeiling: null,
+							warmBudgetCredits: FREE_PLAN_WARM_BUDGET_CREDITS,
+							warmBudgetSpent: 0,
+							linesResetAt: now
+						}
+					: {}),
+				updatedAt: now
+			})
+			.where(eq(userBilling.userId, userId));
+		if (!toFree) return;
+
+		const expiring = Math.max(row.subscriptionCredits, 0);
+		const rows: (typeof creditTransaction.$inferInsert)[] = [];
+		if (expiring > 0) {
+			rows.push({
+				userId,
+				kind: 'expiry',
+				credits: -expiring,
+				operation: 'subscription.end',
+				note: 'unspent credits of the paid plan expired when it ended'
+			});
+		}
+		rows.push({
+			userId,
+			kind: 'grant',
+			credits: FREE_PLAN_SUBSCRIPTION_CREDITS,
+			operation: 'subscription.end',
+			note: 'back on the Free plan'
+		});
+		await tx.insert(creditTransaction).values(rows);
+	});
+}
+
+export interface PaidInvoice {
+	userId: string;
+	/** The idempotency key: one invoice grants once, however often it is reported. */
+	invoiceId: string;
+	/** The plan the invoice paid for. */
+	planId: string;
+	/** The billing period it belongs to. */
+	periodStart: Date;
+	periodEnd: Date;
+	/** Set for the invoice of a change in the middle of a period: the plan left, and the share
+	 * of the period the new one was paid for. */
+	upgrade?: { fromPlanId: string; fraction: number };
+}
+
+export interface GrantResult {
+	/** True only when this call moved the balance. */
 	applied: boolean;
-	/** True when this exact event id was already applied - a provider retry, replayed on
-	 * purpose or by accident, changes nothing the second time (SPEC.md §15's margin
-	 * question still gets a row - see the note this writes - but the balance does not
-	 * move twice). */
+	/** This invoice was already applied. */
 	alreadyProcessed: boolean;
-	/** True when this event's own id is new but the period it describes is older than one
-	 * already applied - two webhook deliveries that arrived out of order. The event is
-	 * still recorded under its own id (so a later replay of *this* id is caught by
-	 * alreadyProcessed too) but the balance is left exactly as the newer period set it. */
+	/** The invoice is for a period older than the one on record. */
 	stale: boolean;
 	balance: Balance;
 }
 
-/** Mirrors billing.ts's own `hasSpentIdempotencyKey`, scoped to 'grant' instead of
- * 'spend' - a subscription renewal and an interactive spend never share an idempotency
- * namespace even if a caller reused the same string by accident, because the unique
- * index this checks against is itself scoped by (kind, idempotency_key). */
 async function hasGrantedIdempotencyKey(tx: Queryable, idempotencyKey: string): Promise<boolean> {
 	const existing = await tx
 		.select()
@@ -127,147 +207,111 @@ async function hasGrantedIdempotencyKey(tx: Queryable, idempotencyKey: string): 
 	return existing.length > 0;
 }
 
-async function applyInvoicePaid(
-	db: Db,
-	event: Extract<SubscriptionWebhookEvent, { type: 'invoice.paid' }>
-): Promise<ApplyWebhookEventResult> {
-	const plan = getSubscriptionPlan(event.planId);
-	if (!plan) throw new UnknownSubscriptionPlanError(event.planId);
-
-	// Guarantees a row exists before the transaction below locks it - ensureBilling is
-	// itself idempotent, so calling it ahead of a transaction that might turn out to be a
-	// pure replay costs one extra read on the common path, never a wrong result.
-	await ensureBilling(db, event.userId);
+/**
+ * The credits of a paid invoice. A new period starts the plan's allowance over, the leftover
+ * of the old one expiring (SPEC.md §15). An upgrade inside a period adds the difference for the
+ * share of the period that is left, whether or not the period's own invoice has arrived yet.
+ * Either way the invoice is recorded under its own id, with nothing when it grants nothing, so
+ * a redelivery is recognised.
+ */
+export async function grantPaidInvoice(db: Db, invoice: PaidInvoice): Promise<GrantResult> {
+	const plan = getSubscriptionPlan(invoice.planId);
+	if (!plan) throw new UnknownSubscriptionPlanError(invoice.planId);
+	const from = invoice.upgrade && getSubscriptionPlan(invoice.upgrade.fromPlanId);
+	if (invoice.upgrade && !from) throw new UnknownSubscriptionPlanError(invoice.upgrade.fromPlanId);
+	await ensureBilling(db, invoice.userId);
 
 	return db.transaction(async (tx) => {
-		if (await hasGrantedIdempotencyKey(tx, event.id)) {
-			const [row] = await tx
-				.select()
-				.from(userBilling)
-				.where(eq(userBilling.userId, event.userId))
-				.limit(1);
-			if (!row) throw new Error('applySubscriptionWebhookEvent: missing user_billing row');
+		const row = await lockRow(tx, invoice.userId);
+		// Under the lock, so of two deliveries at once the second sees the first.
+		if (await hasGrantedIdempotencyKey(tx, invoice.invoiceId)) {
 			return { applied: false, alreadyProcessed: true, stale: false, balance: toBalance(row) };
 		}
 
-		const [locked] = await tx
-			.select()
-			.from(userBilling)
-			.where(eq(userBilling.userId, event.userId))
-			.for('update')
-			.limit(1);
-		if (!locked) throw new Error('applySubscriptionWebhookEvent: missing user_billing row');
-
-		// Out-of-order guard: a period no newer than the one already on record is a stale
-		// delivery (a retry queue, a webhook relay, two deliveries racing a network hiccup,
-		// or a second event id for a period already granted) rather than a legitimate
-		// renewal - `<=` rather than `<` so two different event ids describing the exact
-		// same period never grant twice either. Skipped entirely while the account is still
-		// on 'free': ensureBilling stamps a brand new row's periodStart with "now" (account
-		// creation time), which is not a real billing period to protect - the very first
-		// invoice.paid a user ever gets always applies. Still recorded under its own event
-		// id, so a second delivery of *this exact* stale event is caught by
-		// alreadyProcessed above on its next replay rather than re-evaluated every time.
-		if (locked.plan !== 'free' && event.periodStart.getTime() <= locked.periodStart.getTime()) {
-			await tx.insert(creditTransaction).values({
-				userId: event.userId,
-				universeId: null,
-				kind: 'grant',
-				credits: 0,
-				operation: 'subscription.renew',
-				idempotencyKey: event.id,
-				note:
-					`out-of-order invoice.paid for the period starting ${event.periodStart.toISOString()}, ` +
-					`ignored because a period starting ${locked.periodStart.toISOString()} is already applied`
-			});
-			return { applied: false, alreadyProcessed: false, stale: true, balance: toBalance(locked) };
-		}
-
-		// SPEC.md §15 / docs/ux F2: "the subscription's monthly allowance is spent first
-		// and expires with the period." Unspent subscription credits from the period being
-		// replaced do not roll over - they expire in the same transaction the new period's
-		// credits are granted in, so `sum(credit_transaction.credits)` for this user always
-		// still equals the balance the row ends up holding (creditTransaction's own "the
-		// balance is the sum" comment in billing.ts's schema file).
-		const expiring = Math.max(locked.subscriptionCredits, 0);
-
-		const [updated] = await tx
-			.update(userBilling)
-			.set({
-				plan: plan.id,
-				periodStart: event.periodStart,
-				periodEnd: event.periodEnd,
-				subscriptionCredits: plan.subscriptionCreditsPerPeriod,
-				warmBudgetCredits: plan.warmBudgetCreditsPerPeriod,
-				warmBudgetSpent: 0,
-				linesResetAt: new Date(),
-				updatedAt: new Date()
-			})
-			.where(eq(userBilling.userId, event.userId))
-			.returning();
-		if (!updated) {
-			throw new Error('applySubscriptionWebhookEvent: user_billing update returned no row');
-		}
-
+		// A free account holds no paid period, whatever dates its row carries.
+		const held = row.plan !== 'free' && row.periodEnd ? row.periodEnd.getTime() : null;
+		const base = {
+			userId: invoice.userId,
+			kind: 'grant' as const,
+			operation: 'subscription.renew'
+		};
+		const stale = held !== null && invoice.periodEnd.getTime() < held;
 		const rows: (typeof creditTransaction.$inferInsert)[] = [];
-		if (expiring > 0) {
+		const next = {
+			plan: row.plan,
+			periodStart: row.periodStart,
+			periodEnd: row.periodEnd,
+			subscriptionCredits: row.subscriptionCredits,
+			subscriptionCeiling: row.subscriptionCeiling,
+			warmBudgetCredits: row.warmBudgetCredits,
+			warmBudgetSpent: row.warmBudgetSpent
+		};
+
+		if (!stale) {
+			if (held === null || invoice.periodEnd.getTime() > held) {
+				const starting = from ?? plan;
+				const expiring = Math.max(row.subscriptionCredits, 0);
+				if (expiring > 0) {
+					rows.push({
+						...base,
+						kind: 'expiry',
+						credits: -expiring,
+						note: 'unspent credits expired when the new period started'
+					});
+				}
+				next.plan = starting.id;
+				next.periodStart = invoice.periodStart;
+				next.periodEnd = invoice.periodEnd;
+				next.subscriptionCredits = starting.subscriptionCreditsPerPeriod;
+				next.subscriptionCeiling = null;
+				next.warmBudgetCredits = starting.warmBudgetCreditsPerPeriod;
+				next.warmBudgetSpent = 0;
+				rows.push({
+					...base,
+					credits: starting.subscriptionCreditsPerPeriod,
+					note: `${starting.name} plan for the period starting ${invoice.periodStart.toISOString()}`
+				});
+			}
+			const current = getSubscriptionPlan(next.plan) ?? from;
+			if (invoice.upgrade && current && plan.priceEurPerMonth > current.priceEurPerMonth) {
+				const added = upgradeDifference(current, plan, invoice.upgrade.fraction);
+				next.plan = plan.id;
+				next.subscriptionCredits += added.credits;
+				next.subscriptionCeiling =
+					(next.subscriptionCeiling ?? current.subscriptionCreditsPerPeriod) + added.credits;
+				next.warmBudgetCredits += added.tablePrep;
+				rows.push({
+					...base,
+					credits: added.credits,
+					note: `upgrade from ${current.name} to ${plan.name} for the rest of the period`
+				});
+			}
+		}
+
+		const last = rows.at(-1);
+		if (last?.kind === 'grant') last.idempotencyKey = invoice.invoiceId;
+		else {
 			rows.push({
-				userId: event.userId,
-				universeId: null,
-				kind: 'expiry',
-				credits: -expiring,
-				operation: 'subscription.renew',
-				note: `unspent credits from the period ending ${locked.periodEnd?.toISOString() ?? 'unset'} expired at renewal`
+				...base,
+				credits: 0,
+				idempotencyKey: invoice.invoiceId,
+				note: stale
+					? `invoice for the period starting ${invoice.periodStart.toISOString()}, ignored because a newer one is applied`
+					: 'invoice for a period already granted'
 			});
 		}
-		rows.push({
-			userId: event.userId,
-			universeId: null,
-			kind: 'grant',
-			credits: plan.subscriptionCreditsPerPeriod,
-			operation: 'subscription.renew',
-			idempotencyKey: event.id,
-			note: `${plan.name} plan renewed for the period starting ${event.periodStart.toISOString()}`
-		});
 		await tx.insert(creditTransaction).values(rows);
 
-		return { applied: true, alreadyProcessed: false, stale: false, balance: toBalance(updated) };
+		const applied = rows.some((entry) => entry.credits !== 0);
+		if (!applied) {
+			return { applied, alreadyProcessed: false, stale, balance: toBalance(row) };
+		}
+		const [updated] = await tx
+			.update(userBilling)
+			.set({ ...next, linesResetAt: new Date(), updatedAt: new Date() })
+			.where(eq(userBilling.userId, invoice.userId))
+			.returning();
+		if (!updated) throw new Error('grantPaidInvoice: user_billing update returned no row');
+		return { applied, alreadyProcessed: false, stale, balance: toBalance(updated) };
 	});
-}
-
-/** No credits move on a cancellation - whatever was already granted stays spendable until
- * the month turns, when the free plan's own credits replace it (billing.ts). Naturally
- * idempotent (setting the same plan twice is a no-op) so this needs no idempotency key of its
- * own, unlike the grant path above. */
-async function applySubscriptionDeleted(
-	db: Db,
-	event: Extract<SubscriptionWebhookEvent, { type: 'customer.subscription.deleted' }>
-): Promise<ApplyWebhookEventResult> {
-	await ensureBilling(db, event.userId);
-	const [updated] = await db
-		.update(userBilling)
-		.set({ plan: 'free', linesResetAt: new Date(), updatedAt: new Date() })
-		.where(eq(userBilling.userId, event.userId))
-		.returning();
-	if (!updated)
-		throw new Error('applySubscriptionWebhookEvent: user_billing update returned no row');
-	return { applied: true, alreadyProcessed: false, stale: false, balance: toBalance(updated) };
-}
-
-/** The webhook handler's write side (issue #91's acceptance criteria: "grants credits
- * idempotently on credit_transaction's idempotency key... replayed and out-of-order
- * events"). apps/web's webhook route verifies the provider's signature and normalizes
- * the raw event into `SubscriptionWebhookEvent` before calling this - everything below
- * this line is provider-agnostic and runs against a fake provider's events in tests just
- * as well as a real Stripe one. */
-export async function applySubscriptionWebhookEvent(
-	db: Db,
-	event: SubscriptionWebhookEvent
-): Promise<ApplyWebhookEventResult> {
-	switch (event.type) {
-		case 'invoice.paid':
-			return applyInvoicePaid(db, event);
-		case 'customer.subscription.deleted':
-			return applySubscriptionDeleted(db, event);
-	}
 }

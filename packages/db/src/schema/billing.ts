@@ -37,6 +37,13 @@ export const userBilling = pgTable('user_billing', {
 	purchasedCredits: numeric('purchased_credits', { precision: 12, scale: 4, mode: 'number' })
 		.notNull()
 		.default(0),
+	/** LOR-1974: what this period's included credits started from when that is not the plan's
+	 * own figure, which an upgrade in the middle of a period makes it. Null otherwise. */
+	subscriptionCeiling: numeric('subscription_ceiling', {
+		precision: 12,
+		scale: 4,
+		mode: 'number'
+	}),
 	// The warm cache draws on its own budget (SPEC.md §8.1, §15), because it spends when
 	// nobody is watching and an invisible spend is how a quota loses its meaning.
 	warmBudgetCredits: numeric('warm_budget_credits', { precision: 12, scale: 4, mode: 'number' })
@@ -65,6 +72,20 @@ export const userBilling = pgTable('user_billing', {
 	periodStart: timestamp('period_start', { withTimezone: true }).notNull().defaultNow(),
 	periodEnd: timestamp('period_end', { withTimezone: true }),
 	plan: text('plan').notNull().default('free'),
+	/** LOR-1974: the account's Stripe customer, made before its first checkout and kept. */
+	stripeCustomerId: text('stripe_customer_id').unique(),
+	/** The one live subscription, as Stripe last described it; all empty when there is none.
+	 * `plan` above is what was paid for, which only a paid invoice or the end changes. */
+	stripeSubscriptionId: text('stripe_subscription_id'),
+	subscriptionStatus: text('subscription_status'),
+	/** The end of the period Stripe is in, or the date the subscription ends when cancelled. */
+	subscriptionPeriodEnd: timestamp('subscription_period_end', { withTimezone: true }),
+	subscriptionCancelAtPeriodEnd: boolean('subscription_cancel_at_period_end')
+		.notNull()
+		.default(false),
+	/** The plan of the subscription's price, which is what renews: below `plan` while a
+	 * downgrade waits for the end of the period. */
+	subscriptionPlan: text('subscription_plan'),
 	updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow()
 });
 

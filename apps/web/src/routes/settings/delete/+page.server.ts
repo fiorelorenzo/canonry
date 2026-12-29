@@ -8,7 +8,12 @@
  */
 import { fail } from '@sveltejs/kit';
 import { APIError } from 'better-auth/api';
-import { accountDeletionImpact, type AccountDeletionImpact } from '@canonry/db';
+import {
+	accountDeletionImpact,
+	getBillingAccount,
+	isLiveSubscriptionStatus,
+	type AccountDeletionImpact
+} from '@canonry/db';
 import { messages } from '#lib/i18n/index.ts';
 import { auth } from '#lib/server/auth.ts';
 import { mayAttempt } from '#lib/server/attempt-limits.ts';
@@ -26,11 +31,19 @@ const NOTHING_TO_DESTROY: AccountDeletionImpact = {
 	images: 0
 };
 
-export const load: PageServerLoad = async ({ locals }) => ({
-	deletionImpact: locals.user
-		? await accountDeletionImpact(db(), locals.user.id)
-		: NOTHING_TO_DESTROY
-});
+export const load: PageServerLoad = async ({ locals, url }) => {
+	const subscription = locals.user
+		? (await getBillingAccount(db(), locals.user.id)).subscription
+		: null;
+	return {
+		deletionImpact: locals.user
+			? await accountDeletionImpact(db(), locals.user.id)
+			: NOTHING_TO_DESTROY,
+		subscribed: subscription !== null && isLiveSubscriptionStatus(subscription.status),
+		/** Back from a confirmation link that could not cancel the subscription (`auth.ts`). */
+		billingFailed: url.searchParams.get('billing') === 'failed'
+	};
+};
 
 export const actions: Actions = {
 	requestDeletion: async (event) => {

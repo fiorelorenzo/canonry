@@ -1,92 +1,598 @@
 /**
- * Server-side glue for /settings/billing (#91): plan lookup, checkout initiation through
- * the PaymentProvider seam, and the webhook's DB write path. Mirrors keys.ts's role for
- * /settings/keys - the route files stay thin SvelteKit load/actions shapes.
+ * Selling Plus and Pro (issues #91, LOR-1974): checkout, a change of plan, cancelling, the
+ * webhook and the end of an account. Stripe is the merchant of record (Managed Payments), a
+ * subscription is only ever created in its Checkout, and this app keeps one per account.
+ *
+ * Every path ends in the same `#sync`, which reads the customer's subscriptions back from
+ * Stripe and writes what it finds, so deliveries that repeat, cross or arrive late change
+ * nothing. Credits move only for a paid invoice, once each (`grantPaidInvoice`).
+ *
+ * A subscription that ends takes its unpaid invoices with it (voided), and one Stripe gave up
+ * collecting (`unpaid`) is ended here: nothing is left that could be paid and give nothing.
  */
-import { env } from '#lib/server/runtime-env.ts';
 import {
-	applySubscriptionWebhookEvent,
 	getBalance,
+	getBillingAccount,
 	getSubscriptionPlan,
+	grantPaidInvoice,
+	isLiveSubscriptionStatus,
+	setStripeCustomerId,
+	setSubscriptionState,
 	SUBSCRIPTION_PLANS,
-	type ApplyWebhookEventResult,
+	userIdForStripeCustomer,
 	type Balance,
+	type Db,
+	type PaidInvoice,
 	type SubscriptionPlan
 } from '@canonry/db';
+import { env } from '#lib/server/runtime-env.ts';
 import { db } from '../db.js';
 import {
-	readStripeCredentials,
-	StripeProvider,
-	type CheckoutSession,
-	type PaymentProvider
-} from './provider.js';
+	StripeClient,
+	StripeRequestError,
+	type StripeInvoice,
+	type StripeInvoiceLine,
+	type StripeList,
+	type StripePrice,
+	type StripeSubscription
+} from './stripe.js';
+import { readStripeEvent } from './stripe-events.js';
+import { verifyStripeSignature } from './stripe-signature.js';
 
-export { SUBSCRIPTION_PLANS, type Balance, type SubscriptionPlan };
+export class MissingStripeEnvError extends Error {
+	constructor(varName: string) {
+		super(
+			`missing required env var ${varName}: this deployment has no Stripe account configured, ` +
+				'so it sells nothing'
+		);
+		this.name = 'MissingStripeEnvError';
+	}
+}
+
+/** Whether this deployment can take a payment at all: without both values no page offers one. */
+export function paymentsConfigured(env: NodeJS.ProcessEnv): boolean {
+	return Boolean(env.STRIPE_SECRET_KEY && env.STRIPE_WEBHOOK_SECRET);
+}
+
+export type BillingProblem =
+	/** A second checkout for an account that has a subscription. */
+	| 'already_subscribed'
+	| 'no_subscription'
+	/** A change of plan while the account's payment is failing or not yet confirmed. */
+	| 'payment_problem'
+	/** A change of plan before the running period's own invoice is paid. */
+	| 'period_unpaid'
+	/** A change of plan while the subscription is set to end. */
+	| 'cancelling';
+
+export class BillingError extends Error {
+	readonly problem: BillingProblem;
+
+	constructor(problem: BillingProblem) {
+		super(`billing refused: ${problem}`);
+		this.name = 'BillingError';
+		this.problem = problem;
+	}
+}
+
+/** Stripe does not know a customer this database holds a subscription for: the key is from
+ * another account, or the other mode. Nothing is written on that answer. */
+export class StripeAccountMismatchError extends StripeRequestError {
+	constructor(customerId: string) {
+		super(
+			404,
+			'resource_missing',
+			`customer ${customerId} has a subscription on record and this Stripe key does not know it: check STRIPE_SECRET_KEY`
+		);
+		this.name = 'StripeAccountMismatchError';
+	}
+}
+
+export type ChangeResult =
+	| { kind: 'changed' }
+	/** The upgrade waits for its payment; `url` is where Stripe takes it. */
+	| { kind: 'payment_pending'; url: string | null };
+
+/** One account's billing work at a time, so a double press cannot open two checkouts and two
+ * deliveries cannot write over each other with what each read. The web app is one process. */
+const queues = new Map<string, Promise<unknown>>();
+
+function serialized<T>(userId: string, run: () => Promise<T>): Promise<T> {
+	const next = (queues.get(userId) ?? Promise.resolve()).then(run, run);
+	queues.set(userId, next);
+	const forget = () => {
+		if (queues.get(userId) === next) queues.delete(userId);
+	};
+	next.then(forget, forget);
+	return next;
+}
+
+function isMissing(err: unknown): boolean {
+	return err instanceof StripeRequestError && err.code === 'resource_missing';
+}
+
+/** A plan's price is found by its lookup key; one whose key moved on to a newer price still
+ * names its plan in its metadata. */
+function planOfPrice(price: StripePrice): SubscriptionPlan | undefined {
+	return (
+		SUBSCRIPTION_PLANS.find((plan) => plan.lookupKey && plan.lookupKey === price.lookup_key) ??
+		getSubscriptionPlan(price.metadata.plan ?? '')
+	);
+}
+
+function isProration(line: StripeInvoiceLine): boolean {
+	return Boolean(
+		line.parent?.subscription_item_details?.proration ??
+		line.parent?.invoice_item_details?.proration
+	);
+}
+
+export class Billing {
+	readonly #stripe: StripeClient;
+	readonly #webhookSecret: string;
+	readonly #db: Db;
+	/** A price never changes plan. */
+	readonly #planOfPriceId = new Map<string, string>();
+	#portalConfiguration: string | undefined;
+
+	constructor(credentials: { secretKey: string; webhookSecret: string }, db: Db, apiBase?: string) {
+		this.#stripe = new StripeClient(credentials.secretKey, apiBase);
+		this.#webhookSecret = credentials.webhookSecret;
+		this.#db = db;
+		// Said once, so a stack with another account's key or the other mode's shows it.
+		const mode = /^[a-z]+_live_/.test(credentials.secretKey) ? 'live' : 'test';
+		this.#stripe.get<{ id: string }>('/v1/account').then(
+			(account) => console.log(`billing: Stripe account ${account.id}, ${mode} mode`),
+			(err) => console.error('billing: the Stripe key could not be checked:', err)
+		);
+	}
+
+	/** The Checkout page for a plan. Refused for an account that already has a subscription:
+	 * changing plan changes that one. */
+	startCheckout(input: {
+		userId: string;
+		email: string;
+		planId: string;
+		origin: string;
+	}): Promise<string> {
+		const plan = this.#paidPlan(input.planId);
+		return serialized(input.userId, async () => {
+			const customer = await this.#customer(input.userId, input.email);
+			// Open pages expired first, subscriptions listed after: nothing open can complete in
+			// between, so a second one cannot be bought (decision B1053).
+			const open = await this.#stripe.get<StripeList<{ id: string }>>('/v1/checkout/sessions', {
+				customer,
+				status: 'open',
+				limit: 100
+			});
+			for (const session of open.data) {
+				await this.#stripe.post(`/v1/checkout/sessions/${session.id}/expire`);
+			}
+			if (await this.#sync(input.userId)) throw new BillingError('already_subscribed');
+
+			const session = await this.#stripe.post<{
+				url: string;
+				managed_payments?: { enabled: boolean };
+			}>('/v1/checkout/sessions', {
+				mode: 'subscription',
+				customer,
+				client_reference_id: input.userId,
+				line_items: [{ price: await this.#priceId(plan), quantity: 1 }],
+				managed_payments: { enabled: true },
+				subscription_data: { metadata: { userId: input.userId } },
+				success_url: `${input.origin}/settings/billing?checkout=success`,
+				cancel_url: `${input.origin}/settings/billing?checkout=cancelled`
+			});
+			return session.url;
+		});
+	}
+
+	/**
+	 * Moves the one subscription to another paid plan (decision B1050). Upwards it charges the
+	 * difference for the rest of the period at once and applies only if that is paid; downwards,
+	 * or back to the plan already paid for, nothing is charged and the new price starts with the
+	 * next period.
+	 */
+	changePlan(userId: string, planId: string): Promise<ChangeResult> {
+		const target = this.#paidPlan(planId);
+		return serialized(userId, async () => {
+			const live = await this.#live(userId);
+			if (live.status !== 'active' && live.status !== 'trialing') {
+				throw new BillingError('payment_problem');
+			}
+			if (live.cancel_at_period_end || live.cancel_at) throw new BillingError('cancelling');
+			const account = await getBillingAccount(this.#db, userId);
+			const item = live.items.data[0]!;
+			// Right after a renewal the subscription is `active` while the new period's invoice is
+			// still a draft: an upgrade then would grant credits for a period nobody has paid.
+			if (account.periodEnd?.getTime() !== item.current_period_end * 1000) {
+				throw new BillingError('period_unpaid');
+			}
+			const paid = getSubscriptionPlan(account.plan);
+			if (!paid || paid.id === 'free') throw new BillingError('period_unpaid');
+			if (planOfPrice(item.price)?.id === target.id) return { kind: 'changed' };
+
+			const upgrade = target.priceEurPerMonth > paid.priceEurPerMonth;
+			const updated = await this.#stripe.post<StripeSubscription>(`/v1/subscriptions/${live.id}`, {
+				items: [{ id: item.id, price: await this.#priceId(target) }],
+				...(upgrade
+					? {
+							proration_behavior: 'always_invoice',
+							payment_behavior: 'pending_if_incomplete',
+							expand: ['latest_invoice']
+						}
+					: { proration_behavior: 'none' })
+			});
+			if (updated.pending_update) {
+				const invoice = updated.latest_invoice;
+				return {
+					kind: 'payment_pending',
+					url: typeof invoice === 'object' ? (invoice?.hosted_invoice_url ?? null) : null
+				};
+			}
+			await this.#sync(userId);
+			return { kind: 'changed' };
+		});
+	}
+
+	/** Ends the subscription at the end of the period. One whose payment is failing has no paid
+	 * period to see out, and ends at once (decision B1051). */
+	cancel(userId: string): Promise<void> {
+		return serialized(userId, async () => {
+			const live = await this.#live(userId);
+			if (live.status !== 'active' && live.status !== 'trialing') {
+				await this.#stripe.delete(`/v1/subscriptions/${live.id}`);
+			} else if (!live.cancel_at_period_end && !live.cancel_at) {
+				await this.#stripe.post(`/v1/subscriptions/${live.id}`, { cancel_at_period_end: true });
+			}
+			await this.#sync(userId);
+		});
+	}
+
+	/** Takes back a cancellation that has not happened yet. */
+	resume(userId: string): Promise<void> {
+		return serialized(userId, async () => {
+			const live = await this.#live(userId);
+			if (live.cancel_at_period_end) {
+				await this.#stripe.post(`/v1/subscriptions/${live.id}`, { cancel_at_period_end: false });
+			} else if (live.cancel_at) {
+				// A date set from Stripe's side (its dashboard, or Link's own site).
+				await this.#stripe.post(`/v1/subscriptions/${live.id}`, { cancel_at: '' });
+			}
+			await this.#sync(userId);
+		});
+	}
+
+	/** Stripe's own page for the card and the invoices. */
+	async portalUrl(userId: string, returnUrl: string): Promise<string> {
+		const { stripeCustomerId } = await getBillingAccount(this.#db, userId);
+		if (!stripeCustomerId) throw new BillingError('no_subscription');
+		if (!this.#portalConfiguration) {
+			const list = await this.#stripe.get<
+				StripeList<{ id: string; metadata: Record<string, string> }>
+			>('/v1/billing_portal/configurations', { limit: 100, active: true });
+			this.#portalConfiguration = list.data.find((entry) => entry.metadata.app === 'canonry')?.id;
+		}
+		const session = await this.#stripe.post<{ url: string }>('/v1/billing_portal/sessions', {
+			customer: stripeCustomerId,
+			return_url: returnUrl,
+			configuration: this.#portalConfiguration
+		});
+		return session.url;
+	}
+
+	/** Reads the account's subscription back from Stripe now, without waiting for a webhook. */
+	async refresh(userId: string): Promise<void> {
+		await serialized(userId, () => this.#sync(userId));
+	}
+
+	/** Cancels whatever could still bill, at once, before the account is deleted. Throws when
+	 * Stripe does not confirm it, and then the account is not deleted (decision B1054). */
+	closeForDeletion(userId: string): Promise<void> {
+		return serialized(userId, async () => {
+			const account = await getBillingAccount(this.#db, userId);
+			const customer = account.stripeCustomerId;
+			if (!customer) return;
+			// Listed first: it is what tells a customer Stripe deleted (nothing left to do) from a
+			// key that cannot see one that may be billing (refused).
+			const subscriptions = await this.#subscriptions(customer, account.subscription !== null);
+			if (!subscriptions) return;
+			try {
+				const open = await this.#stripe.get<StripeList<{ id: string }>>('/v1/checkout/sessions', {
+					customer,
+					status: 'open',
+					limit: 100
+				});
+				for (const session of open.data) {
+					await this.#stripe.post(`/v1/checkout/sessions/${session.id}/expire`);
+				}
+			} catch (err) {
+				// Only with nothing on record: a customer id this key never had.
+				if (isMissing(err)) return;
+				throw err;
+			}
+			// Again, after the pages that could still have been paid are closed.
+			for (const subscription of (await this.#subscriptions(customer, false)) ?? []) {
+				if (!isLiveSubscriptionStatus(subscription.status)) continue;
+				await this.#stripe.delete(`/v1/subscriptions/${subscription.id}`);
+			}
+			await this.#voidOpenInvoices(customer);
+		});
+	}
+
+	/** The webhook route's work. Throws InvalidWebhookSignatureError or
+	 * MalformedStripeEventError before anything is read or written. */
+	async receiveWebhook(rawBody: string, signature: string | null): Promise<{ handled: boolean }> {
+		verifyStripeSignature(rawBody, signature, this.#webhookSecret);
+		const event = readStripeEvent(JSON.parse(rawBody));
+		if (!event) return { handled: false };
+		if (event.notManaged) {
+			// Stripe does not refuse a sale that is not eligible: we are then its seller, and owe
+			// its tax.
+			console.error(
+				`billing: the checkout of Stripe customer ${event.customerId} was NOT a managed payment`
+			);
+		}
+		// A customer this database does not know: a deleted account, or another deployment that
+		// shares the Stripe account.
+		const userId = await userIdForStripeCustomer(this.#db, event.customerId);
+		if (!userId) return { handled: false };
+		await serialized(userId, () => this.#sync(userId, event.invoiceId));
+		return { handled: true };
+	}
+
+	#paidPlan(planId: string): SubscriptionPlan {
+		const plan = getSubscriptionPlan(planId);
+		if (!plan?.lookupKey) throw new Error(`no paid plan named "${planId}"`);
+		return plan;
+	}
+
+	async #priceId(plan: SubscriptionPlan): Promise<string> {
+		const list = await this.#stripe.get<StripeList<StripePrice>>('/v1/prices', {
+			lookup_keys: [plan.lookupKey],
+			active: true
+		});
+		const price = list.data[0];
+		if (!price) {
+			throw new Error(
+				`Stripe has no active price "${plan.lookupKey}": run scripts/stripe-setup.mjs`
+			);
+		}
+		return price.id;
+	}
+
+	async #planId(priceId: string): Promise<string> {
+		let planId = this.#planOfPriceId.get(priceId);
+		if (!planId) {
+			const price = await this.#stripe.get<StripePrice>(`/v1/prices/${priceId}`);
+			planId = planOfPrice(price)?.id;
+			// Loud, so Stripe retries: a paid invoice must not be dropped.
+			if (!planId) throw new Error(`Stripe price ${priceId} belongs to no plan of this app`);
+			this.#planOfPriceId.set(priceId, planId);
+		}
+		return planId;
+	}
+
+	/** 'deleted' for a customer this account deleted, 'unknown' for one it never had. */
+	async #customerState(customerId: string): Promise<'present' | 'deleted' | 'unknown'> {
+		try {
+			const found = await this.#stripe.get<{ deleted?: boolean }>(`/v1/customers/${customerId}`);
+			return found.deleted ? 'deleted' : 'present';
+		} catch (err) {
+			if (isMissing(err)) return 'unknown';
+			throw err;
+		}
+	}
+
+	/** The account's Stripe customer, made and kept on its first checkout. */
+	async #customer(userId: string, email: string): Promise<string> {
+		const { stripeCustomerId, subscription } = await getBillingAccount(this.#db, userId);
+		if (stripeCustomerId) {
+			const state = await this.#customerState(stripeCustomerId);
+			if (state === 'present') return stripeCustomerId;
+			if (state === 'unknown' && subscription) {
+				throw new StripeAccountMismatchError(stripeCustomerId);
+			}
+		}
+		const made = await this.#stripe.post<{ id: string }>('/v1/customers', {
+			email,
+			metadata: { userId }
+		});
+		await setStripeCustomerId(this.#db, userId, made.id);
+		return made.id;
+	}
+
+	/** Null when the customer was deleted in Stripe. One Stripe does not know is an error while
+	 * a subscription is on record, and has none otherwise. */
+	async #subscriptions(
+		customerId: string,
+		onRecord: boolean
+	): Promise<StripeSubscription[] | null> {
+		let missing: unknown;
+		try {
+			const list = await this.#stripe.get<StripeList<StripeSubscription>>('/v1/subscriptions', {
+				customer: customerId,
+				status: 'all',
+				limit: 100,
+				expand: ['data.latest_invoice']
+			});
+			if (list.data.length > 0 || !onRecord) return list.data;
+		} catch (err) {
+			if (!isMissing(err)) throw err;
+			missing = err;
+		}
+		// Nothing listed: before that is believed of a customer with a subscription on record,
+		// the customer itself is asked for.
+		const state = await this.#customerState(customerId);
+		if (state === 'deleted') return null;
+		if (state === 'unknown' && onRecord) throw new StripeAccountMismatchError(customerId);
+		if (missing && state === 'present') throw missing;
+		return [];
+	}
+
+	/** A voided invoice cannot be paid: what was left unpaid by a subscription that ended
+	 * would charge for credits nobody gets. */
+	async #voidOpenInvoices(customerId: string, subscriptionId?: string): Promise<void> {
+		const open = await this.#stripe.get<StripeList<StripeInvoice>>('/v1/invoices', {
+			customer: customerId,
+			status: 'open',
+			limit: 100
+		});
+		for (const invoice of open.data) {
+			if (subscriptionId && invoice.parent?.subscription_details?.subscription !== subscriptionId) {
+				continue;
+			}
+			await this.#stripe.post(`/v1/invoices/${invoice.id}/void`);
+		}
+	}
+
+	async #live(userId: string): Promise<StripeSubscription> {
+		const live = await this.#sync(userId);
+		if (!live) throw new BillingError('no_subscription');
+		return live;
+	}
+
+	/** Writes what Stripe says now about the account's subscription, grants what its paid
+	 * invoices are owed, and returns the live one. */
+	async #sync(userId: string, paidInvoiceId?: string): Promise<StripeSubscription | null> {
+		const account = await getBillingAccount(this.#db, userId);
+		const customer = account.stripeCustomerId;
+		if (!customer) return null;
+		const subscriptions = await this.#subscriptions(customer, account.subscription !== null);
+		const lives = (subscriptions ?? []).filter((entry) => isLiveSubscriptionStatus(entry.status));
+		if (lives.length > 1) {
+			console.error(`billing: Stripe customer ${customer} has ${lives.length} live subscriptions`);
+		}
+		let live: StripeSubscription | null =
+			lives.find((entry) => entry.id === account.subscription?.id) ?? lives[0] ?? null;
+		let ended = account.subscription?.id !== live?.id ? account.subscription?.id : undefined;
+		if (live?.status === 'unpaid') {
+			await this.#stripe.delete(`/v1/subscriptions/${live.id}`);
+			ended = live.id;
+			live = null;
+		}
+		// Before the state is written, so a failure here is tried again on the next read.
+		if (ended && subscriptions) await this.#voidOpenInvoices(customer, ended);
+		const item = live?.items.data[0];
+		await setSubscriptionState(
+			this.#db,
+			userId,
+			live && item
+				? {
+						id: live.id,
+						status: live.status,
+						periodEnd: new Date((live.cancel_at ?? item.current_period_end) * 1000),
+						cancelAtPeriodEnd: live.cancel_at_period_end || Boolean(live.cancel_at),
+						planId: planOfPrice(item.price)?.id ?? null
+					}
+				: null
+		);
+		if (subscriptions === null) await setStripeCustomerId(this.#db, userId, null);
+		if (!live || !['active', 'trialing', 'past_due'].includes(live.status)) return live;
+
+		const latest = typeof live.latest_invoice === 'object' ? live.latest_invoice : null;
+		const invoices: StripeInvoice[] = [];
+		if (paidInvoiceId && paidInvoiceId !== latest?.id) {
+			try {
+				invoices.push(await this.#stripe.get<StripeInvoice>(`/v1/invoices/${paidInvoiceId}`));
+			} catch (err) {
+				if (!isMissing(err)) throw err;
+			}
+		}
+		if (latest) invoices.push(latest);
+		for (const invoice of invoices) {
+			const grant = await this.#grantOf(userId, invoice, live);
+			if (grant) await grantPaidInvoice(this.#db, grant);
+		}
+		return live;
+	}
+
+	/** What a paid invoice of the live subscription grants; null for one that grants nothing:
+	 * unpaid, another subscription's, or for a period that is over. */
+	async #grantOf(
+		userId: string,
+		invoice: StripeInvoice,
+		live: StripeSubscription
+	): Promise<PaidInvoice | null> {
+		if (invoice.status !== 'paid') return null;
+		if (invoice.parent?.subscription_details?.subscription !== live.id) return null;
+		const item = live.items.data[0]!;
+		const end = item.current_period_end;
+		const lines = invoice.lines.data;
+
+		// A period's own line: a new subscription's, or a renewal's.
+		const period = lines
+			.filter((line) => line.parent?.type === 'subscription_item_details' && !isProration(line))
+			.sort((a, b) => b.period.start - a.period.start)[0];
+		if (period) {
+			const priceId = period.pricing?.price_details?.price;
+			if (period.period.end !== end || !priceId) return null;
+			return {
+				userId,
+				invoiceId: invoice.id,
+				planId: await this.#planId(priceId),
+				periodStart: new Date(period.period.start * 1000),
+				periodEnd: new Date(period.period.end * 1000)
+			};
+		}
+
+		// A change in the middle of the period: a credit for the old price and a charge for the
+		// new one.
+		const charge = lines.find((line) => isProration(line) && line.amount > 0);
+		const credit = lines.find((line) => isProration(line) && line.amount < 0);
+		const to = charge?.pricing?.price_details?.price;
+		const from = credit?.pricing?.price_details?.price;
+		if (!charge || !to || !from || charge.period.end !== end) return null;
+		return {
+			userId,
+			invoiceId: invoice.id,
+			planId: await this.#planId(to),
+			periodStart: new Date(item.current_period_start * 1000),
+			periodEnd: new Date(end * 1000),
+			upgrade: {
+				fromPlanId: await this.#planId(from),
+				fraction: (end - charge.period.start) / (end - item.current_period_start)
+			}
+		};
+	}
+}
+
+let instance: Billing | undefined;
+
+/** Built on first use: a deployment with no Stripe account still shows plan and balance. */
+export function billing(): Billing {
+	if (!instance) {
+		if (!env.STRIPE_SECRET_KEY) throw new MissingStripeEnvError('STRIPE_SECRET_KEY');
+		if (!env.STRIPE_WEBHOOK_SECRET) throw new MissingStripeEnvError('STRIPE_WEBHOOK_SECRET');
+		instance = new Billing(
+			{ secretKey: env.STRIPE_SECRET_KEY, webhookSecret: env.STRIPE_WEBHOOK_SECRET },
+			db()
+		);
+	}
+	return instance;
+}
+
+/** Account deletion's step (`auth.ts`): a subscription never outlives its account. */
+export async function endSubscriptionBeforeDeletion(userId: string): Promise<void> {
+	const account = await getBillingAccount(db(), userId);
+	if (!account.stripeCustomerId) return;
+	if (!paymentsConfigured(env)) {
+		if (account.subscription && isLiveSubscriptionStatus(account.subscription.status)) {
+			throw new MissingStripeEnvError('STRIPE_SECRET_KEY');
+		}
+		return;
+	}
+	await billing().closeForDeletion(userId);
+}
 
 export interface BillingSummary {
 	balance: Balance;
-	/** undefined only if `balance.plan` names a plan this deployment stopped selling -
-	 * the settings page still has to render something for an account stuck on a retired
-	 * plan rather than crashing. */
+	/** undefined only if `balance.plan` names a plan this deployment stopped selling. */
 	plan: SubscriptionPlan | undefined;
 }
 
+/** The shell reads this on every page, so it is the balance's one row and no more. */
 export async function billingSummaryFor(userId: string): Promise<BillingSummary> {
 	const balance = await getBalance(db(), userId);
 	return { balance, plan: getSubscriptionPlan(balance.plan) };
-}
-
-let provider: PaymentProvider | undefined;
-
-/** Always the real Stripe implementation - see provider.ts's header for why this is
- * never swapped for a fake behind an env switch in production code. Constructed lazily,
- * and only from a checkout action or the webhook route: `billingSummaryFor` above never
- * calls this, so /settings/billing still renders plan and balance on a deployment with
- * no Stripe credentials configured at all - only the "start checkout" action needs them,
- * and it is where MissingStripeEnvError is meant to surface. */
-export function paymentProvider(): PaymentProvider {
-	if (!provider) provider = new StripeProvider(readStripeCredentials(env));
-	return provider;
-}
-
-export async function startCheckout(
-	userId: string,
-	planId: string,
-	origin: string
-): Promise<CheckoutSession> {
-	const plan = getSubscriptionPlan(planId);
-	if (!plan) throw new Error(`startCheckout: no plan named "${planId}"`);
-	return paymentProvider().createCheckoutSession({
-		userId,
-		planId: plan.id,
-		planName: plan.name,
-		priceEurPerMonth: plan.priceEurPerMonth,
-		successUrl: `${origin}/settings/billing?checkout=success`,
-		cancelUrl: `${origin}/settings/billing?checkout=cancelled`
-	});
-}
-
-export interface WebhookOutcome {
-	/** False for a verified delivery of an event type this deployment does not act on -
-	 * still a 200, just nothing to report. */
-	handled: boolean;
-	result?: ApplyWebhookEventResult;
-}
-
-/** The webhook route's only DB-touching call - `parseWebhookEvent` (provider.ts) both
- * verifies the signature and normalizes the payload, so a malformed or unsigned request
- * throws before this function does anything else. `provider` defaults to the real
- * `paymentProvider()` singleton and is only ever overridden from webhook.test.ts, which
- * exercises this exact function - replayed and out-of-order events included - against a
- * fake provider instead of a real Stripe signature (issue #91's acceptance criteria: the
- * one thing about payments this box can test without a Stripe account). */
-export async function receiveWebhook(
-	rawBody: string,
-	signatureHeader: string | null,
-	provider: PaymentProvider = paymentProvider()
-): Promise<WebhookOutcome> {
-	const event = provider.parseWebhookEvent(rawBody, signatureHeader);
-	if (!event) return { handled: false };
-	const result = await applySubscriptionWebhookEvent(db(), event);
-	return { handled: true, result };
 }

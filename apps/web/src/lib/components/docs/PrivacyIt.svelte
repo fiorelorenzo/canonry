@@ -114,6 +114,15 @@
 	nessuna parte.
 </p>
 
+<h2>Pagamenti</h2>
+<p>
+	Un piano a pagamento si compra da <strong>Stripe</strong>, con il nome Link, che è il venditore.
+	Riceve l’indirizzo con cui ti registri e ciò che scrivi nella sua pagina: la carta, il nome, il
+	paese di fatturazione e, per un’azienda, la partita IVA. Il numero della carta non lo vediamo mai.
+	A Stripe non va nessun contenuto del tuo canone. Se chiedi a Link di cancellare i tuoi dati,
+	finisce anche l’abbonamento.
+</p>
+
 <h2>Che cosa rende pubblico un profilo pubblico</h2>
 <p>
 	Puoi prendere un handle, e un handle ti dà una pagina all’indirizzo <code>/u/&lt;handle&gt;</code>

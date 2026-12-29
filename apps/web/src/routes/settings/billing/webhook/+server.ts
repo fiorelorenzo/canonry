@@ -11,9 +11,9 @@
  * might still succeed next time).
  */
 import { error } from '@sveltejs/kit';
-import { InvalidWebhookSignatureError } from '#lib/server/billing/provider.ts';
 import { MalformedStripeEventError } from '#lib/server/billing/stripe-events.ts';
-import { receiveWebhook } from '#lib/server/billing/subscription.ts';
+import { InvalidWebhookSignatureError } from '#lib/server/billing/stripe-signature.ts';
+import { billing } from '#lib/server/billing/subscription.ts';
 import type { RequestHandler } from './$types';
 
 export const POST: RequestHandler = async ({ request }) => {
@@ -21,7 +21,7 @@ export const POST: RequestHandler = async ({ request }) => {
 	const signature = request.headers.get('stripe-signature');
 
 	try {
-		const outcome = await receiveWebhook(rawBody, signature);
+		const outcome = await billing().receiveWebhook(rawBody, signature);
 		return Response.json({ received: true, handled: outcome.handled });
 	} catch (err) {
 		if (err instanceof InvalidWebhookSignatureError) {

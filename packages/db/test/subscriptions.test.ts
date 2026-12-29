@@ -1,44 +1,48 @@
 /**
- * SPEC.md §15, issue #91's acceptance criteria: "test the webhook handler against
- * replayed and out-of-order events with a fake provider, since that is where real money
- * goes wrong and it is testable without a key." No Stripe account touches this file -
- * every event here is a plain object this suite constructs itself, which is exactly the
- * point of `SubscriptionWebhookEvent` being provider-agnostic.
+ * SPEC.md §15, issues #91 and LOR-1974: the two writes of the subscription side. A paid
+ * invoice grants once, however it is delivered; the end of a subscription returns the account
+ * to Free. Plain values throughout: no Stripe account touches this file.
  */
-import { randomUUID } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
-	applySubscriptionWebhookEvent,
 	closeDb,
 	FREE_PLAN_SUBSCRIPTION_CREDITS,
 	FREE_PLAN_WARM_BUDGET_CREDITS,
 	getBalance,
 	getSubscriptionPlan,
+	grantPaidInvoice,
+	setSubscriptionState,
 	spendCredits,
 	SUBSCRIPTION_PLANS,
 	UnknownSubscriptionPlanError,
 	type Db,
-	type SubscriptionWebhookEvent
+	type PaidInvoice,
+	type SubscriptionState
 } from '../src/index.js';
-import { creditTransaction, userBilling } from '../src/schema/billing.js';
+import { creditTransaction } from '../src/schema/billing.js';
 import { insertUser, testDb, unique } from './helpers.js';
 
-function invoicePaid(
-	overrides: Partial<Extract<SubscriptionWebhookEvent, { type: 'invoice.paid' }>> & {
-		userId: string;
-	}
-): SubscriptionWebhookEvent {
+const month = (n: number) => new Date(Date.UTC(2026, n, 1));
+
+function invoice(overrides: Partial<PaidInvoice> & { userId: string }): PaidInvoice {
 	return {
-		id: unique('evt'),
-		type: 'invoice.paid',
-		occurredAt: new Date(),
+		invoiceId: unique('in'),
 		planId: 'plus',
-		periodStart: new Date('2026-01-01T00:00:00Z'),
-		periodEnd: new Date('2026-02-01T00:00:00Z'),
+		periodStart: month(0),
+		periodEnd: month(1),
 		...overrides
 	};
 }
+
+const state = (overrides: Partial<SubscriptionState> = {}): SubscriptionState => ({
+	id: 'sub_1',
+	status: 'active',
+	periodEnd: month(1),
+	cancelAtPeriodEnd: false,
+	planId: 'plus',
+	...overrides
+});
 
 describe('SUBSCRIPTION_PLANS', () => {
 	it('every plan has a real, finite ceiling (SPEC.md §15)', () => {
@@ -54,13 +58,9 @@ describe('SUBSCRIPTION_PLANS', () => {
 		expect(free?.subscriptionCreditsPerPeriod).toBe(FREE_PLAN_SUBSCRIPTION_CREDITS);
 		expect(free?.warmBudgetCreditsPerPeriod).toBe(FREE_PLAN_WARM_BUDGET_CREDITS);
 	});
-
-	it('getSubscriptionPlan returns undefined for an id nothing sells', () => {
-		expect(getSubscriptionPlan('gold-tier-nonsense')).toBeUndefined();
-	});
 });
 
-describe('applySubscriptionWebhookEvent', () => {
+describe('grantPaidInvoice and setSubscriptionState', () => {
 	let db: Db;
 
 	beforeAll(() => {
@@ -71,175 +71,138 @@ describe('applySubscriptionWebhookEvent', () => {
 		await closeDb(db);
 	});
 
+	const spend = (userId: string, credits: number) =>
+		spendCredits(db, {
+			userId,
+			universeId: null,
+			operation: unique('subscription-test-spend'),
+			credits
+		});
+
 	it('refuses to grant an unstated ceiling for an unknown plan', async () => {
 		const owner = await insertUser(db);
 		await expect(
-			applySubscriptionWebhookEvent(db, invoicePaid({ userId: owner.id, planId: 'gold-tier' }))
+			grantPaidInvoice(db, invoice({ userId: owner.id, planId: 'gold-tier' }))
 		).rejects.toBeInstanceOf(UnknownSubscriptionPlanError);
 	});
 
-	it('grants the plan ceiling and records plan/period on a fresh event', async () => {
+	it('grants an invoice exactly once', async () => {
 		const owner = await insertUser(db);
-		const event = invoicePaid({ userId: owner.id });
+		const paid = invoice({ userId: owner.id });
 
-		const result = await applySubscriptionWebhookEvent(db, event);
+		const first = await grantPaidInvoice(db, paid);
+		const second = await grantPaidInvoice(db, paid);
 
-		expect(result).toMatchObject({ applied: true, alreadyProcessed: false, stale: false });
-		expect(result.balance.plan).toBe('plus');
-		expect(result.balance.subscriptionCredits).toBe(1200);
-		expect(result.balance.warmBudgetCredits).toBe(600);
+		expect(first).toMatchObject({ applied: true, alreadyProcessed: false });
+		expect(second).toMatchObject({ applied: false, alreadyProcessed: true });
+		expect(second.balance.subscriptionCredits).toBe(1200);
+		const rows = await db
+			.select()
+			.from(creditTransaction)
+			.where(
+				and(
+					eq(creditTransaction.kind, 'grant'),
+					eq(creditTransaction.idempotencyKey, paid.invoiceId)
+				)
+			);
+		expect(rows.map((row) => row.credits)).toEqual([1200]);
+	});
 
-		const [row] = await db.select().from(userBilling).where(eq(userBilling.userId, owner.id));
-		expect(row?.periodStart.toISOString()).toBe(
-			event.type === 'invoice.paid' ? event.periodStart.toISOString() : ''
+	it('expires what is left of the old period instead of stacking it on the new one', async () => {
+		const owner = await insertUser(db);
+		await grantPaidInvoice(db, invoice({ userId: owner.id }));
+		await spend(owner.id, 200);
+
+		const renewed = await grantPaidInvoice(
+			db,
+			invoice({ userId: owner.id, periodStart: month(1), periodEnd: month(2) })
 		);
 
-		const [txn] = await db
-			.select()
-			.from(creditTransaction)
-			.where(
-				and(eq(creditTransaction.kind, 'grant'), eq(creditTransaction.idempotencyKey, event.id))
-			);
-		expect(txn?.credits).toBe(1200);
-	});
-
-	it('a replayed event (same id) grants exactly once', async () => {
-		const owner = await insertUser(db);
-		const event = invoicePaid({ userId: owner.id });
-
-		const first = await applySubscriptionWebhookEvent(db, event);
-		const second = await applySubscriptionWebhookEvent(db, event);
-
-		expect(first.alreadyProcessed).toBe(false);
-		expect(second.alreadyProcessed).toBe(true);
-		expect(second.balance.subscriptionCredits).toBe(first.balance.subscriptionCredits);
-
-		const grants = await db
-			.select()
-			.from(creditTransaction)
-			.where(
-				and(eq(creditTransaction.kind, 'grant'), eq(creditTransaction.idempotencyKey, event.id))
-			);
-		expect(grants).toHaveLength(1);
-	});
-
-	it('expires unspent credits from the old period instead of stacking them onto the new grant', async () => {
-		const owner = await insertUser(db);
-		const firstPeriod = invoicePaid({
-			userId: owner.id,
-			periodStart: new Date('2026-01-01T00:00:00Z'),
-			periodEnd: new Date('2026-02-01T00:00:00Z')
-		});
-		await applySubscriptionWebhookEvent(db, firstPeriod);
-
-		// Spend 200 of the first period's 1,200 credits, leaving 1,000 unspent.
-		await spendCredits(db, {
-			userId: owner.id,
-			universeId: null,
-			operation: unique('subscription-test-spend'),
-			credits: 200
-		});
-		const midway = await getBalance(db, owner.id);
-		expect(midway.subscriptionCredits).toBe(1000);
-
-		const secondPeriod = invoicePaid({
-			userId: owner.id,
-			periodStart: new Date('2026-02-01T00:00:00Z'),
-			periodEnd: new Date('2026-03-01T00:00:00Z')
-		});
-		const result = await applySubscriptionWebhookEvent(db, secondPeriod);
-
-		// The new period grants a fresh 1,200 - the 1,000 left over from January does not
-		// carry forward (SPEC.md §15: "the subscription's monthly allowance... expires
-		// with the period"), so the balance is exactly the stated ceiling, not 2,200.
-		expect(result.balance.subscriptionCredits).toBe(1200);
-
-		// Two expiry rows exist for this user by now: the free plan's 100 credits expired
-		// when firstPeriod upgraded the account away from 'free', and January's leftover
-		// 1,000 expired here. Only the second is this assertion's concern.
+		expect(renewed.balance.subscriptionCredits).toBe(1200);
 		const expiry = await db
 			.select()
 			.from(creditTransaction)
 			.where(and(eq(creditTransaction.kind, 'expiry'), eq(creditTransaction.userId, owner.id)));
-		expect(expiry).toHaveLength(2);
 		expect(expiry.map((row) => row.credits).sort((a, b) => a - b)).toEqual([-1000, -100]);
 	});
 
-	it('an out-of-order event for an already-superseded period is ignored, not rolled back', async () => {
+	it('ignores an invoice for a period older than the one applied', async () => {
 		const owner = await insertUser(db);
-		const newerPeriod = invoicePaid({
-			userId: owner.id,
-			periodStart: new Date('2026-03-01T00:00:00Z'),
-			periodEnd: new Date('2026-04-01T00:00:00Z')
-		});
-		await applySubscriptionWebhookEvent(db, newerPeriod);
-
-		// A different event id, but describing a period that started before the one
-		// already applied - the late-arriving delivery of an earlier renewal.
-		const staleEvent = invoicePaid({
-			userId: owner.id,
-			periodStart: new Date('2026-02-01T00:00:00Z'),
-			periodEnd: new Date('2026-03-01T00:00:00Z')
-		});
-		const result = await applySubscriptionWebhookEvent(db, staleEvent);
-
-		expect(result.stale).toBe(true);
-		expect(result.applied).toBe(false);
-
-		const [row] = await db.select().from(userBilling).where(eq(userBilling.userId, owner.id));
-		// The March period stands - the stale February event never touched it.
-		expect(row?.periodStart.toISOString()).toBe(
-			newerPeriod.type === 'invoice.paid' ? newerPeriod.periodStart.toISOString() : ''
+		await grantPaidInvoice(
+			db,
+			invoice({ userId: owner.id, periodStart: month(2), periodEnd: month(3) })
 		);
-		expect(row?.subscriptionCredits).toBe(1200);
+		const late = invoice({ userId: owner.id, periodStart: month(1), periodEnd: month(2) });
 
-		// A replay of the exact same stale event is still caught by idempotency, not
-		// re-evaluated as a fresh out-of-order case every time.
-		const replay = await applySubscriptionWebhookEvent(db, staleEvent);
-		expect(replay.alreadyProcessed).toBe(true);
-		expect(replay.stale).toBe(false);
+		expect(await grantPaidInvoice(db, late)).toMatchObject({ applied: false, stale: true });
+		expect(await grantPaidInvoice(db, late)).toMatchObject({ alreadyProcessed: true });
+		expect((await getBalance(db, owner.id)).periodEnd).toEqual(month(3));
 	});
 
-	it('customer.subscription.deleted reverts the plan to free without touching the balance', async () => {
+	it('two invoices for one period never add up', async () => {
 		const owner = await insertUser(db);
-		await applySubscriptionWebhookEvent(db, invoicePaid({ userId: owner.id }));
-		const before = await getBalance(db, owner.id);
-
-		const result = await applySubscriptionWebhookEvent(db, {
-			id: unique('evt'),
-			type: 'customer.subscription.deleted',
-			occurredAt: new Date(),
-			userId: owner.id
-		});
-
-		expect(result.balance.plan).toBe('free');
-		expect(result.balance.subscriptionCredits).toBe(before.subscriptionCredits);
-	});
-
-	it('two different real ids race for the same user - the lock serializes them so credits never grant twice', async () => {
-		const owner = await insertUser(db);
-		const eventA = invoicePaid({ userId: owner.id, id: randomUUID() });
-		const eventB = invoicePaid({ userId: owner.id, id: randomUUID() });
-
 		await Promise.all([
-			applySubscriptionWebhookEvent(db, eventA),
-			applySubscriptionWebhookEvent(db, eventB)
+			grantPaidInvoice(db, invoice({ userId: owner.id })),
+			grantPaidInvoice(db, invoice({ userId: owner.id }))
 		]);
+		expect((await getBalance(db, owner.id)).subscriptionCredits).toBe(1200);
+	});
 
-		const balance = await getBalance(db, owner.id);
-		// Both events describe the same period at the same ceiling, so either order is a
-		// legitimate double-delivery of "renew to 1,200" - the assertion that matters is
-		// that granting is not additive: two grants for one period still land on 1,200,
-		// never 2,400.
-		expect(balance.subscriptionCredits).toBe(1200);
+	it('adds the share of an upgrade, keeping what was already spent', async () => {
+		const owner = await insertUser(db);
+		await grantPaidInvoice(db, invoice({ userId: owner.id }));
+		await spend(owner.id, 200);
 
-		const grants = await db
-			.select()
-			.from(creditTransaction)
-			.where(eq(creditTransaction.kind, 'grant'));
-		const forThisUser = grants.filter((row) => row.userId === owner.id);
-		expect(forThisUser).toHaveLength(2);
-		const total = forThisUser.reduce((sum, row) => sum + row.credits, 0);
-		expect(total).toBe(1200);
+		const upgraded = await grantPaidInvoice(
+			db,
+			invoice({ userId: owner.id, planId: 'pro', upgrade: { fromPlanId: 'plus', fraction: 0.25 } })
+		);
+
+		expect(upgraded.balance).toMatchObject({
+			plan: 'pro',
+			subscriptionCredits: 1325,
+			subscriptionCeiling: 1525,
+			warmBudgetCredits: 1050
+		});
+	});
+
+	it('comes to the same when the upgrade is delivered before the period it upgrades', async () => {
+		const owner = await insertUser(db);
+		await grantPaidInvoice(
+			db,
+			invoice({ userId: owner.id, planId: 'pro', upgrade: { fromPlanId: 'plus', fraction: 0.25 } })
+		);
+		await grantPaidInvoice(db, invoice({ userId: owner.id }));
+
+		expect(await getBalance(db, owner.id)).toMatchObject({
+			plan: 'pro',
+			subscriptionCredits: 1525,
+			warmBudgetCredits: 1050
+		});
+	});
+
+	it('returns to Free when the subscription ends, once', async () => {
+		const owner = await insertUser(db);
+		await setSubscriptionState(db, owner.id, state());
+		await grantPaidInvoice(db, invoice({ userId: owner.id }));
+
+		await setSubscriptionState(db, owner.id, null);
+		await spend(owner.id, 10);
+		await setSubscriptionState(db, owner.id, null);
+
+		expect(await getBalance(db, owner.id)).toMatchObject({
+			plan: 'free',
+			subscriptionCredits: 90,
+			warmBudgetCredits: 50
+		});
+	});
+
+	it('keeps the paid plan while Stripe still retries a payment', async () => {
+		const owner = await insertUser(db);
+		await setSubscriptionState(db, owner.id, state());
+		await grantPaidInvoice(db, invoice({ userId: owner.id }));
+
+		await setSubscriptionState(db, owner.id, state({ status: 'past_due' }));
+		expect((await getBalance(db, owner.id)).plan).toBe('plus');
 	});
 });

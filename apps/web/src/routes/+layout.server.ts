@@ -101,14 +101,10 @@ export const load: LayoutServerLoad = async ({ cookies, locals, url }) => {
 		// `subscriptionCredits` is the *remaining* interactive balance - it decrements
 		// as it's spent (see w/[universe]/+page.server.ts's own comment on the same
 		// field), matching exactly what /settings/billing labels "Included this
-		// period". The total is the plan's granted-per-period figure, falling back to
-		// the remaining balance itself only for an account on a plan this deployment
-		// stopped selling, where there is no granted figure to diff against.
-		const includedTotal =
-			summary.plan?.subscriptionCreditsPerPeriod ?? summary.balance.subscriptionCredits;
+		// period". The total is what the period started from.
 		shellQuota = {
 			includedRemaining: summary.balance.subscriptionCredits,
-			includedTotal,
+			includedTotal: summary.balance.subscriptionCeiling,
 			warmRemaining: summary.balance.warmBudgetRemaining,
 			warmTotal: summary.balance.warmBudgetCredits,
 			periodEnd: summary.balance.periodEnd

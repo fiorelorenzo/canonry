@@ -131,6 +131,15 @@
 			tell you, rather than showing a message that went nowhere.
 		</p>
 
+		<h2>Payments</h2>
+		<p>
+			A paid plan is bought from <strong>Stripe</strong>, as Link, which is the seller. It gets the
+			address you sign up with and what you type on its page: your card, your name, your billing
+			country and, for a business, its tax number. We never see the card number. None of your
+			canon's content goes to Stripe. Asking Link to delete your data there also ends the
+			subscription.
+		</p>
+
 		<h2>What a public profile makes public</h2>
 		<p>
 			You can take a handle, and a handle gives you a page at <code>/u/&lt;handle&gt;</code> that anybody

@@ -30,6 +30,7 @@
  * assumed from a blog post.
  */
 import { betterAuth, type BetterAuthOptions } from 'better-auth';
+import { APIError } from 'better-auth/api';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import type { ClientMetadataResourceFetch } from '@better-auth/oauth-provider';
 import { building, dev } from '$app/env';
@@ -55,6 +56,7 @@ import { buildOauthPlugins, DEV_BASE_URL, resolveAuthOrigin } from './mcp/config
 import { buildMailTransport } from './mail/transport.js';
 import { makeSendResetPassword } from './mail/reset-password.js';
 import { makeSendDeleteAccountVerification } from './mail/delete-account.js';
+import { endSubscriptionBeforeDeletion } from './billing/subscription.js';
 
 interface SocialProviderEnvVars {
 	idVar: string;
@@ -233,6 +235,19 @@ export function createAuth(settings: CreateAuthSettings) {
 		user: {
 			deleteUser: {
 				enabled: true,
+				// LOR-1974: the subscription is cancelled before the account goes. When Stripe
+				// does not confirm it the account stays, so nothing is left billing; the link that
+				// brought the reader here is spent, and the page says to ask for a new one.
+				beforeDelete: async (account) => {
+					try {
+						await endSubscriptionBeforeDeletion(account.id);
+					} catch (err) {
+						console.error('billing: the subscription could not be cancelled:', err);
+						throw new APIError('FOUND', undefined, {
+							location: '/settings/delete?billing=failed'
+						});
+					}
+				},
 				sendDeleteAccountVerification: makeSendDeleteAccountVerification({
 					db: db(),
 					transport: buildMailTransport(env)
