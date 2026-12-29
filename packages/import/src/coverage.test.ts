@@ -119,6 +119,40 @@ describe('what counts as left out (LOR-2093)', () => {
 		expect(worthAsking(passages, carriedBy(cards(named.slice(0, read))))).toBe(true);
 	});
 
+	it.each([
+		['Nello Bruma vende mappe false ai forestieri.', 'bruma'],
+		['La Chiatta è ormeggiata sotto il ponte vecchio.', 'chiatta'],
+		['L’Alveare compra segreti e rivende debiti.', 'alveare'],
+		['The Reeve collects a toll from every barge.', 'reeve']
+	])('lists a thing of a long page whose name opens with a common word: %s', (missing, name) => {
+		const others = ['Dina', 'Rocco', 'Agata', 'Berta', 'Corvo', 'Fosca', 'Gino', 'Elio', 'Aldo'];
+		const said = others.map((other) => `${other}, keeper of the lamp beside the harbour stairs.`);
+		const passages = passagesOf('harbour.md', [...said, missing].map((l) => `- ${l}`).join('\n'))!;
+
+		expect(passages.at(-1)!.names).toContain(name);
+		expect(leftPassages(passages, carriedBy(said)).map(({ text }) => text)).toEqual([missing]);
+	});
+
+	it('asks nothing of a short list whose labels no card repeats', () => {
+		const said = [
+			'a ferryman asks the party to find his missing daughter.',
+			'the daughter runs the smugglers herself.',
+			'a silver ring and free passage on the river.'
+		];
+		const labels = ['The Hook', 'La Svolta', 'The Last Reward'];
+		const page = said.map((text, at) => `- ${labels[at]}: ${text}`).join('\n');
+		const passages = passagesOf('hook.md', page)!;
+
+		expect(passages.flatMap(({ names }) => names)).toEqual([]);
+		expect(worthAsking(passages, carriedBy(said))).toBe(false);
+	});
+
+	it('takes the first word of a plain sentence for nobody', () => {
+		const [passage] = passagesOf('a.md', 'Nobody has opened the lower sluice since spring.')!;
+
+		expect(passage!.names).toEqual([]);
+	});
+
 	it('does not ask for a third of the names scattered over a page', () => {
 		const names = 'Aldo Bruna Carlo Dina Elio Fosca Gino Ilda Lapo Mira'.split(' ');
 		const passages = passagesOf(

@@ -238,12 +238,18 @@ const INSIDE = /(?<!\p{L})\p{Ll}\p{L}*[ '’]+(\p{Lu}\p{L}+(?:[ '’]+\p{Lu}\p{L
  * bracket or a cell's edge. */
 const OPENING = /^["'«“]?(\p{Lu}\p{L}+)(?=\s*[,|(–]|\s+-\s|\s+\p{Lu})/u;
 
+/** The capitalised word a passage's first word leads to: `La Chiatta`, `L'Aquila`, `The Reeve`.
+ * Not where a colon ends the capitals: `The Hook: ...` is a label. */
+const SECOND = /^["'«“]?\p{Lu}\p{L}*[ '’]+(\p{Lu}\p{L}+)(?!\p{L}|(?:[ '’]+\p{Lu}\p{L}*)*\s*:)/u;
+
 /** A passage's proper names: its capitalised words that the document also writes inside a
- * sentence (`inside`), and the one it opens with the way a name does. Acronyms, shouted words
+ * sentence (`inside`), and the one it opens with the way a name does, or the one after it where
+ * the first is an article or another function word. Acronyms, shouted words
  * and the lines of a stat block name nobody. */
 function namesOf(text: string, inside: ReadonlySet<string>): string[] {
 	if (isMechanics(text)) return [];
-	const opening = OPENING.exec(text)?.[1];
+	const first = OPENING.exec(text)?.[1];
+	const opening = first && !IGNORED.has(fold(first)) ? first : SECOND.exec(text)?.[1];
 	const names = new Set<string>();
 	for (const word of text.match(WORD) ?? []) {
 		if (!/^\p{Lu}/u.test(word) || /^\p{Lu}+$/u.test(word)) continue;
