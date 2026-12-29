@@ -3047,7 +3047,7 @@ export const en: Messages = {
 				connectedBy: (person) => `Connected by ${person}`,
 				connectedOn: (date) => `Connected: ${date}`,
 				lastCall: (date) => `Last call: ${date}`,
-				noCall: 'No call yet',
+				noCall: 'No call in the last 90 days',
 				scopes: {
 					'canon:read': 'Read',
 					'canon:propose': 'Suggest',

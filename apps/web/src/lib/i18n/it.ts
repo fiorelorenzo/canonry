@@ -3118,7 +3118,7 @@ export const it: Messages = {
 				connectedBy: (person) => `Collegato da ${person}`,
 				connectedOn: (date) => `Data di collegamento: ${date}`,
 				lastCall: (date) => `Ultima chiamata: ${date}`,
-				noCall: 'Nessuna chiamata finora',
+				noCall: 'Nessuna chiamata negli ultimi 90 giorni',
 				scopes: {
 					'canon:read': 'Leggere',
 					'canon:propose': 'Suggerire',

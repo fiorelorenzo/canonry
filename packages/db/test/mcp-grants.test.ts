@@ -297,7 +297,9 @@ describe('MCP grants (LOR-1246)', () => {
 			.update(universeMember)
 			.set({ role: 'editor' })
 			.where(eq(universeMember.userId, demoted.id));
-		const at = (minute: number) => new Date(Date.UTC(2026, 0, 1, 12, minute));
+		// Recent, because a record past its retention is deleted (`mcp-calls.test.ts`).
+		const start = Date.now() - 3_600_000;
+		const at = (minute: number) => new Date(start + minute * 60_000);
 		await db.insert(mcpCall).values(
 			[
 				{ universeId: world.id, createdAt: at(1) },

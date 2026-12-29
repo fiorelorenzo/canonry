@@ -1,7 +1,7 @@
 /**
  * The chunk -> extract -> embed -> upsert path for a universe's *own* canon (issue #164):
- * `pipeline.ts`'s `indexDataSource` crawls a MediaWiki for SPEC.md §7's pre-indexed
- * universes, which is the only path that has ever written to a lore collection - a
+ * `pipeline.ts`'s `indexDataSource` indexes the pages of a data source, SPEC.md §7's
+ * pre-indexed universes, which was the only path that wrote to a lore collection - a
  * homebrew universe with hand-written entries and no data source got nothing, so Ask's
  * second retrieval layer (`@canonry/copilot`'s `searchIndexed`) never had anything of the
  * GM's own to find.

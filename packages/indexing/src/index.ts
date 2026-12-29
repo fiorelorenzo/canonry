@@ -1,17 +1,5 @@
 // Public surface of @canonry/indexing (SPEC.md §7, §11.3, §11.4, issues #58/#62).
 
-export { TokenBucketRateLimiter, type RateLimiter } from './rate-limiter.js';
-
-export {
-	MediaWikiClient,
-	MEDIAWIKI_DEFAULT_RATE_LIMIT,
-	WikiRequestError,
-	WikiPageNotFoundError,
-	type WikiClient,
-	type WikiPage,
-	type MediaWikiClientConfig
-} from './wiki-client.js';
-
 export { wikitextToPlainText } from './wikitext.js';
 
 export {
@@ -54,6 +42,8 @@ export {
 
 export {
 	indexDataSource,
+	type WikiClient,
+	type WikiPage,
 	type IndexDataSourceDeps,
 	type IndexDataSourceOptions,
 	type IndexDataSourceResult,

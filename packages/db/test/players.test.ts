@@ -1,12 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
 	closeDb,
-	confirmSessionLog,
 	isPubliclyVisible,
 	listPublicEntities,
 	publicEntityBySlug,
 	publicMediaAssetById,
-	queueEntityForSessionLog,
 	revealEntityLive,
 	revealClaimLive,
 	setEntityVisibility,
@@ -135,39 +133,6 @@ describe('players', () => {
 			});
 			expect(second.id).toBe(first.id);
 			expect(second.confirmedAt?.getTime()).toBe(first.confirmedAt?.getTime());
-		});
-	});
-
-	describe('queueEntityForSessionLog / confirmSessionLog', () => {
-		it('a queued row is invisible until the session log is confirmed', async () => {
-			const { u, session, aldric } = await worldFixture();
-			await queueEntityForSessionLog(db, {
-				universeId: u.id,
-				entityId: aldric.id,
-				sessionEntityId: session.id
-			});
-
-			const beforeConfirm = await publicEntityBySlug(db, u.id, aldric.slug);
-			expect(beforeConfirm).toBeUndefined();
-
-			const confirmed = await confirmSessionLog(db, { sessionEntityId: session.id });
-			expect(confirmed).toHaveLength(1);
-
-			const afterConfirm = await publicEntityBySlug(db, u.id, aldric.slug);
-			expect(afterConfirm?.status).toBe('full');
-		});
-
-		it('confirming twice only confirms the still-pending rows once', async () => {
-			const { u, session, aldric } = await worldFixture();
-			await queueEntityForSessionLog(db, {
-				universeId: u.id,
-				entityId: aldric.id,
-				sessionEntityId: session.id
-			});
-			const first = await confirmSessionLog(db, { sessionEntityId: session.id });
-			const second = await confirmSessionLog(db, { sessionEntityId: session.id });
-			expect(first).toHaveLength(1);
-			expect(second).toHaveLength(0);
 		});
 	});
 

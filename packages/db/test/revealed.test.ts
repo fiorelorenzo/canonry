@@ -9,11 +9,9 @@ import {
 	applyReading,
 	closeDb,
 	createDb,
-	confirmSessionLog,
 	publicEntityBySlug,
 	publicMediaAssetById,
 	publicSessionDiary,
-	queueEntityForSessionLog,
 	readingTarget,
 	revealAgain,
 	revealClaimLive,
@@ -322,13 +320,11 @@ describe('what players keep reading after a reveal (LOR-1583)', () => {
 		expect((await page(w, w.aldric)).body).toBe(FIRST);
 	});
 
-	it('does not take a second tap at the table, or a session log, for a reveal of an edit', async () => {
+	it('does not take a second tap at the table for a reveal of an edit', async () => {
 		const w = await world();
 		const later = await make(w.u.id, 'session', 'Session 2');
 		await save(w.aldric, SECOND);
 		const reveal = { universeId: w.u.id, sessionEntityId: later.id, entityId: w.aldric.id };
-		await queueEntityForSessionLog(db, reveal);
-		await confirmSessionLog(db, { sessionEntityId: later.id });
 		await revealEntityLive(db, reveal);
 		expect((await page(w, w.aldric)).body).toBe(FIRST);
 	});

@@ -82,7 +82,8 @@
 	a cui una connessione può chiamare e per vedere come vengono usate le connessioni; il registro non
 	contiene niente del testo che ha letto o inviato. Una chiamata respinta perché troppo ravvicinata
 	lascia solo una riga nel log del server, e il collegamento o l’elenco degli strumenti non vengono
-	registrati.
+	registrati. Una registrazione viene cancellata 90 giorni dopo la chiamata; i backup notturni del
+	database ne tengono una copia per altri 15 giorni circa.
 </p>
 <p>
 	Gli assistenti collegati sono spenti in ogni mondo finché il suo proprietario non li accende nelle

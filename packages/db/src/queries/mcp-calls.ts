@@ -1,7 +1,7 @@
 // LOR-1315: the usage record of tool calls made over `/mcp` (`mcp_call`) and the admission the
 // per-connection rate limit makes against it. See the table's comment for what it holds and what
 // it never does: no canon text.
-import { and, eq, gt, sql } from 'drizzle-orm';
+import { and, eq, gt, lt, sql } from 'drizzle-orm';
 import type { Db } from '../client.js';
 import type { McpCallOutcome } from '../schema/enums.js';
 import { mcpCall } from '../schema/oauth.js';
@@ -107,6 +107,16 @@ export async function admitMcpCall(db: Db, input: McpAdmission): Promise<McpAdmi
 		if (!row) throw new Error('admitMcpCall: insert did not return a row');
 		return { admitted: true, id: row.id };
 	});
+}
+
+/** How long a call's record is kept (LOR-1390); the privacy page states the same figure. */
+export const MCP_CALL_RETENTION_DAYS = 90;
+
+/** Deletes the records older than that, by the database's clock. */
+export async function pruneMcpCalls(db: Db): Promise<void> {
+	await db
+		.delete(mcpCall)
+		.where(lt(mcpCall.createdAt, sql`now() - make_interval(days => ${MCP_CALL_RETENTION_DAYS})`));
 }
 
 /** Ends an admitted call: how it ended, in which universe (null when it never reached one), and
