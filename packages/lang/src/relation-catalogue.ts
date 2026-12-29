@@ -412,6 +412,64 @@ export function normalizeRelationLabel(raw: string): string {
 		.join(' ');
 }
 
+/** The nouns that name a tie by who stands in it, one tie whatever the gender and the number:
+ * "guardiana di", "guardiani di" and "ha come guardiano" are one. Every form is written out: a
+ * shared ending would make one of "proprietario" and "proprietà", of "signore" and "signoria",
+ * and folding the last vowel of any noun would make one of "porta" and "porto". */
+const ROLE_NOUNS: Record<string, string> = Object.fromEntries(
+	[
+		'guardiano guardiana guardiani guardiane',
+		'allievo allieva allievi allieve',
+		'maestro maestra maestri maestre',
+		'sposo sposa sposi spose',
+		'cugino cugina cugini cugine',
+		'proprietario proprietaria proprietari proprietarie',
+		'amico amica amici amiche',
+		'nemico nemica nemici nemiche',
+		'signore signora signori',
+		'padrone padrona padroni',
+		'figlio figlia figli figlie',
+		'membro membri',
+		'custode custodi',
+		'nipote nipoti',
+		'capo capi'
+	].flatMap((forms) => {
+		const words = forms.split(' ');
+		return words.map((word) => [word, `${words[0]}~`]);
+	})
+);
+
+/** A participle before the preposition it takes: "nata a" is "nato a". */
+const PARTICIPLE = /^(\p{L}+(?:at|it|ut|tt))[oaie]$/u;
+const AFTER_PARTICIPLE: Record<string, true> = { a: true, da: true, in: true };
+
+/** A word that ends in an accented vowel: "unità" is not "unita". */
+const ACCENTED_END = /\p{L}*[àèéìíòóù](?!\p{L})/gu;
+
+/**
+ * One key for one tie a world names (LOR-2181): `normalizeRelationLabel`, with the gender and
+ * the number of a role noun or of a participle folded. Only what is surely the same word is
+ * folded, and never a word that lost an accent: two questions where one would do cost a GM one
+ * merge, one where there are two files a tie backwards. What rung 1 and the vocabulary
+ * questions compare. Never what is embedded: the semantic rung was measured on the normaliser
+ * alone.
+ */
+export function tieKey(label: string): string {
+	const accented = new Set(
+		(label.normalize('NFC').toLowerCase().match(ACCENTED_END) ?? []).map(normalizeRelationLabel)
+	);
+	const words = normalizeRelationLabel(label).split(' ');
+	return words
+		.map((word, index) => {
+			if (accented.has(word)) return word;
+			const role = ROLE_NOUNS[word];
+			if (role) return role;
+			if (AFTER_PARTICIPLE[words[index + 1] ?? ''] !== true) return word;
+			return PARTICIPLE.exec(word)?.[1] ?? word;
+		})
+		.join(' ');
+}
+
 /** Rule 2's body. Returns `words` itself when the rule does not fire, so the common case
  * allocates nothing: a label that does not open with a copula is every label in both corpora but
  * fifteen. The two-word floor is what keeps a one-word label from normalising to the empty

@@ -58,6 +58,7 @@ export {
 	localizedRelationLabel,
 	preferredRelationTypeByKey,
 	normalizeRelationLabel,
+	tieKey,
 	opposesRelationType,
 	type RelationTypeCatalogueEntry,
 	type RelationTypeIdentity
@@ -86,6 +87,7 @@ export {
 	stripMentionSyntax,
 	mentionNames,
 	mentionKey,
+	wholeMentions,
 	resolveMentionName,
 	type MentionTarget
 } from './mentions.js';

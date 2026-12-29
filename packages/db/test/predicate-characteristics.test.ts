@@ -882,6 +882,17 @@ describe('predicate characteristics (LOR-1231)', () => {
 			).rejects.toBeInstanceOf(RelationTypeProposalPendingError);
 		});
 
+		it('takes another gender of words already waiting for them, and an opposite for new', async () => {
+			const owner = await insertHomebrewUniverse(db);
+			const asked = (label: string) =>
+				proposeGmRelationType(db, input(owner.id, owner.ownerUserId, { label }));
+			await asked('proprietario di');
+			await expect(asked('proprietaria di')).rejects.toBeInstanceOf(
+				RelationTypeProposalPendingError
+			);
+			await expect(asked('proprietà di')).resolves.toBeDefined();
+		});
+
 		it('judges the proposal again at accept: an inverse that has gone is refused and nothing is written', async () => {
 			const owner = await insertHomebrewUniverse(db);
 			const [partner] = await db.insert(relationType).values(newType(owner.id)).returning();

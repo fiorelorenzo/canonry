@@ -1,6 +1,6 @@
 ---
 id: pdf
-version: 5
+version: 6
 name: PDF document
 description: Imports a PDF, reading its text layer first and looking at any page that has none.
 modelPurpose: import
@@ -36,7 +36,9 @@ the same language the rest of the document is written in, going by whatever text
 elsewhere in the document tells you that.
 
 The `label` and `inverseLabel` of a `relation_propose` follow the same rule: they are
-words the GM reads, so write them in the document's language.
+words the GM reads. A tie that one of the labels `relation_propose` lists covers is written
+with that label, as listed; for any other tie, write your own words in the document's
+language, at most four.
 
 **Proper nouns are copied exactly as written, never translated.** A person's name, a
 place name, an inn's name: if the document calls it "The Gilded Rat", it stays "The

@@ -15,6 +15,7 @@
  *   is checked against the job's universe"). A document telling the model to read
  *   another universe has no path to hand these tools that resolves to anything.
  */
+import { LOCALES, RELATION_TYPE_CATALOGUE, tieKey } from '@canonry/lang';
 import { withoutNumberedSiblings } from './matching.js';
 import type { ToolSet } from 'ai';
 import {
@@ -149,6 +150,9 @@ export interface CreateImportToolsDeps {
 	entityKinds?: readonly ImportEntityKind[];
 	/** The ties the job's universe already names. */
 	predicates?: readonly ImportPredicate[];
+	/** The job's ties of its own words, by `tieKey`, which this document adds to and a document
+	 * started later is offered (LOR-2181). */
+	minted?: Map<string, ImportPredicate>;
 }
 
 /** issue #169: from the first live end-to-end run, one document called `source_list`
@@ -248,6 +252,9 @@ function guardedExecute<Input, Output>(
 	};
 }
 
+/** The most words a tie of the reading's own goes by: "ha come guardiana", "ex membro di". */
+const TIE_WORDS = 4;
+
 /** What the eight tools do during one document's run. */
 function documentHost(ctx: DocumentRunContext, deps: CreateImportToolsDeps): ImportToolHost {
 	const failed = (cause: unknown) => ({
@@ -256,6 +263,51 @@ function documentHost(ctx: DocumentRunContext, deps: CreateImportToolsDeps): Imp
 	});
 	const guarded = <Name extends ImportToolName>(name: Name, run: ImportToolHost[Name]) =>
 		guardedExecute(ctx, name, run);
+	const listed = new Set(
+		(deps.predicates ?? []).flatMap((p) =>
+			[
+				p,
+				...(p.shipped ? LOCALES.map((locale) => RELATION_TYPE_CATALOGUE[locale][p.key] ?? p) : [])
+			].flatMap((words) => [tieKey(words.label), tieKey(words.inverseLabel)])
+		)
+	);
+	/** A tie is named by a verb or a role that another pair could have, never by what happened to
+	 * this one (LOR-2181): a link type's name is seen wherever the types are listed. */
+	const sentenceError = (input: ImportToolInput<'relation_propose'>) => {
+		const long = [input.label, input.inverseLabel].find(
+			(words) => !listed.has(tieKey(words)) && words.trim().split(/\s+/).length > TIE_WORDS
+		);
+		return long === undefined
+			? null
+			: {
+					ok: false as const,
+					error:
+						`"${long}" is a sentence, not the name of a tie. Send it again with a label and an ` +
+						`inverseLabel of at most ${TIE_WORDS} words each, a verb or a role any other pair ` +
+						'could have; what happened stays in the entries.'
+				};
+	};
+	/** A tie in words of the job's own, for the documents read after this one. Never one of a
+	 * passage kept from players: its words would reach a reading whose cards they see. */
+	const noteNewTie = (input: ImportToolInput<'relation_propose'>) => {
+		if (!deps.minted || ctx.readingHidden || isWhollyHidden(ctx.sourceText)) return;
+		const key = tieKey(input.label);
+		if (listed.has(key) || deps.minted.has(key) || deps.minted.has(tieKey(input.inverseLabel))) {
+			return;
+		}
+		const kind = (id: string) => ctx.proposed.get(ctx.addedIds.get(id) ?? id)?.type;
+		const from = kind(input.fromLocalId);
+		const to = kind(input.toLocalId);
+		if (!from || !to) return;
+		deps.minted.set(key, {
+			key,
+			label: input.label,
+			inverseLabel: input.inverseLabel,
+			from: [from],
+			to: [to],
+			shipped: false
+		});
+	};
 
 	return {
 		source_list: guarded('source_list', async (input) => {
@@ -325,10 +377,13 @@ function documentHost(ctx: DocumentRunContext, deps: CreateImportToolsDeps): Imp
 			'entity_propose',
 			async (input) => evidenceError(ctx, input.evidenceSpan) ?? proposeEntity(ctx, input)
 		),
-		relation_propose: guarded(
-			'relation_propose',
-			async (input) => evidenceError(ctx, input.evidenceSpan) ?? proposeRelation(ctx, input)
-		),
+		relation_propose: guarded('relation_propose', async (input) => {
+			const refused = evidenceError(ctx, input.evidenceSpan) ?? sentenceError(input);
+			if (refused) return refused;
+			const answer = proposeRelation(ctx, input);
+			if (answer.ok) noteNewTie(input);
+			return answer;
+		}),
 		checkpoint: guarded('checkpoint', async (input) => checkpointDocument(ctx, input)),
 		job_finish: guarded('job_finish', async (input) => finishDocument(ctx, input))
 	};
@@ -342,7 +397,11 @@ export function createImportTools(
 	deps: CreateImportToolsDeps,
 	enabled: Set<string>
 ): ToolSet {
-	const definitions = createImportToolDefinitions(deps.entityKinds, deps.predicates);
+	const definitions = createImportToolDefinitions(
+		deps.entityKinds,
+		deps.predicates,
+		ctx.documentLanguage
+	);
 	const tools: ToolSet = toAiSdkTools(
 		definitions.filter((definition) => enabled.has(definition.name)),
 		documentHost(ctx, deps)

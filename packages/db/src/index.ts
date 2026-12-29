@@ -639,6 +639,7 @@ export {
 	type SameAsOption,
 	acceptRelationTypeProposal,
 	isRelationTypeProposalKind,
+	pendingNewRelationTypes,
 	pendingRelationTypeProposal,
 	foldRelationIntoPendingRelationTypeProposal,
 	proposeRelationTypeVocabulary,

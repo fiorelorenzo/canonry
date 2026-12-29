@@ -1,6 +1,6 @@
 ---
 id: generic
-version: 4
+version: 5
 name: Generic fallback
 description: Handles any export a source-specific playbook does not recognise yet, one document at a time.
 modelPurpose: import
@@ -25,7 +25,9 @@ an English `summary`. This is not your choice to make - never switch to a differ
 language than the one the document was written in, and never translate it.
 
 The `label` and `inverseLabel` of a `relation_propose` follow the same rule: they are
-words the GM reads, so write them in the document's language.
+words the GM reads. A tie that one of the labels `relation_propose` lists covers is written
+with that label, as listed; for any other tie, write your own words in the document's
+language, at most four.
 
 **Proper nouns are copied exactly as written, never translated.** A person's name, a
 place name, an inn's name: if the document calls it "The Gilded Rat", it stays "The

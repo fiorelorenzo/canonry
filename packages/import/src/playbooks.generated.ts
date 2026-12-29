@@ -8,7 +8,7 @@
 export const BUILTIN_PLAYBOOK_SOURCES: Readonly<Record<string, string>> = {
 	"docx": `---
 id: docx
-version: 4
+version: 5
 name: DOCX document
 description: Imports a Word document, keeping its structure and dropping its visual styling.
 modelPurpose: import
@@ -38,7 +38,9 @@ an English \`summary\`. This is not your choice to make - never switch to a diff
 language than the one the document was written in, and never translate it.
 
 The \`label\` and \`inverseLabel\` of a \`relation_propose\` follow the same rule: they are
-words the GM reads, so write them in the document's language.
+words the GM reads. A tie that one of the labels \`relation_propose\` lists covers is written
+with that label, as listed; for any other tie, write your own words in the document's
+language, at most four.
 
 **Proper nouns are copied exactly as written, never translated.** A person's name, a
 place name, an inn's name: if the document calls it "The Gilded Rat", it stays "The
@@ -116,7 +118,7 @@ job's unpacked export are given to you in the first user message.
 `,
 	"generic": `---
 id: generic
-version: 4
+version: 5
 name: Generic fallback
 description: Handles any export a source-specific playbook does not recognise yet, one document at a time.
 modelPurpose: import
@@ -141,7 +143,9 @@ an English \`summary\`. This is not your choice to make - never switch to a diff
 language than the one the document was written in, and never translate it.
 
 The \`label\` and \`inverseLabel\` of a \`relation_propose\` follow the same rule: they are
-words the GM reads, so write them in the document's language.
+words the GM reads. A tie that one of the labels \`relation_propose\` lists covers is written
+with that label, as listed; for any other tie, write your own words in the document's
+language, at most four.
 
 **Proper nouns are copied exactly as written, never translated.** A person's name, a
 place name, an inn's name: if the document calls it "The Gilded Rat", it stays "The
@@ -226,7 +230,7 @@ which document to work on and you cannot switch to another one.
 `,
 	"kanka": `---
 id: kanka
-version: 5
+version: 6
 name: Kanka campaign export
 description: Imports a Kanka campaign export, one entry at a time, with its relations.
 modelPurpose: import
@@ -249,7 +253,9 @@ Write every \`summary\` in the same language as the entry's own text, whatever t
 is. Never translate it, and never switch because the line labels below are in English.
 
 The \`label\` and \`inverseLabel\` of a \`relation_propose\` follow the same rule: they are
-words the GM reads, so write them in the document's language.
+words the GM reads. A tie that one of the labels \`relation_propose\` lists covers is written
+with that label, as listed; for any other tie, write your own words in the document's
+language, at most four.
 
 **Proper nouns are copied exactly as written, never translated.** This applies to \`name\`,
 to every entry in \`aliases\`, and to any proper noun you mention inside \`summary\`.
@@ -340,7 +346,7 @@ what it says about this entry into this entry's \`summary\`. Never invent anothe
 `,
 	"obsidian": `---
 id: obsidian
-version: 6
+version: 7
 name: Obsidian vault
 description: Imports a folder or zip of an Obsidian vault, treating every wikilink as a candidate relation.
 modelPurpose: import
@@ -371,7 +377,9 @@ is: an Italian note gets an Italian \`summary\`, an English note gets an English
 the one the note was written in, and never translate it.
 
 The \`label\` and \`inverseLabel\` of a \`relation_propose\` follow the same rule: they are
-words the GM reads, so write them in the document's language.
+words the GM reads. A tie that one of the labels \`relation_propose\` lists covers is written
+with that label, as listed; for any other tie, write your own words in the document's
+language, at most four.
 
 **Proper nouns are copied exactly as written, never translated.** A person's name, a
 place name, an inn's name: if the note calls it "The Gilded Rat", it stays "The Gilded
@@ -570,7 +578,7 @@ and leave the entity to the note that actually describes it.
 `,
 	"onenote": `---
 id: onenote
-version: 7
+version: 8
 name: OneNote page export
 description: Imports one page from a folder tree of exported OneNote pages, trusting the folder hierarchy for parent/subpage relations.
 modelPurpose: import
@@ -644,7 +652,9 @@ is: an Italian page gets an Italian \`summary\`, an English page gets an English
 the one the page was written in, and never translate it.
 
 The \`label\` and \`inverseLabel\` of a \`relation_propose\` follow the same rule: they are
-words the GM reads, so write them in the document's language.
+words the GM reads. A tie that one of the labels \`relation_propose\` lists covers is written
+with that label, as listed; for any other tie, write your own words in the document's
+language, at most four.
 
 **Proper nouns are copied exactly as written, never translated.** A person's name, a
 place name, an inn's name: if the page calls it "The Gilded Rat", it stays "The
@@ -805,7 +815,7 @@ its own children.
 `,
 	"pdf": `---
 id: pdf
-version: 5
+version: 6
 name: PDF document
 description: Imports a PDF, reading its text layer first and looking at any page that has none.
 modelPurpose: import
@@ -841,7 +851,9 @@ the same language the rest of the document is written in, going by whatever text
 elsewhere in the document tells you that.
 
 The \`label\` and \`inverseLabel\` of a \`relation_propose\` follow the same rule: they are
-words the GM reads, so write them in the document's language.
+words the GM reads. A tie that one of the labels \`relation_propose\` lists covers is written
+with that label, as listed; for any other tie, write your own words in the document's
+language, at most four.
 
 **Proper nouns are copied exactly as written, never translated.** A person's name, a
 place name, an inn's name: if the document calls it "The Gilded Rat", it stays "The
@@ -938,7 +950,7 @@ job's unpacked export are given to you in the first user message.
 `,
 	"world-anvil": `---
 id: world-anvil
-version: 6
+version: 7
 name: World Anvil Full World Export
 description: Imports a World Anvil Full World Export zip (JSON plus HTML), mapping article templates onto entity types.
 modelPurpose: import
@@ -971,7 +983,9 @@ English \`summary\`. This is not your choice to make - never switch to a differe
 language than the one the article was written in, and never translate it.
 
 The \`label\` and \`inverseLabel\` of a \`relation_propose\` follow the same rule: they are
-words the GM reads, so write them in the document's language.
+words the GM reads. A tie that one of the labels \`relation_propose\` lists covers is written
+with that label, as listed; for any other tie, write your own words in the document's
+language, at most four.
 
 **Proper nouns are copied exactly as written, never translated.** A person's name, a
 place name, an inn's name: if the article calls it "The Gilded Rat", it stays "The

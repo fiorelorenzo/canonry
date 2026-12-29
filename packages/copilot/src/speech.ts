@@ -32,7 +32,7 @@
  * a map by the caller's own `Locale` directly (`READING_ONLY_FALLBACK[locale]`) rather than
  * through a wrapper function, since a `Record<Locale, T>` already is the lookup.
  */
-import { LOCALE_NAMES, type Locale } from '@canonry/lang';
+import { LOCALE_NAMES, RELATION_TYPE_CATALOGUE, type Locale } from '@canonry/lang';
 import type { Refusal } from '@canonry/tools';
 
 /** SPEC.md §17 rule two. Every model call in this package that produces speech addressed
@@ -255,11 +255,35 @@ export type ImportReason =
 	| { code: 'matched' | 'tie'; again: boolean }
 	| { code: 'ambiguous'; count: number }
 	/** A tie the new version of a file no longer states (LOR-2172): `quote` is what stated it. */
-	| { code: 'tieGone'; quote: string };
+	| { code: 'tieGone'; quote: string }
+	| VocabularyReason;
+
+/** Why an import asks about a world's ties: `label` is the word the file's reading used, `type`
+ * the label of the tie it met, worded in the reader's language when `key` is a shipped one. */
+export type VocabularyReason =
+	| { code: 'newTie'; label: string }
+	| { code: 'reuseTie'; label: string; key: string | null; type: string }
+	| { code: 'widenTie'; key: string | null; type: string };
+
+const tieName = (reason: { key: string | null; type: string }, locale: Locale) =>
+	(reason.key === null ? undefined : RELATION_TYPE_CATALOGUE[locale][reason.key]?.label) ??
+	reason.type;
 
 export function importRationale(reason: ImportReason, path: string, locale: Locale): string {
 	const it = locale === 'it';
 	switch (reason.code) {
+		case 'newTie':
+			return it
+				? `Nessun tipo di relazione di questo mondo corrisponde a "${reason.label}", quindi è proposto come nuovo.`
+				: `No relation type of this world covers "${reason.label}", so it is proposed as a new one.`;
+		case 'reuseTie':
+			return it
+				? `"${reason.label}" sembra la stessa relazione di "${tieName(reason, locale)}".`
+				: `"${reason.label}" reads as the same relation as "${tieName(reason, locale)}".`;
+		case 'widenTie':
+			return it
+				? `"${tieName(reason, locale)}" non ammette ancora voci di questi tipi.`
+				: `"${tieName(reason, locale)}" does not admit entries of these kinds yet.`;
 		case 'extracted':
 			return it
 				? `Estratto da "${path}" come nuova voce.`
@@ -346,8 +370,11 @@ export function importRationaleOf(evidence: unknown, locale: Locale): string | n
 		additions?: { path: string; sentences: string[] }[];
 		leftOffAliases?: { alias: string; name: string }[];
 	};
-	if (!reason || typeof sourceRef?.path !== 'string') return null;
-	const said = importRationale(reason, sourceRef.path, locale);
+	// A question about the world's ties is about no one file.
+	const vocabulary =
+		reason?.code === 'newTie' || reason?.code === 'reuseTie' || reason?.code === 'widenTie';
+	if (!reason || (!vocabulary && typeof sourceRef?.path !== 'string')) return null;
+	const said = importRationale(reason, String(sourceRef?.path ?? ''), locale);
 	return [
 		said,
 		...(refreshed ? [REFRESHED[locale]] : []),

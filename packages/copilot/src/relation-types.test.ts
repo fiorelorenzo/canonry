@@ -142,11 +142,6 @@ describe('resolveRelationType', () => {
 			if (resolution.kind !== 'reuse-proposed') throw new Error('unreachable');
 			expect(resolution.type.id).toBe(shippedId);
 			expect(resolution.proposedLabel).toBe(label);
-			// Guardrail 3: evidence is a sentence, never a bare number - structurally true here
-			// (the union carries no similarity field at all), and `why` still has to actually
-			// read as prose.
-			expect(resolution.why).toMatch(/employ/i);
-			expect(resolution.why).not.toMatch(/^[0-9.]+$/);
 		}
 	});
 
@@ -260,7 +255,33 @@ describe('resolveRelationType', () => {
 		// Guardrail 1 and guardrail 3 both: the label the GM reads and the evidence quote it are
 		// still the words the model wrote, not the string the rung compared.
 		expect(feminine.proposedLabel).toBe('situata in');
-		expect(feminine.why).toContain('situata in');
+	});
+
+	it("asks to widen the world's copy of a shipped type, however the file words it", async () => {
+		const { id: universeId } = await insertHomebrewUniverse(db);
+		const own = await insertRelationType(db, universeId, {
+			label: 'commands',
+			inverseLabel: 'commanded by',
+			cardinality: 'many_to_many',
+			allowedFrom: ['character'],
+			allowedTo: ['item']
+		});
+
+		const resolution = await resolveRelationType(
+			{ db, embed: UNREACHABLE_EMBEDDER },
+			baseInput(universeId, {
+				label: 'comanda',
+				inverseLabel: 'comandato da',
+				fromType: 'item',
+				toType: 'item'
+			})
+		);
+
+		expect(resolution).toMatchObject({
+			kind: 'widen-proposed',
+			type: { id: own.id },
+			addFrom: 'item'
+		});
 	});
 
 	it("a pair a universe's own type does not admit comes back widen-proposed, not a rejection or a silent write", async () => {
@@ -288,7 +309,6 @@ describe('resolveRelationType', () => {
 		expect(resolution.type.id).toBe(own.id);
 		expect(resolution.addFrom).toBeUndefined(); // "character" was already admitted
 		expect(resolution.addTo).toBe('item');
-		expect(resolution.why).not.toMatch(/^[0-9.]+$/);
 	});
 
 	it('a pair the shipped catalogue does not admit forks a universe-scoped type instead of widen-proposed (the shipped row is migration-only)', async () => {

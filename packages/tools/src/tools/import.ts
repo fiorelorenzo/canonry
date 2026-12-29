@@ -13,6 +13,7 @@
  * OpenAI's structured output refuses a schema otherwise. The model passes `[]` or `''`.
  */
 import { SHIPPED_ENTITY_KIND_KEYS, isShippedEntityKind } from '@canonry/db/schema';
+import { LOCALES, RELATION_TYPE_CATALOGUE, type Locale } from '@canonry/lang';
 import { z } from 'zod';
 import { IMPORT_SCOPE, defineTool, type AnyToolDefinition, type ToolAnnotations } from '../tool.js';
 
@@ -59,7 +60,7 @@ export interface ImportPredicate {
 const COVERS: Record<string, string> = {
 	ally_of: 'on the same side, friends or working together',
 	appointed: 'gave them a post or a rank',
-	commands: 'leads them, is their superior',
+	commands: 'leads or heads them, is their superior',
 	employs: 'whoever works for or collects for another is employed by them',
 	located_in: 'is, lives, works or happens in a place',
 	member_of: 'belongs to a group, whatever their role in it',
@@ -73,8 +74,23 @@ const COVERS: Record<string, string> = {
  * caller's order: a world of many imports can hold hundreds, and each call pays for the list. */
 const LISTED_OWN_PREDICATES = 40;
 
-/** What `relation_propose` says of itself: which ties the world already names. */
-function relationDescription(predicates: readonly ImportPredicate[] | undefined): string {
+/** A shipped tie in the words of the document's language, or in both where it is not known. */
+function shippedWords(p: ImportPredicate, language: Locale | null): string {
+	return (language ? [language] : LOCALES)
+		.map((locale) => {
+			const words = RELATION_TYPE_CATALOGUE[locale][p.key] ?? p;
+			return `${words.label} / ${words.inverseLabel}`;
+		})
+		.join(', or ');
+}
+
+/** What `relation_propose` says of itself: which ties the world already names, the shipped ones
+ * in the document's language (LOR-2181: listed in English beside "write labels in the document's
+ * language", an Italian page got a word of its own for a tie the list had). */
+function relationDescription(
+	predicates: readonly ImportPredicate[] | undefined,
+	language: Locale | null
+): string {
 	const base = 'Emit a candidate relation between two entities already proposed in this document.';
 	if (!predicates?.length) return base;
 	const shipped = predicates.filter((p) => p.shipped);
@@ -82,19 +98,22 @@ function relationDescription(predicates: readonly ImportPredicate[] | undefined)
 	const lines = [...shipped, ...own].map((p) => {
 		// A predicate of the world's own may carry a shipped key and mean something else.
 		const covers = p.shipped ? COVERS[p.key] : undefined;
+		const words = p.shipped ? shippedWords(p, language) : `${p.label} / ${p.inverseLabel}`;
 		return (
-			`- ${p.label} / ${p.inverseLabel} (${p.from.join(', ')} to ${p.to.join(', ')})` +
-			(covers ? `: ${covers}` : '')
+			`- ${words} (${p.from.join(', ')} to ${p.to.join(', ')})` + (covers ? `: ${covers}` : '')
 		);
 	});
+	const examples = language === 'it' ? 'nato a, ex membro di' : 'born in, former member of';
 	return (
 		`${base} This world already names these ties, each read "from, label, to", or "to, inverse ` +
-		`label, from":\n${lines.join('\n')}\nUse one of these labels when the tie holds now and is ` +
-		'a case of it, whatever words the text uses: a tavern somebody keeps is one they own. Each ' +
-		'says how things stand today, so where somebody was born or grew up, and a tie that has ' +
-		'ended or is told as former (once served, was expelled, used to own), is none of them: ' +
-		'give it a label of your own that says so (born in, former member of), as for any tie none ' +
-		'of them covers, or propose nothing. A mere mention is not a tie.'
+		`label, from":\n${lines.join('\n')}\nUse one of these labels, written as it is here, when ` +
+		'the tie holds now and is a case of it, whatever words the text uses: a tavern somebody ' +
+		'keeps is one they own. Each says how things stand today, so where somebody was born or ' +
+		'grew up, and a tie that has ended or is told as former (once served, was expelled, used ' +
+		`to own), is none of them: give it a label of your own that says so (${examples}), as for ` +
+		'any tie none of them covers, or propose nothing. A tie of your own that you have already ' +
+		'named, here or in the list, keeps that name from whichever end you tell it, and is at most ' +
+		'four words. A mere mention is not a tie.'
 	);
 }
 
@@ -218,7 +237,8 @@ const ADDS: ToolAnnotations = { ...READS, readOnlyHint: false, idempotentHint: f
  * shipped six when absent). */
 export function createImportToolDefinitions(
 	kinds?: readonly ImportEntityKind[],
-	predicates?: readonly ImportPredicate[]
+	predicates?: readonly ImportPredicate[],
+	language: Locale | null = null
 ): AnyToolDefinition<ImportToolHost, typeof IMPORT_SCOPE>[] {
 	const scope = IMPORT_SCOPE;
 	return [
@@ -277,7 +297,7 @@ export function createImportToolDefinitions(
 		defineTool({
 			name: 'relation_propose',
 			title: 'Propose a relation',
-			description: relationDescription(predicates),
+			description: relationDescription(predicates, language),
 			inputSchema: INPUTS.relation_propose,
 			outputSchema: OUTPUTS.relation_propose,
 			annotations: ADDS,

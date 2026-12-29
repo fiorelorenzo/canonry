@@ -239,3 +239,64 @@ describe('what a model may list and read of an export (LOR-1988)', () => {
 		expect(await list('the-baron-is-the-killer.md')).toHaveLength(2);
 	});
 });
+
+describe('the ties a reading is offered (LOR-2181)', () => {
+	function described(language: 'it' | 'en') {
+		const ctx = createDocumentRunContext('job-1', 'doc-1', 'notes.md', language, 'x');
+		const tools = createImportTools(
+			ctx,
+			{
+				sources: new InMemorySourceReader({ files: {} }),
+				images: new InMemoryImageStore(),
+				predicates: [
+					{
+						key: 'commands',
+						label: 'commands',
+						inverseLabel: 'commanded by',
+						from: ['character'],
+						to: ['faction'],
+						shipped: true
+					}
+				]
+			},
+			new Set(IMPORT_TOOL_NAMES)
+		);
+		return tools.relation_propose!.description;
+	}
+
+	it('words the shipped ties in the language of the document', () => {
+		expect(described('it')).toContain('comanda / comandato da');
+		expect(described('it')).not.toContain('commanded by');
+		expect(described('en')).toContain('commands / commanded by');
+	});
+});
+
+describe('the name of a tie the reading words itself (LOR-2181)', () => {
+	async function tie(label: string, inverseLabel: string) {
+		const ctx = createDocumentRunContext('job-1', 'doc-1', 'notes.md', 'it', 'Aldric e Bram.');
+		ctx.localIds.add('a').add('b');
+		const tools = createImportTools(
+			ctx,
+			{ sources: new InMemorySourceReader({ files: {} }), images: new InMemoryImageStore() },
+			new Set(IMPORT_TOOL_NAMES)
+		);
+		return tools.relation_propose!.execute!(
+			{
+				fromLocalId: 'a',
+				toLocalId: 'b',
+				label,
+				inverseLabel,
+				cardinality: 'many_to_many',
+				sourceRef: { documentId: 'doc-1' },
+				evidenceSpan: { start: 0, end: 14 }
+			},
+			{ toolCallId: 'call-1', messages: [], context: {} }
+		);
+	}
+
+	it('refuses a sentence, so that the reading words it again', async () => {
+		expect(await tie('lanterna spenta su pagamento di', 'paga')).toMatchObject({ ok: false });
+		expect(await tie('paga', 'lanterna spenta su pagamento di')).toMatchObject({ ok: false });
+		expect(await tie('ha come guardiana', 'guardiana di')).toMatchObject({ ok: true });
+	});
+});
