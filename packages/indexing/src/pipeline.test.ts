@@ -4,7 +4,7 @@
  * issue #62's exclusion list honoured at retrieval.
  */
 import { randomUUID } from 'node:crypto';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
 	closeDb,
 	createDataSource,
@@ -20,11 +20,7 @@ import { heuristicExtractor } from './extraction.js';
 import { hashingEmbedder, type Embedder } from './embedding.js';
 import { indexDataSource } from './pipeline.js';
 import { retrieveForUniverse, searchLore } from './retriever.js';
-import { MediaWikiClient } from './wiki-client.js';
-import {
-	startFixtureWikiServer,
-	type FixtureWikiServer
-} from './test-support/fixture-wiki-server.js';
+import type { WikiClient } from './pipeline.js';
 import { HASH_MODEL, HASH_VECTOR_SIZE, openTestDb } from './test-db.js';
 import { SHIPPED_ENTITY_KIND_ID } from '@canonry/db/schema';
 
@@ -46,7 +42,23 @@ async function insertUniverseWithOwner(db: Db) {
 }
 
 let db: Db;
-let fixture: FixtureWikiServer | undefined;
+/** Pages held in memory, read as a `WikiClient`; `setPage` is an edit between two runs. */
+function wikiOf(initial: { title: string; wikitext: string; updatedAt: string }[]) {
+	const pages = new Map(initial.map((page) => [page.title, page]));
+	const client: WikiClient = {
+		listPageTitles: async () => [...pages.keys()],
+		getPage: async (title) => {
+			const page = pages.get(title)!;
+			return {
+				title,
+				url: `https://wiki.example.com/${encodeURIComponent(title)}`,
+				wikitext: page.wikitext,
+				updatedAt: new Date(page.updatedAt)
+			};
+		}
+	};
+	return { client, setPage: (page: (typeof initial)[number]) => pages.set(page.title, page) };
+}
 
 beforeAll(() => {
 	db = openTestDb();
@@ -54,11 +66,6 @@ beforeAll(() => {
 
 afterAll(async () => {
 	await closeDb(db);
-});
-
-afterEach(async () => {
-	await fixture?.close();
-	fixture = undefined;
 });
 
 describe('indexDataSource: licence gate (issue #61)', () => {
@@ -69,10 +76,6 @@ describe('indexDataSource: licence gate (issue #61)', () => {
 			type: 'wiki',
 			name: 'Unreviewed Wiki'
 		});
-		fixture = await startFixtureWikiServer([
-			{ title: 'Page', wikitext: 'text', updatedAt: '2026-01-01T00:00:00.000Z' }
-		]);
-
 		await expect(
 			indexDataSource(
 				{
@@ -114,7 +117,7 @@ describe('indexDataSource: crawl, chunk, extract, embed, upsert (issue #58)', ()
 			reviewedBy: owner.id
 		});
 
-		fixture = await startFixtureWikiServer([
+		const wiki = wikiOf([
 			{
 				title: 'Valdoria Reach',
 				wikitext:
@@ -127,10 +130,7 @@ describe('indexDataSource: crawl, chunk, extract, embed, upsert (issue #58)', ()
 				updatedAt: '2026-01-01T00:00:00.000Z'
 			}
 		]);
-		const wikiClient = new MediaWikiClient({
-			baseUrl: `${fixture.baseUrl}/api.php`,
-			requestsPerSecond: 1000
-		});
+		const wikiClient = wiki.client;
 
 		let extractCalls = 0;
 		let embedCalls = 0;
@@ -175,7 +175,7 @@ describe('indexDataSource: crawl, chunk, extract, embed, upsert (issue #58)', ()
 		expect(embedCalls).toBe(0);
 
 		// Editing one page re-indexes only that page.
-		fixture.setPage({
+		wiki.setPage({
 			title: 'Cairnmouth',
 			wikitext: "'''Cairnmouth''' is a northern port town, rebuilt after the storm.",
 			updatedAt: '2026-06-01T00:00:00.000Z'
@@ -198,7 +198,7 @@ describe('indexDataSource: crawl, chunk, extract, embed, upsert (issue #58)', ()
 			reviewedBy: owner.id
 		});
 
-		fixture = await startFixtureWikiServer([
+		const wiki = wikiOf([
 			{
 				title: 'English Page',
 				wikitext:
@@ -212,10 +212,7 @@ describe('indexDataSource: crawl, chunk, extract, embed, upsert (issue #58)', ()
 				updatedAt: '2026-01-01T00:00:00.000Z'
 			}
 		]);
-		const wikiClient = new MediaWikiClient({
-			baseUrl: `${fixture.baseUrl}/api.php`,
-			requestsPerSecond: 1000
-		});
+		const wikiClient = wiki.client;
 
 		await indexDataSource(
 			{ db, wikiClient, extractor: heuristicExtractor, embedder: hashingEmbedder },
@@ -256,7 +253,7 @@ describe('retrieveForUniverse: exclusion list honoured at retrieval (issue #62)'
 			reviewedBy: owner.id
 		});
 
-		fixture = await startFixtureWikiServer([
+		const wiki = wikiOf([
 			{
 				title: 'Kept Page',
 				wikitext: 'Valdoria Reach is a coastal trading city with a busy harbour.',
@@ -268,10 +265,7 @@ describe('retrieveForUniverse: exclusion list honoured at retrieval (issue #62)'
 				updatedAt: '2026-01-01T00:00:00.000Z'
 			}
 		]);
-		const wikiClient = new MediaWikiClient({
-			baseUrl: `${fixture.baseUrl}/api.php`,
-			requestsPerSecond: 1000
-		});
+		const wikiClient = wiki.client;
 
 		const result = await indexDataSource(
 			{ db, wikiClient, extractor: heuristicExtractor, embedder: hashingEmbedder },
@@ -387,7 +381,7 @@ describe('retrieveForUniverse: supersede honoured at retrieval (issue #19)', () 
 			reviewedBy: owner.id
 		});
 
-		fixture = await startFixtureWikiServer([
+		const wiki = wikiOf([
 			{
 				title: 'Waterdeep',
 				wikitext: 'Waterdeep is ruled by the Masked Lords, a council kept anonymous.',
@@ -399,10 +393,7 @@ describe('retrieveForUniverse: supersede honoured at retrieval (issue #19)', () 
 				updatedAt: '2026-01-01T00:00:00.000Z'
 			}
 		]);
-		const wikiClient = new MediaWikiClient({
-			baseUrl: `${fixture.baseUrl}/api.php`,
-			requestsPerSecond: 1000
-		});
+		const wikiClient = wiki.client;
 
 		await indexDataSource(
 			{ db, wikiClient, extractor: heuristicExtractor, embedder: hashingEmbedder },

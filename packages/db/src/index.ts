@@ -475,8 +475,6 @@ export {
 export {
 	revealEntityLive,
 	revealClaimLive,
-	queueEntityForSessionLog,
-	confirmSessionLog,
 	gmMentionTargets,
 	type GmMentionTargetRow,
 	isPubliclyVisible,
@@ -806,6 +804,8 @@ export {
 export {
 	admitMcpCall,
 	finishMcpCall,
+	pruneMcpCalls,
+	MCP_CALL_RETENTION_DAYS,
 	type McpAdmission,
 	type McpAdmitted,
 	type McpCallLimits

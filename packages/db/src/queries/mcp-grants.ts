@@ -179,7 +179,8 @@ export interface ConnectedAssistant {
 	universeId: string;
 	scopes: McpScope[];
 	connectedAt: Date;
-	/** The last tool call it made that reached this world, or null when none has. */
+	/** The last tool call it made that reached this world, or null when none of the records still
+	 * kept (`MCP_CALL_RETENTION_DAYS`) has. */
 	lastCallAt: Date | null;
 }
 

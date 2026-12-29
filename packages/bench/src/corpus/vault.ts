@@ -12,7 +12,7 @@
  * five hundred credits for a vault this size and produces extracted proposals rather than
  * indexed prose. The indexed layer this sweep measures is not the import loop: it is
  * chunk, extract metadata, embed, upsert. So the vault goes in through
- * `indexDataSource`, the same call a MediaWiki crawl makes, with this client standing in
+ * `indexDataSource`, with this client as the page source standing in
  * for the crawl.
  *
  * The conversion to wikitext is deliberately shallow. `chunkWikiPage` splits on

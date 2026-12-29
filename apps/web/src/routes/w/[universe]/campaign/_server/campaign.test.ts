@@ -167,7 +167,7 @@ describe('the campaign', () => {
 			sessionEntityId: ids.One!,
 			confirmedBy: ownerId
 		});
-		// Queued for the session log, not confirmed: the players have not discovered it.
+		// Not confirmed: the players have not discovered it.
 		await db.insert(revelation).values({
 			universeId,
 			kind: 'entity',

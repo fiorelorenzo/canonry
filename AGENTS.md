@@ -774,7 +774,7 @@ the variables, and `PUPPETEER_CORE` points at the `puppeteer-core` uishot alread
 request), with the MCP adapter in `packages/tools/src/adapters/mcp.ts`. A client names the world with a `universe`
 argument on each call (the protocol is stateless), a connection is limited to 60 calls and 20 proposals a minute counted
 from `mcp_call`, and that table holds who, which tool, which world, how long and how it ended, never canon text
-(decisions B58 to B66). `endpoint.test.ts` drives it with the SDK's own `Client` over the endpoint function, signing
+(decisions B58 to B66), for 90 days (B1070). `endpoint.test.ts` drives it with the SDK's own `Client` over the endpoint function, signing
 tokens with the test auth instance, so it needs no socket. Against a running dev server, `mcp-oauth-flow.mjs` with
 `TOKEN_FILE=...` runs the CIMD flow and keeps the tokens, then `mcp-client-e2e.mjs` connects with the SDK client, reads,
 files `propose_claim` and finds it in the signed-in inbox (`/w/<slug>/proposals`, "From <client> (MCP)"); both read

@@ -1,9 +1,8 @@
 /**
- * The crawl -> chunk -> extract -> embed -> upsert pipeline (SPEC.md §7/§11.3, issue
- * #58). Every dependency is injected - the wiki client, the extractor, the embedder, the
- * database - so the same function runs against a real wiki and real models in
- * production, and against a fixture server with deterministic extractor/embedder
- * implementations in tests, with no branch anywhere for "is this a test".
+ * The chunk -> extract -> embed -> upsert pipeline over the pages of a data source
+ * (SPEC.md §7/§11.3, issue #58). Every dependency is injected - the page source, the
+ * extractor, the embedder, the database. Nothing here crawls a live wiki: the one page
+ * source is the bench's markdown vault (`packages/bench/src/corpus/vault.ts`).
  */
 import type { Db } from '@canonry/db';
 import {
@@ -25,7 +24,18 @@ import { chunkWikiPage, DEFAULT_CHUNK_TOKEN_BUDGET } from './chunking.js';
 import type { ChunkExtractor } from './extraction.js';
 import type { Embedder } from './embedding.js';
 import { chunkPointId } from './point-id.js';
-import type { WikiClient } from './wiki-client.js';
+
+export interface WikiPage {
+	title: string;
+	url: string;
+	wikitext: string;
+	updatedAt: Date;
+}
+
+export interface WikiClient {
+	listPageTitles(): Promise<string[]>;
+	getPage(title: string): Promise<WikiPage>;
+}
 
 export interface IndexDataSourcePageDeps {
 	wikiClient: WikiClient;

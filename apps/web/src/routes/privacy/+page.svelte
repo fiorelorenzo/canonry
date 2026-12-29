@@ -103,7 +103,8 @@
 			and how it ended, to limit how fast one connection can call and to see how connections are
 			used; the record holds none of the text it read or sent. A call turned away for coming too
 			fast only leaves a line in the server log, and connecting or listing the tools is not
-			recorded.
+			recorded. A record is deleted 90 days after the call; the nightly backups of the database keep a
+			copy for about 15 days more.
 		</p>
 		<p>
 			Connected assistants are off for every world until its owner turns them on in the world's

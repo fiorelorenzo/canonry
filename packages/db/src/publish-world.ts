@@ -2,8 +2,7 @@
  * Publishing a world to its players' wiki, as a reviewed plan rather than a switch.
  *
  * SPEC.md §10 is explicit that the players' wiki takes "zero configuration from the GM: if
- * it came up at the table, it shows up", and decision E5 chose the session log as the only
- * path there. So there is no per-entry publish button in this product, deliberately, and
+ * it came up at the table, it shows up", and the table's reveal is the only path there. So there is no per-entry publish button in this product, deliberately, and
  * "publish a world" cannot mean flipping one: it means writing the `revelation` rows a
  * table would have written, for a slice somebody read first. That is what this module does,
  * and nothing else - guardrail 6's review step is the plan below being in git, read in a

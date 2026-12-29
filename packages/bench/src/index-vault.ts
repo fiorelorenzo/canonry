@@ -4,7 +4,7 @@
  *
  * This is the second half of the corpus the retrieval sweep needs. `index-corpus.ts` puts
  * the universe's own canon in through `indexEntity`; this puts an imported source in
- * through the crawl pipeline, into the same per-universe collection, because that is the
+ * through the indexing pipeline, into the same per-universe collection, because that is the
  * one collection `packages/copilot`'s `searchIndexed` queries. Issue #278's whole question
  * is what top-k and the threshold do once those two layers compete inside it, which cannot
  * be asked of a universe that only has one of them.

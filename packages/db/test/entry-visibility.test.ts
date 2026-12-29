@@ -3,11 +3,9 @@ import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
 	closeDb,
-	confirmSessionLog,
 	EntryHiddenError,
 	publicEntityBySlug,
 	publicSessionDiary,
-	queueEntityForSessionLog,
 	revealAgain,
 	revealClaimLive,
 	revealedDrift,
@@ -110,7 +108,7 @@ describe('an entry the GM keeps to themselves (LOR-1679)', () => {
 		expect(waiting!.after.text).toBe('A traitor.');
 	});
 
-	it('cannot be revealed while it is kept, by a tap, a session log or a claim about it', async () => {
+	it('cannot be revealed while it is kept, by a tap or a claim about it', async () => {
 		const w = await world();
 		const night = await w.make('session', 'Session 1');
 		const cellar = await w.make('place', 'The Cellar', 'Below.');
@@ -118,7 +116,6 @@ describe('an entry the GM keeps to themselves (LOR-1679)', () => {
 		const hides = await w.link(aldric, cellar);
 		const reveal = { universeId: w.u.id, sessionEntityId: night.id };
 		await w.set(cellar, 'gm_only');
-		await queueEntityForSessionLog(db, { ...reveal, entityId: cellar.id });
 
 		await expect(revealEntityLive(db, { ...reveal, entityId: cellar.id })).rejects.toBeInstanceOf(
 			EntryHiddenError
@@ -126,7 +123,6 @@ describe('an entry the GM keeps to themselves (LOR-1679)', () => {
 		await expect(revealClaimLive(db, { ...reveal, claimId: hides.id })).rejects.toBeInstanceOf(
 			EntryHiddenError
 		);
-		expect(await confirmSessionLog(db, { sessionEntityId: night.id })).toEqual([]);
 
 		await w.set(cellar, 'revealable');
 		expect(await page(w.u.id, cellar)).toBeUndefined();

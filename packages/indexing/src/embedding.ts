@@ -17,8 +17,8 @@ export interface GatewayEmbedderDeps {
 	universeId: string | null;
 	/** SPEC.md §15/§7: the `operation_price` row this call is billed against, always at
 	 * zero credits (reading is free) but distinct rows for distinct reasons - `'index.wiki.embed'`
-	 * for the MediaWiki crawl's batch embedding, `'index.embed'` for a universe's own canon on
-	 * save (issue #164). Defaults to the wiki crawl's own operation, so every existing caller
+	 * for a data source's batch embedding, `'index.embed'` for a universe's own canon on
+	 * save (issue #164). Defaults to the data source's operation, so every existing caller
 	 * of this function keeps its current `model_call` attribution unchanged. */
 	operation?: string;
 }

@@ -801,15 +801,16 @@ than built in CI.
 
 ## 7. Pre-indexed universes
 
-Famous universes are offered as a starting layer, indexed from their wikis with the
-pipeline already running in production in ai-game (§11.3): MediaWiki crawl at 15
-req/s, token-budgeted chunking with a section breadcrumb, an LLM pass per chunk
-extracting `sectionSummary` / `questionsThisExcerptCanAnswer` / `excerptKeywords`,
-batch embedding, upsert into the universe's points. Incremental and
-idempotent on the page timestamp.
+Famous universes are offered as a starting layer, indexed from their wikis as ai-game
+does (§11.3): a crawl, token-budgeted chunking with a section breadcrumb, an LLM pass per
+chunk extracting `sectionSummary` / `questionsThisExcerptCanAnswer` / `excerptKeywords`,
+batch embedding, upsert into the universe's points. Incremental and idempotent on the page
+timestamp.
 
-Not built yet: the crawl is not connected to the app, and the fields of a chunk come
-from a heuristic (`packages/indexing/src/extraction.ts`), not from a model.
+Not built yet: there is no wiki crawler (the client nothing called was removed, LOR-1993).
+The rest of the pipeline is in `packages/indexing` and runs from the bench's markdown
+vault, and the fields of a chunk come from a heuristic
+(`packages/indexing/src/extraction.ts`), not from a model.
 
 **The legal constraint is part of the feature.** Fandom text is CC BY-SA 3.0, so
 commercial reuse is permitted _with attribution and share-alike_, while Fandom's
@@ -962,7 +963,7 @@ pnpm monorepo, Node 26.
 | `apps/web`          | SvelteKit 2, Svelte 5 (runes), Tailwind 4, shadcn-svelte, `adapter-node`               |
 | `packages/db`       | Postgres 18 schema and migrations                                                      |
 | `packages/vector`   | the vectors in Postgres (`pgvector`): lore points and the media similarity caches      |
-| `packages/indexing` | wiki crawl → chunk → extract → embed → upsert                                          |
+| `packages/indexing` | pages → chunk → extract → embed → upsert, and retrieval                                |
 | `packages/ai`       | gateway, DB-driven model resolution, usage accounting                                  |
 | `packages/import`   | the bounded loop, playbook loading, the tool surface, and the **driver seam** of §11.2 |
 | `packages/tools`    | the read tools of the Loremaster and of MCP, defined once, with an AI SDK adapter      |

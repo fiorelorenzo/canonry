@@ -90,6 +90,8 @@ const BACKFILL_NO_MODEL_RETRY_MS = 60_000;
 export const DEFAULT_BACKFILL_RETRY_COOLDOWN_MS = 60 * 60_000;
 export const DEFAULT_BACKFILL_RETRY_COOLDOWN_MAX_MS = 7 * 24 * 60 * 60_000;
 export const RECENT_BACKFILLS_LIMIT = 50;
+/** `mcp_call` has no index on its age alone, and a day's records are no hurry. */
+const PRUNE_INTERVAL_MS = 60 * 60_000;
 
 export interface IndexBackfillOptions {
 	db: Db;
@@ -105,6 +107,8 @@ export interface IndexBackfillOptions {
 	/** Run on the sweep's tick (LOR-1714, LOR-1702). */
 	tendImports?: () => Promise<unknown>;
 	sweepStoredUploads?: () => Promise<unknown>;
+	/** Deletes the usage records past their retention (LOR-1390), on the first tick of an hour. */
+	pruneMcpCalls?: () => Promise<unknown>;
 }
 
 /** The sweep and the poller's handlers, sharing the time of the last sweep. */
@@ -125,6 +129,7 @@ export function createIndexBackfills(options: IndexBackfillOptions): {
 	// Zero rather than "now", so the first idle poll after start sweeps instead of waiting out
 	// a whole interval: a process that boots with a backfill already owed should not sit on it.
 	let lastSweepAt = 0;
+	let lastPruneAt = 0;
 
 	/**
 	 * Who is owed a catch-up, asked on the backfill poller's own timer, so nobody's edit pays for
@@ -339,6 +344,17 @@ export function createIndexBackfills(options: IndexBackfillOptions): {
 						})
 					);
 				});
+				if (Date.now() - lastPruneAt >= PRUNE_INTERVAL_MS) {
+					lastPruneAt = Date.now();
+					await options.pruneMcpCalls?.().catch((err) => {
+						console.error(
+							JSON.stringify({
+								event: 'mcp_call_prune_failed',
+								message: err instanceof Error ? err.message : String(err)
+							})
+						);
+					});
+				}
 			}
 			return claimNextIndexBackfill(conn, {
 				leaseHolder,

@@ -541,7 +541,7 @@ no previous sweep had:
   through `indexDataSource`, into the same per-universe collection. 2293 chunks.
 
 2325 chunks in all, 72 times issue #168's corpus and past SPEC.md §11.4's own 2044-chunk
-reference point. The vault goes in through the crawl pipeline rather than the LLM import loop
+reference point. The vault goes in through the indexing pipeline rather than the LLM import loop
 deliberately: the loop costs about six credits a note (`docs/demo.md` measured 19.37 for
 three), which is five hundred credits for this vault, and it produces extracted proposals
 rather than indexed prose, which is not the layer this sweep measures. Chunk, extract

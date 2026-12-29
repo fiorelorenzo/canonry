@@ -4,8 +4,8 @@
 // up, with no curation step to forget.
 //
 // Guardrail 6 is enforced by the absence of a row. Nothing is visible to players because
-// an entry says so; it is visible because a revelation exists for it. Decision E5 chose
-// the session log confirmed after the table breaks, with a live tap during play, and
+// an entry says so; it is visible because a revelation exists for it. A row is written by a tap during
+// play (decision E5, RD11), and
 // decision E7 chose to render an undiscovered entry as an honest gap page.
 import { sql } from 'drizzle-orm';
 import {
@@ -48,9 +48,7 @@ export const revelation = pgTable(
 		sessionEntityId: uuid('session_entity_id').references(() => entity.id, {
 			onDelete: 'set null'
 		}),
-		// Decision E5: a live tap during play publishes immediately, the session log is
-		// confirmed afterwards. This records which path a row came from, because the
-		// difference matters when a GM asks why the party knows something.
+		// When the reveal reached the players: the read path takes only rows that have it.
 		confirmedAt: timestamp('confirmed_at', { withTimezone: true }),
 		// The session's name when this was revealed in it: what the diary calls a session whose
 		// own entry was never revealed.

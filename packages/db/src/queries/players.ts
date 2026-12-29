@@ -1,10 +1,8 @@
 /**
  * SPEC.md §4.4 and §10, decisions E5 = C and E7 = C. Two halves:
  *
- * Write: `revealEntityLive` / `revealClaimLive` are the live tap at the table, and
- * `queueEntityForSessionLog` / `confirmSessionLog` the session log confirmed afterwards, which
- * nothing in the app calls (RD11 gave the reveal to the entry). Both land in `revelation`; a row
- * with `confirmed_at` null is a queued candidate nobody can read. The first confirmed reveal of
+ * Write: `revealEntityLive` / `revealClaimLive` are the live tap at the table, and land in
+ * `revelation`; players read only a row with `confirmed_at` set. The first confirmed reveal of
  * an entry or claim also copies it (`revealed.ts`, LOR-1583).
  *
  * Read: `publicEntityBySlug` / `publicSessionDiary` are the players' wiki. **Every word they
@@ -56,8 +54,6 @@ import { mediaAsset } from '../schema/media.js';
 import { revelation, revealedClaim, revealedEntry, type RevealedLink } from '../schema/players.js';
 import { relationType, relationTypeLabel } from '../schema/relation.js';
 import {
-	ClaimSentenceHiddenError,
-	EntryHiddenError,
 	ensureClaimVersion,
 	ensureEntryVersion,
 	ensureSessionVersion,
@@ -118,10 +114,9 @@ type WriteRow = ReturnType<typeof toRow>;
 
 /** Decision E5's live path: a one-tap flag during play that publishes to the players' wiki
  * immediately. Idempotent per the unique index on (target, session): a second live tap in
- * the same session, or live-tapping a row the session log already queued, only ever moves
- * `confirmed_at` forward from null to now - it never overwrites an earlier confirmation, so
- * calling this twice never changes when the players' wiki says something was learned. Nor what
- * it says: a tap on something they already know leaves their copy alone. */
+ * the same session only ever moves `confirmed_at` forward from null to now - it never overwrites
+ * an earlier confirmation, so calling this twice never changes when the players' wiki says
+ * something was learned. Nor what it says: a tap on something they already know leaves their copy alone. */
 export async function revealLiveRow(
 	db: Pick<Db, 'insert'>,
 	row: WriteRow,
@@ -171,63 +166,6 @@ export async function revealClaimLive(db: Db, input: RevealClaimInput): Promise<
 			revelation.claimId,
 			revelation.sessionEntityId
 		]);
-	});
-}
-
-/** Decision E5's log path: something came up at the table without a live tap, queued as a
- * candidate for the session log the GM confirms after the table breaks. `confirmed_at`
- * stays null - not yet visible to players (G7) - until `confirmSessionLog` below runs. A
- * no-op against a row that already exists in any state, live-confirmed or already queued,
- * so queuing something twice never downgrades or duplicates it. */
-async function queueRow(db: Db, row: WriteRow): Promise<void> {
-	await db
-		.insert(revelation)
-		.values({ ...row, confirmedAt: null })
-		.onConflictDoNothing();
-}
-
-export async function queueEntityForSessionLog(db: Db, input: RevealEntityInput): Promise<void> {
-	await queueRow(db, toRow('entity', input));
-}
-
-/** The GM's one-tap confirmation "before leaving the table" (#82's comment): every row
- * this session queued and never live-tapped becomes visible at once. Returns the rows it
- * confirmed, so a caller can show what just became visible. A claim whose sentence players
- * cannot be shown, and anything of an entry the GM keeps to themselves, stays queued. */
-export async function confirmSessionLog(
-	db: Db,
-	input: { sessionEntityId: string; confirmedBy?: string | null }
-): Promise<RevelationRow[]> {
-	return db.transaction(async (tx) => {
-		const queued = await tx
-			.select()
-			.from(revelation)
-			.where(
-				and(eq(revelation.sessionEntityId, input.sessionEntityId), isNull(revelation.confirmedAt))
-			)
-			.for('update');
-		// The session before any copy of an entry is deleted, as in `revealEntityLive`.
-		await holdText(tx, [input.sessionEntityId]);
-		const ready: string[] = [];
-		for (const row of queued) {
-			try {
-				if (row.entityId) await ensureEntryVersion(tx, row.entityId);
-				else await ensureClaimVersion(tx, row.claimId!);
-			} catch (error) {
-				if (error instanceof ClaimSentenceHiddenError || error instanceof EntryHiddenError) {
-					continue;
-				}
-				throw error;
-			}
-			ready.push(row.id);
-		}
-		if (ready.length === 0) return [];
-		await ensureSessionVersion(tx, input.sessionEntityId);
-		return tx
-			.update(revelation)
-			.set({ confirmedAt: new Date(), confirmedBy: input.confirmedBy ?? null })
-			.where(inArray(revelation.id, ready))
-			.returning();
 	});
 }
 

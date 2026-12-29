@@ -74,6 +74,7 @@ import type { EmbeddingModelFactory } from '@canonry/indexing';
 import {
 	entityIndexTargetByRevisionId,
 	isReadingDraft,
+	pruneMcpCalls,
 	readingDraftSource,
 	readingTarget,
 	type Db,
@@ -190,6 +191,8 @@ export interface CanonSaveJobQueueOptions extends JobQueueOptions {
 	/** LOR-1714: the import queue's tick, on the same sweep and for the same reason. The
 	 * production queue alone passes it: it starts and ends the jobs of the database. */
 	tendImports?: () => Promise<unknown>;
+	/** Deletes the MCP call records past their retention, at most hourly (LOR-1390). */
+	pruneMcpCalls?: () => Promise<unknown>;
 }
 
 /** One durable queue's whole public surface: schedule a save, start/stop its worker, and
@@ -259,7 +262,8 @@ export function createCanonSaveJobQueue(options: CanonSaveJobQueueOptions): Cano
 		retryCooldownMaxMs:
 			options.backfillRetryCooldownMaxMs ?? DEFAULT_BACKFILL_RETRY_COOLDOWN_MAX_MS,
 		...(options.tendImports ? { tendImports: options.tendImports } : {}),
-		...(options.sweepStoredUploads ? { sweepStoredUploads: options.sweepStoredUploads } : {})
+		...(options.sweepStoredUploads ? { sweepStoredUploads: options.sweepStoredUploads } : {}),
+		...(options.pruneMcpCalls ? { pruneMcpCalls: options.pruneMcpCalls } : {})
 	});
 	const tracked = new Set<string>();
 	// `schedule()` fires the insert/upsert and returns immediately (fire-and-forget, same
@@ -527,7 +531,8 @@ function getProductionQueue(): CanonSaveJobQueue {
 			embeddingModelFactory: (resolved) =>
 				createEmbeddingModel(resolved.provider, resolved.modelId),
 			sweepStoredUploads: () => sweepStoredUploads(db()),
-			tendImports: () => tendImportQueue(db())
+			tendImports: () => tendImportQueue(db()),
+			pruneMcpCalls: () => pruneMcpCalls(db())
 		});
 		productionQueue.start();
 	}
