@@ -14,7 +14,14 @@
  * WarmGenerator later. The caller owns persistence.
  */
 import { randomUUID } from 'node:crypto';
-import { createMediaAsset, mediaAssetById, type Db, type MediaAssetRow } from '@canonry/db';
+import {
+	createMediaAsset,
+	holdCredits,
+	mediaAssetById,
+	releaseHold,
+	type Db,
+	type MediaAssetRow
+} from '@canonry/db';
 import { AiDisabledError } from '../generate.js';
 import type { EmbeddingProvider } from '../embedding.js';
 import type { MediaStorage } from '../storage.js';
@@ -24,6 +31,7 @@ import {
 	type AudioSimilarityCacheDeps
 } from './cache.js';
 import {
+	AMBIENT_MAX_LAYERS,
 	parseAmbientLayers,
 	type LanguageModelFactory,
 	type ParsedAmbientLayer
@@ -73,6 +81,11 @@ export interface GenerateAmbientPackInput {
 	 * Jaccard suppression compares the new description against, and what is returned
 	 * unchanged when it fires. Null always regenerates. */
 	activePack: ActiveAmbientPack | null;
+	/** The layers to make, already picked: the model is not asked again. */
+	layers?: ParsedAmbientLayer[];
+	/** Called for each layer once its sound is stored or found, and before it is charged, so
+	 * the caller saves it as it is made. A throw leaves that layer out and uncharged. */
+	onLayer?: (result: AmbientLayerResult, layer: ParsedAmbientLayer) => Promise<void>;
 }
 
 export interface GenerateAmbientPackResult {
@@ -84,88 +97,88 @@ export interface GenerateAmbientPackResult {
 	/** Sum of every layer's credits this call actually spent - 0 whenever suppressed is
 	 * true or every layer was served from cache. */
 	totalCredits: number;
+	/** Layers that could not be made. They are not in `layers` and nothing was charged for
+	 * them. */
+	failed: number;
 }
 
-/** One layer: cache lookup, then generate-and-store on a miss. Never throws on a stale
- * cache pointer (a media_asset row deleted since it was cached) - falls through to
- * generating fresh, mirroring ../generate.ts's own "at least one row is still actually
- * there" check for images. */
-async function resolveLayer(
+/** The stored sound this layer can reuse, or null. A stale cache pointer (a media_asset row
+ * deleted since it was cached) is a miss, mirroring ../generate.ts's own "at least one row is
+ * still actually there" check for images. */
+async function reusableSound(
 	input: GenerateAmbientPackInput,
-	layer: ParsedAmbientLayer
-): Promise<{ result: AmbientLayerResult; credits: number }> {
-	const loop = layer.loopType === 'continuous';
-	const vector = await input.embeddings.embed(layer.prompt);
-
+	layer: ParsedAmbientLayer,
+	vector: number[]
+): Promise<MediaAssetRow | null> {
 	const hit = await findSimilarAudioLayer(input.similarity, {
 		vector,
 		universeId: input.universeId,
-		loop
+		loop: layer.loopType === 'continuous'
 	});
-	if (hit) {
-		const cached = await mediaAssetById(input.db, input.universeId, hit.mediaAssetId);
-		if (cached) {
-			return {
-				credits: 0,
-				result: layerResultFrom(layer, cached, { generated: false, credits: 0 })
-			};
-		}
+	return hit
+		? ((await mediaAssetById(input.db, input.universeId, hit.mediaAssetId)) ?? null)
+		: null;
+}
+
+/** One layer: reuse on a cache hit, otherwise generate, store and hand it to the caller
+ * before the provider charges for it. */
+async function resolveLayer(
+	input: GenerateAmbientPackInput,
+	layer: ParsedAmbientLayer,
+	vector: number[],
+	price: number,
+	holdId: string | null
+): Promise<AmbientLayerResult> {
+	const cached = await reusableSound(input, layer, vector);
+	if (cached) {
+		const result = layerResultFrom(layer, cached, { generated: false, credits: 0 });
+		await input.onLayer?.(result, layer);
+		return result;
 	}
 
-	const generatedAudio = await input.audio.generate({
+	const loop = layer.loopType === 'continuous';
+	let made: AmbientLayerResult | undefined;
+	await input.audio.generate({
 		prompt: layer.prompt,
 		loop,
 		userId: input.userId,
 		universeId: input.universeId,
-		operation: AMBIENT_LAYER_OPERATION
+		operation: AMBIENT_LAYER_OPERATION,
+		...(holdId ? { holdId } : {}),
+		keep: async (audio) => {
+			const file = await input.storage.save({
+				universeId: input.universeId,
+				kind: 'audio',
+				mimeType: audio.mimeType,
+				bytes: audio.bytes
+			});
+			const pointId = randomUUID();
+			const asset = await createMediaAsset(input.db, {
+				universeId: input.universeId,
+				entityId: null,
+				kind: 'audio',
+				path: file.path,
+				mimeType: audio.mimeType,
+				bytes: file.bytes,
+				prompt: layer.prompt,
+				provider: ELEVENLABS_PROVIDER,
+				modelId: ELEVENLABS_MODEL_ID,
+				generated: true,
+				similarityKey: pointId,
+				credits: price
+			});
+			await recordAudioLayerVector(input.similarity, {
+				pointId,
+				vector,
+				universeId: input.universeId,
+				loop,
+				mediaAssetId: asset.id
+			});
+			made = layerResultFrom(layer, asset, { generated: true, credits: price });
+			await input.onLayer?.(made, layer);
+		}
 	});
-
-	const file = await input.storage.save({
-		universeId: input.universeId,
-		kind: 'audio',
-		mimeType: generatedAudio.mimeType,
-		bytes: generatedAudio.bytes
-	});
-
-	// Resolved after generation succeeds, same ordering ../generate.ts uses for images:
-	// chargeFor is a cached read (never a spend by itself - the real spend already
-	// happened inside the provider's own withQuota-equivalent), used here only to stamp
-	// the display credits this layer's row carries.
-	const price = await priceForUser(
-		input.db,
-		input.userId,
-		AMBIENT_LAYER_OPERATION,
-		ELEVENLABS_PROVIDER
-	);
-	const pointId = randomUUID();
-
-	const asset = await createMediaAsset(input.db, {
-		universeId: input.universeId,
-		entityId: null,
-		kind: 'audio',
-		path: file.path,
-		mimeType: generatedAudio.mimeType,
-		bytes: file.bytes,
-		prompt: layer.prompt,
-		provider: ELEVENLABS_PROVIDER,
-		modelId: ELEVENLABS_MODEL_ID,
-		generated: true,
-		similarityKey: pointId,
-		credits: price.credits
-	});
-
-	await recordAudioLayerVector(input.similarity, {
-		pointId,
-		vector,
-		universeId: input.universeId,
-		loop,
-		mediaAssetId: asset.id
-	});
-
-	return {
-		credits: price.credits,
-		result: layerResultFrom(layer, asset, { generated: true, credits: price.credits })
-	};
+	return made!;
 }
 
 function layerResultFrom(
@@ -204,25 +217,72 @@ export async function generateAmbientPack(
 			suppressed: true,
 			description: input.activePack.description,
 			layers: input.activePack.layers,
-			totalCredits: 0
+			totalCredits: 0,
+			failed: 0
 		};
 	}
 
-	const parsedLayers = await parseAmbientLayers({
-		db: input.db,
-		languageModel: input.languageModel,
-		description: input.description,
-		userId: input.userId,
-		universeId: input.universeId
-	});
+	const planned =
+		input.layers ??
+		(await parseAmbientLayers({
+			db: input.db,
+			languageModel: input.languageModel,
+			description: input.description,
+			userId: input.userId,
+			universeId: input.universeId,
+			maxLayers: AMBIENT_MAX_LAYERS
+		}));
 
 	const layers: AmbientLayerResult[] = [];
 	let totalCredits = 0;
-	for (const layer of parsedLayers) {
-		const { result, credits } = await resolveLayer(input, layer);
-		layers.push(result);
-		totalCredits += credits;
+	const errors: unknown[] = [];
+	const failed = (error: unknown) => {
+		console.error('ambient_layer_failed', error);
+		errors.push(error);
+	};
+
+	const wanted: { layer: ParsedAmbientLayer; vector: number[] }[] = [];
+	let toMake = 0;
+	for (const layer of planned) {
+		try {
+			const vector = await input.embeddings.embed(layer.prompt);
+			if (!(await reusableSound(input, layer, vector))) toMake += 1;
+			wanted.push({ layer, vector });
+		} catch (error) {
+			failed(error);
+		}
 	}
 
-	return { suppressed: false, description: input.description, layers, totalCredits };
+	// The price of every sound to be made is set aside before the first one is, so a balance
+	// that does not cover them all refuses here, and one whose sounds are all reused needs
+	// none. What a failed layer did not take is released.
+	const { credits: price } = await priceForUser(
+		input.db,
+		input.userId,
+		AMBIENT_LAYER_OPERATION,
+		ELEVENLABS_PROVIDER
+	);
+	const holdId = await holdCredits(input.db, input.userId, AMBIENT_LAYER_OPERATION, price * toMake);
+	try {
+		for (const { layer, vector } of wanted) {
+			try {
+				const result = await resolveLayer(input, layer, vector, price, holdId);
+				layers.push(result);
+				totalCredits += result.credits;
+			} catch (error) {
+				failed(error);
+			}
+		}
+	} finally {
+		await releaseHold(input.db, holdId);
+	}
+	if (layers.length === 0) throw errors[0];
+
+	return {
+		suppressed: false,
+		description: input.description,
+		layers,
+		totalCredits,
+		failed: errors.length
+	};
 }

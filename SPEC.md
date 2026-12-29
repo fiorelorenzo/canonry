@@ -858,7 +858,8 @@ text only (LOR-2014), on the `cheap` model:
 | **Nightly**, worlds played in the last week | what declaring would prepare at that place, and the briefs read lately that have since changed | catches drift without surprises on the bill |
 
 There is no "on prep" trigger: a session has no planned date, and the expensive material (ambient
-packs, portraits) is not prepared ahead. Nothing is written about an entry that holds something
+packs, portraits) is not prepared ahead. Ambient sound is made only when the GM presses its
+button (§8.2). Nothing is written about an entry that holds something
 for the GM alone, or about an empty one. A save or a night does not redo a brief nobody read.
 
 **Never pre-computed:** propagation diffs and Loremaster answers. The criterion is
@@ -889,6 +890,14 @@ crossfades with the Web Audio API. Music is a separate engine with mood tracks.
 The one real difference: in ai-game the mood is chosen by the narrating AI. Here it
 is chosen by the GM, or derived from the place's tags. The GM commands, the system
 anticipates.
+
+In the app (LOR-72) a place's sound is made on demand and only so: the table screen offers it
+for a place that has none, states the credits first, and makes at most three layers from the
+entry's text without its secrets. The price of every layer is held before the first is made and
+settled for the ones made: a reused layer is free, and one that fails is not charged and does
+not lose the others. A sound is charged only once it is stored and in the place's pack, and a
+pack made in part offers the missing ones. It is charged to the GM's credits, never to the preparation line. With generation
+off the button is gone and a sound already made still plays. Music is not built.
 
 ## 9. Images
 

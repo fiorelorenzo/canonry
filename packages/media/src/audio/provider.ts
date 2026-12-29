@@ -62,6 +62,12 @@ export interface AudioGenerateInput {
 	/** Always 'audio.layer' in production - threaded through rather than hardcoded so a
 	 * test can point it at a scratch operation_price row. */
 	operation: string;
+	/** A hold the caller already took for several layers: this one is charged out of it, and
+	 * the caller releases what is left. Absent, the provider holds and releases its own. */
+	holdId?: string;
+	/** Saves what was generated. The charge follows it, so a sound that could not be kept is
+	 * not paid for. */
+	keep?: (audio: GeneratedAudio) => Promise<void>;
 }
 
 export interface AudioProvider {
@@ -287,13 +293,16 @@ async function chargeAndRecordLayer<T>(params: {
 	provider: string;
 	modelId: string;
 	modelParams: ModelParams;
+	holdId: string | undefined;
 	fn: () => Promise<{ output: T; providerCredits: number }>;
 }): Promise<T> {
 	const { credits: priceCredits } = await chargeFor(params.db, params.operation);
 	// A layer drawn on the GM's own key (LOR-1695) is free to them.
-	const holdId = (await hasOwnKey(params.db, params.userId, params.provider))
-		? null
-		: await holdCredits(params.db, params.userId, params.operation, priceCredits);
+	const holdId =
+		params.holdId ??
+		((await hasOwnKey(params.db, params.userId, params.provider))
+			? null
+			: await holdCredits(params.db, params.userId, params.operation, priceCredits));
 	const used = new Set<string>();
 
 	const startedAt = performance.now();
@@ -349,7 +358,7 @@ async function chargeAndRecordLayer<T>(params: {
 		});
 		throw error;
 	} finally {
-		await releaseHold(params.db, holdId);
+		if (!params.holdId) await releaseHold(params.db, holdId);
 	}
 }
 
@@ -371,6 +380,11 @@ export interface ElevenLabsAudioProviderDeps {
 	 * suite: a test that drives the retry to its bound would spend seconds sleeping to
 	 * prove something about attempt counts. */
 	throttleBaseDelayMs?: number;
+	/** Stands in for the ElevenLabs request itself (the dev mock model): holding, charging
+	 * and recording run as they would around the real one. */
+	synthesize?: (
+		input: AudioGenerateInput
+	) => Promise<{ output: GeneratedAudio; providerCredits: number }>;
 }
 
 /**
@@ -499,30 +513,38 @@ export class ElevenLabsAudioProvider implements AudioProvider {
 			provider: ELEVENLABS_PROVIDER,
 			modelId: ELEVENLABS_MODEL_ID,
 			modelParams,
+			holdId: input.holdId,
 			fn: async () => {
-				const own = await takeOwnKey(ELEVENLABS_PROVIDER);
-				return this.deps.limiter
-					.run('elevenlabs', () =>
-						generateSound({
-							baseUrl: this.deps.baseUrl ?? ELEVENLABS_API_BASE_URL,
-							token: own?.apiKey ?? this.deps.elevenLabsApiToken,
-							prompt: input.prompt,
-							loop: input.loop,
-							throttleBaseDelayMs:
-								this.deps.throttleBaseDelayMs ?? ELEVENLABS_THROTTLE_BASE_DELAY_MS
-						})
-					)
-					.then(async (sound) => {
-						await own?.worked();
-						return sound;
-					})
-					.catch(async (error) => {
-						const status = own === null ? null : ownKeyStatus(error);
-						if (own === null || status === null) throw error;
-						throw await own.failed(status);
-					});
+				const sound = await (this.deps.synthesize?.(input) ?? this.request(input));
+				await input.keep?.(sound.output);
+				return sound;
 			}
 		});
+	}
+
+	private async request(
+		input: AudioGenerateInput
+	): Promise<{ output: GeneratedAudio; providerCredits: number }> {
+		const own = await takeOwnKey(ELEVENLABS_PROVIDER);
+		return this.deps.limiter
+			.run('elevenlabs', () =>
+				generateSound({
+					baseUrl: this.deps.baseUrl ?? ELEVENLABS_API_BASE_URL,
+					token: own?.apiKey ?? this.deps.elevenLabsApiToken,
+					prompt: input.prompt,
+					loop: input.loop,
+					throttleBaseDelayMs: this.deps.throttleBaseDelayMs ?? ELEVENLABS_THROTTLE_BASE_DELAY_MS
+				})
+			)
+			.then(async (sound) => {
+				await own?.worked();
+				return sound;
+			})
+			.catch(async (error) => {
+				const status = own === null ? null : ownKeyStatus(error);
+				if (own === null || status === null) throw error;
+				throw await own.failed(status);
+			});
 	}
 }
 
@@ -600,9 +622,11 @@ export class FakeAudioProvider implements AudioProvider {
 
 	async generate(input: AudioGenerateInput): Promise<GeneratedAudio> {
 		this.calls.push(input);
-		return {
+		const audio = {
 			bytes: tinyWavBytes({ frequencyHz: frequencyForPrompt(input.prompt) }),
 			mimeType: 'audio/wav'
 		};
+		await input.keep?.(audio);
+		return audio;
 	}
 }

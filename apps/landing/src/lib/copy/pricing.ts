@@ -111,6 +111,13 @@ const en = {
 				icon: 'coins',
 				tone: 'info',
 				how: 'One large, wide picture for an entry.'
+			},
+			{
+				what: 'A sound for a place',
+				badge: '12 credits a sound',
+				icon: 'coins',
+				tone: 'info',
+				how: 'Made from the table, up to 3 sounds for a place. One already made is reused for free.'
 			}
 		]
 	} as PriceTable,
@@ -212,6 +219,13 @@ const it: typeof en = {
 				icon: 'coins',
 				tone: 'info',
 				how: 'Un’immagine grande e larga per una voce.'
+			},
+			{
+				what: 'Il suono di un luogo',
+				badge: '12 crediti a suono',
+				icon: 'coins',
+				tone: 'info',
+				how: 'Si crea dal tavolo, fino a 3 suoni per luogo. Uno già creato si riusa gratis.'
 			}
 		]
 	},

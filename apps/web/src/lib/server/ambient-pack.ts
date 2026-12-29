@@ -10,11 +10,14 @@
  * `w/[universe]/table/+layout.server.ts` (the declared place's pack summary), so the
  * validator is written once.
  */
-import type { AmbientLayerResult } from '@canonry/media';
+import type { AmbientLayerResult, ParsedAmbientLayer } from '@canonry/media';
 
 export interface AmbientPackPayload {
 	description: string;
 	layers: AmbientLayerResult[];
+	/** LOR-72: the layers picked for the place and not made yet. `layers` fills from it one
+	 * at a time, so what was made outlives a failure and the rest can be asked for again. */
+	missing?: ParsedAmbientLayer[];
 }
 
 function isAmbientLayerResult(value: unknown): value is AmbientLayerResult {
@@ -37,6 +40,7 @@ export function isAmbientPackPayload(value: unknown): value is AmbientPackPayloa
 	return (
 		typeof candidate.description === 'string' &&
 		Array.isArray(candidate.layers) &&
-		candidate.layers.every(isAmbientLayerResult)
+		candidate.layers.every(isAmbientLayerResult) &&
+		(candidate.missing === undefined || Array.isArray(candidate.missing))
 	);
 }

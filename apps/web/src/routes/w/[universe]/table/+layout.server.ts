@@ -25,6 +25,8 @@ import {
 	sql
 } from '@canonry/db';
 import { claim, entity } from '@canonry/db/schema';
+import { AMBIENT_LAYER_OPERATION, AMBIENT_MAX_LAYERS, ELEVENLABS_PROVIDER } from '@canonry/media';
+import { priceShown } from '#lib/server/own-key.ts';
 import { requestPreparation } from '#lib/server/jobs/index.ts';
 import { isAmbientPackPayload } from '#lib/server/ambient-pack.js';
 import { db } from '#lib/server/db.ts';
@@ -197,15 +199,32 @@ export const load: LayoutServerLoad = async (event) => {
 	const sessionEntity = context?.sessionEntityId
 		? (sessions.find((s) => s.id === context.sessionEntityId) ?? null)
 		: null;
-	const ambientPack =
+	const stored =
 		ambientArtifact && isAmbientPackPayload(ambientArtifact.payload)
+			? { id: ambientArtifact.id, ...ambientArtifact.payload }
+			: null;
+	const ambientPack = stored?.layers.length
+		? {
+				id: stored.id,
+				// LOR-1795: a place that holds something keeps the pack's words off too.
+				description: place.held ? '' : stored.description,
+				quiet: place.held,
+				layerCount: stored.layers.length
+			}
+		: null;
+	// LOR-72: what the GM is offered for a place with no sound, or with only part of it;
+	// nothing with generation off.
+	const sounds = stored ? (stored.missing?.length ?? 0) : AMBIENT_MAX_LAYERS;
+	const soundOffer =
+		placeId && sounds > 0 && access.universe.aiEnabled
 			? {
-					id: ambientArtifact.id,
-					// LOR-1795: a place that holds something keeps the pack's words off too.
-					description: place.held ? '' : ambientArtifact.payload.description,
-					quiet: place.held,
-					layerCount: ambientArtifact.payload.layers.length,
-					stale: ambientArtifact.stale
+					sounds,
+					perSound: await priceShown(
+						conn,
+						access.userId,
+						AMBIENT_LAYER_OPERATION,
+						ELEVENLABS_PROVIDER
+					)
 				}
 			: null;
 
@@ -241,6 +260,7 @@ export const load: LayoutServerLoad = async (event) => {
 		placeContext: place.context,
 		places,
 		sessions,
-		ambientPack
+		ambientPack,
+		soundOffer
 	};
 };

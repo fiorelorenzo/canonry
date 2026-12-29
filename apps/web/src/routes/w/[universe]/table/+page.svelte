@@ -516,6 +516,8 @@
 						universeSlug={data.universeSlug}
 						userId={data.userId}
 						pack={data.ambientPack}
+						offer={data.soundOffer}
+						placeId={context.placeEntityId}
 						locale={data.locale}
 					/>
 				</div>

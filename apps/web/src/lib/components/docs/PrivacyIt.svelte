@@ -60,13 +60,16 @@
 
 <h2>Suoni</h2>
 <p>
-	Gli strati di suono d’ambiente e gli effetti singoli sono generati direttamente con
-	<strong>ElevenLabs</strong>, per la stessa ragione per cui le immagini vanno direttamente a
-	Replicate: il gateway di Vercel non ha nemmeno una strada per la generazione di suoni di
-	ElevenLabs. Anche quella connessione passa dal nostro account, o dal tuo se hai salvato una chiave
-	ElevenLabs. Uno strato generato viene messo in cache e riusato per descrizioni abbastanza simili,
-	quindi la stessa richiesta non significa per forza ogni volta una nuova chiamata a ElevenLabs. Il
-	suono d’ambiente si può spegnere allo stesso modo della generazione di immagini.
+	Il suono d’ambiente viene creato solo quando premi il suo pulsante nella schermata del tavolo. Il
+	nome del luogo e il testo della sua voce, senza i segreti, vanno al modello di testo per scegliere
+	i suoni, e una breve descrizione di ogni suono va direttamente a <strong>ElevenLabs</strong>, per
+	la stessa ragione per cui le immagini vanno direttamente a Replicate: il gateway di Vercel non ha
+	una strada per la generazione di suoni di ElevenLabs. Anche quella connessione passa dal nostro
+	account, o dal tuo se hai salvato una chiave ElevenLabs. La stessa descrizione va anche,
+	attraverso il gateway, al fornitore di embedding, per cercare un suono già creato: per descrizioni
+	abbastanza simili viene riusato, quindi lo stesso luogo non significa per forza una nuova chiamata
+	a ElevenLabs. Con la generazione spenta per un universo non si creano suoni nuovi, e quelli che ha
+	già si possono ancora riprodurre.
 </p>
 
 <h2>Assistenti collegati</h2>

@@ -2407,22 +2407,42 @@ export const it: Messages = {
 
 		ambientPlayer: {
 			heading: 'Atmosfera',
-			layer: (n) => `Livello sonoro ${n}`,
+			layer: (n) => `Suono ${n}`,
 			showAudioGraph: 'Mostra il grafico audio',
 			hideAudioGraph: 'Nascondi il grafico audio',
-			noPackYet:
-				'Il suono ambientale non è disponibile per questo luogo - per ora nulla genera un paesaggio sonoro.',
-			layerSummary: (count, stale) => {
-				const layers = count === 1 ? 'livello' : 'livelli';
-				return `${count} ${layers}${stale ? ' · obsoleto, si aggiorna al prossimo innesco' : ''}`;
+			noSound: 'Questo luogo non ha un suono.',
+			notYet: 'Questo luogo non ha ancora un suono.',
+			explain: (sounds, perSound) => {
+				const read = `Il Loremaster legge la voce del luogo, senza i segreti, e crea fino a ${sounds} suoni.`;
+				return perSound > 0
+					? `${read} Ogni suono nuovo costa ${perSound} crediti; uno già creato si riusa gratis.`
+					: `${read} Vengono creati con la tua chiave ElevenLabs e non costano crediti.`;
 			},
+			createFor: (credits) => `Crea il suono · fino a ${credits} crediti`,
+			create: 'Crea il suono',
+			creating: 'Creo il suono…',
+			createFailed: 'Non è stato possibile creare il suono.',
+			someFailed: (count) =>
+				count === 1
+					? 'Un suono non è riuscito e non è stato addebitato.'
+					: `${count} suoni non sono riusciti e non sono stati addebitati.`,
+			missing: (count, perSound) => {
+				const left = count === 1 ? 'Manca ancora un suono.' : `Mancano ancora ${count} suoni.`;
+				return perSound > 0
+					? `${left} Ogni suono nuovo costa ${perSound} crediti; uno già creato si riusa gratis.`
+					: `${left} Vengono creati con la tua chiave ElevenLabs e non costano crediti.`;
+			},
+			createMissingFor: (credits) => `Completa il suono · fino a ${credits} crediti`,
+			createMissing: 'Completa il suono',
+			loopType: { continuous: 'continuo', oneshot: 'una volta', interval: 'a tratti' },
+			layerSummary: (count) => `${count} ${count === 1 ? 'suono' : 'suoni'}`,
 			play: 'Riproduci',
 			starting: 'Avvio…',
 			audioPausedByBrowser:
 				"L'audio è in pausa per via del browser finché non interagisci con la pagina.",
 			enableAudio: 'Attiva audio',
 			layersFailedToLoad: (count) => {
-				const noun = count === 1 ? 'livello' : 'livelli';
+				const noun = count === 1 ? 'suono' : 'suoni';
 				const verb = count === 1 ? 'non è stato caricato' : 'non sono stati caricati';
 				return `${count} ${noun} ${verb}.`;
 			},
@@ -2430,10 +2450,10 @@ export const it: Messages = {
 			crossfade: 'Dissolvenza',
 			muteLayer: (prompt) => `Silenzia ${prompt}`,
 			unmuteLayer: (prompt) => `Riattiva ${prompt}`,
-			couldNotLoadPack: (status) => `Impossibile caricare il pacchetto ambientale (${status})`,
-			couldNotStart: 'Impossibile avviare il paesaggio sonoro',
+			couldNotLoadPack: (status) => `Impossibile caricare il suono (${status})`,
+			couldNotStart: 'Impossibile avviare il suono',
 			crossfadeFailed: 'Dissolvenza non riuscita',
-			layersAriaLabel: 'Livelli ambientali',
+			layersAriaLabel: 'Suoni',
 			audioGraphAriaLabel: 'Grafico audio'
 		},
 
@@ -2493,6 +2513,12 @@ export const it: Messages = {
 			entryNotFound: 'quella voce non esiste in questo universo',
 			gmOnly: (name) => `${name} è riservata al GM, quindi i giocatori non possono vederla`,
 			generationOff: 'in questo mondo il Loremaster è spento',
+			soundAiOff: 'La generazione è spenta per questo mondo.',
+			soundRunning: 'Questo suono è già in creazione. Compare qui quando è pronto.',
+			soundNoCredits: 'Non hai abbastanza crediti per creare questo suono.',
+			soundNoCreditsToStart: (credits) =>
+				`Servono almeno ${credits} crediti: quali suoni si possono riusare si sa solo dopo aver letto la voce.`,
+			soundFailed: 'Non è stato possibile creare il suono.',
 			placeMoved:
 				'Il tavolo si è spostato in un altro luogo, quindi non è stato fatto nulla. Controlla dove sei e tocca di nuovo.',
 			noteProposalFailed: 'non è stato possibile creare la proposta della nota',
@@ -3199,7 +3225,7 @@ export const it: Messages = {
 			},
 			sounds: {
 				heading: 'Suoni',
-				text: 'Il suono d’ambiente si avvia dal tavolo, luogo per luogo. Un suono già fatto si riusa.',
+				text: 'Il suono d’ambiente si crea e si avvia dal tavolo, luogo per luogo, con un pulsante che dice quanto costa. Un suono già fatto si riusa.',
 				openTable: 'Apri il tavolo'
 			},
 			export: {

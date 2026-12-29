@@ -101,6 +101,7 @@ export {
 	AMBIENT_SAME_SCENE_THRESHOLD,
 	parseAmbientLayers,
 	AMBIENT_LAYERS_OPERATION,
+	AMBIENT_MAX_LAYERS,
 	ElevenLabsAudioProvider,
 	FakeAudioProvider,
 	ELEVENLABS_PROVIDER,

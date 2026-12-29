@@ -425,6 +425,7 @@ export {
 	putArtifact,
 	markStale,
 	restoreArtifact,
+	updateArtifact,
 	declareSessionContext,
 	SessionContextEntityError,
 	runningSessionContext,

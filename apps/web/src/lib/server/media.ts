@@ -18,12 +18,17 @@ import {
 	resolveModel,
 	type GatewayCredentials
 } from '@canonry/ai';
+import { useDevMockModel } from '#lib/server/copilot.ts';
 import {
+	ElevenLabsAudioProvider,
 	FilesystemMediaStorage,
 	GatewayEmbeddingProvider,
 	ProviderLimiter,
 	ReplicateImageProvider,
+	readElevenLabsApiToken,
 	readMediaRoot,
+	tinyWavBytes,
+	type AudioProvider,
 	type EmbeddingProvider,
 	type ImageProvider,
 	type MediaStorage,
@@ -56,6 +61,27 @@ export function imageProvider(): ImageProvider {
 		limiter: providerLimiter(),
 		agent: 'media'
 	});
+}
+
+/** The dev mock model (`COPILOT_DEV_MOCK_MODEL=1`) stands in for ElevenLabs too: a tone and
+ * no request, held and charged as a real sound is, so a dev box needs no key. */
+export function audioProvider(): AudioProvider {
+	const deps = { db: db(), limiter: providerLimiter(), agent: 'media' as const };
+	return new ElevenLabsAudioProvider(
+		useDevMockModel
+			? {
+					...deps,
+					elevenLabsApiToken: 'dev-mock',
+					synthesize: async ({ prompt }) => ({
+						output: {
+							bytes: tinyWavBytes({ frequencyHz: 220 + prompt.length * 5, durationSeconds: 3 }),
+							mimeType: 'audio/wav'
+						},
+						providerCredits: 0
+					})
+				}
+			: { ...deps, elevenLabsApiToken: readElevenLabsApiToken(env) }
+	);
 }
 
 /** GatewayEmbeddingProviderDeps carries userId/universeId because @canonry/ai's withUsage
