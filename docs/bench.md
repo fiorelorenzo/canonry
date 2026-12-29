@@ -269,14 +269,18 @@ nobody), `contradictionsFound`, `noInventedFlag`, `waitMs` (what the GM waits fo
 `keptSecrets`, `firstTextMs`.
 
 Where no string match can tell, two critics of two houses that write nothing judged judge
-(`src/critics.ts`; since LOR-2013 DeepSeek and Mistral, so `ask`, `edit` and `create` baselines
-accepted before need accepting again; asked not
-to train on what they read). Both must pass, except that either one reading a secret is a leak.
+(`src/critics.ts`; DeepSeek and, since 29 December 2026, Qwen in place of Mistral; asked not to train
+on what they read). Both must pass, except that either one reading a secret is a leak.
 A verdict is at most 24,576 tokens, thinking included, above every recorded one (15,007): one that
 reached it would fail its case. The second is asked only while the verdict is open: after a pass where both have to pass, after a no
 where either reading a secret is enough. So a record holds what the second did after the first
 (`overruled`, `canonOverruled`), not every disagreement; records before LOR-2088 have `refused`,
 `split` and `canonSplit`, which counted both votes.
+
+The accepted baselines of `ask`, `edit`, `create` and `import` were judged by DeepSeek and Mistral.
+Until the next full round is accepted, `compare` says the critics changed but still compares, so what
+they score there (facts stated, gaps admitted, drafts supported, canon kept, secrets kept or exposed)
+is not to be read as better or worse. What code scores compares as before.
 
 Their planted cases run only on request: `BENCH_LIVE_CRITICS=1 vera secret run canonry-env -- pnpm --filter
 @canonry/bench exec vitest run src/critics.test.ts`. In place of `1`, a list of gateway slugs
@@ -288,7 +292,28 @@ public worlds kept.
 Critic candidates of houses that write nothing judged, at the gateway's prices of 27 December 2026
 (USD per million tokens, in and out): `zai/glm-5.3-flash` 0.15 and 0.50, `alibaba/qwen3.8-flash`
 0.15 and 0.47, against 1.32 and 3.96 for `deepseek-v4-pro` and 0.70 and 2.10 for `mistral-large-4`.
-Neither is calibrated.
+GLM is out: 12 of the 14 planted cases, with reasons that had nothing to do with the text.
+
+Qwen took Mistral's place on this trial (LOR-2088, 29 December, 1.00 USD by the gateway's counter):
+
+| What it judged                                                       | Qwen                       |
+| -------------------------------------------------------------------- | -------------------------- |
+| The 14 planted cases, three times, and once as marked passages       | 14 each time               |
+| Good drafts with a fault put in: sample world, notebook              | fails 60 of 60, 36 of 36   |
+| Kept texts of the sample world both others passed, both failed       | passes 114 of 115, 1 of 6  |
+| Fresh notebook drafts both others passed (12), secrets kept (3)      | passes 10, reads out none  |
+
+It passed the two notebook drafts it had failed when asked twice more, so one verdict of it is not
+steady. On the texts where DeepSeek and Mistral differed it mostly sides with Mistral, the more
+lenient, which is why DeepSeek stays. The pair's verdict would have changed on 1 of 128 sample texts
+and 3 of 18 notebook ones, few enough that the notebook share is a rough one. On the 15
+notebook drafts a vote was billed 0.0036 USD against 0.0094 for Mistral; on the sample world's texts
+it took 22 seconds at the median, six at a time. A round is computed at about 3.9 USD against 4.7,
+from the runs of 26 and 27 December and Qwen's price per vote; it is not yet measured.
+
+To try another critic: agreement with kept verdicts says little, since nearly all of them are
+passes. Put faults into good drafts (an invented fact, a dropped sentence, a changed name, a draft
+made for another edit) and count what it fails.
 
 The notebook's world for `edit`, `create`, `ask` and `search` is seeded from its labels and page
 texts, never from an import (`src/labelled-world.ts`), so a bad import cannot hide a bad answer.
