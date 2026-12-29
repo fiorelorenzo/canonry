@@ -453,6 +453,23 @@ export interface Messages {
 				keepNote: (pendingPlan: string, date: string) => string;
 				paymentPending: string;
 				paymentLink: string;
+				/** LOR-2182: the question asked before a change of plan or a cancellation. */
+				confirmUpgradeTitle: (planName: string) => string;
+				confirmUpgradeNow: (now: string, credits: string, tablePrep: number) => string;
+				confirmUpgradeThen: (planName: string, price: string, date: string) => string;
+				confirmCard: (brand: string, last4: string) => string;
+				pay: (now: string) => string;
+				confirmDowngradeTitle: (planName: string) => string;
+				confirmCancelTitle: string;
+				confirmCancelBody: (planName: string, date: string) => string;
+				confirmCancelNowTitle: string;
+				back: string;
+				/** Beside "Cancel subscription", where "Cancel" would read as the same thing. */
+				backFromCancel: string;
+				/** Stripe's page names the price the subscription renews at, which after a downgrade
+				 * is not the plan the account still holds. */
+				portalPlan: (stripePlan: string, plan: string, date: string) => string;
+				portalPlanCancelled: (stripePlan: string, plan: string, date: string) => string;
 				/** Who sells: Stripe's Managed Payments is the merchant of record. */
 				seller: string;
 				errors: {
@@ -463,6 +480,7 @@ export interface Messages {
 					payment_problem: string;
 					period_unpaid: string;
 					cancelling: string;
+					stale: string;
 					notConfigured: string;
 					stripeFailed: string;
 				};

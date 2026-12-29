@@ -4,11 +4,19 @@
  * dev Postgres, as export.test.ts does.
  */
 import { randomUUID } from 'node:crypto';
-import { closeDb, createDb, eq, getBalance, getBillingAccount, type Db } from '@canonry/db';
+import {
+	closeDb,
+	createDb,
+	eq,
+	getBalance,
+	getBillingAccount,
+	getSubscriptionPlan,
+	type Db
+} from '@canonry/db';
 import { creditTransaction, user } from '@canonry/db/schema';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeStripe, PERIOD, PERIOD_START, WEBHOOK_SECRET, type Delivery } from './fake-stripe.js';
-import { Billing } from './subscription.js';
+import { Billing, upgradePreview, type Shown } from './subscription.js';
 import { InvalidWebhookSignatureError } from './stripe-signature.js';
 
 const DATABASE_URL =
@@ -93,6 +101,26 @@ async function grants(userId: string): Promise<number[]> {
 	return rows.filter((row) => row.kind === 'grant' && row.credits > 0).map((row) => row.credits);
 }
 
+/** What a billing page loaded at this moment shows before a move to `planId`. */
+async function shown(userId: string, planId?: string): Promise<Shown> {
+	const current = await getBillingAccount(db, userId);
+	const target = planId ? getSubscriptionPlan(planId) : undefined;
+	return {
+		periodEnd: current.subscription!.periodEnd!.getTime(),
+		plan: current.plan,
+		status: current.subscription!.status,
+		amountEur: target ? (upgradePreview(current, target)?.eur ?? null) : null
+	};
+}
+
+const change = async (userId: string, planId: string) =>
+	billing.changePlan(userId, planId, await shown(userId, planId));
+const cancel = async (userId: string) => billing.cancel(userId, await shown(userId));
+
+/** Every request that would change something at Stripe. */
+const writes = () =>
+	stripe.requests.filter((request) => !request.line.startsWith('GET ')).map((r) => r.line);
+
 describe('checkout', () => {
 	it('sells through Managed Payments at the pinned version and grants the plan once', async () => {
 		const userId = await account();
@@ -161,7 +189,7 @@ describe('checkout', () => {
 describe('changing plan', () => {
 	it('upgrades the same subscription at once, for the share of the period left', async () => {
 		const { userId, subscription, events } = await subscribed('plus');
-		await billing.changePlan(userId, 'pro');
+		await change(userId, 'pro');
 
 		expect(stripe.live(await customerOf(userId))).toEqual([subscription]);
 		// Half the period left: half of 1300 and of 1800.
@@ -181,7 +209,7 @@ describe('changing plan', () => {
 	it('changes nothing when the upgrade is not paid', async () => {
 		const { userId, subscription } = await subscribed('plus');
 		stripe.declineNext = true;
-		const result = await billing.changePlan(userId, 'pro');
+		const result = await change(userId, 'pro');
 		expect(result).toEqual({
 			kind: 'payment_pending',
 			url: 'https://invoice.stripe.example/pay'
@@ -193,7 +221,7 @@ describe('changing plan', () => {
 
 	it('keeps what was paid for on a downgrade, and renews at the cheaper plan', async () => {
 		const { userId, subscription, events } = await subscribed('pro');
-		await billing.changePlan(userId, 'plus');
+		await change(userId, 'plus');
 		expect(await held(userId)).toEqual(['pro', 2500, 2400]);
 		expect((await getBillingAccount(db, userId)).subscription?.planId).toBe('plus');
 
@@ -208,32 +236,110 @@ describe('changing plan', () => {
 
 	it('takes a waiting downgrade back without charging', async () => {
 		const { userId, subscription } = await subscribed('pro');
-		await billing.changePlan(userId, 'plus');
+		await change(userId, 'plus');
 		const invoices = stripe.invoices.size;
-		await billing.changePlan(userId, 'pro');
+		await change(userId, 'pro');
 		expect(stripe.invoices.size).toBe(invoices);
 		expect(subscription.items.data[0]!.price.lookup_key).toBe('canonry_pro_monthly');
 		expect(await held(userId)).toEqual(['pro', 2500, 2400]);
 	});
 });
 
+describe('a press on a page that is out of date', () => {
+	// Half way through the first period, unless a case moves the clock.
+	beforeEach(() => {
+		vi.useFakeTimers({ toFake: ['Date'] });
+		vi.setSystemTime((PERIOD_START + PERIOD / 2) * 1000);
+	});
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	async function refused(press: () => Promise<unknown>): Promise<void> {
+		const before = writes().length;
+		await expect(press()).rejects.toMatchObject({ problem: 'stale' });
+		expect(writes().slice(before)).toEqual([]);
+	}
+
+	it('never charges from "Keep Pro" after the cheaper plan has renewed', async () => {
+		const { userId, subscription } = await subscribed('pro');
+		await change(userId, 'plus');
+		const keep = await shown(userId, 'pro');
+		// The renewal is paid; its delivery has not arrived when the button is pressed.
+		stripe.renew(subscription);
+
+		await refused(() => billing.changePlan(userId, 'pro', keep));
+		expect(await held(userId)).toEqual(['plus', 1200, 600]);
+	});
+
+	it('does not charge more than it said once the period has renewed', async () => {
+		const { userId, subscription } = await subscribed('plus');
+		vi.setSystemTime((PERIOD_START + PERIOD - 3600) * 1000);
+		const page = await shown(userId, 'pro');
+		expect(page.amountEur).toBeLessThan(0.05);
+		stripe.renew(subscription);
+
+		await refused(() => billing.changePlan(userId, 'pro', page));
+		expect(subscription.items.data[0]!.price.lookup_key).toBe('canonry_plus_monthly');
+	});
+
+	it('refuses an amount that has moved, and allows the cents a reading takes', async () => {
+		const { userId } = await subscribed('plus');
+		const page = await shown(userId, 'pro');
+		await refused(() =>
+			billing.changePlan(userId, 'pro', { ...page, amountEur: page.amountEur! - 0.01 })
+		);
+		await refused(() =>
+			billing.changePlan(userId, 'pro', { ...page, amountEur: page.amountEur! + 1 })
+		);
+		vi.setSystemTime(Date.now() + 3600_000);
+		await expect(billing.changePlan(userId, 'pro', page)).resolves.toEqual({ kind: 'changed' });
+	});
+
+	it('refuses to keep a plan that is already kept', async () => {
+		const { userId } = await subscribed('pro');
+		await change(userId, 'plus');
+		const keep = await shown(userId, 'pro');
+		await billing.changePlan(userId, 'pro', keep);
+
+		await refused(() => billing.changePlan(userId, 'pro', keep));
+	});
+
+	it('does not end at once a subscription shown as paid and now past due', async () => {
+		const { userId, subscription } = await subscribed('plus');
+		const page = await shown(userId);
+		stripe.renew(subscription, 'declined');
+
+		await refused(() => billing.cancel(userId, page));
+		expect(subscription.status).toBe('past_due');
+	});
+});
+
+describe('the saved card', () => {
+	it('names the card an upgrade would charge, and none without a subscription', async () => {
+		const { userId } = await subscribed('plus');
+		await expect(billing.savedCard(userId)).resolves.toEqual({ brand: 'visa', last4: '4242' });
+		await expect(billing.savedCard(await account())).resolves.toBeNull();
+	});
+});
+
 describe('cancelling', () => {
 	it('keeps the plan to the end of the period, can be undone, then returns to Free', async () => {
 		const { userId, subscription, events } = await subscribed('plus');
-		await billing.cancel(userId);
+		await cancel(userId);
 		expect((await getBillingAccount(db, userId)).subscription).toMatchObject({
 			cancelAtPeriodEnd: true,
 			periodEnd: new Date((PERIOD_START + PERIOD) * 1000)
 		});
 		expect(await held(userId)).toEqual(['plus', 1200, 600]);
-		await expect(billing.changePlan(userId, 'pro')).rejects.toMatchObject({
+		await expect(change(userId, 'pro')).rejects.toMatchObject({
 			problem: 'cancelling'
 		});
 
 		await billing.resume(userId);
 		expect((await getBillingAccount(db, userId)).subscription?.cancelAtPeriodEnd).toBe(false);
 
-		await billing.cancel(userId);
+		await cancel(userId);
 		const ended = stripe.renew(subscription);
 		await deliver(ended);
 		expect(await held(userId)).toEqual(['free', 100, 50]);
@@ -263,7 +369,7 @@ describe('a payment that fails', () => {
 		await deliver(stripe.renew(subscription, 'declined'));
 		expect(await held(userId)).toEqual(['plus', 1200, 600]);
 		expect((await getBillingAccount(db, userId)).subscription?.status).toBe('past_due');
-		await expect(billing.changePlan(userId, 'pro')).rejects.toMatchObject({
+		await expect(change(userId, 'pro')).rejects.toMatchObject({
 			problem: 'payment_problem'
 		});
 		expect(await grants(userId)).toEqual([1200]);
@@ -300,7 +406,7 @@ describe('a payment that fails', () => {
 	it('grants no upgrade before the running period is paid', async () => {
 		const { userId, subscription } = await subscribed('plus');
 		await deliver(stripe.renew(subscription, 'not-charged-yet'));
-		await expect(billing.changePlan(userId, 'pro')).rejects.toMatchObject({
+		await expect(change(userId, 'pro')).rejects.toMatchObject({
 			problem: 'period_unpaid'
 		});
 		expect(subscription.items.data[0]!.price.lookup_key).toBe('canonry_plus_monthly');
@@ -311,7 +417,7 @@ describe('a payment that fails', () => {
 		const { userId, subscription } = await subscribed('plus');
 		await deliver(stripe.renew(subscription, 'declined'));
 		const owed = stripe.invoices.get(subscription.latest_invoice!)!;
-		await billing.cancel(userId);
+		await cancel(userId);
 		expect(subscription.status).toBe('canceled');
 		expect(owed.status).toBe('void');
 		expect(await held(userId)).toEqual(['free', 100, 50]);
@@ -344,10 +450,11 @@ describe('a key from another account or the other mode', () => {
 		const customer = await customerOf(userId);
 		stripe.otherAccount = true;
 
+		const page = await shown(userId, 'pro');
 		for (const attempt of [
 			() => billing.refresh(userId),
-			() => billing.cancel(userId),
-			() => billing.changePlan(userId, 'pro'),
+			() => billing.cancel(userId, page),
+			() => billing.changePlan(userId, 'pro', page),
 			() => checkout(userId, 'pro'),
 			() => billing.closeForDeletion(userId)
 		]) {

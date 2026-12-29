@@ -1,7 +1,9 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { invalidateAll } from '$app/navigation';
 	import type { SubmitFunction } from '$app/forms';
 	import { resolve } from '$app/paths';
+	import ConfirmPlanChange from '#lib/components/settings/ConfirmPlanChange.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { InlineLink } from '#lib/components/ui/link/index.ts';
 	import { dateFormat, messages, numberFormat } from '#lib/i18n/index.ts';
@@ -17,8 +19,31 @@
 			return async ({ result, update }) => {
 				if (result.type !== 'redirect') busy = null;
 				await update();
+				// A refusal can mean the page is out of date: it is read again.
+				if (result.type === 'failure') await invalidateAll();
 			};
 		};
+	}
+
+	// The card an upgrade charges, asked from Stripe when its confirmation opens.
+	let card = $state<{ brand: string; last4: string } | null>(null);
+	const CARD_BRANDS: Record<string, string> = {
+		amex: 'American Express',
+		diners: 'Diners Club',
+		discover: 'Discover',
+		jcb: 'JCB',
+		mastercard: 'Mastercard',
+		unionpay: 'UnionPay',
+		visa: 'Visa'
+	};
+	async function loadCard() {
+		try {
+			const response = await fetch(resolve('settings/billing/card'));
+			card = response.ok ? (await response.json()).card : null;
+		} catch {
+			// The question is asked without naming the card.
+			card = null;
+		}
 	}
 
 	const t = $derived(messages(data.locale).settings.billing);
@@ -47,6 +72,12 @@
 			data.signedIn &&
 			data.balance.plan !== 'free'
 	);
+	/** What this page shows about the subscription, posted with a press that changes it. */
+	const shown = $derived({
+		shownPeriodEnd: subscription?.periodEnd ? new Date(subscription.periodEnd).getTime() : 0,
+		shownPlan: data.signedIn ? data.balance.plan : '',
+		shownStatus: subscription?.status ?? ''
+	});
 	/** The cheaper plan the next period is charged at, when one is waiting. */
 	const pending = $derived.by(() => {
 		if (!data.signedIn || !subscription) return undefined;
@@ -106,7 +137,14 @@
 		</p>
 	{/if}
 	{#if form && 'error' in form && form.error}
-		<p role="alert" class="mt-4 text-body text-danger">{form.error}</p>
+		<!-- The press may have been far down the page. -->
+		<p
+			role="alert"
+			class="mt-4 text-body text-danger"
+			{@attach (line) => line.scrollIntoView({ block: 'center' })}
+		>
+			{form.error}
+		</p>
 	{:else if form && 'paymentPending' in form}
 		<div role="alert" class="mt-4 text-body text-danger">
 			<p>{sub.paymentPending}</p>
@@ -192,6 +230,17 @@
 			<div class="mt-4 flex flex-col gap-4 border-t border-line pt-4">
 				<form method="POST" action="?/portal" use:enhance={waitFor('portal')}>
 					<p class="max-w-measure text-meta text-ink-2">{sub.portalNote}</p>
+					{#if pending && !failing}
+						<!-- A downgrade moves Stripe's price at once; the plan moves on the next paid
+						     invoice. -->
+						<p class="mt-1 max-w-measure text-meta text-ink-2">
+							{(subscription.cancelAtPeriodEnd ? sub.portalPlanCancelled : sub.portalPlan)(
+								pending.name,
+								data.plan?.name ?? data.balance.plan,
+								day(data.balance.periodEnd)
+							)}
+						</p>
+					{/if}
 					<Button
 						type="submit"
 						variant="secondary"
@@ -216,21 +265,29 @@
 					</form>
 				{:else}
 					{@const paying = subscription.status === 'active' || subscription.status === 'trialing'}
-					<form method="POST" action="?/cancel" use:enhance={waitFor('cancel')}>
+					{@const planName = data.plan?.name ?? data.balance.plan}
+					<div>
 						<p class="max-w-measure text-meta text-ink-2">
-							{paying
-								? sub.cancelNote(data.plan?.name ?? data.balance.plan, day(subscription.periodEnd))
-								: sub.cancelNowNote}
+							{paying ? sub.cancelNote(planName, day(subscription.periodEnd)) : sub.cancelNowNote}
 						</p>
-						<Button
-							type="submit"
+						<ConfirmPlanChange
+							label={paying ? sub.cancel : sub.cancelNow}
 							variant={paying ? 'secondary' : 'destructive'}
 							class="mt-2 h-11"
+							title={paying ? sub.confirmCancelTitle : sub.confirmCancelNowTitle}
+							lines={[
+								paying
+									? sub.confirmCancelBody(planName, day(subscription.periodEnd))
+									: sub.cancelNowNote
+							]}
+							confirmLabel={paying ? sub.cancel : sub.cancelNow}
+							backLabel={sub.backFromCancel}
+							action="?/cancel"
+							fields={shown}
 							busy={busy === 'cancel'}
-						>
-							{paying ? sub.cancel : sub.cancelNow}
-						</Button>
-					</form>
+							submit={waitFor('cancel')}
+						/>
+					</div>
 				{/if}
 			</div>
 		{/if}
@@ -303,6 +360,9 @@
 						{#if pending && changeable && data.onSale}
 							<form method="POST" action="?/change" class="mt-3" use:enhance={waitFor(plan.id)}>
 								<input type="hidden" name="planId" value={plan.id} />
+								{#each Object.entries(shown) as [name, value] (name)}
+									<input type="hidden" {name} {value} />
+								{/each}
 								<p class="text-meta text-ink-2">
 									{sub.keepNote(pending.name, day(subscription?.periodEnd))}
 								</p>
@@ -328,32 +388,52 @@
 						</form>
 					{:else if plan.lookupKey && data.onSale && changeable && plan.id !== pending?.id}
 						{@const upgrade = data.upgrades[plan.id]}
-						<form method="POST" action="?/change" class="mt-4" use:enhance={waitFor(plan.id)}>
-							<input type="hidden" name="planId" value={plan.id} />
+						{@const price = eurFormat.format(plan.priceEurPerMonth)}
+						{@const paidPlan = data.plan?.name ?? data.balance.plan}
+						{@const date = day(subscription?.periodEnd)}
+						<div class="mt-4">
 							<p class="text-meta text-ink-2">
 								{upgrade
 									? sub.upgradeNote(
 											eurFormat.format(upgrade.eur),
 											t.creditsCount(upgrade.credits),
 											upgrade.tablePrep,
-											eurFormat.format(plan.priceEurPerMonth),
-											day(subscription?.periodEnd)
+											price,
+											date
 										)
-									: sub.downgradeNote(
-											data.plan?.name ?? data.balance.plan,
-											eurFormat.format(plan.priceEurPerMonth),
-											day(subscription?.periodEnd)
-										)}
+									: sub.downgradeNote(paidPlan, price, date)}
 							</p>
-							<Button
-								type="submit"
+							<ConfirmPlanChange
+								label={upgrade ? sub.upgradeTo(plan.name) : sub.downgradeTo(plan.name)}
 								variant={upgrade ? 'default' : 'secondary'}
 								class="mt-2 h-11 w-full"
+								title={upgrade
+									? sub.confirmUpgradeTitle(plan.name)
+									: sub.confirmDowngradeTitle(plan.name)}
+								lines={upgrade
+									? [
+											sub.confirmUpgradeNow(
+												eurFormat.format(upgrade.eur),
+												t.creditsCount(upgrade.credits),
+												upgrade.tablePrep
+											),
+											sub.confirmUpgradeThen(plan.name, price, date),
+											...(card
+												? [sub.confirmCard(CARD_BRANDS[card.brand] ?? card.brand, card.last4)]
+												: [])
+										]
+									: [sub.downgradeNote(paidPlan, price, date)]}
+								confirmLabel={upgrade
+									? sub.pay(eurFormat.format(upgrade.eur))
+									: sub.downgradeTo(plan.name)}
+								backLabel={sub.back}
+								action="?/change"
+								fields={{ planId: plan.id, ...shown, shownAmount: upgrade?.eur }}
 								busy={busy === plan.id}
-							>
-								{upgrade ? sub.upgradeTo(plan.name) : sub.downgradeTo(plan.name)}
-							</Button>
-						</form>
+								submit={waitFor(plan.id)}
+								onopen={upgrade ? loadCard : undefined}
+							/>
+						</div>
 					{/if}
 				</div>
 			{/each}
