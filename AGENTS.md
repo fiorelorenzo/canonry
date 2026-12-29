@@ -158,6 +158,14 @@ case (accept everything, two critics per labelled secret) longer still, so run i
 deadline shorter than an hour, and name `BENCH_DATABASE_URL` (a database ending in `_bench`)
 so that a run that dies leaves what it imported.
 
+The import suite runs each case once whatever `--repeat` says (`maxRepeats: 1`): for a spread,
+start the command again. And what `coverage.ts` calls left out is measured for free before any paid
+run (LOR-2093): build `carriedBy` from the labelled names of a notebook page, all of them and then
+the first third, and count the pages `worthAsking` asks about (each is a second paid question) and
+the unread names `leftPassages` lists. A throwaway test does it, never committed, since it reads
+private pages. The recall of the paid sample moves too much between runs to show a change this
+small; one invented page of eight names on preview showed the silent miss it did not.
+
 Three traps when a change to propagation is tried with the bench. `--case` takes its cases from
 the `full` tier, so `edit` then drafts every planned entry instead of `standard`'s three, and
 those numbers do not compare with a baseline. Most of what a notebook `edit` run costs is the
