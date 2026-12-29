@@ -591,6 +591,7 @@ export {
 	recoverImportJobs,
 	ImportLeaseLostError,
 	updateImportJobCheckpoint,
+	addImportJobProposals,
 	settleImportJob,
 	importUsageForUser,
 	importQuotaForUser,

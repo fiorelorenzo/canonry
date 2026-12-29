@@ -229,7 +229,26 @@ describe('keepPlot', () => {
 		]);
 
 		expect(openSentences(after)).toEqual(['# The Toll House', 'A ferry on the river.']);
-		expect(hiddenSentences(after)).toEqual(['It is bankrupt.', 'The wardens are its owners.']);
+		expect(hiddenSentences(after)).toEqual(['The wardens are its owners.', 'It is bankrupt.']);
+	});
+
+	it('keeps a sentence where it stood, between the ones around it', () => {
+		const after = keepPlot('The mill is old. The miller drowned his brother. Flour is cheap.', [
+			'The miller drowned his brother.'
+		]);
+
+		expect(after).toBe(
+			'The mill is old.\n\n:::secret\nThe miller drowned his brother.\n:::\n\nFlour is cheap.'
+		);
+	});
+
+	it('puts neighbours under one block', () => {
+		const after = keepPlot('Nothing moves. The duke is dead. His son knows.', [
+			'The duke is dead.',
+			'His son knows.'
+		]);
+
+		expect(after).toBe('Nothing moves.\n\n:::secret\nThe duke is dead. His son knows.\n:::');
 	});
 });
 
@@ -256,6 +275,17 @@ describe('plotUnits', () => {
 		expect(openSentences(body).join(' ')).not.toContain('key');
 		expect(body).toContain('- a pole');
 		expect(body).toContain('- a rope');
+	});
+
+	it('brings the sub-items after a kept one back to the margin, so none reads as code', () => {
+		const after = keepPlot(
+			'- Parent\n    - The child is a spy.\n    - Other child\n        - Grandchild\n- Next',
+			['- The child is a spy.']
+		);
+
+		expect(after).toBe(
+			'- Parent\n\n:::secret\n- The child is a spy.\n:::\n\n- Other child\n    - Grandchild\n- Next'
+		);
 	});
 });
 

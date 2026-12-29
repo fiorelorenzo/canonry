@@ -880,6 +880,8 @@ export interface Messages {
 		noSession: string;
 		/** B1100: what a reveal in a session puts in the players’ diary. */
 		diaryName: string;
+		/** The same, in a session the GM keeps: the diary shows nothing of it. */
+		diaryKept: string;
 		/** The same, when the entry being revealed is a session. */
 		diaryText: string;
 		sentences: string;
@@ -2151,7 +2153,7 @@ export interface Messages {
 			};
 		};
 		job: {
-			headTitle: (universeName: string) => string;
+			headTitle: (heading: string, universeName: string) => string;
 			headingRunning: string;
 			headingQueued: string;
 			waiting: string;
@@ -2353,6 +2355,8 @@ export interface Messages {
 			confirmRevealRest: (name: string) => string;
 			/** B1100: what a tap at the table puts in the players’ diary. */
 			diaryName: string;
+			/** The same, in a session the GM keeps. */
+			diaryKept: string;
 			confirm: string;
 			cancel: string;
 			note: (name: string) => string;
@@ -2499,7 +2503,7 @@ export interface Messages {
 			unknownReason: string;
 			savedAsProposal: (via: string) => string;
 			savedAsProposalScaffold: (via: string) => string;
-			markedRevealed: (name: string) => string;
+			markedRevealed: (name: string, sessionKept: boolean) => string;
 			/** Players knew it already, in the version revealed then: the new one waits (RD11). */
 			revealedOlder: (name: string) => string;
 			noteSaveFailed: string;

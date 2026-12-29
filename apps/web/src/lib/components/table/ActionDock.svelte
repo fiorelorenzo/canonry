@@ -25,6 +25,7 @@
 		placeName,
 		locale,
 		canReveal,
+		sessionKept,
 		revealing,
 		placePartial,
 		placePlot,
@@ -45,6 +46,8 @@
 		placeName: string;
 		locale: Locale;
 		canReveal: boolean;
+		/** The GM keeps the running session: the diary shows nothing of it. */
+		sessionKept: boolean;
 		revealing: boolean;
 		/** The players know part of the place, so a tap asks before giving them the rest. */
 		placePartial: boolean;
@@ -121,7 +124,7 @@
 						<p>
 							{placePartial ? t.who.confirmRevealRest(placeName) : t.who.confirmReveal(placeName)}
 						</p>
-						<p class="mt-1">{t.who.diaryName}</p>
+						<p class="mt-1">{sessionKept ? t.who.diaryKept : t.who.diaryName}</p>
 						<PlotWarning sentences={placePlot} {locale} />
 						<div class="mt-2 flex flex-wrap gap-2">
 							<Button

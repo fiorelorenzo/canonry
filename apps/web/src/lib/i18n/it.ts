@@ -1,6 +1,7 @@
 import { RELATION_TYPE_CATALOGUE } from '@canonry/lang';
 import { numberFormat, pluralRules } from './intl.js';
 import type { Messages } from './messages.js';
+import { capitalized, withArticle } from './italian.js';
 
 // Written thinking in Italian, not translated word-for-word from en.ts (issue #121's own
 // rule, honoured here even though the sweep itself is that issue's job): plain, specific
@@ -171,7 +172,7 @@ export const it: Messages = {
 			openLabel: 'Apri il Loremaster',
 			closeLabel: 'Chiudi il Loremaster',
 			launcherHint: 'Chiedi cosa dice già il tuo canone.',
-			context: (pageName) => `su ${pageName}`,
+			context: (pageName) => `${withArticle('su', pageName)}`,
 			disclosure:
 				'A ogni domanda qui viene data una risposta, conservata automaticamente come una tua nota raggruppata in una conversazione: non entra a fare parte di una voce senza una proposta che accetti, i giocatori non la vedono, e resta finché non elimini la conversazione. ',
 			disclosureLabel: 'Come vengono gestite le tue domande',
@@ -182,19 +183,19 @@ export const it: Messages = {
 			// per tipo.
 			suggestions: {
 				entry: {
-					summary: (entityName) => `Cosa sappiamo su ${entityName}?`,
+					summary: (entityName) => `Cosa sappiamo ${withArticle('su', entityName)}?`,
 					connects: (entityType, entityName) => {
 						const templates: Record<string, string> = {
 							character: `Chi conosce ${entityName}?`,
-							place: `Cosa è successo a ${entityName}?`,
+							place: `Cosa è successo ${withArticle('a', entityName)}?`,
 							faction: `Chi è alleato con ${entityName}?`,
 							item: `Dove è comparso ${entityName}?`,
 							event: `Chi c'era quando è successo ${entityName}?`,
 							session: `Cosa è successo durante ${entityName}?`
 						};
-						return templates[entityType] ?? `Cosa si collega a ${entityName}?`;
+						return templates[entityType] ?? `Cosa si collega ${withArticle('a', entityName)}?`;
 					},
-					gaps: (entityName) => `Cosa manca ancora su ${entityName}?`
+					gaps: (entityName) => `Cosa manca ancora ${withArticle('su', entityName)}?`
 				},
 				world: {
 					shape: 'Qual è la forma di questo mondo finora?',
@@ -795,13 +796,15 @@ export const it: Messages = {
 	},
 	reveal: {
 		headTitle: (name) => `Rivela ${name}`,
-		title: (name) => `Cosa scoprono di ${name}`,
+		title: (name) => `Cosa scoprono ${withArticle('di', name)}`,
 		intro:
 			'Spunta frasi, legami e fatti. Un titolo si spunta con la prima frase che spunti sotto, e puoi toglierlo. Quello che lasci fuori per loro non esiste.',
 		session: 'Sessione',
 		noSession: 'Nessuna sessione',
 		diaryName:
 			'Nel diario dei giocatori entra il nome della sessione, non il suo testo. Il testo ci va solo se riveli la voce della sessione.',
+		diaryKept:
+			'La sessione \u00e8 solo tua: nel diario dei giocatori non ne compare niente, nemmeno il nome.',
 		diaryText: 'Le frasi che riveli compaiono anche nel diario dei giocatori.',
 		sentences: 'Frasi',
 		noSentences: 'Questa voce non ha frasi da scegliere.',
@@ -846,7 +849,7 @@ export const it: Messages = {
 				? 'Non resta niente da dire'
 				: `Restano da dire: ${revealedThings(sentences, links, facts, headings)}`,
 		chooseShort: 'Scegli',
-		chooseFor: (name) => `Scegli cosa scoprono di ${name}`
+		chooseFor: (name) => `Scegli cosa scoprono ${withArticle('di', name)}`
 	},
 
 	mentionPreview: {
@@ -955,8 +958,8 @@ export const it: Messages = {
 				`Prepara ${count === 1 ? 'la modifica' : `${count} modifiche`} \u00b7 ${credits} ${credits === 1 ? 'credito' : 'crediti'}`,
 			drafting: 'Preparo le modifiche',
 			drop: (name) => `Togli ${name}`,
-			sentenceChanged: (entryName) => `da ${entryName}, la frase che hai cambiato`,
-			sentenceMentions: (entryName) => `da ${entryName}, dove se ne parla`,
+			sentenceChanged: (entryName) => `${withArticle('da', entryName)}, la frase che hai cambiato`,
+			sentenceMentions: (entryName) => `${withArticle('da', entryName)}, dove se ne parla`,
 			nothing: 'Per questa modifica non \u00e8 emersa nessun\u2019altra voce.',
 			failed: 'Non sono riuscito a ricavare cosa tocca questa modifica.',
 			stillReading:
@@ -1112,8 +1115,8 @@ export const it: Messages = {
 				'Sono nati prima di «Solo per te», senza una frase da cui giudicarli. Restano fuori dal tavolo finché non decidi.',
 			keepAll: 'Solo per te, tutti questi',
 			notSecretAll: 'Nessuno di questi è un segreto',
-			keepAllFor: (entry) => `Solo per te, tutti quelli di ${entry}`,
-			notSecretAllFor: (entry) => `Non è un segreto, tutti quelli di ${entry}`,
+			keepAllFor: (entry) => `Solo per te, tutti quelli ${withArticle('di', entry)}`,
+			notSecretAllFor: (entry) => `Non è un segreto, tutti quelli ${withArticle('di', entry)}`,
 			keep: 'Solo per te',
 			allow: 'Togli il segno',
 			notSecret: 'Non è un segreto',
@@ -1188,7 +1191,7 @@ export const it: Messages = {
 			summary: (count, who, when) =>
 				`${count === 1 ? '1 versione' : `${count} versioni`}, l\u2019ultima ${who ? `di ${who}` : 'da una proposta'}, ${when}.`,
 			open: 'Apri la storia',
-			title: (entryName) => `Storia di ${entryName}`,
+			title: (entryName) => `Storia ${withArticle('di', entryName)}`,
 			back: 'Torna alla voce',
 			versionsHeading: 'Versioni',
 			version: (n) => `Versione ${n}`,
@@ -1232,9 +1235,10 @@ export const it: Messages = {
 			readingWrong: 'La lettura \u00e8 sbagliata',
 			readingWrongHint: 'Toglie questa lettura e ricorda che era sbagliata.',
 			mark: {
-				entry: (name) => `Non torna con una frase di ${name}. Guardale insieme.`,
+				entry: (name) => `Non torna con una frase ${withArticle('di', name)}. Guardale insieme.`,
 				here: 'Non torna con un\u2019altra frase di questa voce. Guardale insieme.',
-				record: (name) => `Non torna con un dato registrato su ${name}. Guardali insieme.`,
+				record: (name) =>
+					`Non torna con un dato registrato ${withArticle('su', name)}. Guardali insieme.`,
 				itself: 'Due cose che questa frase dice non tornano. Guardale.',
 				numbered: (label, n, total) => `${label} (${n} di ${total})`
 			},
@@ -1410,7 +1414,7 @@ export const it: Messages = {
 			bodyAriaLabel: 'Corpo della voce, markdown',
 			names: {
 				linkAsYouType: 'Collega i nomi mentre scrivi',
-				linked: (name) => `Collegamento a ${name}. Annulla per toglierlo.`,
+				linked: (name) => `Collegamento ${withArticle('a', name)}. Annulla per toglierlo.`,
 				sample: 'Nome',
 				unknown: 'Nessuna voce ha ancora questo nome.',
 				ambiguous: 'Due voci hanno questo nome: scegli con [[.'
@@ -1452,7 +1456,8 @@ export const it: Messages = {
 
 		errors: {
 			universeNotFound: (slug) => `Nessun universo chiamato "${slug}"`,
-			entryNotFound: (slug, universeName) => `Nessuna voce chiamata "${slug}" in ${universeName}`,
+			entryNotFound: (slug, universeName) =>
+				`Nessuna voce chiamata "${slug}" ${withArticle('in', universeName)}`,
 			viewerGmSide: 'Può farlo solo chi gestisce il mondo. Leggilo dalla pagina dei giocatori.',
 			missingBody: 'Corpo mancante',
 			missingLanguageChoice: 'Scelta della lingua mancante',
@@ -1495,7 +1500,7 @@ export const it: Messages = {
 			// (LOR-1313): una proposta su Aldric da un assistente non è una modifica del GM.
 			if (trigger === 'tool') {
 				return entityName
-					? `una chiamata di strumento su ${entityName}`
+					? `una chiamata di strumento ${withArticle('su', entityName)}`
 					: 'una chiamata di strumento';
 			}
 			// "Chiedi" è il nome della modalità nell'interfaccia, quindi la provenienza la
@@ -1503,10 +1508,10 @@ export const it: Messages = {
 			// una modifica di Cairnmouth.
 			if (trigger === 'ask') {
 				return entityName
-					? `una domanda al Loremaster su ${entityName}`
+					? `una domanda al Loremaster ${withArticle('su', entityName)}`
 					: 'una domanda al Loremaster';
 			}
-			if (entityName) return `una modifica di ${entityName}`;
+			if (entityName) return `una modifica ${withArticle('di', entityName)}`;
 			const labels: Record<string, string> = {
 				save: 'una modifica',
 				complete: 'un completamento',
@@ -1591,7 +1596,7 @@ export const it: Messages = {
 			mention: {
 				badge: 'menzione',
 				intro: (name) => `Questa voce cita ${name}, che hai eliminato.`,
-				cite: (entryName) => `In ${entryName}`,
+				cite: (entryName) => `${capitalized(withArticle('in', entryName))}`,
 				choice: (count) =>
 					count === 1
 						? 'Se tieni il nome il testo resta uguale, senza link. Se rimuovi, togli dalla voce la frase qui sopra.'
@@ -1966,7 +1971,7 @@ export const it: Messages = {
 			namesNote:
 				'Se il Loremaster la legge, chiede dei nomi nuovi uno alla volta. Nessuno diventa una voce finché non lo dici tu.',
 			open: 'Apri il mondo',
-			openExisting: (worldName) => `Scrivila in ${worldName}`,
+			openExisting: (worldName) => `Scrivila ${withArticle('in', worldName)}`,
 			opening: 'Apertura…',
 			notesHeading: 'Hai già degli appunti?',
 			afterImport:
@@ -1974,7 +1979,7 @@ export const it: Messages = {
 			empty: 'Apri un mondo vuoto',
 			defaultName: (userName) => `Il mondo di ${userName}`,
 			preindexed: {
-				cta: (baseName) => `Parti da ${baseName}`,
+				cta: (baseName) => `Parti ${withArticle('da', baseName)}`,
 				description:
 					'Già indicizzato. Il tuo canone vince sempre, e te ne allontani una voce alla volta.',
 				notConfigured: 'Su questa installazione non c’è ancora nessun universo pre-indicizzato.'
@@ -1986,7 +1991,7 @@ export const it: Messages = {
 		},
 
 		upload: {
-			headTitle: (universeName) => `Import in ${universeName} · Canonry`,
+			headTitle: (universeName) => `Import ${withArticle('in', universeName)} · Canonry`,
 			heading: 'Importa il tuo mondo',
 			description:
 				'Trascina un export da Obsidian, Kanka, World Anvil o OneNote, oppure un file PDF o DOCX. Canonry indovina la sorgente e ti mostra cosa ha trovato prima che parta qualsiasi cosa.',
@@ -2195,7 +2200,7 @@ export const it: Messages = {
 		},
 
 		job: {
-			headTitle: (universeName) => `Import in corso in ${universeName} · Canonry`,
+			headTitle: (heading, universeName) => `${heading} · ${universeName} · Canonry`,
 			headingRunning: 'Importazione del tuo mondo in corso',
 			headingQueued: 'In attesa di partire',
 			waiting:
@@ -2244,7 +2249,7 @@ export const it: Messages = {
 			startAgainHint:
 				'Da qui non si può riprendere. Ricominciando, il file viene letto dall’inizio.',
 			reviewNow: (count) => `Rivedi ${count} ora`,
-			goToUniverse: (universeName) => `Vai a ${universeName}`,
+			goToUniverse: (universeName) => `Vai ${withArticle('a', universeName)}`,
 			rules: {
 				heading: 'Pagine di regole',
 				kept: (count) => (count === 1 ? '1 tenuta' : `${count} tenute`),
@@ -2383,7 +2388,7 @@ export const it: Messages = {
 			hopsFromPlace: (hops) => `a ${hops} ${hops === 1 ? 'salto' : 'salti'} dal luogo dichiarato`,
 			read: 'letto',
 			derived: 'dedotto',
-			saysHeading: (name) => `Cosa dice il canone di ${name}`,
+			saysHeading: (name) => `Cosa dice il canone ${withArticle('di', name)}`,
 			more: (count) => `${count} in più`,
 			revealed: 'I giocatori lo sanno',
 			reveal: (name) => `Rivela ${name} ai giocatori`,
@@ -2391,11 +2396,12 @@ export const it: Messages = {
 			confirmReveal: (name) => `Rivelare ${name} ai giocatori? Non si può annullare.`,
 			revealedInPart: 'I giocatori ne conoscono una parte',
 			confirmRevealRest: (name) =>
-				`I giocatori conoscono una parte di ${name}. Se riveli adesso ricevono tutto quello che hai lasciato fuori. Rivelare tutto?`,
+				`I giocatori conoscono una parte ${withArticle('di', name)}. Se riveli adesso ricevono tutto quello che hai lasciato fuori. Rivelare tutto?`,
+			diaryKept: 'La sessione \u00e8 solo tua: il diario non ne mostra niente.',
 			diaryName: 'Nel diario entra il nome della sessione, non il suo testo.',
 			confirm: 'Rivela',
 			cancel: 'Annulla',
-			note: (name) => `Nota su ${name}`,
+			note: (name) => `Nota ${withArticle('su', name)}`,
 			proposalWaiting: 'Proposta in attesa',
 			noteWaiting: 'La tua nota è in attesa',
 			doesNotAddUp: 'Non torna'
@@ -2518,7 +2524,7 @@ export const it: Messages = {
 		arrivals: {
 			heading: 'Arrivato ora',
 			empty: 'Non è ancora arrivato nulla.',
-			noteSaved: (targetName) => `Nota salvata su ${targetName}`,
+			noteSaved: (targetName) => `Nota salvata ${withArticle('su', targetName)}`,
 			draft: 'Bozza del Loremaster',
 			scaffold: 'Scheda vuota, senza modello',
 			draftedFrom: (place) =>
@@ -2546,8 +2552,12 @@ export const it: Messages = {
 			savedAsProposal: (via) => `Salvata come proposta (${via})`,
 			savedAsProposalScaffold: (via) =>
 				`Salvata come proposta (${via}, nessun modello: una scheda vuota da compilare)`,
-			markedRevealed: (name) =>
-				`Rivelazione registrata: ${name}. Nel diario entra il nome della sessione, non il suo testo.`,
+			markedRevealed: (name, sessionKept) =>
+				`Rivelazione registrata: ${name}. ${
+					sessionKept
+						? 'La sessione \u00e8 solo tua: il diario non ne mostra niente.'
+						: 'Nel diario entra il nome della sessione, non il suo testo.'
+				}`,
 			revealedOlder: (name) =>
 				`I giocatori conoscono già ${name}, ma leggono una versione precedente. Rivela quella nuova dalla sua pagina.`,
 			noteSaveFailed: 'Impossibile salvare la nota',
@@ -2565,7 +2575,7 @@ export const it: Messages = {
 				'segnare come rivelato richiede una sessione dichiarata - impostane una dichiarando il contesto',
 			placeKept: 'questo luogo lo tieni solo per te - rendilo prima rivelabile dalla sua pagina',
 			knownInPart: (name) =>
-				`I giocatori conoscono solo una parte di ${name}. Tocca di nuovo rivela per dare loro il resto.`,
+				`I giocatori conoscono solo una parte ${withArticle('di', name)}. Tocca di nuovo rivela per dare loro il resto.`,
 			noteEmpty: 'la nota è vuota',
 			pickNoteTarget: 'scegli a quale voce si riferisce questa nota',
 			entryNotFound: 'quella voce non esiste in questo universo',
@@ -2720,7 +2730,7 @@ export const it: Messages = {
 		began: 'Da questa sessione',
 		ended: 'Vale per l’ultima volta in questa sessione',
 		revealed: 'I giocatori hanno scoperto',
-		quotedFrom: (entryName) => `da ${entryName}`,
+		quotedFrom: (entryName) => `${withArticle('da', entryName)}`,
 		nothingChanged: 'Nessun cambiamento registrato in questa sessione.',
 		more: (count) => `altre ${count}`,
 		earlier: (count) =>
@@ -2810,7 +2820,7 @@ export const it: Messages = {
 			kind: { homebrew: 'Originale', derived: 'Derivato' },
 			switchAriaLabel: 'Cambia universo',
 			derivedBadge: 'derivato',
-			derivedFrom: (baseUniverseName) => `derivato da ${baseUniverseName}`,
+			derivedFrom: (baseUniverseName) => `derivato ${withArticle('da', baseUniverseName)}`,
 			entryCount: (count) => (count === 1 ? '1 voce' : `${count} voci`),
 			allUniverses: 'Tutti gli universi',
 			newUniverse: 'Nuovo universo'
@@ -2858,23 +2868,23 @@ export const it: Messages = {
 				pulseAxisEnd: 'ultimi sette giorni',
 				waitingCount: (pending) =>
 					pending === 1 ? '1 cosa aspetta te' : `${pending} cose aspettano te`,
-				waitingFromEntry: (pending, entryName) => `${pending} da ${entryName}`,
+				waitingFromEntry: (pending, entryName) => `${pending} ${withArticle('da', entryName)}`,
 				waitingFromImport: (pending) => `${pending} da un\u2019importazione`,
 				waitingFromOther: (pending) => `${pending} da altrove`,
 				decide: 'Decidi',
 				nothingWaiting: 'Non c\u2019è niente in attesa.',
 				changedHeading: 'Cambiato di recente',
 				activityEmpty: 'Qui non è ancora successo niente.',
-				activityRevision: (entityName) => `Riscrittura di ${entityName}`,
+				activityRevision: (entityName) => `Riscrittura ${withArticle('di', entityName)}`,
 				activityRelation: (fromName, label, toName) => `${fromName} ${label} ${toName}`,
 				activityWork: (workName, nodeTitle) => `${nodeTitle} \u00b7 ${workName}`,
-				authorAi: 'accettato dal Loremaster',
+				authorAi: 'proposta del Loremaster',
 				readFromText: 'letta dal testo',
 				allEntries: 'Tutte le voci',
 				recentHeading: 'Voci recenti',
 				tableHeading: 'Al tavolo adesso',
 				tableRunning: 'Il tavolo è aperto',
-				tablePlace: (placeName) => `I giocatori sono a ${placeName}`,
+				tablePlace: (placeName) => `I giocatori sono ${withArticle('a', placeName)}`,
 				backToTable: 'Torna al tavolo',
 				nextSessionHeading: 'Prossima sessione',
 				sessionNumber: (ordinal) => `Sessione ${ordinal}`,
@@ -2957,7 +2967,7 @@ export const it: Messages = {
 				looksLike: (kind) => `Sembra: ${kind}.`,
 				fromName: 'dal nome che le hai dato',
 				fromText: 'dal tuo testo',
-				fromReading: (entryName) => `letto dal Loremaster in ${entryName}`,
+				fromReading: (entryName) => `letto dal Loremaster ${withArticle('in', entryName)}`,
 				confirm: (kind) => `Sì: ${kind}`,
 				pickAnother: 'Scegli un altro tipo',
 				change: 'Cambia',
@@ -3037,7 +3047,7 @@ export const it: Messages = {
 			askRest: 'Chiedi il resto',
 			restQuestion: 'Continua da dove si è fermata l’ultima risposta.',
 			off: {
-				title: (world) => `Il Loremaster non scrive in ${world}`,
+				title: (world) => `Il Loremaster non scrive ${withArticle('in', world)}`,
 				body: 'Puoi ancora chiedere: trovi le frasi del tuo canone, senza una risposta scritta da un modello e senza costi.',
 				resume: 'Riprendi la scrittura',
 				placeholder: 'Cerca nel tuo canone…'
@@ -3049,7 +3059,7 @@ export const it: Messages = {
 			newQuestion: 'Nuova domanda',
 			conversations: 'Conversazioni',
 			hero: {
-				heading: (world) => `Chiedi di ${world}`,
+				heading: (world) => `Chiedi ${withArticle('di', world)}`,
 				body: 'Il Loremaster risponde citando le frasi delle tue voci, e una domanda di seguito continua la stessa conversazione.'
 			},
 			openDecide: 'Apri in Da decidere',
@@ -3089,7 +3099,7 @@ export const it: Messages = {
 			emptyState: {
 				heading: 'Chiedi al Loremaster',
 				body: (universeName) =>
-					`Chiedi qualsiasi cosa su ${universeName}: personaggi, luoghi, eventi, storia. Una domanda di approfondimento continua questa stessa conversazione, quindi puoi scavare quanto vuoi.`,
+					`Chiedi qualsiasi cosa ${withArticle('su', universeName)}: personaggi, luoghi, eventi, storia. Una domanda di approfondimento continua questa stessa conversazione, quindi puoi scavare quanto vuoi.`,
 				tryAsking: 'Prova a chiedere:'
 			},
 			propose: {
@@ -3201,7 +3211,7 @@ export const it: Messages = {
 				writingStopped:
 					'In questo mondo la scrittura è ferma: gli assistenti possono leggerlo, e Canonry rifiuta le loro proposte.',
 				resumeWriting: 'Riprendila in Loremaster',
-				switchLabel: (universeName) => `Assistenti su ${universeName}`,
+				switchLabel: (universeName) => `Assistenti ${withArticle('su', universeName)}`,
 				on: 'Accesi. Solo chi possiede questo mondo può collegarne uno.',
 				off: 'Spenti. Canonry rifiuta ogni chiamata di un assistente su questo mondo, anche da quelli già collegati. Accendili e tornano a funzionare.',
 				turnOn: 'Accendi',
@@ -3347,7 +3357,7 @@ export const it: Messages = {
 			imageStyle: {
 				heading: 'Stile delle immagini',
 				description: (universeName) =>
-					`Da cosa parte una nuova immagine in ${universeName} quando la sua voce non ha uno stile proprio. Una voce può comunque sostituirlo per sé.`,
+					`Da cosa parte una nuova immagine ${withArticle('in', universeName)} quando la sua voce non ha uno stile proprio. Una voce può comunque sostituirlo per sé.`,
 				selectedLabel: 'Selezionato',
 				customCard: {
 					label: 'Stile personalizzato',
@@ -3386,7 +3396,7 @@ export const it: Messages = {
 			bringIn: {
 				heading: 'Porta dentro i tuoi appunti',
 				description: (universeName) =>
-					`Porta in ${universeName} i tuoi appunti e le esportazioni di altri strumenti. Quello che arriva ti aspetta come proposte.`
+					`Porta ${withArticle('in', universeName)} i tuoi appunti e le esportazioni di altri strumenti. Quello che arriva ti aspetta come proposte.`
 			},
 			precedence: {
 				heading: 'Precedenza',

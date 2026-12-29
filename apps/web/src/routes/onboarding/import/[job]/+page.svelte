@@ -122,7 +122,7 @@
 </script>
 
 <svelte:head>
-	<title>{t.job.headTitle(data.universe.name)}</title>
+	<title>{t.job.headTitle(heading, data.universe.name)}</title>
 </svelte:head>
 
 <Page width="working" eyebrow={data.universe.name} title={heading}>

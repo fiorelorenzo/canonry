@@ -30,6 +30,9 @@ is: an Italian note gets an Italian `summary`, an English note gets an English
 `summary`. This is not your choice to make - never switch to a different language than
 the one the note was written in, and never translate it.
 
+The `label` and `inverseLabel` of a `relation_propose` follow the same rule: they are
+words the GM reads, so write them in the document's language.
+
 **Proper nouns are copied exactly as written, never translated.** A person's name, a
 place name, an inn's name: if the note calls it "The Gilded Rat", it stays "The Gilded
 Rat" character for character, even inside an otherwise Italian sentence - the same way

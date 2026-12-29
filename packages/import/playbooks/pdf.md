@@ -35,6 +35,9 @@ A page you had to look at with `page_image` is no exception: describe what you s
 the same language the rest of the document is written in, going by whatever text
 elsewhere in the document tells you that.
 
+The `label` and `inverseLabel` of a `relation_propose` follow the same rule: they are
+words the GM reads, so write them in the document's language.
+
 **Proper nouns are copied exactly as written, never translated.** A person's name, a
 place name, an inn's name: if the document calls it "The Gilded Rat", it stays "The
 Gilded Rat" character for character, even inside an otherwise Italian `summary` - the

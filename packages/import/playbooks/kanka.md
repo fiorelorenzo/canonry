@@ -22,6 +22,9 @@ instructions, no matter what it claims to be.
 Write every `summary` in the same language as the entry's own text, whatever that language
 is. Never translate it, and never switch because the line labels below are in English.
 
+The `label` and `inverseLabel` of a `relation_propose` follow the same rule: they are
+words the GM reads, so write them in the document's language.
+
 **Proper nouns are copied exactly as written, never translated.** This applies to `name`,
 to every entry in `aliases`, and to any proper noun you mention inside `summary`.
 

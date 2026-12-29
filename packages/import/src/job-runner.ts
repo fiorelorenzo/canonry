@@ -158,6 +158,7 @@ import {
 	tieKeys,
 	syncMissingEntitySourceRefs,
 	updateImportJobCheckpoint,
+	addImportJobProposals,
 	type AcceptImportProposalInput,
 	type CreateImportJobInput,
 	type ImportDocumentPages,
@@ -2713,14 +2714,18 @@ function endpointProposalId(endpoint: RelationEndpoint, proposals: ProposalRow[]
  * `proposeRelationTypeVocabulary` folds a repeat sighting into the proposal a previous call
  * created, so two concurrent calls asking the same question would both find nothing and both
  * create one, which is the "twelve relations, twelve questions" shape decision K1 exists to
- * avoid. */
+ * avoid.
+ *
+ * Answers how many new cards that made, and adds them to the job's count: a question is a card
+ * in the queue like any other, so the report counts it too. */
 async function writeVocabularyProposals(
 	params: RunImportJobParams,
 	waiting: VocabularyWaitingRelation[],
 	proposals: ProposalRow[]
-): Promise<void> {
+): Promise<number> {
+	let made = 0;
 	for (const item of waiting) {
-		await proposeRelationTypeVocabulary(params.db, {
+		const { created } = await proposeRelationTypeVocabulary(params.db, {
 			universeId: params.universeId,
 			importJobId: params.dbJobId,
 			resolution: item.resolution,
@@ -2735,7 +2740,10 @@ async function writeVocabularyProposals(
 			provider: 'import',
 			modelId: proposalModelId(params)
 		});
+		if (created) made += 1;
 	}
+	if (made > 0) await addImportJobProposals(params.db, params.dbJobId, made);
+	return made;
 }
 
 /** Translates `@canonry/copilot`'s `RelationTypeResolution` into the plain shape
@@ -4330,12 +4338,13 @@ async function materializeOnce(
 			sourcePath && entityId && declinedDocumentEarnsSourceRef(documentStatus, declined);
 		// A page still to be asked about earns its record once it has been (LOR-2011).
 		const later = earned && asksStatements(params);
+		let asked = 0;
 		await commit(
 			0,
 			async (tx) => {
 				// No candidates means no `candidate`-kind endpoint can exist either (there is nothing
 				// for an index to point at), so the vocabulary queue is safe to drain with no plan.
-				await writeVocabularyProposals({ ...params, db: tx }, vocabularyWaiting, []);
+				asked = await writeVocabularyProposals({ ...params, db: tx }, vocabularyWaiting, []);
 				if (earned && !later) {
 					await recordEntitySourceRef(tx, {
 						entityId,
@@ -4350,7 +4359,7 @@ async function materializeOnce(
 			later ? entityId : undefined
 		);
 		return {
-			proposalsCreated: 0,
+			proposalsCreated: asked,
 			relationDrops: declined.relationDrops,
 			truncatedPools,
 			narrowedPools
@@ -4358,6 +4367,7 @@ async function materializeOnce(
 	}
 
 	const allPatches = [...resolved.map((r) => r.patch), ...relationCandidates.map((r) => r.patch)];
+	let asked = 0;
 	await commit(allCandidates.length, async (tx) => {
 		const { proposals } = await createProposalPlan(tx, {
 			universeId: params.universeId,
@@ -4382,11 +4392,11 @@ async function materializeOnce(
 		}
 		// Decision K1's queue, now that every `create` in this plan has an id a jsonb patch can
 		// hold onto (issue #613).
-		await writeVocabularyProposals({ ...params, db: tx }, vocabularyWaiting, proposals);
+		asked = await writeVocabularyProposals({ ...params, db: tx }, vocabularyWaiting, proposals);
 	});
 
 	return {
-		proposalsCreated: allCandidates.length,
+		proposalsCreated: allCandidates.length + asked,
 		relationDrops: declined.relationDrops,
 		truncatedPools,
 		narrowedPools

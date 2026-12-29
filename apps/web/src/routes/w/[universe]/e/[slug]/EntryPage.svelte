@@ -495,7 +495,10 @@
 				{:else}
 					<!-- One row high, like the formatting bar that takes its place, so the text does not
 					     move when writing starts. -->
-					<div class="relative mb-6 flex h-10 items-center gap-2 overflow-x-auto" data-entry-row>
+					<div
+						class="relative mb-6 flex h-10 [scrollbar-width:none] items-center gap-2 overflow-x-auto overflow-y-hidden"
+						data-entry-row
+					>
 						{#if discarded}
 							<span class="text-meta whitespace-nowrap text-ink-2" role="status">
 								{t.entry.page.discarded}

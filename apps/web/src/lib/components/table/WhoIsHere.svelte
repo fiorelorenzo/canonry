@@ -29,6 +29,7 @@
 		universeSlug,
 		locale,
 		canReveal,
+		sessionKept,
 		revealing,
 		onReveal,
 		onNote
@@ -38,6 +39,8 @@
 		locale: Locale;
 		/** A revelation is tied to a session, so there has to be one. */
 		canReveal: boolean;
+		/** The GM keeps the running session: the diary shows nothing of it. */
+		sessionKept: boolean;
 		/** The entry whose reveal is in flight. */
 		revealing: string | null;
 		/** `confirmed` is the GM's yes to giving the rest of an entry known in part. */
@@ -158,7 +161,7 @@
 								<p>
 									{pin.partial ? t.confirmRevealRest(pin.name) : t.confirmReveal(pin.name)}
 								</p>
-								<p class="mt-1">{t.diaryName}</p>
+								<p class="mt-1">{sessionKept ? t.diaryKept : t.diaryName}</p>
 								<PlotWarning sentences={pin.plot} {locale} />
 								<div class="mt-2 flex flex-wrap gap-2">
 									<Button

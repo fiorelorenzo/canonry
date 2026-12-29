@@ -372,32 +372,60 @@ export function pointsAt(text: string, sentences: readonly string[]): boolean {
 	});
 }
 
-/** LOR-2085: `body` with each of its `plotUnits` that is one of `plot` moved under its secrets:
- * what the GM asks for about sentences they have read. */
+/** `text` cut from inside a nested list, its items moved back to the margin: a block stands
+ * between them and their parent, and an indented line on its own reads as code. */
+function outdent(text: string): string {
+	const indent = /^([ \t]+)(?:[-*+]|\d+[.)])[ \t]/.exec(text)?.[1];
+	if (!indent) return text;
+	const lines = text.split('\n');
+	const end = lines.findIndex((line) => line.trim() !== '' && !line.startsWith(indent));
+	return lines
+		.map((line, at) => (end !== -1 && at >= end ? line : line.slice(indent.length)))
+		.join('\n');
+}
+
+/** LOR-2085: `body` with each of its `plotUnits` that is one of `plot` put under a secret where
+ * it stands, so the text keeps its order: what the GM asks for about sentences they have read. A
+ * row of a table goes after the text instead, since a block would cut the table in two. */
 export function keepPlot(body: string, plot: readonly string[]): string {
 	const wanted = new Set(plot.map(plain));
 	const moved = unitSpans(body).filter(
 		(span) => span.block === 'body' && !HEADING.test(span.text) && wanted.has(plain(span.text))
 	);
 	if (moved.length === 0) return body;
-	let open = body;
-	// The space that set a moved sentence apart goes with it.
-	for (const span of moved.toReversed()) {
-		let before = open.slice(0, span.start);
-		let after = open.slice(span.end);
-		if (/(^|\n)$/.test(before)) after = after.replace(/^[ \t]+/, '');
-		else if (/^([ \t\n]|$)/.test(after)) before = before.replace(/[ \t]+$/, '');
-		open = before + after;
-	}
 	const hidden = new Set(
-		unitSpans(open)
+		unitSpans(body)
 			.filter((span) => span.block !== 'body')
 			.map((span) => plain(span.text))
 	);
-	return withSecret(
-		tidy(open),
-		moved.map((span) => span.text).filter((text) => !hidden.has(plain(text)))
-	);
+	/** A stretch to cut out, and whether a block takes its place. */
+	const cuts: { start: number; end: number; keep: boolean }[] = [];
+	const rows: string[] = [];
+	for (const span of moved) {
+		const known = hidden.has(plain(span.text));
+		const row = span.text.startsWith('|');
+		if (row && !known) rows.push(span.text);
+		const keep = !known && !row;
+		const last = cuts.at(-1);
+		if (keep && last?.keep && body.slice(last.end, span.start).trim() === '') last.end = span.end;
+		else cuts.push({ start: span.start, end: span.end, keep });
+	}
+	let out = body;
+	for (const { start, end, keep } of cuts.toReversed()) {
+		let before = out.slice(0, start);
+		let after = out.slice(end);
+		if (keep) {
+			// What followed on the same line starts the next one; a later line keeps its own indent.
+			const rest = outdent(after.replace(/^[ \t]+(?=\S)/, '').replace(/^(?:[ \t]*\n)+/, ''));
+			out = [before.trimEnd(), inSecret(out.slice(start, end)), rest].filter(Boolean).join('\n\n');
+			continue;
+		}
+		// The space that set a moved sentence apart goes with it.
+		if (/(^|\n)$/.test(before)) after = after.replace(/^[ \t]+/, '');
+		else if (/^([ \t\n]|$)/.test(after)) before = before.replace(/[ \t]+$/, '');
+		out = before + after;
+	}
+	return withSecret(tidy(out), rows);
 }
 
 /**

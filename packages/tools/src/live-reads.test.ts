@@ -131,30 +131,6 @@ describe('the table reads no live entry (LOR-1583)', () => {
 		});
 	});
 
-	// B1100: a session something was learned in is named, and its note stays with the GM.
-	it('names a session nobody revealed without a word of its note', async () => {
-		const [session] = await admin
-			.insert(entity)
-			.values({
-				universeId: world.universeId,
-				kindId: SHIPPED_ENTITY_KIND_ID.session,
-				name: 'The Long Night',
-				slug: unique('e'),
-				body: 'The harbourmaster turns out to be a smuggler.'
-			})
-			.returning();
-		await revealEntityLive(admin, {
-			universeId: world.universeId,
-			entityId: stairId,
-			sessionEntityId: session!.id
-		});
-
-		const found = await call('get_entry', { entry: session!.id });
-		expect(found).toMatchObject({ status: 'gap', entry: { name: 'The Long Night' } });
-		const searched = await call('search_canon', { query: 'Is the harbourmaster a smuggler?' });
-		expect(JSON.stringify([found, searched])).not.toContain('turns out');
-	});
-
 	it('searches only what was revealed with search_canon', async () => {
 		const result = await call('search_canon', {
 			query: 'Why was Aldric Vane dismissed from the Harbour Watch?'

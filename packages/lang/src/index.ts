@@ -52,6 +52,8 @@ export { functionWords, LOCALES_WITH_FUNCTION_WORDS } from './function-words.js'
 // cannot depend on `packages/copilot` and this package is what both already depend on.
 export {
 	RELATION_TYPE_CATALOGUE,
+	wordPredicates,
+	shippedRelationKey,
 	relationTypeMatchCandidates,
 	localizedRelationLabel,
 	preferredRelationTypeByKey,

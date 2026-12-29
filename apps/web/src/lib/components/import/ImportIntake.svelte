@@ -17,6 +17,7 @@
 	import { Label } from '#lib/components/ui/label/index.ts';
 	import { Notice } from '#lib/components/ui/notice/index.ts';
 	import { Segmented } from '#lib/components/ui/segmented/index.ts';
+	import { numberFormat } from '#lib/i18n/intl.ts';
 	import PlaybookSelect from '#lib/components/onboarding/PlaybookSelect.svelte';
 	import ImportShortfall from './ImportShortfall.svelte';
 	import { MAX_IMPORT_UPLOAD_BYTES, MAX_IMPORT_UPLOAD_MB } from '#lib/upload-limits.ts';
@@ -214,7 +215,12 @@
 		<div class="grid gap-4 rounded-lg border-[1.5px] border-line-2 bg-panel p-5">
 			<div class="flex flex-wrap items-center justify-between gap-2">
 				<p class="min-w-0 text-body font-semibold break-words text-ink">
-					{t.upload.confirm.uploadedSummary(shown.fileName, (shown.fileBytes / 1024).toFixed(1))}
+					{t.upload.confirm.uploadedSummary(
+						shown.fileName,
+						numberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(
+							shown.fileBytes / 1024
+						)
+					)}
 				</p>
 				<Button type="button" variant="ghost" size="sm" onclick={() => (dropped = true)}>
 					{t.upload.preview.cancel}
@@ -249,7 +255,7 @@
 				<div class="grid gap-1">
 					<Label for="playbookId">{t.upload.confirm.playbookLabel}</Label>
 					{#key shown.playbookId}
-						<PlaybookSelect playbookId={shown.playbookId} {playbookIds} {playbookLabels} />
+						<PlaybookSelect playbookId={shown.playbookId} {playbookIds} playbookLabels={labels} />
 					{/key}
 				</div>
 				<Button type="submit" variant="secondary" size="sm">{t.upload.preview.useFormat}</Button>

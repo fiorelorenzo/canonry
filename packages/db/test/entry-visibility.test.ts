@@ -6,6 +6,7 @@ import {
 	EntryHiddenError,
 	publicEntityBySlug,
 	publicSessionDiary,
+	revealOffer,
 	revealAgain,
 	revealClaimLive,
 	revealedDrift,
@@ -145,6 +146,10 @@ describe('an entry the GM keeps to themselves (LOR-1679)', () => {
 			entityId: aldric.id
 		});
 		expect(await publicSessionDiary(db, w.u.id)).toEqual([]);
+		// The reveal screen is told, so it does not promise a name (LOR-2171).
+		expect((await revealOffer(db, w.u.id, aldric.id))!.sessions).toEqual([
+			{ id: night.id, name: 'The secret night', kept: true }
+		]);
 
 		await w.set(night, 'revealable');
 

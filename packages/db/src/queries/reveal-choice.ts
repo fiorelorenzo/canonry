@@ -57,7 +57,8 @@ export interface RevealOffer {
 	claims: RevealOfferClaim[];
 	/** Sentences players read that the entry no longer says. Revealing more drops them. */
 	stale: string[];
-	sessions: { id: string; name: string }[];
+	/** `kept`: the GM keeps the session, so the players' diary shows nothing of it. */
+	sessions: { id: string; name: string; kept: boolean }[];
 	/** The session the table is running, or the last one anything was revealed in. */
 	sessionId: string | null;
 }
@@ -199,6 +200,22 @@ export async function revealOffer(
 	if (!row) return undefined;
 
 	const sessions = await sessionsForUniverse(db, universeId);
+	const keptSessions = new Set(
+		(
+			await db
+				.select({ id: entity.id })
+				.from(entity)
+				.where(
+					and(
+						inArray(
+							entity.id,
+							sessions.map((s) => s.id)
+						),
+						not(publiclyVisible(entity.visibility))
+					)
+				)
+		).map((s) => s.id)
+	);
 	const running =
 		(await runningTableSession(db, universeId)) ?? (await latestRevealedSession(db, universeId));
 	const session = sessions.find((s) => s.ordinal === running) ?? sessions.at(-1);
@@ -265,7 +282,7 @@ export async function revealOffer(
 		parts,
 		claims,
 		stale,
-		sessions: sessions.map(({ id, name }) => ({ id, name })),
+		sessions: sessions.map(({ id, name }) => ({ id, name, kept: keptSessions.has(id) })),
 		sessionId: session?.id ?? null
 	};
 }

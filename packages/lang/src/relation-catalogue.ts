@@ -529,3 +529,29 @@ export function opposesRelationType(label: string, type: RelationTypeIdentity): 
 		friendlyLabels.has(normalizeRelationLabel(candidate.label))
 	);
 }
+
+/** `evidence` with its shipped predicates worded in `locale`. A label that is not the shipped
+ * English one is a GM's own word and stays as written. */
+export function wordPredicates<
+	T extends { claims: readonly { predicate: { key: string; label: string } }[] }
+>(evidence: T, locale: Locale): T {
+	return {
+		...evidence,
+		claims: evidence.claims.map((claim) => {
+			const { key, label } = claim.predicate;
+			return RELATION_TYPE_CATALOGUE.en[key]?.label === label
+				? {
+						...claim,
+						predicate: { ...claim.predicate, label: RELATION_TYPE_CATALOGUE[locale][key]!.label }
+					}
+				: claim;
+		})
+	};
+}
+
+/** The shipped predicate a type named `label` in English words, if one does: a world's wider copy
+ * of a shipped type goes by its English words (its `key` is made from them). */
+export const shippedRelationKey = (label: string): string | null =>
+	Object.keys(RELATION_TYPE_CATALOGUE.en).find(
+		(key) => RELATION_TYPE_CATALOGUE.en[key]!.label === label
+	) ?? null;

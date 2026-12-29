@@ -73,6 +73,9 @@ is: an Italian page gets an Italian `summary`, an English page gets an English
 `summary`. This is not your choice to make - never switch to a different language than
 the one the page was written in, and never translate it.
 
+The `label` and `inverseLabel` of a `relation_propose` follow the same rule: they are
+words the GM reads, so write them in the document's language.
+
 **Proper nouns are copied exactly as written, never translated.** A person's name, a
 place name, an inn's name: if the page calls it "The Gilded Rat", it stays "The
 Gilded Rat" character for character, even inside an otherwise Italian `summary` - the

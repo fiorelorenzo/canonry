@@ -797,6 +797,8 @@ export const en: Messages = {
 		noSession: 'No session',
 		diaryName:
 			'The players\u2019 diary gets the session\u2019s name, not its text. The text goes there only if you reveal the session\u2019s own entry.',
+		diaryKept:
+			'The session is yours only: the players\u2019 diary shows nothing of it, not even its name.',
 		diaryText: 'The sentences you reveal also appear in the players\u2019 diary.',
 		sentences: 'Sentences',
 		noSentences: 'This entry has no sentence to choose.',
@@ -2131,7 +2133,7 @@ export const en: Messages = {
 		},
 
 		job: {
-			headTitle: (universeName) => `Importing into ${universeName} · Canonry`,
+			headTitle: (heading, universeName) => `${heading} · ${universeName} · Canonry`,
 			headingRunning: 'Importing your world',
 			headingQueued: 'Waiting to start',
 			waiting:
@@ -2327,6 +2329,7 @@ export const en: Messages = {
 			revealedInPart: 'The players know part of this',
 			confirmRevealRest: (name) =>
 				`The players know part of ${name}. Revealing it now gives them everything you left out. Reveal all of it?`,
+			diaryKept: 'The session is yours only: the diary shows nothing of it.',
 			diaryName: 'The diary gets the session\u2019s name, not its text.',
 			confirm: 'Reveal',
 			cancel: 'Cancel',
@@ -2481,8 +2484,12 @@ export const en: Messages = {
 			savedAsProposal: (via) => `Saved as a proposal (${via})`,
 			savedAsProposalScaffold: (via) =>
 				`Saved as a proposal (${via}, no model: an empty card to fill in)`,
-			markedRevealed: (name) =>
-				`${name} marked as revealed. The diary gets the session\u2019s name, not its text.`,
+			markedRevealed: (name, sessionKept) =>
+				`${name} marked as revealed. ${
+					sessionKept
+						? 'The session is yours only: the diary shows nothing of it.'
+						: 'The diary gets the session\u2019s name, not its text.'
+				}`,
 			revealedOlder: (name) =>
 				`Players know ${name}, but still read an older version. Reveal the new one from its page.`,
 			noteSaveFailed: 'Could not save that note',
@@ -2799,7 +2806,7 @@ export const en: Messages = {
 				activityRevision: (entityName) => `${entityName} was rewritten`,
 				activityRelation: (fromName, label, toName) => `${fromName} ${label} ${toName}`,
 				activityWork: (workName, nodeTitle) => `${nodeTitle} \u00b7 ${workName}`,
-				authorAi: 'accepted from the Loremaster',
+				authorAi: 'proposed by the Loremaster',
 				readFromText: 'read from the text',
 				allEntries: 'All entries',
 				recentHeading: 'Recent entries',
