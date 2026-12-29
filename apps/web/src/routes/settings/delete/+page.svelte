@@ -27,6 +27,12 @@
 	<div class="max-w-md">
 		<p class="text-body text-ink-2">{t.deleteIntro}</p>
 		<p class="mt-2 text-body text-ink-2">{t.deleteImpact(data.deletionImpact)}</p>
+		{#if data.subscribed}
+			<p class="mt-2 text-body text-ink-2">{t.deleteSubscription}</p>
+		{/if}
+		{#if data.billingFailed}
+			<p role="alert" class="mt-3 text-body text-danger">{t.deleteBillingFailed}</p>
+		{/if}
 		<p class="mt-3 text-body text-ink-2">
 			{t.deleteExportPrompt}
 			<InlineLink href={resolve('settings/export')}>{t.deleteExportLink}</InlineLink>

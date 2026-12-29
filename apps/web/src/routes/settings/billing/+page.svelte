@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import type { SubmitFunction } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { InlineLink } from '#lib/components/ui/link/index.ts';
@@ -8,15 +9,51 @@
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
 
-	// Keyed by plan id - more than one non-free plan can render its own checkout form.
-	let redirecting = $state<Record<string, boolean>>({});
+	// Which button is waiting for Stripe.
+	let busy = $state<string | null>(null);
+	function waitFor(key: string): SubmitFunction {
+		return () => {
+			busy = key;
+			return async ({ result, update }) => {
+				if (result.type !== 'redirect') busy = null;
+				await update();
+			};
+		};
+	}
 
 	const t = $derived(messages(data.locale).settings.billing);
+	const sub = $derived(t.subscription);
 	// SPEC.md §17's own example lives on this page: Italian wants a decimal comma and a
 	// different digit grouping, not just translated labels around the same digits.
 	const eurFormat = $derived(numberFormat(data.locale, { style: 'currency', currency: 'EUR' }));
 	const periodFormat = $derived(dateFormat(data.locale, { dateStyle: 'medium' }));
 	const quotaT = $derived(messages(data.locale).shell.quota);
+
+	const day = (date: Date | string | null | undefined) =>
+		date ? periodFormat.format(new Date(date)) : '';
+	const planById = (id: string | null | undefined) => data.plans.find((plan) => plan.id === id);
+
+	const subscription = $derived(data.signedIn ? data.subscription : null);
+	const failing = $derived(
+		subscription?.status === 'past_due' || subscription?.status === 'incomplete'
+			? subscription.status
+			: null
+	);
+	// Only a subscription whose payments go through can change plan.
+	const changeable = $derived(
+		subscription !== null &&
+			(subscription.status === 'active' || subscription.status === 'trialing') &&
+			!subscription.cancelAtPeriodEnd &&
+			data.signedIn &&
+			data.balance.plan !== 'free'
+	);
+	/** The cheaper plan the next period is charged at, when one is waiting. */
+	const pending = $derived.by(() => {
+		if (!data.signedIn || !subscription) return undefined;
+		const next = planById(subscription.planId);
+		const paid = planById(data.balance.plan);
+		return next && paid && next.priceEurPerMonth < paid.priceEurPerMonth ? next : undefined;
+	});
 
 	// RD7: the two meters live here; the shell only warns when one is nearly spent. A plan this
 	// deployment stopped selling has no granted figure, so its remaining balance is the total.
@@ -27,7 +64,7 @@
 						label: quotaT.includedHeading,
 						note: quotaT.includedPopoverBody,
 						remaining: data.balance.subscriptionCredits,
-						total: data.plan?.subscriptionCreditsPerPeriod ?? data.balance.subscriptionCredits
+						total: data.balance.subscriptionCeiling
 					},
 					{
 						label: quotaT.warmHeading,
@@ -60,21 +97,57 @@
 		<p class="mt-4 rounded-md border border-line-2 bg-panel-2 px-3 py-2 text-body text-ink-2">
 			{t.checkoutCancelled}
 		</p>
+	{:else if data.checkout === 'success' && data.balance.plan === 'free'}
+		<p
+			role="status"
+			class="mt-4 rounded-md border border-line-2 bg-panel-2 px-3 py-2 text-body text-ink-2"
+		>
+			{sub.confirming}
+		</p>
+	{/if}
+	{#if form && 'error' in form && form.error}
+		<p role="alert" class="mt-4 text-body text-danger">{form.error}</p>
+	{:else if form && 'paymentPending' in form}
+		<div role="alert" class="mt-4 text-body text-danger">
+			<p>{sub.paymentPending}</p>
+			{#if form.paymentUrl}
+				<InlineLink href={form.paymentUrl} rel="external">{sub.paymentLink}</InlineLink>
+			{/if}
+		</div>
 	{/if}
 
 	<section class="mt-6 rounded-lg border border-line bg-panel p-4">
 		<h2 class="font-display text-head text-ink">
 			{t.currentPlan(data.plan?.name ?? data.balance.plan)}
 		</h2>
-		<p class="mt-1 text-body text-ink-2">
-			{#if data.balance.plan === 'free'}
-				{t.freeRenews}
-			{:else if data.balance.periodEnd}
-				{t.renews(periodFormat.format(new Date(data.balance.periodEnd)))}
-			{:else}
-				{t.noRenewalDate}
-			{/if}
-		</p>
+		<!-- A payment that is failing renews nothing: the notice below says what happens. -->
+		{#if !failing || subscription?.cancelAtPeriodEnd}
+			<p class="mt-1 text-body text-ink-2">
+				{#if subscription?.cancelAtPeriodEnd}
+					{sub.endsOn(data.plan?.name ?? data.balance.plan, day(subscription.periodEnd))}
+				{:else if pending}
+					{sub.movesTo(
+						pending.name,
+						day(subscription?.periodEnd),
+						eurFormat.format(pending.priceEurPerMonth)
+					)}
+				{:else if data.balance.plan === 'free'}
+					{t.freeRenews}
+				{:else if subscription?.periodEnd ?? data.balance.periodEnd}
+					{t.renews(day(subscription?.periodEnd ?? data.balance.periodEnd))}
+				{:else}
+					{t.noRenewalDate}
+				{/if}
+			</p>
+		{/if}
+		{#if failing}
+			<p
+				role="status"
+				class="mt-3 max-w-measure rounded-md border border-line-2 bg-panel-2 px-3 py-2 text-body text-danger"
+			>
+				{failing === 'past_due' ? sub.pastDue : sub.incomplete}
+			</p>
+		{/if}
 
 		<dl class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
 			{#each meters as meter (meter.label)}
@@ -114,6 +187,53 @@
 			{data.ownTextKeys ? t.ownKeyNote : t.ownKeyNoteOff}
 			<InlineLink href={resolve('settings/keys')}>{t.ownKeyLink}</InlineLink>
 		</p>
+
+		{#if subscription && data.onSale}
+			<div class="mt-4 flex flex-col gap-4 border-t border-line pt-4">
+				<form method="POST" action="?/portal" use:enhance={waitFor('portal')}>
+					<p class="max-w-measure text-meta text-ink-2">{sub.portalNote}</p>
+					<Button
+						type="submit"
+						variant="secondary"
+						class="mt-2 h-11"
+						busy={busy === 'portal'}
+						busyLabel={t.redirecting}
+					>
+						{sub.portal}
+					</Button>
+				</form>
+				{#if subscription.cancelAtPeriodEnd}
+					<form method="POST" action="?/resume" use:enhance={waitFor('resume')}>
+						<p class="max-w-measure text-meta text-ink-2">
+							{sub.resumeNote(
+								day(subscription.periodEnd),
+								eurFormat.format(planById(subscription.planId)?.priceEurPerMonth ?? 0)
+							)}
+						</p>
+						<Button type="submit" class="mt-2 h-11" busy={busy === 'resume'}>
+							{sub.resume}
+						</Button>
+					</form>
+				{:else}
+					{@const paying = subscription.status === 'active' || subscription.status === 'trialing'}
+					<form method="POST" action="?/cancel" use:enhance={waitFor('cancel')}>
+						<p class="max-w-measure text-meta text-ink-2">
+							{paying
+								? sub.cancelNote(data.plan?.name ?? data.balance.plan, day(subscription.periodEnd))
+								: sub.cancelNowNote}
+						</p>
+						<Button
+							type="submit"
+							variant={paying ? 'secondary' : 'destructive'}
+							class="mt-2 h-11"
+							busy={busy === 'cancel'}
+						>
+							{paying ? sub.cancel : sub.cancelNow}
+						</Button>
+					</form>
+				{/if}
+			</div>
+		{/if}
 	</section>
 
 	<section class="mt-8" aria-labelledby="preparation-heading">
@@ -180,28 +300,58 @@
 
 					{#if current}
 						<span class="mt-4 text-meta font-medium text-ink-2">{t.currentPlanBadge}</span>
-					{:else if plan.id !== 'free' && data.onSale}
-						<form
-							method="POST"
-							action="?/checkout"
-							class="mt-4"
-							use:enhance={() => {
-								redirecting = { ...redirecting, [plan.id]: true };
-								return async ({ result, update }) => {
-									if (result.type !== 'redirect')
-										redirecting = { ...redirecting, [plan.id]: false };
-									await update();
-								};
-							}}
-						>
+						{#if pending && changeable && data.onSale}
+							<form method="POST" action="?/change" class="mt-3" use:enhance={waitFor(plan.id)}>
+								<input type="hidden" name="planId" value={plan.id} />
+								<p class="text-meta text-ink-2">
+									{sub.keepNote(pending.name, day(subscription?.periodEnd))}
+								</p>
+								<Button type="submit" class="mt-2 h-11 w-full" busy={busy === plan.id}>
+									{sub.keep(plan.name)}
+								</Button>
+							</form>
+						{/if}
+					{:else if plan.lookupKey && data.onSale && !subscription}
+						<form method="POST" action="?/checkout" class="mt-4" use:enhance={waitFor(plan.id)}>
 							<input type="hidden" name="planId" value={plan.id} />
+							<p class="text-meta text-ink-2">
+								{sub.checkoutNote(eurFormat.format(plan.priceEurPerMonth))}
+							</p>
 							<Button
 								type="submit"
-								class="w-full"
-								busy={redirecting[plan.id]}
+								class="mt-2 h-11 w-full"
+								busy={busy === plan.id}
 								busyLabel={t.redirecting}
 							>
 								{t.switchTo(plan.name)}
+							</Button>
+						</form>
+					{:else if plan.lookupKey && data.onSale && changeable && plan.id !== pending?.id}
+						{@const upgrade = data.upgrades[plan.id]}
+						<form method="POST" action="?/change" class="mt-4" use:enhance={waitFor(plan.id)}>
+							<input type="hidden" name="planId" value={plan.id} />
+							<p class="text-meta text-ink-2">
+								{upgrade
+									? sub.upgradeNote(
+											eurFormat.format(upgrade.eur),
+											t.creditsCount(upgrade.credits),
+											upgrade.tablePrep,
+											eurFormat.format(plan.priceEurPerMonth),
+											day(subscription?.periodEnd)
+										)
+									: sub.downgradeNote(
+											data.plan?.name ?? data.balance.plan,
+											eurFormat.format(plan.priceEurPerMonth),
+											day(subscription?.periodEnd)
+										)}
+							</p>
+							<Button
+								type="submit"
+								variant={upgrade ? 'default' : 'secondary'}
+								class="mt-2 h-11 w-full"
+								busy={busy === plan.id}
+							>
+								{upgrade ? sub.upgradeTo(plan.name) : sub.downgradeTo(plan.name)}
 							</Button>
 						</form>
 					{/if}
@@ -211,9 +361,8 @@
 
 		{#if !data.onSale}
 			<p class="mt-3 text-body text-ink-2">{t.notOnSale}</p>
-		{/if}
-		{#if form?.error}
-			<p class="mt-3 text-body text-danger">{form.error}</p>
+		{:else}
+			<p class="mt-3 max-w-measure text-meta text-ink-2">{sub.seller}</p>
 		{/if}
 	</section>
 {/if}

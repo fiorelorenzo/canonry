@@ -86,6 +86,9 @@ services:
       # for a reset and then reading the container log.
       RESEND_API_KEY: ${RESEND_API_KEY}
       MAIL_FROM: ${MAIL_FROM}
+      # LOR-1974: both or neither; without them nothing is on sale.
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
       # Both default to `.data/` under the working directory, which in this image is `/app` and
       # is not writable under `USER canonry`: an import upload answered 500 with EACCES on
       # /app/.data, so imports could not run in production at all. They also have to persist,
