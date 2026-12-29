@@ -44,8 +44,9 @@ The environments are `app-production`, `app-preview`, `landing-production` and `
 Any branch can name one, so restrict each to what releases it (production to its release tags,
 preview to `main`) before putting variables in it: access to deploy is access to that
 environment's secrets. Seed the vaults (below), push the images and add them to `images`. An
-environment may pull and push only under `<product>-<environment>/` (`AZURE_IMAGE_PREFIX`), for
-example `<registry>.azurecr.io/canonry-production/web` or `canonry-site-preview/landing`. Apply
+environment may pull and push only under `rebase-<product>-<environment>/`, its Web App's name, (`AZURE_IMAGE_PREFIX`), for
+example `<registry>.azurecr.io/rebase-canonry-production/web` or
+`rebase-canonry-site-preview/landing`. Apply
 again.
 
 To rotate a database password raise `password_version` in the module call, apply, run that

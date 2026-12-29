@@ -135,7 +135,7 @@ locals {
 }
 
 module "platform" {
-  source = "git::https://github.com/letsrebase/rebase.git//infra/azure/modules/platform-lookup?ref=09a267987f20e273d67cf641d4a5f7e0d38cbafb"
+  source = "git::https://github.com/letsrebase/rebase.git//infra/azure/modules/platform-lookup?ref=52c7ba44e2da2fae5ce3964e7f9723531c6a0a71"
   name   = "rebase"
 }
 
@@ -146,7 +146,7 @@ data "azurerm_container_registry" "this" {
 
 module "ground" {
   for_each = local.environments
-  source   = "git::https://github.com/letsrebase/rebase.git//infra/azure/modules/app?ref=09a267987f20e273d67cf641d4a5f7e0d38cbafb"
+  source   = "git::https://github.com/letsrebase/rebase.git//infra/azure/modules/app?ref=52c7ba44e2da2fae5ce3964e7f9723531c6a0a71"
 
   product      = each.value.product
   environment  = each.value.environment
@@ -158,7 +158,7 @@ module "ground" {
 
 module "database" {
   for_each = local.environments
-  source   = "git::https://github.com/letsrebase/rebase.git//infra/azure/modules/database?ref=09a267987f20e273d67cf641d4a5f7e0d38cbafb"
+  source   = "git::https://github.com/letsrebase/rebase.git//infra/azure/modules/database?ref=52c7ba44e2da2fae5ce3964e7f9723531c6a0a71"
 
   app      = module.ground[each.key].app
   platform = module.platform.platform
@@ -167,7 +167,7 @@ module "database" {
 
 module "site" {
   for_each = local.sites
-  source   = "git::https://github.com/letsrebase/rebase.git//infra/azure/modules/web-app?ref=09a267987f20e273d67cf641d4a5f7e0d38cbafb"
+  source   = "git::https://github.com/letsrebase/rebase.git//infra/azure/modules/web-app?ref=52c7ba44e2da2fae5ce3964e7f9723531c6a0a71"
 
   app                  = module.ground[each.key].app
   platform             = module.platform.platform
