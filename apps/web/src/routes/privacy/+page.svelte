@@ -179,11 +179,12 @@
 			the one you asked before it) and up to 48 passages the search found go, through Vercel's
 			gateway, to <strong>Voyage AI</strong>'s
 			<strong>rerank-2.5</strong> model, which scores them against the question and is not given the rest
-			of your canon. Voyage's own terms allow training on what it is sent unless that is refused; the
-			gateway lists its models as not training on it under Vercel's agreement with them, and we ask for
-			that on every call, so a call fails rather than goes through if it ever stopped being true. Voyage
-			offers no zero data retention there: we cannot promise the text is deleted once the request completes.
-			The table's search does not use it.
+			of your canon. The table's search does the same when no name matches what you type: the words you
+			typed and up to 15 of the nearest passages go there, and only the entries and pages that answer
+			are shown. Voyage's own terms allow training on what it is sent unless that is refused; the gateway
+			lists its models as not training on it under Vercel's agreement with them, and we ask for that on
+			every call, so a call fails rather than goes through if it ever stopped being true. Voyage offers
+			no zero data retention there: we cannot promise the text is deleted once the request completes.
 		</p>
 
 		<h2>Imports</h2>

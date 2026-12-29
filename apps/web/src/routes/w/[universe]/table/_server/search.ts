@@ -8,8 +8,9 @@
  * query through `@canonry/media`'s `GatewayEmbeddingProvider` (a raw HTTP call to the
  * gateway's embedding proxy - the same mechanism the similarity cache already uses, no
  * missing AI SDK provider dependency involved) and searches the universe's own lore
- * points, behind the same exclusions Ask applies. What a point says is never shown: the
- * rows are the entries and pages behind the points (`sourcesFromHits`, LOR-1791). The screen
+ * points, behind the same exclusions Ask applies. The reranker reads the nearest of them against the
+ * query, so that a query nothing answers shows nothing (LOR-2003). What a point says is never
+ * shown: the rows are the entries and pages behind the points (`sourcesFromHits`, LOR-1791). The screen
  * is on the table, so neither lane quotes what a `:::secret` or `:::gmnote` block holds. If nothing
  * has ever been indexed for this universe - true of a fresh universe that has not run an
  * indexing job yet - this says so plainly instead of throwing, which matches E2's "a card
@@ -24,10 +25,12 @@ import {
 import type { Db, EntitySearchHit } from '@canonry/db';
 import { findRulesPages, offScreenEntries, searchEntitiesByNameOrAlias } from '@canonry/db';
 import {
+	answeringHits,
 	searchNearest,
 	TABLE_SEARCH_CANDIDATES,
 	TABLE_SEARCH_ROWS,
-	tableQueryAsSent
+	tableQueryAsSent,
+	type Reranker
 } from '@canonry/indexing';
 import { stripSecretsForPlayers } from '@canonry/lang';
 import { GatewayEmbeddingProvider, type EmbeddingProvider } from '@canonry/media';
@@ -95,8 +98,10 @@ export async function fastLaneSearch(
 		 * "unavailable" text only - `ModelNotConfiguredError`'s own message (`@canonry/ai`)
 		 * passes through untranslated, same as any other package-owned error surfaced here. */
 		locale: Locale;
-		/** Aborted when the GM types on and the request is dropped: the embedding call goes with it. */
+		/** Aborted when the GM types on and the request is dropped: the model calls go with it. */
 		signal?: AbortSignal;
+		/** Says which of the nearest rows answer the query. Without one the cosine floor decides. */
+		reranker?: Reranker | undefined;
 	},
 	universeId: string,
 	query: string
@@ -152,7 +157,12 @@ export async function fastLaneSearch(
 	const found = await sourcesFromHits(
 		// The table searches this world's own points, so there is no base universe to read.
 		{ db: deps.db, universe: { id: universeId, baseUniverseId: null } },
-		hits.filter((hit) => hit.score >= sent.floor),
+		await answeringHits(hits, {
+			query,
+			floor: sent.floor,
+			reranker: deps.reranker,
+			signal: deps.signal
+		}),
 		{ question: query, locale: deps.locale, audience: 'gm', outsideFences: true }
 	);
 	// A rules page is the GM's alone: its name goes to the screen, and nothing it says.

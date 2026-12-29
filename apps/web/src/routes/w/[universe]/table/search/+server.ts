@@ -8,6 +8,7 @@
 import { instantRules, instantSearch, fastLaneSearch } from '../_server/search.js';
 import { tableGatewayCredentials } from '../_server/deps.js';
 import { requireTableAccess } from '../_server/guard.js';
+import { rerankerFor } from '#lib/server/copilot.ts';
 import { db } from '#lib/server/db.ts';
 import { memberMay } from '#lib/server/member-limit.ts';
 import { MAX_SEARCH_CHARS } from '#lib/bounds.ts';
@@ -53,7 +54,8 @@ export const GET: RequestHandler = async (event) => {
 			userId: access.userId,
 			gatewayCredentials: tableGatewayCredentials,
 			locale: event.locals.locale,
-			signal: event.request.signal
+			signal: event.request.signal,
+			reranker: rerankerFor(access.userId, access.universe.id)
 		},
 		access.universe.id,
 		q

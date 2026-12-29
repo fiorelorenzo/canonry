@@ -164,11 +164,13 @@
 		rerank-2.5
 	</strong>
 	di <strong>Voyage AI</strong>, che li confronta con la domanda e non riceve il resto del tuo
-	canone. Le condizioni di Voyage permettono di addestrarsi su ciò che riceve, a meno che non venga
-	rifiutato; il gateway dichiara che i suoi modelli non lo fanno, in base all’accordo di Vercel con
-	loro, e noi lo chiediamo a ogni chiamata: se smettesse di essere vero, la chiamata fallirebbe
-	invece di passare. Voyage non offre lì la conservazione a zero: non possiamo prometterti che il
-	testo sia cancellato quando la richiesta si conclude. La ricerca del tavolo non lo usa.
+	canone. La ricerca del tavolo fa lo stesso quando nessun nome corrisponde a ciò che scrivi: le
+	parole che hai scritto e fino a 15 dei passaggi più vicini vanno lì, e vengono mostrate solo le
+	voci e le pagine che rispondono. Le condizioni di Voyage permettono di addestrarsi su ciò che
+	riceve, a meno che non venga rifiutato; il gateway dichiara che i suoi modelli non lo fanno, in
+	base all’accordo di Vercel con loro, e noi lo chiediamo a ogni chiamata: se smettesse di essere
+	vero, la chiamata fallirebbe invece di passare. Voyage non offre lì la conservazione a zero: non
+	possiamo prometterti che il testo sia cancellato quando la richiesta si conclude.
 </p>
 
 <h2>Importazioni</h2>

@@ -15,6 +15,7 @@ export { chunkPointId, entityPointId } from './point-id.js';
 export {
 	createGatewayReranker,
 	RERANK_TIMEOUT_MS,
+	type Ranked,
 	type Reranker,
 	type GatewayRerankerDeps
 } from './rerank.js';
@@ -50,13 +51,23 @@ export {
 	type IndexPageOutcome
 } from './pipeline.js';
 
-export { tableQueryAsSent, TABLE_SEARCH_CANDIDATES, TABLE_SEARCH_ROWS } from './table-query.js';
+export {
+	answeringHits,
+	tableQueryAsSent,
+	TABLE_RERANK_TIMEOUT_MS,
+	TABLE_SEARCH_CANDIDATES,
+	TABLE_SEARCH_JUDGED,
+	TABLE_SEARCH_JUDGED_RULES,
+	TABLE_SEARCH_MIN_RELEVANCE,
+	TABLE_SEARCH_ROWS
+} from './table-query.js';
 
 export {
 	retrieveForUniverse,
 	searchLore,
 	searchNearest,
 	fuseHits,
+	passageOf,
 	DEFAULT_TOP_K,
 	DEFAULT_THRESHOLD,
 	KEYWORD_THRESHOLD,

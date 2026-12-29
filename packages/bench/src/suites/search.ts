@@ -12,6 +12,7 @@ import { createHash } from 'node:crypto';
 import { readGatewayCredentials, resolveModel } from '@canonry/ai';
 import { searchEntitiesByNameOrAlias } from '@canonry/db';
 import {
+	answeringHits,
 	resolveOwnCanon,
 	retrieveForUniverse,
 	searchNearest,
@@ -244,7 +245,7 @@ export const searchSuite = defineSuite<Item>({
 			});
 			const sources = await sourcesFromHits(
 				{ db: ctx.db, universe: { id: universeId, baseUniverseId: null } },
-				hits.filter((hit) => hit.score >= sent.floor),
+				await answeringHits(hits, { query: item.query, floor: sent.floor, reranker }),
 				{ question: item.query, locale: item.language, audience: 'gm', outsideFences: true }
 			);
 			// No rules page is searched: nothing asked for them.

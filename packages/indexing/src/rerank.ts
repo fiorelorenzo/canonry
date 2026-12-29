@@ -15,9 +15,20 @@ import {
 	type ResolvedModel
 } from '@canonry/ai';
 
-/** The passages' indexes, the best first. Throws when the call fails or takes too long, and the
- * retriever then keeps the order it had. */
-export type Reranker = (query: string, passages: string[]) => Promise<number[]>;
+/** A passage by its place in what was sent, and how well it answers the query, from 0 to 1. */
+export interface Ranked {
+	index: number;
+	score: number;
+}
+
+/** The passages, the best first, or null when no model is configured to read them. Throws when
+ * the call fails, takes too long or `signal` aborts it. Either way the search then keeps what it
+ * had. */
+export type Reranker = (
+	query: string,
+	passages: string[],
+	signal?: AbortSignal
+) => Promise<Ranked[] | null>;
 
 /** A search waits this long for the order and no longer. */
 export const RERANK_TIMEOUT_MS = 1500;
@@ -31,14 +42,14 @@ export interface GatewayRerankerDeps {
 }
 
 /** One gateway call, recorded in `model_call` as `search.rerank` at what the gateway billed
- * and zero credits. With no active `rerank` row it leaves the order as it is. */
+ * and zero credits. With no active `rerank` row it reads nothing. */
 export function createGatewayReranker(deps: GatewayRerankerDeps): Reranker {
-	return async (query, passages) => {
+	return async (query, passages, signal) => {
 		let model: ResolvedModel;
 		try {
 			model = await resolveModel(deps.db, 'rerank');
 		} catch (error) {
-			if (error instanceof ModelNotConfiguredError) return passages.map((_, index) => index);
+			if (error instanceof ModelNotConfiguredError) return null;
 			throw error;
 		}
 		const result = await withUsage(
@@ -56,7 +67,10 @@ export function createGatewayReranker(deps: GatewayRerankerDeps): Reranker {
 					query,
 					documents: passages,
 					providerOptions: NO_TRAINING,
-					abortSignal: AbortSignal.timeout(deps.timeoutMs ?? RERANK_TIMEOUT_MS),
+					abortSignal: AbortSignal.any([
+						AbortSignal.timeout(deps.timeoutMs ?? RERANK_TIMEOUT_MS),
+						...(signal ? [signal] : [])
+					]),
 					// A retry would spend the time the search has.
 					maxRetries: 0
 				}),
@@ -70,6 +84,6 @@ export function createGatewayReranker(deps: GatewayRerankerDeps): Reranker {
 				})
 			}
 		);
-		return result.ranking.map((entry) => entry.originalIndex);
+		return result.ranking.map((entry) => ({ index: entry.originalIndex, score: entry.score }));
 	};
 }
