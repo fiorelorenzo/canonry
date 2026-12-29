@@ -38,7 +38,9 @@ const HOSTILE: [string, string][] = [
 	['full stops and spaces', fill('. ')],
 	['pipes', fill('|')],
 	['line breaks', fill('\n')],
-	['session markers', fill('# session ')]
+	['session markers', fill('# session ')],
+	['items of a catalogue', fill('Cup (C: a b c d\n')],
+	['brackets opened and never closed in names', fill(`C${'('.repeat(700)}: a b c d\n`)]
 ];
 
 const timed = async (work: () => unknown) => {
