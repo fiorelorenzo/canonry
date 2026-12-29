@@ -64,6 +64,11 @@ export interface StripeSubscription {
 	pending_update: object | null;
 }
 
+export interface StripePaymentMethod {
+	/** Absent on a method that is not a card. */
+	card?: { brand: string; last4: string } | null;
+}
+
 export interface StripeList<T> {
 	data: T[];
 }

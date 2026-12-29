@@ -349,6 +349,13 @@ export class FakeStripe {
 				subscription.status = 'canceled';
 				return this.#expanded(subscription);
 			}
+			if (request.method === 'GET') {
+				return {
+					...subscription,
+					default_payment_method: { card: { brand: 'visa', last4: '4242' } },
+					customer: { invoice_settings: { default_payment_method: null } }
+				};
+			}
 			return this.#update(subscription, params);
 		}
 		if (resource === 'account') return { id: 'acct_fake' };

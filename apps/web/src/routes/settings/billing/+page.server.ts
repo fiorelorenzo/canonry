@@ -12,7 +12,6 @@ import {
 	preparationSpend,
 	setPreparationEnabled,
 	SUBSCRIPTION_PLANS,
-	upgradeDifference,
 	type BillingAccount
 } from '@canonry/db';
 import { messages } from '#lib/i18n/index.ts';
@@ -22,7 +21,9 @@ import {
 	BillingError,
 	billingSummaryFor,
 	MissingStripeEnvError,
-	paymentsConfigured
+	paymentsConfigured,
+	upgradePreview,
+	type Shown
 } from '#lib/server/billing/subscription.ts';
 import { StripeRequestError } from '#lib/server/billing/stripe.ts';
 import { env } from '#lib/server/runtime-env.ts';
@@ -30,14 +31,11 @@ import type { Actions, PageServerLoad, RequestEvent } from './$types';
 
 /** What an upgrade to each dearer plan would cost and add if pressed now. */
 function upgradePreviews(account: BillingAccount) {
-	const paid = SUBSCRIPTION_PLANS.find((plan) => plan.id === account.plan);
-	const { periodStart, periodEnd } = account;
-	if (!paid || paid.id === 'free' || !periodEnd) return {};
-	const left = (periodEnd.getTime() - Date.now()) / (periodEnd.getTime() - periodStart.getTime());
 	return Object.fromEntries(
-		SUBSCRIPTION_PLANS.filter((plan) => plan.priceEurPerMonth > paid.priceEurPerMonth).map(
-			(plan) => [plan.id, upgradeDifference(paid, plan, left)]
-		)
+		SUBSCRIPTION_PLANS.flatMap((plan) => {
+			const preview = upgradePreview(account, plan);
+			return preview ? [[plan.id, preview] as const] : [];
+		})
 	);
 }
 
@@ -97,9 +95,20 @@ async function billingAction<T>(
 	}
 }
 
+/** What the page showed, as its form posts it. A missing field matches nothing. */
+function postedShown(form: FormData): Shown {
+	const amount = form.get('shownAmount');
+	return {
+		periodEnd: Number(form.get('shownPeriodEnd')),
+		plan: String(form.get('shownPlan')),
+		status: String(form.get('shownStatus')),
+		amountEur: amount === null ? null : Number(amount)
+	};
+}
+
 /** The paid plan a form names, or null. */
-async function postedPlan(request: Request): Promise<string | null> {
-	const planId = (await request.formData()).get('planId');
+function postedPlan(form: FormData): string | null {
+	const planId = form.get('planId');
 	return SUBSCRIPTION_PLANS.some((plan) => plan.id === planId && plan.lookupKey)
 		? (planId as string)
 		: null;
@@ -115,7 +124,7 @@ export const actions: Actions = {
 	},
 
 	checkout: async ({ request, locals, url }) => {
-		const planId = await postedPlan(request);
+		const planId = postedPlan(await request.formData());
 		if (!planId) {
 			return fail(400, {
 				error: messages(locals.locale).settings.billing.subscription.errors.pickPlan
@@ -134,21 +143,27 @@ export const actions: Actions = {
 	},
 
 	change: async ({ request, locals }) => {
-		const planId = await postedPlan(request);
+		const form = await request.formData();
+		const planId = postedPlan(form);
 		if (!planId) {
 			return fail(400, {
 				error: messages(locals.locale).settings.billing.subscription.errors.pickPlan
 			});
 		}
-		const result = await billingAction(locals, (user) => billing().changePlan(user.id, planId));
+		const result = await billingAction(locals, (user) =>
+			billing().changePlan(user.id, planId, postedShown(form))
+		);
 		if ('refused' in result) return result.refused;
 		return result.value.kind === 'payment_pending'
 			? { paymentPending: true, paymentUrl: result.value.url }
 			: {};
 	},
 
-	cancel: async ({ locals }) => {
-		const result = await billingAction(locals, (user) => billing().cancel(user.id));
+	cancel: async ({ request, locals }) => {
+		const form = await request.formData();
+		const result = await billingAction(locals, (user) =>
+			billing().cancel(user.id, postedShown(form))
+		);
 		return 'refused' in result ? result.refused : {};
 	},
 

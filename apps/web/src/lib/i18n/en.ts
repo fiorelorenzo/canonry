@@ -324,6 +324,24 @@ export const en: Messages = {
 				keep: (planName) => `Keep ${planName}`,
 				keepNote: (pendingPlan, date) =>
 					`Drops the move to ${pendingPlan} planned for ${date}. Nothing is charged now.`,
+				confirmUpgradeTitle: (planName) => `Upgrade to ${planName}?`,
+				confirmUpgradeNow: (now, credits, tablePrep) =>
+					`You pay about ${now} now, the price difference for the rest of this period, and get ${credits} more and ${numberFormat('en').format(tablePrep)} more for table prep at once.`,
+				confirmUpgradeThen: (planName, price, date) =>
+					`From ${date} ${planName} is ${price} a month.`,
+				confirmCard: (brand, last4) => `Charged to your ${brand} card ending in ${last4}.`,
+				pay: (now) => `Pay about ${now} now`,
+				confirmDowngradeTitle: (planName) => `Move to ${planName}?`,
+				confirmCancelTitle: 'Cancel your subscription?',
+				confirmCancelBody: (planName, date) =>
+					`Nothing is charged now. You keep ${planName} until ${date}; then the account is on Free and you are not charged again. You can undo this until then.`,
+				confirmCancelNowTitle: 'Cancel now?',
+				back: 'Cancel',
+				backFromCancel: 'Go back',
+				portalPlan: (stripePlan, plan, date) =>
+					`Stripe already shows Canonry ${stripePlan}, the plan you renew at. You keep ${plan} until ${date}.`,
+				portalPlanCancelled: (stripePlan, plan, date) =>
+					`Stripe shows Canonry ${stripePlan}, the plan you had moved to. You keep ${plan} until ${date} and are not charged again.`,
 				paymentPending:
 					'The payment did not go through, so your plan has not changed. Finish it on Stripe within 23 hours, or change your card and try again.',
 				paymentLink: 'Finish the payment',
@@ -340,6 +358,7 @@ export const en: Messages = {
 					period_unpaid:
 						'The payment for this period is not confirmed yet, so the plan cannot change. Try again in an hour.',
 					cancelling: 'Keep your subscription first, then change the plan.',
+					stale: 'This page was out of date, so nothing was changed. Look again.',
 					notConfigured: 'Payments are not set up here.',
 					stripeFailed: 'Stripe did not answer as expected. Try again in a minute.'
 				}

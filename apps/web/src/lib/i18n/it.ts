@@ -325,6 +325,25 @@ export const it: Messages = {
 				keep: (planName) => `Resta su ${planName}`,
 				keepNote: (pendingPlan, date) =>
 					`Annulla il passaggio a ${pendingPlan} previsto per il ${date}. Ora non paghi niente.`,
+				confirmUpgradeTitle: (planName) => `Salire a ${planName}?`,
+				confirmUpgradeNow: (now, credits, tablePrep) =>
+					`Paghi ora circa ${now}, la differenza di prezzo per il resto di questo periodo, e ricevi subito altri ${credits} e ${numberFormat('it', { useGrouping: 'always' }).format(tablePrep)} in più per la preparazione al tavolo.`,
+				confirmUpgradeThen: (planName, price, date) =>
+					`Dal ${date} ${planName} costa ${price} al mese.`,
+				confirmCard: (brand, last4) =>
+					`L'addebito va sulla carta ${brand} che finisce con ${last4}.`,
+				pay: (now) => `Paga ora circa ${now}`,
+				confirmDowngradeTitle: (planName) => `Scendere a ${planName}?`,
+				confirmCancelTitle: "Disdire l'abbonamento?",
+				confirmCancelBody: (planName, date) =>
+					`Ora non paghi niente. Tieni ${planName} fino al ${date}; poi l'account passa a Free e non paghi più. Fino ad allora puoi ripensarci.`,
+				confirmCancelNowTitle: 'Disdire subito?',
+				back: 'Annulla',
+				backFromCancel: 'Indietro',
+				portalPlan: (stripePlan, plan, date) =>
+					`Su Stripe compare già Canonry ${stripePlan}, il piano con cui si rinnova. Tieni ${plan} fino al ${date}.`,
+				portalPlanCancelled: (stripePlan, plan, date) =>
+					`Su Stripe compare Canonry ${stripePlan}, il piano a cui stavi passando. Tieni ${plan} fino al ${date} e non paghi più.`,
 				paymentPending:
 					'Il pagamento non è andato a buon fine, quindi il piano non è cambiato. Completalo su Stripe entro 23 ore, oppure cambia carta e riprova.',
 				paymentLink: 'Completa il pagamento',
@@ -341,6 +360,7 @@ export const it: Messages = {
 					period_unpaid:
 						"Il pagamento di questo periodo non è ancora confermato, quindi il piano non si può cambiare. Riprova tra un'ora.",
 					cancelling: "Prima tieni l'abbonamento, poi cambia piano.",
+					stale: 'Questa pagina non era aggiornata, quindi non è cambiato niente. Guarda di nuovo.',
 					notConfigured: 'Qui i pagamenti non sono configurati.',
 					stripeFailed: 'Stripe non ha risposto come previsto. Riprova tra un minuto.'
 				}

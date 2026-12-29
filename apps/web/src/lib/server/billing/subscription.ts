@@ -19,8 +19,10 @@ import {
 	setStripeCustomerId,
 	setSubscriptionState,
 	SUBSCRIPTION_PLANS,
+	upgradeDifference,
 	userIdForStripeCustomer,
 	type Balance,
+	type BillingAccount,
 	type Db,
 	type PaidInvoice,
 	type SubscriptionPlan
@@ -33,6 +35,7 @@ import {
 	type StripeInvoice,
 	type StripeInvoiceLine,
 	type StripeList,
+	type StripePaymentMethod,
 	type StripePrice,
 	type StripeSubscription
 } from './stripe.js';
@@ -63,7 +66,55 @@ export type BillingProblem =
 	/** A change of plan before the running period's own invoice is paid. */
 	| 'period_unpaid'
 	/** A change of plan while the subscription is set to end. */
-	| 'cancelling';
+	| 'cancelling'
+	/** The press answered a page that no longer says what is true. */
+	| 'stale';
+
+/** What an upgrade to a dearer plan would cost and add if pressed at this moment; undefined
+ * when the move charges nothing. */
+export function upgradePreview(
+	account: BillingAccount,
+	target: SubscriptionPlan
+): ReturnType<typeof upgradeDifference> | undefined {
+	const paid = getSubscriptionPlan(account.plan);
+	const { periodStart, periodEnd } = account;
+	if (!paid || paid.id === 'free' || !periodEnd) return undefined;
+	if (target.priceEurPerMonth <= paid.priceEurPerMonth) return undefined;
+	const left = (periodEnd.getTime() - Date.now()) / (periodEnd.getTime() - periodStart.getTime());
+	return upgradeDifference(paid, target, left);
+}
+
+/** What the billing page showed when a button on it was pressed. */
+export interface Shown {
+	/** The subscription's date, in milliseconds. */
+	periodEnd: number;
+	/** The plan paid for. */
+	plan: string;
+	status: string;
+	/** What it said would be charged now; null when it said nothing would be. */
+	amountEur: number | null;
+}
+
+/** How far below the amount shown a charge may fall before the page counts as out of date: the
+ * share left of a period shrinks while the page is read, by a cent every hour or so. */
+const AMOUNT_DRIFT_EUR = 0.1;
+
+/** Refuses a press on a page that says something else than a fresh one would. */
+function assertShown(account: BillingAccount, shown: Shown, amountEur: number | null): void {
+	const { subscription } = account;
+	const sameAmount =
+		amountEur === null || shown.amountEur === null
+			? amountEur === shown.amountEur
+			: amountEur <= shown.amountEur && shown.amountEur - amountEur <= AMOUNT_DRIFT_EUR;
+	if (
+		!sameAmount ||
+		subscription?.periodEnd?.getTime() !== shown.periodEnd ||
+		subscription.status !== shown.status ||
+		account.plan !== shown.plan
+	) {
+		throw new BillingError('stale');
+	}
+}
 
 export class BillingError extends Error {
 	readonly problem: BillingProblem;
@@ -92,6 +143,11 @@ export type ChangeResult =
 	| { kind: 'changed' }
 	/** The upgrade waits for its payment; `url` is where Stripe takes it. */
 	| { kind: 'payment_pending'; url: string | null };
+
+export interface SavedCard {
+	brand: string;
+	last4: string;
+}
 
 /** One account's billing work at a time, so a double press cannot open two checkouts and two
  * deliveries cannot write over each other with what each read. The web app is one process. */
@@ -191,9 +247,10 @@ export class Billing {
 	 * Moves the one subscription to another paid plan (decision B1050). Upwards it charges the
 	 * difference for the rest of the period at once and applies only if that is paid; downwards,
 	 * or back to the plan already paid for, nothing is charged and the new price starts with the
-	 * next period.
+	 * next period. Refused when the page that was pressed is out of date, or there is nothing
+	 * left to change.
 	 */
-	changePlan(userId: string, planId: string): Promise<ChangeResult> {
+	changePlan(userId: string, planId: string, shown: Shown): Promise<ChangeResult> {
 		const target = this.#paidPlan(planId);
 		return serialized(userId, async () => {
 			const live = await this.#live(userId);
@@ -210,7 +267,9 @@ export class Billing {
 			}
 			const paid = getSubscriptionPlan(account.plan);
 			if (!paid || paid.id === 'free') throw new BillingError('period_unpaid');
-			if (planOfPrice(item.price)?.id === target.id) return { kind: 'changed' };
+			const amountEur = upgradePreview(account, target)?.eur ?? null;
+			assertShown(account, shown, amountEur);
+			if (planOfPrice(item.price)?.id === target.id) throw new BillingError('stale');
 
 			const upgrade = target.priceEurPerMonth > paid.priceEurPerMonth;
 			const updated = await this.#stripe.post<StripeSubscription>(`/v1/subscriptions/${live.id}`, {
@@ -237,9 +296,11 @@ export class Billing {
 
 	/** Ends the subscription at the end of the period. One whose payment is failing has no paid
 	 * period to see out, and ends at once (decision B1051). */
-	cancel(userId: string): Promise<void> {
+	cancel(userId: string, shown: Omit<Shown, 'amountEur'>): Promise<void> {
 		return serialized(userId, async () => {
 			const live = await this.#live(userId);
+			const account = await getBillingAccount(this.#db, userId);
+			assertShown(account, { ...shown, amountEur: null }, null);
 			if (live.status !== 'active' && live.status !== 'trialing') {
 				await this.#stripe.delete(`/v1/subscriptions/${live.id}`);
 			} else if (!live.cancel_at_period_end && !live.cancel_at) {
@@ -261,6 +322,26 @@ export class Billing {
 			}
 			await this.#sync(userId);
 		});
+	}
+
+	/** The card an upgrade would be charged to, or null when Stripe names none. Asked when the
+	 * confirmation opens rather than on every visit to the page. */
+	async savedCard(userId: string): Promise<SavedCard | null> {
+		const { subscription } = await getBillingAccount(this.#db, userId);
+		if (!subscription) return null;
+		const found = await this.#stripe.get<{
+			default_payment_method: StripePaymentMethod | null;
+			customer: {
+				invoice_settings?: { default_payment_method: StripePaymentMethod | null };
+			};
+		}>(`/v1/subscriptions/${subscription.id}`, {
+			expand: ['default_payment_method', 'customer.invoice_settings.default_payment_method']
+		});
+		// The subscription's own method comes before the customer's, as Stripe charges it.
+		const card = (
+			found.default_payment_method ?? found.customer.invoice_settings?.default_payment_method
+		)?.card;
+		return card ? { brand: card.brand, last4: card.last4 } : null;
 	}
 
 	/** Stripe's own page for the card and the invoices. */
