@@ -8,11 +8,11 @@ import type { Locale } from '#lib/i18n.ts';
 const en = {
 	title: 'Canonry: a wiki with a copilot that never writes without you',
 	description:
-		'Change one entry and Canonry tells you which other entries that touches, drafts each update, and waits for you to accept or throw it away, one by one.',
+		'Change one entry and Canonry tells you which other entries that touches, drafts the updates you ask for, and waits for you to accept or throw them away, one by one.',
 
 	hero: {
 		heading: 'A copilot that never writes without you.',
-		lead: 'Canonry is the wiki of your game world. Change one entry and it tells you which others that touches, drafts each update and waits for you to accept it or throw it away.',
+		lead: 'Canonry is the wiki of your game world. Change one entry and it tells you which others that touches, drafts the updates you ask for and waits for you to accept each one or throw it away.',
 		signUp: 'Create your account',
 		sample: 'Read Valdoria Reach',
 		note: 'The account is free. Valdoria Reach is a world of ours, published for its players: you can read it without signing up.'
@@ -120,7 +120,7 @@ const en = {
 
 	price: {
 		heading: 'Reading is free, generating is paid',
-		text: 'Search, entries and relations do not draw on your quota. Drafts, images and imports cost credits.',
+		text: 'Reading and searching never draw on your quota. Saving with the AI on, drafts, answers, images and imports cost credits.',
 		ceilingLabel: 'The free plan, each month',
 		ceiling: '100 credits',
 		link: 'Plans and prices'
@@ -137,11 +137,11 @@ const en = {
 const it: typeof en = {
 	title: 'Canonry: un wiki con un copilota che non scrive mai senza di te',
 	description:
-		'Modifica una voce e Canonry ti dice quali altre voci ne risentono, prepara ogni aggiornamento e aspetta che tu lo accetti o lo scarti, una alla volta.',
+		'Modifica una voce e Canonry ti dice quali altre voci ne risentono, prepara gli aggiornamenti che chiedi e aspetta che tu li accetti o li scarti, uno alla volta.',
 
 	hero: {
 		heading: 'Un copilota che non scrive mai senza di te.',
-		lead: 'Canonry è il wiki del tuo mondo di gioco. Cambi una voce e ti dice quali altre ne risentono, prepara ogni aggiornamento e aspetta che tu lo accetti o lo scarti.',
+		lead: 'Canonry è il wiki del tuo mondo di gioco. Cambi una voce e ti dice quali altre ne risentono, prepara gli aggiornamenti che chiedi e aspetta che tu accetti o scarti ognuno.',
 		signUp: 'Crea il tuo account',
 		sample: 'Leggi Valdoria Reach',
 		note: 'L’account è gratuito. Valdoria Reach è un mondo nostro, pubblicato per i suoi giocatori: si legge senza iscriversi.'
@@ -252,7 +252,7 @@ const it: typeof en = {
 
 	price: {
 		heading: 'Leggere è gratis, generare si paga',
-		text: 'Ricerca, voci e relazioni non toccano la tua quota. Bozze, immagini e importazioni costano crediti.',
+		text: 'Leggere e cercare non toccano mai la tua quota. Salvare con l’AI accesa, bozze, risposte, immagini e importazioni costano crediti.',
 		ceilingLabel: 'Il piano gratuito, ogni mese',
 		ceiling: '100 crediti',
 		link: 'Piani e prezzi'
