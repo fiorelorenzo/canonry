@@ -457,6 +457,9 @@ async function main(): Promise<void> {
 		for (const step of plan.sessions) {
 			console.log(`  ${step.session}: ${step.entities.join(', ')}`);
 		}
+		console.log(
+			'  each session entry is published whole: its name and text go in the players\u2019 diary'
+		);
 		console.log(`  ${result.published.length} entries published, ${result.relations} relations`);
 		if (result.alreadyPublic.length > 0) {
 			console.log(

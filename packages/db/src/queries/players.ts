@@ -821,14 +821,13 @@ export interface PublicDiarySession {
 	id: string;
 	slug: string;
 	name: string;
-	/** The recap as revealed, empty when the session's own entry never was. Raw stored markdown,
+	/** The recap as revealed, empty when the session's own entry never was (B1100). Raw stored markdown,
 	 * fences included - the same contract as `PublicFullEntity.body`. */
 	body: string;
 	mentionTargets: PublicMentionTarget[];
 	/** The earliest confirmed reveal touching this session: its own `'entity'` revelation
-	 * when the GM tapped the session itself (identical to any other entry), or - the
-	 * seeded world's own state, where session-1 was never separately revealed even though
-	 * five things were confirmed inside it - the first of those things instead. Either way
+	 * when the GM tapped the session itself (identical to any other entry), or, for one never
+	 * revealed itself, the first thing confirmed inside it. Either way
 	 * this is "when the table first knew this session happened", not a stored play date:
 	 * there is no such column, and #530's own brief is explicit that this needs none. */
 	revealedAt: Date;

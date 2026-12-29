@@ -741,6 +741,9 @@ export const en: Messages = {
 			'Tick the sentences, links and facts. A title is ticked with the first sentence you tick under it, and you can untick it. What you leave out does not exist for them.',
 		session: 'Session',
 		noSession: 'No session',
+		diaryName:
+			'The players\u2019 diary gets the session\u2019s name, not its text. The text goes there only if you reveal the session\u2019s own entry.',
+		diaryText: 'The sentences you reveal also appear in the players\u2019 diary.',
 		sentences: 'Sentences',
 		noSentences: 'This entry has no sentence to choose.',
 		heading: 'Title',
@@ -2268,6 +2271,7 @@ export const en: Messages = {
 			revealedInPart: 'The players know part of this',
 			confirmRevealRest: (name) =>
 				`The players know part of ${name}. Revealing it now gives them everything you left out. Reveal all of it?`,
+			diaryName: 'The diary gets the session\u2019s name, not its text.',
 			confirm: 'Reveal',
 			cancel: 'Cancel',
 			note: (name) => `Note about ${name}`,
@@ -2400,7 +2404,8 @@ export const en: Messages = {
 			savedAsProposal: (via) => `Saved as a proposal (${via})`,
 			savedAsProposalScaffold: (via) =>
 				`Saved as a proposal (${via}, no model: an empty card to fill in)`,
-			markedRevealed: (name) => `${name} marked as revealed`,
+			markedRevealed: (name) =>
+				`${name} marked as revealed. The diary gets the session\u2019s name, not its text.`,
 			revealedOlder: (name) =>
 				`Players know ${name}, but still read an older version. Reveal the new one from its page.`,
 			noteSaveFailed: 'Could not save that note',
