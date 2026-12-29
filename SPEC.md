@@ -426,7 +426,11 @@ On save (debounced), in the background:
    and embeddings. _Planned:_ neighbours in the claim graph, weighted per predicate
    and with derived edges marked.
 3. **A readable, editable plan**: "this change touches 4 entries, here is why". The
-   GM can drop entries from the plan before any diff is generated.
+   GM can drop entries from the plan before any diff is generated. The model that
+   writes it is asked only about the entries the edit can concern: those a claim ties
+   to the edited entry, those whose own sentences name it or say what it replaced, and
+   those the edit starts or stops naming. It may answer that no entry is concerned. It is
+   sent at most 80 entries, the most tied first, and the plan's summary counts the rest.
 4. **One diff per entry**, each showing the source sentence and the relation it
    travelled along.
 5. **Accept, per entry.** Rejection asks for a one-word reason, which is training

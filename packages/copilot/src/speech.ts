@@ -115,6 +115,12 @@ export const EMPTY_PLAN_SUMMARY: Record<Locale, (editedEntityName: string) => st
 	it: (name) => `${name} è cambiato; nient'altro sembra interessato.`
 };
 
+/** What a plan's summary adds when it asked about only the most tied entries. */
+export const LEFT_OUT_OF_PLAN: Record<Locale, (count: number) => string> = {
+	en: (count) => `Entries that may be concerned and were not read: ${count}.`,
+	it: (count) => `Voci che potrebbero essere interessate e non sono state lette: ${count}.`
+};
+
 /** `buildFlagRationale`'s exact framing (audit.ts), one bilingual pair per guardrail 7's
  * own wording (C9, `docs/design/DECISIONS.md`) - a question addressed to the GM, never a
  * verdict, in either language. */

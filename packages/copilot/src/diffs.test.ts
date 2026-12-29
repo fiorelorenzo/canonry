@@ -113,7 +113,6 @@ describe('writeEntityDiff', () => {
 			universeId: universe.id,
 			targetEntityName: 'The Ashen Ledger',
 			targetEntityBody: currentBody,
-			planRationale: 'They employ him.',
 			evidence,
 			editedEntityName: 'Aldric Vane',
 			diff: [{ kind: 'added', statement: 'He now answers to [[The Ashen Ledger]].' }],
@@ -165,7 +164,6 @@ describe('writeEntityDiff', () => {
 			universeId: universe.id,
 			targetEntityName: 'The Ashen Ledger',
 			targetEntityBody: currentBody,
-			planRationale: 'Lo assumono.',
 			evidence: [{ kind: 'relation', hops: 1, path: ['employs'] }],
 			editedEntityName: 'Aldric Vane',
 			diff: [{ kind: 'added', statement: 'He now answers to [[The Ashen Ledger]].' }],
@@ -208,7 +206,6 @@ describe('writeEntityDiff', () => {
 			universeId: universe.id,
 			targetEntityName: 'The Ashen Ledger',
 			targetEntityBody: currentBody,
-			planRationale: 'Lo assumono.',
 			// The shipped "employs" key - `writeEntityDiff` resolves it against the real
 			// catalogue (seeded by migration, not this file's own fixture), so no
 			// `insertRelationType` call is needed to prove the label it renders.
@@ -246,7 +243,6 @@ describe('writeEntityDiff', () => {
 			universeId: universe.id,
 			targetEntityName: "L'Ashen Ledger",
 			targetEntityBody: currentBody,
-			planRationale: 'They employ him.',
 			evidence: [{ kind: 'relation', hops: 1, path: ['employs'] }],
 			editedEntityName: 'Aldric Vane',
 			diff: [{ kind: 'added', statement: 'He now answers to [[The Ashen Ledger]].' }],
@@ -299,7 +295,6 @@ describe('writeEntityDiff', () => {
 			universeId: universe.id,
 			targetEntityName: 'Aldric Vane',
 			targetEntityBody: currentBody,
-			planRationale: secret,
 			evidence: [
 				{ kind: 'relation', hops: 1, path: ['employs'] },
 				{ kind: 'mention', direction: 'forward', matchedText: 'Aldric', sourceSentence: secret },
@@ -357,7 +352,6 @@ describe('an edit that moves a truth into a secret', () => {
 			universeId: universe.id,
 			targetEntityName: 'Cairnmouth',
 			targetEntityBody: 'A town.',
-			planRationale: 'Named.',
 			evidence: [],
 			editedEntityName: 'Aldric Vane',
 			diff,

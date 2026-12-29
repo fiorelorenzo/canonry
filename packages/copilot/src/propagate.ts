@@ -34,7 +34,7 @@ import {
 	type ProposalPlanRow,
 	type ProposalRow
 } from '@canonry/db';
-import type { CandidateEvidence, EmbeddingMatch } from './candidates.js';
+import type { CandidateEvidence, CandidateGraph, EmbeddingMatch } from './candidates.js';
 import { buildCandidatePool, graphNeighbors } from './candidates.js';
 import { loadNeighbourhood } from './db-graph.js';
 import type { FactChange } from './diff.js';
@@ -130,6 +130,22 @@ export interface PlanPropagationResult {
 	diff: FactChange[];
 }
 
+/** The claims between the two entries, as the planner reads them: "A employs B". */
+function directTies(graph: CandidateGraph, editedId: string, otherId: string): string[] {
+	const name = (id: string) => graph.entities.find((e) => e.id === id)!.name;
+	const ties = graph.relations
+		.filter(
+			(r) =>
+				(r.fromId === editedId && r.toId === otherId) ||
+				(r.fromId === otherId && r.toId === editedId)
+		)
+		.map(
+			(r) =>
+				`${name(r.fromId)} ${r.key.replaceAll('_', ' ')} ${name(r.toId)}${r.ended ? ' (ended)' : ''}`
+		);
+	return [...new Set(ties)];
+}
+
 /** Fallback only for a caller that passes no `cap` at all (`input.cap === undefined`) -
  * `canon-save.ts`'s real caller always reads `universe.propagation_cap` and passes it,
  * so this exists for direct callers (tests, future tooling) rather than production
@@ -192,19 +208,20 @@ export async function planPropagation(
 		userId: input.userId,
 		universeId: input.universeId,
 		editedEntityName: input.editedEntityName,
+		editedEntityAliases: entityById.get(input.editedEntityId)?.aliases ?? [],
 		diff,
-		candidates: capped.map((c) => ({
-			entityId: c.entityId,
-			name: entityById.get(c.entityId)?.name ?? c.entityId
-		})),
+		candidates: capped.map((c) => {
+			const { name, aliases, body } = entityById.get(c.entityId)!;
+			const ties = directTies(graph, input.editedEntityId, c.entityId);
+			return { entityId: c.entityId, name, aliases, body, ties };
+		}),
 		model: cheapModel,
 		locale: input.locale,
 		...(input.requestId !== undefined ? { requestId: input.requestId } : {})
 	});
 
 	const rationaleById = new Map(planRationale.candidates.map((c) => [c.entityId, c.rationale]));
-	// The model may have dropped a candidate (ranking.ts's doc comment) by leaving it out
-	// of its response; only what it kept a rationale for reaches the plan.
+	// Only the entries the plan picked (ranking.ts's doc comment) reach it, maybe none.
 	const survivors = capped.filter((c) => rationaleById.has(c.entityId));
 
 	const diffPrice = await priceForUser(
@@ -314,7 +331,6 @@ export async function generatePlanDiffs(
 	const current = input.diff.filter(
 		(change) => change.hidden || change.kind === 'removed' || openNow.has(words(change.statement))
 	);
-	const withheld = current.length < input.diff.length;
 
 	// LOR-1979: everything a GM-only entry says is a secret.
 	const diff =
@@ -363,8 +379,6 @@ export async function generatePlanDiffs(
 			universeId: input.universeId,
 			targetEntityName: entityRow.name,
 			targetEntityBody: entityRow.body,
-			// The planner read what is now held back, so its words are left out with it.
-			planRationale: withheld ? '' : candidate.rationale,
 			evidence,
 			openRelations: path
 				? [

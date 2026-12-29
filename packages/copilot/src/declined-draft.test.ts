@@ -17,12 +17,13 @@ const model = new MockLanguageModelV4({
 	modelId: 'test-model',
 	doGenerate: async (options) => {
 		prompts.push(userPromptOf(options));
-		const listed = userPromptOf(options).split('Candidate entries (id: name):\n')[1] ?? '';
+		const listed = userPromptOf(options).split('Candidate entries:\n')[1] ?? '';
 		const object = {
 			summary: 'Nothing to change.',
 			after: BODY,
-			candidates: Array.from(listed.matchAll(/^- ([0-9a-f-]{36}):/gm), (m) => ({
+			affected: Array.from(listed.matchAll(/^- ([0-9a-f-]{36}):/gm), (m) => ({
 				entityId: m[1],
+				because: 'c1',
 				rationale: 'Named.'
 			}))
 		};

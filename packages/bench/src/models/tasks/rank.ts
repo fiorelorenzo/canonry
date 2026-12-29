@@ -78,10 +78,21 @@ export const rankTask: BenchTask = {
 		const diff = semanticDiff(before.body, propagationCase.editedBody);
 		const pool = await realCandidateSelector()({ world, propagationCase });
 		const nameBySlug = new Map(world.entities.map((e) => [e.slug, e.name]));
-		const candidates = pool.map((slug) => ({
-			entityId: slug,
-			name: nameBySlug.get(slug) ?? slug
-		}));
+		const candidates = pool.map((slug) => {
+			const entry = world.entities.find((e) => e.slug === slug)!;
+			return {
+				entityId: slug,
+				name: entry.name,
+				aliases: entry.aliases ?? [],
+				body: entry.body,
+				ties: world.relations
+					.filter(
+						(r) =>
+							(r.from === slug && r.to === before.slug) || (r.from === before.slug && r.to === slug)
+					)
+					.map((r) => `${nameBySlug.get(r.from)} ${r.label} ${nameBySlug.get(r.to)}`)
+			};
+		});
 
 		const fixture = await benchFixture(ctx.db);
 		const resolved = await resolveModel(ctx.db, 'cheap');
@@ -93,6 +104,7 @@ export const rankTask: BenchTask = {
 			userId: fixture.userId,
 			universeId: fixture.universeId,
 			editedEntityName: before.name,
+			editedEntityAliases: before.aliases ?? [],
 			diff,
 			candidates,
 			model: {
