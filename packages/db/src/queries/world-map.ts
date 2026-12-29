@@ -2,7 +2,7 @@
  * LOR-1273: what the map of links reads: the links the world has, those still waiting for the
  * GM, and what each line between two entries opens.
  */
-import { and, asc, eq, inArray, isNotNull, or } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, or, sql } from 'drizzle-orm';
 import type { Db } from '../client.js';
 import { claim } from '../schema/claim.js';
 import { proposal } from '../schema/proposal.js';
@@ -93,6 +93,8 @@ export async function proposedLinks(db: Db, universeId: string): Promise<Propose
 				eq(proposal.universeId, universeId),
 				eq(proposal.kind, 'relation'),
 				eq(proposal.outcome, 'pending'),
+				// A card that ends a tie (LOR-2172) offers no link.
+				sql`${proposal.patch} ->> 'ends' is null`,
 				isNotNull(proposal.targetEntityId),
 				isNotNull(proposal.relationTypeId),
 				isNotNull(proposal.relatedEntityId)

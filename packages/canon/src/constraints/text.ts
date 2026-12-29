@@ -36,6 +36,8 @@ export interface FlagStrings {
 	claimLine: string;
 	/** Between the kinds a predicate takes. */
 	listSeparator: string;
+	/** Before the last of a list of names. */
+	listAnd: string;
 }
 
 export const FLAG_STRINGS: Record<FlagLocale, FlagStrings> = {
@@ -45,6 +47,7 @@ export const FLAG_STRINGS: Record<FlagLocale, FlagStrings> = {
 				'{predicate} takes one value at a time, and {subject} has two {when}: {first} and {second}.',
 			two_places:
 				'{subject} is placed in {first} and in {second} {when}, and neither is part of the other.',
+			two_holders: '{subject} has more than one person in command {when}: {names}.',
 			acts_after_end: '{subject} is marked {ending} {from}, and {claim} begins {at}, after that.',
 			domain_range: '{claim} does not fit {predicate}: {why}.'
 		},
@@ -71,7 +74,8 @@ export const FLAG_STRINGS: Record<FlagLocale, FlagStrings> = {
 			session: 'Taken from a played session'
 		},
 		claimLine: '{subject} {predicate} {object} {when}',
-		listSeparator: ', '
+		listSeparator: ', ',
+		listAnd: ' and '
 	},
 	it: {
 		reason: {
@@ -79,6 +83,7 @@ export const FLAG_STRINGS: Record<FlagLocale, FlagStrings> = {
 				'{predicate} ha un solo valore alla volta, e {subject} ne ha due {when}: {first} e {second}.',
 			two_places:
 				'{subject} risulta in {first} e in {second} {when}, e nessuno dei due fa parte dell\u2019altro.',
+			two_holders: '{subject} ha più di una persona al comando {when}: {names}.',
 			acts_after_end:
 				'{subject} \u00e8 segnato come {ending} {from}, e {claim} comincia {at}, dopo.',
 			domain_range: '{claim} non rientra in {predicate}: {why}.'
@@ -106,7 +111,8 @@ export const FLAG_STRINGS: Record<FlagLocale, FlagStrings> = {
 			session: 'Preso da una sessione giocata'
 		},
 		claimLine: '{subject} {predicate} {object} {when}',
-		listSeparator: ', '
+		listSeparator: ', ',
+		listAnd: ' e '
 	}
 };
 
@@ -166,6 +172,16 @@ export function renderFlagReason(evidence: RuleFlagEvidence, locale: FlagLocale)
 	const subject = evidence.subject.name;
 	const predicate = first ? quoted(first.predicate.label) : '';
 	switch (evidence.rule) {
+		case 'two_holders': {
+			const names = evidence.claims.map((claim) => claim.subject.name);
+			return fill(strings.reason.two_holders, {
+				subject,
+				names: [names.slice(0, -1).join(strings.listSeparator), ...names.slice(-1)]
+					.filter(Boolean)
+					.join(strings.listAnd),
+				when: evidence.overlap ? renderWhen(evidence.overlap, locale) : ''
+			});
+		}
 		case 'functional_overlap':
 		case 'two_places':
 			return fill(strings.reason[evidence.rule], {

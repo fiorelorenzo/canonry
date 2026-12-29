@@ -203,8 +203,8 @@ describe('the constraint eval, through Postgres (LOR-1306)', () => {
 		expect(report).toMatchObject({
 			plantedFound: 1,
 			plantedTotal: 1,
-			syntheticFound: 3,
-			syntheticTotal: 3,
+			syntheticFound: 4,
+			syntheticTotal: 4,
 			casesWithExtraFlags: 0
 		});
 	}, 240_000);

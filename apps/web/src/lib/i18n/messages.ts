@@ -1630,6 +1630,7 @@ export interface Messages {
 			/** Under a row's title, for the rows that are not a plain change. */
 			toPrepare: string;
 			twoSentences: string;
+			severalSentences: string;
 			newName: string;
 			/** The card of a candidate nobody has drafted yet. */
 			noText: string;
@@ -1700,6 +1701,8 @@ export interface Messages {
 			namesAdded: (names: string) => string;
 			namesRemoved: (names: string) => string;
 			currentText: string;
+			/** LOR-2172: a card that asks to end a link a file no longer states. */
+			endTie: string;
 			/** A value claim's own words: the value the claim says, in quotes. */
 			valueClaimValue: (value: string) => string;
 			/** LOR-1895: the tick on a card that writes a link or a fact. */

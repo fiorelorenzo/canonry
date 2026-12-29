@@ -351,7 +351,7 @@ export async function auditFlagOutcomes(
 
 export interface RuleFlagOutcomeRow {
 	outcome: ProposalOutcome;
-	/** Which rule raised it (`functional_overlap`, `two_places`, `acts_after_end`, `domain_range`). */
+	/** Which rule raised it (`functional_overlap`, `two_places`, `two_holders`, `acts_after_end`, `domain_range`). */
 	rule: string;
 	/** What each claim the flag stands on was written by (`gm`, `proposal`, `import`, `reading`,
 	 * `session`), one entry per claim: the dismiss rate is reported split by premise source,

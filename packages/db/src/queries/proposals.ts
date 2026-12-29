@@ -1189,6 +1189,80 @@ export function readClaimTiming(patch: unknown): {
 	};
 }
 
+/** What a `relation` proposal that ends a tie carries (LOR-2172), or null for one that adds a
+ * tie: the claims of the file that dropped it, and, once accepted, the ones it ended. */
+export function tieEndOf(patch: unknown): { claims: string[]; ended: string[] } | null {
+	const { ends, claims, ended } = (patch ?? {}) as {
+		ends?: unknown;
+		claims?: unknown;
+		ended?: unknown;
+	};
+	return typeof ends === 'string'
+		? {
+				claims: Array.isArray(claims) ? (claims as string[]) : [ends],
+				ended: Array.isArray(ended) ? (ended as string[]) : []
+			}
+		: null;
+}
+
+/** Ends a tie on the GM's accept: the claims the card is about stop being current, kept as
+ * superseded, and the proposal remembers which, for the undo. What the GM or another source says
+ * of the same two stays. */
+async function endTie(tx: Queryable, existing: ProposalRow, claims: string[]): Promise<void> {
+	// A claim gone with an entry or a correction meanwhile has nothing left to end.
+	const ended = await tx
+		.update(claim)
+		.set({ status: 'superseded', updatedAt: new Date() })
+		.where(
+			and(
+				eq(claim.universeId, existing.universeId),
+				inArray(claim.id, claims),
+				eq(claim.status, 'active')
+			)
+		)
+		.returning({ id: claim.id, subject: claim.subjectEntityId, object: claim.objectEntityId });
+	await tx
+		.update(proposal)
+		.set({
+			patch: { ...(existing.patch as object), ended: ended.map((row) => row.id) }
+		})
+		.where(eq(proposal.id, existing.id));
+	await releaseKeptCopies(tx, existing.universeId);
+	await refreshDerivedClaims(tx, existing.universeId, {
+		entityIds: ended.flatMap((row) => [row.subject, ...(row.object ? [row.object] : [])])
+	});
+}
+
+/** The undo of `endTie`. A claim written again since, by the same source, stays as it is written
+ * now. */
+async function reviveTie(tx: Queryable, existing: ProposalRow, ended: string[]): Promise<void> {
+	if (ended.length === 0) return;
+	const revived = await tx
+		.update(claim)
+		.set({ status: 'active', updatedAt: new Date() })
+		.where(
+			and(
+				inArray(claim.id, ended),
+				eq(claim.universeId, existing.universeId),
+				eq(claim.status, 'superseded'),
+				// What `claim_entity_active_key` would refuse.
+				sql`not exists (select 1 from claim again where again.status = 'active'
+					and again.subject_entity_id = ${claim.subjectEntityId}
+					and again.predicate_id = ${claim.predicateId}
+					and again.object_entity_id = ${claim.objectEntityId}
+					and again.source_kind = ${claim.sourceKind}
+					and (${claim.sourceKind} <> 'reading' or (again.source_revision_id is not distinct from ${claim.sourceRevisionId}
+						and again.span_start is not distinct from ${claim.spanStart}))
+					and again.valid_from is not distinct from ${claim.validFrom}
+					and again.valid_to is not distinct from ${claim.validTo})`
+			)
+		)
+		.returning({ subject: claim.subjectEntityId, object: claim.objectEntityId });
+	await refreshDerivedClaims(tx, existing.universeId, {
+		entityIds: revived.flatMap((row) => [row.subject, ...(row.object ? [row.object] : [])])
+	});
+}
+
 /** The value a `value_claim` proposal asserts, off its patch, or null when the patch carries none. */
 function readClaimLiteral(patch: unknown): ClaimLiteral | null {
 	if (typeof patch !== 'object' || patch === null) return null;
@@ -1515,6 +1589,8 @@ async function acceptProposalTx(db: Db, input: AcceptProposalInput): Promise<Pro
 			// nothing reaches canon, it only makes the waiting relations acceptable, each
 			// still on its own accept with its own allowed_from/allowed_to check.
 			await resolveRelationEndpoints(tx, existing.id, createdEntity.id);
+		} else if (existing.kind === 'relation' && tieEndOf(existing.patch)) {
+			await endTie(tx, existing, tieEndOf(existing.patch)!.claims);
 		} else if (existing.kind === 'relation') {
 			// Issue #613: an endpoint still waiting on its own proposal is refused by name
 			// rather than by a null-check message, so a caller can turn it into "accept the
@@ -2258,6 +2334,8 @@ export async function undoAcceptedProposal(
 				await tx.delete(entity).where(eq(entity.id, createdRevision.entityId));
 				await refreshDerivedClaims(tx, existing.universeId, { entityIds: neighbours });
 			}
+		} else if (existing.kind === 'relation' && tieEndOf(existing.patch)) {
+			await reviveTie(tx, existing, tieEndOf(existing.patch)!.ended);
 		} else if (existing.kind === 'relation') {
 			if (!existing.relationTypeId || !existing.targetEntityId || !existing.relatedEntityId) {
 				throw new Error(

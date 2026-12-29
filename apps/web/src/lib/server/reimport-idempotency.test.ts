@@ -52,6 +52,7 @@ import {
 	createDb,
 	eq,
 	rejectProposal,
+	tieEndOf,
 	type Db,
 	sql
 } from '@canonry/db';
@@ -941,7 +942,9 @@ describe('relation-type vocabulary proposals, then idempotency (decision K1, iss
 
 		const rowsAfter = await proposalsForJob(jobId);
 		expect(
-			rowsAfter.filter((r) => r.kind === 'relation'),
+			// The fixtures share Kanka ids, so this export also says the earlier test's characters
+			// lost their links, which is asked about (LOR-2172) and is none of these.
+			rowsAfter.filter((r) => r.kind === 'relation' && !tieEndOf(r.patch)),
 			'rejecting drops the waiting relations - nothing else was ever written for them'
 		).toHaveLength(0);
 	});

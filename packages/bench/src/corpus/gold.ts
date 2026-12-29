@@ -4,8 +4,10 @@
  * DocumentExpectation list.
  *
  * AUDIT_PAIRS benchmarks the audit capability (SPEC.md §5.2): given two statements, does the
- * model correctly call it a disagreement or not. Ten pairs genuinely disagree; ten do not, and
- * those ten are deliberately hard - same entities, same topic, two true and complementary facts
+ * model correctly call it a disagreement or not. Ten pairs genuinely disagree; sixteen do not.
+ * Six of those (LOR-2172, audit-21 on) are invented beside the world, most in Italian: a sentence
+ * with no subject, whose adjectives say something of its own entry and not of the entry it
+ * names. The first ten are deliberately hard - same entities, same topic, two true and complementary facts
  * rather than an obvious non sequitur, which is exactly where a weak model false-flags. Every
  * statement is quoted or lightly glossed from an entity's lead/section text in
  * ./valdoria-reach.ts; the disagreeing half of a pair is sometimes a constructed rumour rather
@@ -44,7 +46,7 @@ export interface AskQuestion {
 }
 
 // ---------------------------------------------------------------------------------------------
-// AUDIT_PAIRS - ten disagreeing, ten not.
+// AUDIT_PAIRS - ten disagreeing, sixteen not.
 // ---------------------------------------------------------------------------------------------
 
 export const AUDIT_PAIRS: AuditPair[] = [
@@ -247,6 +249,66 @@ export const AUDIT_PAIRS: AuditPair[] = [
 		disagree: false,
 		topic: 'brackish-hand-details',
 		note: 'An operational description of the ship and a separate ownership claim about it, both true at once.'
+	},
+	{
+		id: 'audit-21',
+		aEntity: 'Oria Bellan',
+		aStatement: 'Il faro lo governa la custode, Oria Bellan.',
+		bEntity: 'Padre Ilario',
+		bStatement: '\u00c8 anziano, un po\u2019 distratto e amico di Oria Bellan.',
+		disagree: false,
+		topic: 'oria-and-ilario',
+		note: 'The second sentence has no subject, so it speaks of its own entry: the masculine adjectives are Ilario\u2019s, not Oria\u2019s.'
+	},
+	{
+		id: 'audit-22',
+		aEntity: 'Dario Venn',
+		aStatement: 'I conti del porto li tiene il tesoriere, Dario Venn.',
+		bEntity: 'Lisetta Moro',
+		bStatement: 'Giovane, curiosa e nipote di Dario Venn, \u00e8 nata lontano dal mare.',
+		disagree: false,
+		topic: 'dario-and-lisetta',
+		note: 'Young, curious and a niece are said of Lisetta, whose entry it is; nothing is said of Dario but that he has one.'
+	},
+	{
+		id: 'audit-23',
+		aEntity: 'Ysra Hale',
+		aStatement: 'The harbour answers to its captain, a woman named Ysra Hale.',
+		bEntity: 'Old Pim',
+		bStatement: 'Deaf in one ear, a lifelong bachelor and a friend of Ysra Hale.',
+		disagree: false,
+		topic: 'hale-and-pim',
+		note: 'Bachelor is Pim\u2019s, in a sentence with no subject of its own.'
+	},
+	{
+		id: 'audit-24',
+		aEntity: 'Rocca di Sant\u2019Elmo',
+		aStatement: 'La rocca \u00e8 stata ricostruita in pietra chiara dopo l\u2019incendio.',
+		bEntity: 'Mastro Ugo',
+		bStatement: 'Vecchio, taciturno e ormai in rovina, vive all\u2019ombra della Rocca di Sant\u2019Elmo.',
+		disagree: false,
+		topic: 'rocca-and-ugo',
+		note: 'The man is in ruin, not the fortress rebuilt.'
+	},
+	{
+		id: 'audit-25',
+		aEntity: 'Gilda dei Cordai',
+		aStatement: 'La Gilda dei Cordai \u00e8 ricca e molto rispettata in citt\u00e0.',
+		bEntity: 'Nena',
+		bStatement: 'Povera e sola, lavora da anni per la Gilda dei Cordai.',
+		disagree: false,
+		topic: 'cordai-and-nena',
+		note: 'The poverty is Nena\u2019s, who works for the rich guild.'
+	},
+	{
+		id: 'audit-26',
+		aEntity: 'The Red Ferry',
+		aStatement: 'The ferry is new, painted red last spring.',
+		bEntity: 'Marn',
+		bStatement: 'Half rotten and leaking, his boat is moored beside the ferry.',
+		disagree: false,
+		topic: 'ferry-and-marn',
+		note: 'Two boats: the leaking one is Marn\u2019s.'
 	}
 ];
 

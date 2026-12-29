@@ -32,6 +32,8 @@ export {
 	plainStatus,
 	FLAG_RULES,
 	LOCATION_PREDICATE_KEY,
+	ONE_HOLDER_PREDICATE_KEYS,
+	STOOD_DOWN_WORDS,
 	STATUS_PREDICATE_KEY,
 	type ConstraintClaim,
 	type ConstraintInput,

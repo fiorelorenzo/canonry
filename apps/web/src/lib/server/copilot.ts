@@ -270,7 +270,7 @@ function devMockModel(purpose: string): LanguageModel {
 				};
 			}
 			if (promptText.includes('disagree')) {
-				const object = { disagree: true, topic: 'this does not add up' };
+				const object = { first: '', second: '', disagree: true, topic: 'this does not add up' };
 				return {
 					content: [{ type: 'text', text: JSON.stringify(object) }],
 					finishReason: { unified: 'stop', raw: undefined },

@@ -96,6 +96,7 @@ const ledgerInAldric: ConstraintClaimSpec = {
 	legacy: true
 };
 const ledgerInLantern = c('smugglers-ledger', 'located_in', 'the-lantern-quarter');
+const aldricCommands = c('aldric-vane', 'commands', 'the-valdoria-watch');
 
 export const valdoriaReachConstraints: ConstraintWorld = {
 	id: 'valdoria-reach',
@@ -153,6 +154,28 @@ export const valdoriaReachConstraints: ConstraintWorld = {
 			],
 			rationale:
 				'A status that ends the entry at session 4 and a claim that begins at session 6 (the Ledger employs him). The always-true "employs" of the baseline has no session and is not judged.'
+		},
+		{
+			id: 'the-watch-has-two-captains',
+			kind: 'synthetic',
+			add: [aldricCommands],
+			expect: [
+				{
+					rule: 'two_holders',
+					about: 'The Valdoria Watch',
+					claims: [label(c('bryn-oswald', 'commands', 'the-valdoria-watch')), label(aldricCommands)]
+				}
+			],
+			rationale:
+				'One entry says Bryn Oswald commands the Watch and another that Aldric Vane does: a group with two people at its head at once.'
+		},
+		{
+			id: 'a-faction-over-the-watch',
+			kind: 'must_not_flag',
+			add: [c('the-ashen-ledger', 'commands', 'the-valdoria-watch')],
+			expect: [],
+			rationale:
+				'A faction that gives the Watch its orders is a chain of command above its captain, not a second captain.'
 		},
 		{
 			id: 'the-ledger-is-located-in-a-character',

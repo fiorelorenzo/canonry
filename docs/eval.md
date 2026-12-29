@@ -141,7 +141,7 @@ The planted contradictions are the ten pairs of `AUDIT_PAIRS` with `disagree: tr
 claims a rule sees** (audit-04, Sera Voss in two quarters), **2 are claims no rule looks at** (audit-07 and
 audit-08, `owns` twice with two owners: `owns` is not one-valued per subject), and **7 are prose with no
 claim form**. A planted case that has none is listed, not scored, and not given one. Results, both paths:
-1 of 1 planted found, 3 of 3 synthetic found, no case with a flag nothing expected.
+1 of 1 planted found, 4 of 4 synthetic found, no case with a flag nothing expected.
 
 The shipped predicates the rules read are copied into `src/constraints/predicates.ts` (this package has
 no database), and the database path's test compares the copy with the rows the migrations wrote, so it

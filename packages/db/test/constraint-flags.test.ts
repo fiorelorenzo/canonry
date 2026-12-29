@@ -146,6 +146,72 @@ describe('constraint flags (LOR-1306)', () => {
 		});
 	});
 
+	it('asks about a group two people are said to command, and drops the question when one stops', async () => {
+		const { universeId, make } = await world();
+		const guild = await make('Salt Guild', 'faction');
+		const nives = await make('Nives', 'character');
+		const ruggero = await make('Ruggero', 'character');
+		await say(universeId, 'commands', nives.id, guild.id);
+		const second = await say(universeId, 'commands', ruggero.id, guild.id);
+
+		const [flag] = await flagsOf(universeId, 'pending');
+		expect(flag).toMatchObject({ targetEntityId: guild.id });
+		expect([nives.id, ruggero.id]).toContain(flag!.relatedEntityId);
+		expect(flag!.rationale).toMatch(
+			/^Salt Guild has more than one person in command: (Nives and Ruggero|Ruggero and Nives)\.$/
+		);
+
+		await db.transaction(async (tx) => {
+			await lockDerivation(tx, universeId);
+			await tx.update(claim).set({ status: 'retracted' }).where(eq(claim.id, second));
+			await refreshDerivedClaims(tx, universeId, { entityIds: [ruggero.id, guild.id] });
+		});
+		expect(await flagsOf(universeId, 'pending')).toEqual([]);
+	});
+
+	it('keeps a dismissed question about holders answered, and asks again only when somebody else holds it', async () => {
+		const { universeId, ownerId, make } = await world();
+		const guild = await make('Salt Guild', 'faction');
+		const nives = await make('Nives', 'character');
+		const ruggero = await make('Ruggero', 'character');
+		const oria = await make('Oria', 'character');
+		await say(universeId, 'commands', nives.id, guild.id);
+		await say(universeId, 'commands', ruggero.id, guild.id);
+		const third = await say(universeId, 'commands', oria.id, guild.id);
+		const [trio, ...others] = await flagsOf(universeId, 'pending');
+		expect(others).toEqual([]);
+		expect((trio!.evidence as { claims: unknown[] }).claims).toHaveLength(3);
+		await rejectProposal(db, { universeId, proposalId: trio!.id, decidedBy: ownerId });
+
+		// One of the three goes: the two left were in the answer already.
+		await db.transaction(async (tx) => {
+			await lockDerivation(tx, universeId);
+			await tx.update(claim).set({ status: 'retracted' }).where(eq(claim.id, third));
+			await refreshDerivedClaims(tx, universeId, { entityIds: [oria.id, guild.id] });
+		});
+		expect(await flagsOf(universeId, 'pending')).toEqual([]);
+
+		// Somebody who was not in it is a new question.
+		const lisa = await make('Lisa', 'character');
+		await say(universeId, 'commands', lisa.id, guild.id);
+		expect(await flagsOf(universeId, 'pending')).toHaveLength(1);
+	});
+
+	it('drops the question when one holder is written dead, though only that entry is touched', async () => {
+		const { universeId, make } = await world();
+		const guild = await make('Salt Guild', 'faction');
+		const nives = await make('Nives', 'character');
+		const ruggero = await make('Ruggero', 'character');
+		await say(universeId, 'commands', nives.id, guild.id);
+		await say(universeId, 'commands', ruggero.id, guild.id);
+		expect(await flagsOf(universeId, 'pending')).toHaveLength(1);
+		await sayValue(universeId, 'status', nives.id, 'dead');
+		expect(await flagsOf(universeId, 'pending')).toEqual([]);
+		// And it is not raised again by a write at the other holder, whose scoped read leaves Nives out.
+		await sayValue(universeId, 'status', ruggero.id, 'wounded');
+		expect(await flagsOf(universeId, 'pending')).toEqual([]);
+	});
+
 	it('raises a flag for two overlapping values, quoting both claims, as a rule-origin flag proposal', async () => {
 		const { universeId, make } = await world();
 		const aldric = await make('Aldric Vane', 'character');

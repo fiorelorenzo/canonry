@@ -54,6 +54,20 @@ const SAMPLES: Record<string, RuleFlagEvidence> = {
 		violations: [],
 		constraint: null
 	},
+	two_holders: {
+		version: 1,
+		rule: 'two_holders',
+		key: 'k',
+		subject: ref('w', 'Valdoria Watch'),
+		claims: [
+			claim(),
+			claim({ subject: ref('b', 'Bryn Oswald'), object: { entity: ref('w', 'Valdoria Watch') } })
+		],
+		overlap: { validFrom: null, validTo: null },
+		ending: null,
+		violations: [],
+		constraint: null
+	},
 	acts_after_end: {
 		version: 1,
 		rule: 'acts_after_end',
@@ -110,6 +124,18 @@ describe('what a flag says', () => {
 		}
 		expect(renderFlagReason(SAMPLES.two_places!, 'en')).toBe(
 			'Aldric Vane is placed in Valdoria and in Cairnmouth at session 6, and neither is part of the other.'
+		);
+		expect(renderFlagReason(SAMPLES.two_holders!, 'it')).toBe(
+			'Valdoria Watch ha più di una persona al comando: Aldric Vane e Bryn Oswald.'
+		);
+		const three = SAMPLES.two_holders!;
+		expect(
+			renderFlagReason(
+				{ ...three, claims: [...three.claims, claim({ subject: ref('c', 'Sera Voss') })] },
+				'en'
+			)
+		).toBe(
+			'Valdoria Watch has more than one person in command: Aldric Vane, Bryn Oswald and Sera Voss.'
 		);
 		expect(renderFlagReason(SAMPLES.acts_after_end!, 'it')).toBe(
 			'Aldric Vane \u00e8 segnato come \u201cdead\u201d dalla sessione 4, e Aldric Vane \u201cemploys\u201d Bryn Oswald comincia nella sessione 6, dopo.'

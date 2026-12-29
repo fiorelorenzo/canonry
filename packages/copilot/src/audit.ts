@@ -28,6 +28,7 @@ import type { Db } from '@canonry/db';
 import { createProposalPlan } from '@canonry/db';
 import type { ProposalPlanRow, ProposalRow } from '@canonry/db';
 import {
+	LOCALE_NAMES,
 	contentTokens,
 	fenceSafeSentences,
 	functionTokens,
@@ -383,6 +384,19 @@ export function isGuardrailSafeTopic(topic: string): boolean {
 	return !FORBIDDEN_TOPIC_PATTERNS.some((re) => re.test(topic));
 }
 
+/** Whether a topic phrase is not plainly in the other interface language (LOR-2172): it has the
+ * other's function words and none of the reader's. A phrase with neither is let through, and so is
+ * one that quotes a name in another language inside its own words. */
+function isTopicInLocale(topic: string, locale: Locale): boolean {
+	const tokens = [...tokenize(topic)];
+	const own = functionTokens(locale);
+	const foreign = LOCALES.filter((other) => other !== locale).map((other) => functionTokens(other));
+	return (
+		tokens.some((token) => own.has(token) && !foreign.some((set) => set.has(token))) ||
+		!tokens.some((token) => !own.has(token) && foreign.some((set) => set.has(token)))
+	);
+}
+
 /** The exact framing C9 (`docs/design/DECISIONS.md`) locks in verbatim, drawn in git history at c84c8f8: "X and Y do not agree
  * on <topic>." Never "detected", never a percentage, never a verdict - a question, not a
  * finding. SPEC.md §17 rule two (issue #123): a locale-templated framing per
@@ -394,20 +408,32 @@ export function buildFlagRationale(
 	topic: string,
 	locale: Locale
 ): string {
-	const trimmed = topic.trim();
-	if (trimmed.length > 0 && isGuardrailSafeTopic(trimmed)) {
+	// The template ends the sentence itself.
+	const trimmed = topic.trim().replace(/[.!?\s]+$/, '');
+	if (trimmed.length > 0 && isGuardrailSafeTopic(trimmed) && isTopicInLocale(trimmed, locale)) {
 		return AUDIT_DISAGREEMENT[locale](entityAName, entityBName, trimmed);
 	}
 	return AUDIT_DISAGREEMENT_BARE[locale](entityAName, entityBName);
 }
 
-const judgmentSchema = z.object({
-	disagree: z.boolean(),
-	/** A short noun phrase, e.g. "who led the watch through the second freeze" - never a
-	 * verdict, a percentage or the word "consistent" (checked in code, not only asked for
-	 * in the prompt: see `isGuardrailSafeTopic`). */
-	topic: z.string()
-});
+const judgmentSchema = (locale: Locale) =>
+	z.object({
+		/** Written before the verdict (LOR-2172): a sentence with no subject, read beside another
+		 * entry's, was taken to speak of whoever it names. */
+		first: z
+			.string()
+			.describe('the first statement as one short sentence that names who or what it is about'),
+		second: z
+			.string()
+			.describe('the second statement as one short sentence that names who or what it is about'),
+		disagree: z.boolean(),
+		/** A short noun phrase, e.g. "who led the watch through the second freeze" - never a
+		 * verdict, a percentage or the word "consistent", and in the reader's language (all checked
+		 * in code, not only asked for: see `buildFlagRationale`). */
+		topic: z
+			.string()
+			.describe(`what they disagree about, in a few words of ${LOCALE_NAMES[locale]}`)
+	});
 
 const SYSTEM_PROMPT =
 	'You are the Loremaster auditing two statements from different entries in a tabletop ' +
@@ -464,7 +490,7 @@ export async function judgeStatementPair(
 		() =>
 			generateObject({
 				model: input.model.languageModel,
-				schema: judgmentSchema,
+				schema: judgmentSchema(input.locale),
 				system: `${SYSTEM_PROMPT} ${speechInstruction(input.locale)}`,
 				prompt:
 					`${input.a.entityName}: "${input.a.statement}"\n\n` +

@@ -4,7 +4,9 @@ import {
 	endingGroupOf,
 	plainStatus,
 	LOCATION_PREDICATE_KEY,
+	ONE_HOLDER_PREDICATE_KEYS,
 	STATUS_PREDICATE_KEY,
+	STOOD_DOWN_WORDS,
 	type ConstraintClaim,
 	type ConstraintInput,
 	type ConstraintLiteral,
@@ -14,11 +16,12 @@ import {
 	type RawFlag
 } from './types.js';
 
-// LOR-1306 (decisions B90 to B99), design "The rule engine": the constraints. Four checks over
+// LOR-1306 (decisions B90 to B99), design "The rule engine": the constraints. Five checks over
 // the active claims of a universe, each one a pure function of them:
 //
 //   functional_overlap  two overlapping values of a one-valued predicate;
 //   two_places          the same for `located_in`, unless one place is part of the other;
+//   two_holders         two or more people who command one group at the same time (LOR-2172);
 //   acts_after_end      an entry takes part in something that begins after a claim that ends it;
 //   domain_range        a claim that does not fit its predicate (a legacy one: the database
 //                       refuses a new one).
@@ -39,6 +42,27 @@ function normalize(literal: ConstraintLiteral, isStatus: boolean): string {
 	// A status that says the entry is over is the ending it says, in whichever words and language.
 	const ending = isStatus ? endingGroupOf(value) : null;
 	return ending !== null ? `end:${ending}` : `s:${plainStatus(value)}`;
+}
+
+/** A claim by which somebody holds a group, with the sessions they really do. */
+interface Holding {
+	claim: ConstraintClaim;
+	sessions: Interval[];
+}
+
+/** The sessions of `held` that `end` does not take: those before it starts and, where it stops,
+ * those after. Sessions count from 1. */
+function outside(held: Interval, end: Interval): Interval[] {
+	const out: Interval[] = [];
+	if (end.validFrom !== null && end.validFrom > 1) {
+		const before = overlapOf(held, { validFrom: null, validTo: end.validFrom - 1 });
+		if (before) out.push(before);
+	}
+	if (end.validTo !== null) {
+		const after = overlapOf(held, { validFrom: end.validTo + 1, validTo: null });
+		if (after) out.push(after);
+	}
+	return out;
 }
 
 /** One value of a predicate, for comparing two claims of it. */
@@ -95,6 +119,15 @@ export function findConstraintFlags(input: ConstraintInput): ConstraintResult {
 		const reached = new Set<string>();
 		for (const claim of input.claims) {
 			if (claim.objectId !== null && judged.has(claim.objectId)) reached.add(claim.subjectId);
+		}
+		// And the groups a touched person commands: what is said of them decides who is at the head.
+		const holderIds = new Set(
+			input.predicates.filter((p) => ONE_HOLDER_PREDICATE_KEYS.includes(p.key)).map((p) => p.id)
+		);
+		const touched = new Set(input.touched);
+		for (const claim of input.claims) {
+			if (claim.derived || claim.objectId === null || !holderIds.has(claim.predicateId)) continue;
+			if (touched.has(claim.subjectId)) reached.add(claim.objectId);
 		}
 		for (const id of reached) judged.add(id);
 	}
@@ -155,6 +188,93 @@ export function findConstraintFlags(input: ConstraintInput): ConstraintResult {
 					violations: []
 				});
 			}
+		}
+	}
+
+	// A group two or more people are said to command at once (LOR-2172): one question for all of
+	// them, whose key is the group and the people, so that the same people said again by another
+	// claim are the same question. A chain of command (a council over a watch, a captain over a
+	// soldier) is not this: the holders are people and what they hold is a group.
+	const isKind = (entityId: string, key: string) => {
+		const kind = input.kindOf(entityId);
+		return kind !== undefined && input.kinds.ancestry(kind).includes(key);
+	};
+	/** The sessions from which a person holds nothing: their status says they are over or left. */
+	const gone = new Map<string, Interval[]>();
+	for (const claim of stated) {
+		if (!statusIds.has(claim.predicateId) || typeof claim.literal?.value !== 'string') continue;
+		const value = claim.literal.value;
+		if (endingGroupOf(value) === null && !STOOD_DOWN_WORDS.includes(plainStatus(value))) continue;
+		(gone.get(claim.subjectId) ?? gone.set(claim.subjectId, []).get(claim.subjectId)!).push(claim);
+	}
+	/** Group and predicate to person to what they hold it by, and when. */
+	const heads = new Map<string, Map<string, Holding[]>>();
+	for (const claim of stated) {
+		const key = predicates.get(claim.predicateId)?.key;
+		if (key === undefined || !ONE_HOLDER_PREDICATE_KEYS.includes(key)) continue;
+		if (claim.objectId === null || !isJudged(claim.objectId)) continue;
+		if (!isKind(claim.objectId, 'faction') || !isKind(claim.subjectId, 'character')) continue;
+		const sessions = (gone.get(claim.subjectId) ?? []).reduce<Interval[]>(
+			(held, end) => held.flatMap((one) => outside(one, end)),
+			[claim]
+		);
+		if (sessions.length === 0) continue;
+		const group = `${claim.objectId}|${claim.predicateId}`;
+		const people = heads.get(group) ?? heads.set(group, new Map<string, Holding[]>()).get(group)!;
+		(people.get(claim.subjectId) ?? people.set(claim.subjectId, []).get(claim.subjectId)!).push({
+			claim,
+			sessions
+		});
+	}
+	const shared = (a: Holding, b: Holding): Interval | null => {
+		for (const mine of a.sessions) {
+			for (const theirs of b.sessions) {
+				const both = overlapOf(mine, theirs);
+				if (both) return both;
+			}
+		}
+		return null;
+	};
+	for (const people of heads.values()) {
+		// The people who hold it beside somebody, gathered with whoever they hold it beside.
+		let rest = [...people.keys()].sort();
+		while (rest.length > 0) {
+			const together = [rest[0]!];
+			const holding = new Map<string, Holding>();
+			rest = rest.slice(1);
+			for (let at = 0; at < together.length; at++) {
+				const person = together[at]!;
+				for (const other of [...rest]) {
+					for (const mine of people.get(person)!) {
+						const theirs = people.get(other)!.find((one) => shared(mine, one) !== null);
+						if (!theirs) continue;
+						if (!holding.has(person)) holding.set(person, mine);
+						holding.set(other, theirs);
+						together.push(other);
+						rest.splice(rest.indexOf(other), 1);
+						break;
+					}
+				}
+			}
+			if (together.length < 2) continue;
+			const members = [...holding.values()].sort((a, b) => readingOrder(a.claim, b.claim));
+			let overlap: Interval | null = { validFrom: null, validTo: null };
+			if (members.length === 2) overlap = shared(members[0]!, members[1]!);
+			else {
+				for (const member of members) {
+					overlap = overlap && overlapOf(overlap, member.sessions[0]!);
+				}
+			}
+			const group = members[0]!.claim.objectId!;
+			flags.push({
+				rule: 'two_holders',
+				key: keyOf('two_holders', [group, ...together], null),
+				focusId: group,
+				claimIds: members.map((member) => member.claim.id),
+				overlap,
+				ending: null,
+				violations: []
+			});
 		}
 	}
 

@@ -42,6 +42,10 @@ export interface QueueItem {
 	card: 'change' | 'mention' | 'flag' | 'name' | 'undrafted';
 	kind: ProposalKind;
 	title: string | null;
+	/** A card that ends a tie rather than adding one (LOR-2172). */
+	endsTie: boolean;
+	/** A flag over more than two statements (LOR-2172). */
+	manySides: boolean;
 	entryKind: string | null;
 	planId: string | null;
 	importJobId: string | null;

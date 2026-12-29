@@ -55,6 +55,7 @@ import {
 	type MentionPatch,
 	readEntityUpdatePatch,
 	type DraftText,
+	tieEndOf,
 	entitiesWithKindByIds,
 	entityKindIndexForUniverse,
 	type DraftBase,
@@ -767,6 +768,8 @@ export interface DiffCandidate {
 	 * carries it: session ordinals and the in-world date. Null when it says nothing, which is what
 	 * every proposal before LOR-1313 said. */
 	timing: { validFrom: number | null; validTo: number | null; validLabel: string | null } | null;
+	/** A `relation` card that ends a tie rather than adding one (LOR-2172). */
+	endsTie: boolean;
 	/** Issue #468: true for a still-`pending` `update`/`create`/`draft_entity` candidate
 	 * whose patch is still `{}` - C3's checklist gate, before the GM pays for
 	 * `propagate.diff`. `diff` above is `EMPTY_PROSE_DIFF` or (worse, for `update`) a
@@ -929,6 +932,7 @@ export function enrichCandidate(candidate: ProposalCandidate): DiffCandidate {
 		currentText,
 		names,
 		...claimFromPatch(p.kind, p.patch),
+		endsTie: p.kind === 'relation' && tieEndOf(p.patch) !== null,
 		awaitingDiff,
 		notAdmitted: null
 	};

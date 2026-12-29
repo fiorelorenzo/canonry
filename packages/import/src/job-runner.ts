@@ -91,6 +91,13 @@ import {
 	createImportJob,
 	createProposalPlan,
 	parsedTextFor,
+	importedTies,
+	addTieStatement,
+	openTieEndCards,
+	recordTieStatement,
+	withdrawTieEndCards,
+	type ImportedTie,
+	type TieStatement,
 	findEntityBySourceRef,
 	adoptSourceKeys,
 	entriesByPageKey,
@@ -1185,6 +1192,7 @@ export class ImportJobRunner {
 		let recounted = false;
 		const leftOut: LeftOut[] = [];
 		const readSince = await laterImportReads(db, jobRow);
+		await followEndCards(params, readSince ?? null);
 		/** A document this run does not hand to the driver, and which cost nothing. */
 		const skip = (doc: JobDocument, detail: string) =>
 			outcomes.push({
@@ -3250,6 +3258,10 @@ async function materializeOnce(
 	};
 	/** Evidence this document adds to relation proposals an earlier one wrote. */
 	const restated: [proposalId: string, evidence: unknown][] = [];
+	/** Brings the ties earlier imports of this file wrote up to what it says now (LOR-2172). */
+	let followTies: (tx: Db) => Promise<void> = async () => {};
+	/** Ties already in canon that this file states, to be remembered as its words. */
+	const statedHere: [Parameters<typeof recordTieStatement>[2], TieStatement][] = [];
 	/** Re-asked under the lock: whether what is about to be written was said meanwhile. */
 	let moved: (tx: Db) => Promise<boolean> = async () => false;
 	const commit = (proposals: number, write: (tx: Db) => Promise<void>, recordAs?: string) =>
@@ -3259,6 +3271,10 @@ async function materializeOnce(
 			if (check && (await moved(tx))) throw new CardsMovedError();
 			await settle(tx, proposals, matchList(matches), recordAs, left);
 			for (const [proposalId, evidence] of restated) await addTieEvidence(tx, proposalId, evidence);
+			await followTies(tx);
+			for (const [tie, statement] of statedHere) {
+				await recordTieStatement(tx, params.universeId, tie, statement);
+			}
 			await write(tx);
 			// LOR-2078: after every card this document wrote or added to, under the same lock.
 			await leaveOffTakenNames(tx, params.universeId);
@@ -4070,6 +4086,8 @@ async function materializeOnce(
 	);
 	/** The statements this document's new relation cards make. */
 	const newTies: string[] = [];
+	/** Every tie this reading of the document states, new or not, with its words (LOR-2172). */
+	const readTies = new Map<string, string | null>();
 	for (const relationPayload of buffer.relations) {
 		const from = endpointFor(relationPayload.fromLocalId, localIdToEntityId, localIdToCandidate);
 		const to = endpointFor(relationPayload.toLocalId, localIdToEntityId, localIdToCandidate);
@@ -4135,7 +4153,15 @@ async function materializeOnce(
 		const rationale = importRationale(reason, relationPayload.sourceRef.path, locale);
 		const evidence: { alsoIn?: unknown[] } & Record<string, unknown> = {
 			documentId,
-			sourceRef: relationPayload.sourceRef,
+			// Under the key the next import knows the file by, and with the words (LOR-2172).
+			sourceRef:
+				sourceKey(params.sources, relationPayload.sourceRef.path) === relationPayload.sourceRef.path
+					? relationPayload.sourceRef
+					: {
+							...relationPayload.sourceRef,
+							externalId: sourceKey(params.sources, relationPayload.sourceRef.path)
+						},
+			...(quote === null ? {} : { quote }),
 			evidenceSpan: relationPayload.evidenceSpan,
 			reason,
 			...(relationPayload.hidden ? { hidden: true } : {})
@@ -4145,11 +4171,27 @@ async function materializeOnce(
 			resolution.kind === 'new-proposed'
 				? []
 				: tieKeys(resolution.type, tieEnd(fromEnd), tieEnd(toEnd));
+		for (const key of keys) readTies.set(key, quote);
 		const said = keys.find((key) => stated.has(key));
 		if (said !== undefined) {
 			const first = stated.get(said);
 			if (typeof first === 'string') restated.push([first, evidence]);
 			else if (first) (first.alsoIn ??= []).push(evidence);
+			else if (
+				quote !== null &&
+				resolution.kind !== 'new-proposed' &&
+				fromEnd.kind === 'entity' &&
+				toEnd.kind === 'entity'
+			) {
+				statedHere.push([
+					{
+						predicate: resolution.type,
+						subjectId: fromEnd.entityId,
+						objectId: toEnd.entityId
+					},
+					{ sourceRef: evidence.sourceRef as TieStatement['sourceRef'], quote }
+				]);
+			}
 			continue;
 		}
 
@@ -4199,6 +4241,40 @@ async function materializeOnce(
 			evidence
 		});
 		declined.vocabularyProposals += 1;
+	}
+
+	// LOR-2172: what an earlier import of this file put in canon and this one no longer finds in
+	// it is offered for ending. Only a reading that finished can say a file no longer says a thing.
+	if (again && sourcePath !== undefined && documentStatus === 'finished') {
+		const ended = await tiesNoLongerStated(params, sourcePath, readTies);
+		for (const tie of ended.gone) {
+			const reason: ImportReason = { code: 'tieGone', quote: readableQuote(tie.quotes.at(-1)!) };
+			const key = sourceKey(params.sources, sourcePath);
+			relationCandidates.push({
+				candidate: {
+					kind: 'relation',
+					targetEntityId: tie.subjectId,
+					relationTypeId: tie.predicate.id,
+					relatedEntityId: tie.objectId,
+					rationale: importRationale(reason, sourcePath, locale),
+					evidence: {
+						documentId,
+						sourceRef: fileRef(sourcePath, key),
+						reason,
+						quotes: tie.quotes
+					},
+					rank: resolved.length + relationCandidates.length
+				},
+				patch: { ends: tie.claimIds[0]!, claims: tie.claimIds }
+			});
+		}
+		followTies = async (tx) => {
+			for (const [proposalId, statement] of ended.restated) {
+				await addTieStatement(tx, proposalId, statement);
+			}
+			await withdrawTieEndCards(tx, ended.saidAgain, true);
+			await withdrawTieEndCards(tx, ended.heldElsewhere, false);
+		};
 	}
 
 	const allCandidates = [
@@ -4315,6 +4391,117 @@ async function materializeOnce(
 		truncatedPools,
 		narrowedPools
 	};
+}
+
+/** A quoted passage with its wiki links read as the words they show. */
+function readableQuote(quote: string): string {
+	return quote.replace(/\[\[(?:[^\]|\n]*\|)?([^\]\n]*)\]\]/g, '$1').replace(/\s+/g, ' ');
+}
+
+const fileRef = (path: string, key: string): TieStatement['sourceRef'] =>
+	key === path ? { path } : { path, externalId: key };
+
+const plain = (text: string): string => text.replace(/\s+/g, ' ').trim();
+
+/** The files of this export by the key each is followed by, each read once when asked. */
+function exportPages(params: RunImportJobParams) {
+	const paths = new Map(
+		params.documents.map(({ sourcePath }) => [sourceKey(params.sources, sourcePath), sourcePath])
+	);
+	const read = new Map<string, Promise<string>>();
+	/** Whether the file under `key` holds one of these passages; null when it is not here. */
+	return async (key: string, quotes: readonly string[]): Promise<boolean | null> => {
+		const path = paths.get(key);
+		if (path === undefined) return null;
+		const page =
+			read.get(path) ??
+			read
+				.set(
+					path,
+					params.sources.read(path).then(({ content }) => plain(content))
+				)
+				.get(path)!;
+		const text = await page;
+		return quotes.some((quote) => text.includes(plain(quote)));
+	};
+}
+
+/**
+ * LOR-2172, before anything is read: a card asking to end a tie whose file says it again, in the
+ * same words, is withdrawn, or, turned down, may be asked once more when the file drops it. Here
+ * and not only as a page is read, since a file back to what the world holds is not read at all.
+ */
+async function followEndCards(
+	params: RunImportJobParams,
+	/** Files a later import has read since this job was made: this one's copies are old. */
+	readSince: ReadonlySet<string> | null
+): Promise<void> {
+	const cards = await openTieEndCards(params.db, params.universeId, params.sourceSystem);
+	const holds = exportPages(params);
+	const said: string[] = [];
+	for (const card of cards) {
+		if (!readSince?.has(card.key) && (await holds(card.key, card.quotes))) said.push(card.id);
+	}
+	await withdrawTieEndCards(params.db, said, true);
+}
+
+/**
+ * The ties an earlier import of `path` wrote that the file no longer states: this reading found
+ * none of them (`read`, tie keys with their words) and none of the passages of it that stated one
+ * is on the page. One that something else still states, the GM or a file that has not dropped it,
+ * is not asked about, nor is one asked already unless the file has said it since. Also which ties
+ * it states in other words now, and which cards that answers.
+ */
+async function tiesNoLongerStated(
+	params: RunImportJobParams,
+	path: string,
+	read: ReadonlyMap<string, string | null>
+): Promise<{
+	gone: ImportedTie[];
+	restated: [proposalId: string, statement: TieStatement][];
+	saidAgain: string[];
+	heldElsewhere: string[];
+}> {
+	const key = sourceKey(params.sources, path);
+	const ties = await importedTies(params.db, {
+		universeId: params.universeId,
+		sourceSystem: params.sourceSystem,
+		keys: [...new Set([key, path])]
+	});
+	const found = {
+		gone: [] as ImportedTie[],
+		restated: [] as [string, TieStatement][],
+		saidAgain: [] as string[],
+		heldElsewhere: [] as string[]
+	};
+	if (ties.length === 0) return found;
+	const holds = exportPages(params);
+	const cards = await openTieEndCards(params.db, params.universeId, params.sourceSystem);
+	/** A file that is not in this export has dropped nothing, nor has one whose words were not
+	 * kept. */
+	const stands = async ({ others }: ImportedTie) => {
+		for (const { key: other, quote } of others) {
+			if (quote === null || (await holds(other, [quote])) !== false) return true;
+		}
+		return false;
+	};
+	for (const tie of ties) {
+		const words = tieKeys(tie.predicate, [tie.subjectId], [tie.objectId])
+			.map((tieKey) => read.get(tieKey))
+			.find((quote) => quote !== undefined);
+		const asked = cards.filter((card) => card.claimIds.some((id) => tie.claimIds.includes(id)));
+		if (words !== undefined || (await holds(key, tie.quotes))) {
+			if (words && !tie.quotes.includes(words)) {
+				found.restated.push([tie.proposalId, { sourceRef: fileRef(path, key), quote: words }]);
+			}
+			found.saidAgain.push(...asked.map((card) => card.id));
+		} else if (tie.byOthers || (await stands(tie))) {
+			found.heldElsewhere.push(...asked.map((card) => card.id));
+		} else if (asked.length === 0) {
+			found.gone.push(tie);
+		}
+	}
+	return found;
 }
 
 /** `proposal.model_id` of what this run writes: the playbook it read by, or the mark of a parser

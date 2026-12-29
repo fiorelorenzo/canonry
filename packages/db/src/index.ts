@@ -241,6 +241,7 @@ export {
 	type SetPriceInput
 } from './queries/prices.js';
 export {
+	tieEndOf,
 	createProposalPlan,
 	dropCandidateFromPlan,
 	recordProposalDiff,
@@ -672,6 +673,14 @@ export {
 	type AcceptRelationTypeProposalInput,
 	type AcceptRelationTypeProposalResult,
 	addTieEvidence,
+	addTieStatement,
+	importedTies,
+	openTieEndCards,
+	recordTieStatement,
+	withdrawTieEndCards,
+	type ImportedTie,
+	type TieEndCard,
+	type TieStatement,
 	filesReadInFull,
 	importChargeKey,
 	paidImportDocuments,

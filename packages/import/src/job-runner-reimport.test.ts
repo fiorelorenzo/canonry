@@ -9,8 +9,19 @@ import { createHash, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { MockLanguageModelV4 } from 'ai/test';
 import { strToU8, zipSync } from 'fflate';
-import { and, closeDb, eq, acceptProposal, rejectProposal, sql, type Db } from '@canonry/db';
 import {
+	and,
+	closeDb,
+	eq,
+	isNotNull,
+	acceptProposal,
+	rejectProposal,
+	sql,
+	undoAcceptedProposal,
+	type Db
+} from '@canonry/db';
+import {
+	claim,
 	entity,
 	entitySourceRef,
 	importJob,
@@ -246,7 +257,8 @@ describe('LOR-2004: a later export of the same world', () => {
 			})
 			.from(proposalTable)
 			.innerJoin(proposalPlan, eq(proposalPlan.id, proposalTable.planId))
-			.where(eq(proposalPlan.importJobId, admission.jobId));
+			.where(eq(proposalPlan.importJobId, admission.jobId))
+			.orderBy(proposalTable.rank);
 		const [job] = await db.select().from(importJob).where(eq(importJob.id, admission.jobId));
 		if (accept) {
 			for (const row of proposals) {
@@ -943,6 +955,202 @@ describe('LOR-2004: a later export of the same world', () => {
 			// Back to what the entry says.
 			await importExport(at, 'obsidian', [page('A smuggler of the harbour.')], false);
 			expect(await updates()).toMatchObject([{ id: first!.id, outcome: 'superseded' }]);
+		});
+	});
+
+	describe('LOR-2172: a tie the new version of a page no longer states', () => {
+		const entries = [
+			{ name: 'Mira Doss', type: 'character', summary: 'She minds the lamp.' },
+			{ name: 'The Lamp Tower', summary: 'A tower on the rocks.' }
+		];
+		// The tie is quoted from the first twenty characters of the page.
+		const before: Page = {
+			path: 'Mira Doss.md',
+			text: 'Mira keeps the tower and nobody else. The Lamp Tower is old.',
+			entries,
+			ties: [{ from: 0, to: 1, label: 'located in' }]
+		};
+		const after: Page = {
+			path: 'Mira Doss.md',
+			text: 'Mira left the tower after the first night. The Lamp Tower is old.',
+			entries
+		};
+
+		const tiesOf = (universeId: string) =>
+			db
+				.select()
+				.from(claim)
+				.where(and(eq(claim.universeId, universeId), isNotNull(claim.objectEntityId)));
+		const endings = <Row extends { patch: unknown }>(rows: Row[]) =>
+			rows.filter((row) => typeof (row.patch as { ends?: unknown }).ends === 'string');
+
+		it('offers to end it, ends it only on accept, takes it back on undo and does not ask twice', async () => {
+			const at = await world();
+			await importExport(at, 'obsidian', [before]);
+			expect(await tiesOf(at.universeId)).toMatchObject([{ status: 'active' }]);
+
+			const { proposals } = await importExport(at, 'obsidian', [after], false);
+			const [card, ...others] = endings(proposals);
+			expect(others).toEqual([]);
+			expect(importRationaleOf(card!.evidence, 'en')).toBe(
+				'"Mira Doss.md" no longer says this. It said: "Mira keeps the tower". Accepting ends the link.'
+			);
+			// Nothing ends by itself.
+			expect(await tiesOf(at.universeId)).toMatchObject([{ status: 'active' }]);
+
+			await acceptProposal(db, { proposalId: card!.id });
+			expect(await tiesOf(at.universeId)).toMatchObject([{ status: 'superseded' }]);
+			await undoAcceptedProposal(db, { universeId: at.universeId, proposalId: card!.id });
+			expect(await tiesOf(at.universeId)).toMatchObject([{ status: 'active' }]);
+
+			await rejectProposal(db, { universeId: at.universeId, proposalId: card!.id });
+			const again = await importExport(
+				at,
+				'obsidian',
+				[{ ...after, text: `${after.text} Salt on the steps.` }],
+				false
+			);
+			expect(endings(again.proposals)).toEqual([]);
+		});
+
+		it('leaves a tie whose words are still on the page, or that the page says anew', async () => {
+			const at = await world();
+			await importExport(at, 'obsidian', [before]);
+			const appended = await importExport(
+				at,
+				'obsidian',
+				[{ ...before, ties: [], text: `${before.text} Salt on the steps.` }],
+				false
+			);
+			expect(endings(appended.proposals)).toEqual([]);
+			const reworded = await importExport(
+				at,
+				'obsidian',
+				[
+					{ ...after, text: 'The keeper is Mira still. The Lamp Tower is old.', ties: before.ties! }
+				],
+				false
+			);
+			expect(endings(reworded.proposals)).toEqual([]);
+			// The new words are remembered: a later reading that misses the tie still finds them.
+			const missed = await importExport(
+				at,
+				'obsidian',
+				[{ ...after, text: 'The keeper is Mira still. The Lamp Tower is older.' }],
+				false
+			);
+			expect(endings(missed.proposals)).toEqual([]);
+		});
+
+		const tower: Page = {
+			path: 'The Lamp Tower.md',
+			text: 'The keeper here is Mira Doss. The stairs are steep.',
+			entries: [entries[1]!, entries[0]!],
+			ties: [{ from: 1, to: 0, label: 'located in' }]
+		};
+		const changedTower = (text: string): Page => ({ ...tower, text, ties: undefined! });
+
+		it('does not ask while another file that did not change states the tie, and asks once both have dropped it', async () => {
+			const at = await world();
+			await importExport(at, 'obsidian', [before, tower]);
+			expect(await tiesOf(at.universeId)).toMatchObject([{ status: 'active' }]);
+
+			const one = await importExport(at, 'obsidian', [after, tower], false);
+			expect(endings(one.proposals)).toEqual([]);
+			// Nor when the other file is not in the upload at all.
+			const alone = await importExport(
+				at,
+				'obsidian',
+				[{ ...after, text: `${after.text} Salt on the steps.` }],
+				false
+			);
+			expect(endings(alone.proposals)).toEqual([]);
+
+			const both = await importExport(
+				at,
+				'obsidian',
+				[
+					{ ...after, text: `${after.text} Again.` },
+					changedTower('Nobody keeps the tower now. The stairs are steep.')
+				],
+				false
+			);
+			expect(endings(both.proposals)).toHaveLength(1);
+		});
+
+		it('does not ask about a tie the GM has written too, and leaves it on accept', async () => {
+			const at = await world();
+			await importExport(at, 'obsidian', [before]);
+			const [read] = await tiesOf(at.universeId);
+			const byHand = async () => {
+				await db.insert(claim).values({
+					universeId: at.universeId,
+					subjectEntityId: read!.subjectEntityId,
+					predicateId: read!.predicateId,
+					objectEntityId: read!.objectEntityId,
+					sourceKind: 'gm',
+					authorKind: 'human'
+				});
+			};
+			const gone = await importExport(at, 'obsidian', [after], false);
+			const [card] = endings(gone.proposals);
+			// Written after the card was raised: accepting ends the file's tie and not the GM's.
+			await byHand();
+			await acceptProposal(db, { proposalId: card!.id });
+			expect(
+				(await tiesOf(at.universeId)).map((row) => [row.sourceKind, row.status]).sort()
+			).toEqual([
+				['gm', 'active'],
+				['import', 'superseded']
+			]);
+			await undoAcceptedProposal(db, { universeId: at.universeId, proposalId: card!.id });
+
+			// The card waits; the next version of the file finds the GM's own claim and withdraws it.
+			const next = await importExport(
+				at,
+				'obsidian',
+				[{ ...after, text: `${after.text} Salt on the steps.` }],
+				false
+			);
+			expect(endings(next.proposals)).toEqual([]);
+			const [row] = await db.select().from(proposalTable).where(eq(proposalTable.id, card!.id));
+			expect(row!.outcome).toBe('superseded');
+		});
+
+		it('asks again, after a no, only once the file has said the tie and dropped it anew', async () => {
+			const at = await world();
+			await importExport(at, 'obsidian', [before]);
+			const first = await importExport(at, 'obsidian', [after], false);
+			const [card] = endings(first.proposals);
+			await rejectProposal(db, { universeId: at.universeId, proposalId: card!.id });
+
+			const still = await importExport(
+				at,
+				'obsidian',
+				[{ ...after, text: `${after.text} Still gone.` }],
+				false
+			);
+			expect(endings(still.proposals)).toEqual([]);
+
+			// The file back as the world holds it is not even read, and says the tie all the same.
+			await importExport(at, 'obsidian', [before], false);
+			const dropped = await importExport(
+				at,
+				'obsidian',
+				[{ ...after, text: `${after.text} Gone again.` }],
+				false
+			);
+			expect(endings(dropped.proposals)).toHaveLength(1);
+		});
+
+		it('withdraws the question when the page says the tie again', async () => {
+			const at = await world();
+			await importExport(at, 'obsidian', [before]);
+			const gone = await importExport(at, 'obsidian', [after], false);
+			const [card] = endings(gone.proposals);
+			await importExport(at, 'obsidian', [before], false);
+			const [row] = await db.select().from(proposalTable).where(eq(proposalTable.id, card!.id));
+			expect(row!.outcome).toBe('superseded');
 		});
 	});
 });

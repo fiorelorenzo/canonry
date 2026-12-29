@@ -27,6 +27,7 @@ import {
 	sql,
 	type SQL
 } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import {
 	aliasKey,
 	aliasTexts,
@@ -3042,6 +3043,8 @@ export async function statedTies(
 					)
 				),
 				eq(proposal.kind, 'relation'),
+				// A card that ends a tie (LOR-2172) does not state one.
+				sql`${proposal.patch} ->> 'ends' is null`,
 				or(...touches)
 			)
 		);
@@ -3054,6 +3057,257 @@ export async function statedTies(
 		for (const key of keys) stated.set(key, row.outcome === 'pending' ? row.proposalId : null);
 	}
 	return stated;
+}
+
+/** Where an import read a tie: the file, and the passage as it was written (LOR-2172). */
+export interface TieStatement {
+	sourceRef: { path: string; externalId?: string };
+	quote: string;
+}
+
+/** A tie in canon that an import of one of `keys` (a file's path or source id) wrote, with what
+ * states it: that file, and anything else. */
+export interface ImportedTie {
+	/** The claims that file's words wrote: what ending the tie on its account ends. */
+	claimIds: string[];
+	/** The accepted card a new wording of the file is recorded on. */
+	proposalId: string;
+	subjectId: string;
+	predicate: { id: string; inverseOf: string | null };
+	objectId: string;
+	/** Every passage of that file that was seen to state it. */
+	quotes: string[];
+	/** Whether something that is no file states it: the GM, an accepted proposal, a played session
+	 * or another entry's text. */
+	byOthers: boolean;
+	/** What other files were seen to state it in; no quote where none was kept. */
+	others: { key: string; quote: string | null }[];
+}
+
+/** The statements on the evidence of an import's card: its own and the ones folded into it. */
+function statementsOf(evidence: unknown): { key: string; quote: string | null }[] {
+	type Said = { sourceRef?: { path?: string; externalId?: string }; quote?: string };
+	const own = (evidence ?? {}) as Said & { alsoIn?: Said[] };
+	return [own, ...(own.alsoIn ?? [])].flatMap(({ sourceRef, quote }) => {
+		const key = sourceRef?.externalId ?? sourceRef?.path;
+		return key === undefined ? [] : [{ key, quote: quote ?? null }];
+	});
+}
+
+/** Every current stated claim between two of `ids`, with the card that wrote it and the card that
+ * wrote the text it was read from. */
+async function claimsBetween(db: Queryable, universeId: string, ids: string[]) {
+	const textCard = alias(proposal, 'text_card');
+	return db
+		.select({
+			claimId: claim.id,
+			subjectId: claim.subjectEntityId,
+			predicateId: claim.predicateId,
+			inverseOf: relationType.inverseOf,
+			objectId: claim.objectEntityId,
+			validTo: claim.validTo,
+			sourceKind: claim.sourceKind,
+			proposalId: proposal.id,
+			trigger: proposal.trigger,
+			evidence: proposal.evidence,
+			textTrigger: textCard.trigger,
+			textEvidence: textCard.evidence
+		})
+		.from(claim)
+		.innerJoin(relationType, eq(relationType.id, claim.predicateId))
+		.leftJoin(proposal, eq(proposal.id, claim.proposalId))
+		.leftJoin(revision, eq(revision.id, claim.sourceRevisionId))
+		.leftJoin(textCard, eq(textCard.id, revision.proposalId))
+		.where(
+			and(
+				eq(claim.universeId, universeId),
+				eq(claim.status, 'active'),
+				ne(claim.sourceKind, 'derived'),
+				inArray(claim.subjectEntityId, ids),
+				inArray(claim.objectEntityId, ids)
+			)
+		)
+		.orderBy(claim.id);
+}
+
+export async function importedTies(
+	db: Queryable,
+	input: { universeId: string; sourceSystem: string; keys: string[] }
+): Promise<ImportedTie[]> {
+	const stating = sql`jsonb_array_elements(jsonb_build_array(${proposal.evidence}) || coalesce(${proposal.evidence} -> 'alsoIn', '[]'::jsonb)) as s(statement)`;
+	const ofKeys = sql`coalesce(s.statement -> 'sourceRef' ->> 'externalId', s.statement -> 'sourceRef' ->> 'path') in (${sql.join(
+		input.keys.map((key) => sql`${key}`),
+		sql`, `
+	)})`;
+	const written = await db
+		.select({ subjectId: claim.subjectEntityId, objectId: claim.objectEntityId })
+		.from(proposal)
+		.innerJoin(claim, eq(claim.proposalId, proposal.id))
+		.innerJoin(proposalPlan, eq(proposalPlan.id, proposal.planId))
+		.innerJoin(importJob, eq(importJob.id, proposalPlan.importJobId))
+		.where(
+			and(
+				eq(proposal.universeId, input.universeId),
+				eq(proposal.trigger, 'import'),
+				eq(proposal.kind, 'relation'),
+				eq(proposal.outcome, 'accepted'),
+				eq(importJob.sourceType, input.sourceSystem),
+				eq(claim.status, 'active'),
+				isNull(claim.validTo),
+				sql`exists (select 1 from ${stating} where ${ofKeys} and s.statement ->> 'quote' is not null)`
+			)
+		);
+	if (written.length === 0) return [];
+	const ids = [
+		...new Set(written.flatMap((row) => [row.subjectId, row.objectId!]).filter(Boolean))
+	];
+	const keys = new Set(input.keys);
+	const ties = new Map<string, Omit<ImportedTie, 'proposalId'> & { proposalId: string | null }>();
+	for (const row of await claimsBetween(db, input.universeId, ids)) {
+		const predicate = { id: row.predicateId, inverseOf: row.inverseOf };
+		const identity = tieKeys(predicate, [row.subjectId], [row.objectId!])[0]!;
+		const tie =
+			ties.get(identity) ??
+			ties
+				.set(identity, {
+					claimIds: [],
+					proposalId: null,
+					subjectId: row.subjectId,
+					predicate,
+					objectId: row.objectId!,
+					quotes: [],
+					byOthers: false,
+					others: []
+				})
+				.get(identity)!;
+		// A reading is of an entry's text: it is the file's while that text is what the file wrote.
+		if (row.sourceKind === 'reading') {
+			const from = row.textTrigger === 'import' ? statementsOf(row.textEvidence)[0]?.key : null;
+			if (from && keys.has(from)) tie.claimIds.push(row.claimId);
+			else tie.byOthers = true;
+			continue;
+		}
+		if (row.trigger !== 'import') {
+			tie.byOthers = true;
+			continue;
+		}
+		const said = statementsOf(row.evidence);
+		const here = said.filter((one) => keys.has(one.key));
+		tie.others.push(...said.filter((one) => !keys.has(one.key)));
+		if (here.length === 0) continue;
+		if (row.validTo === null) tie.claimIds.push(row.claimId);
+		const quotes = here.flatMap((one) => (one.quote === null ? [] : [one.quote]));
+		if (quotes.length > 0 && row.validTo === null) tie.proposalId ??= row.proposalId;
+		tie.quotes.push(...quotes);
+	}
+	return [...ties.values()].flatMap(({ proposalId, ...tie }) =>
+		proposalId === null ? [] : [{ ...tie, proposalId }]
+	);
+}
+
+/** Records on the accepted import cards of a tie in canon that a file states it too, so that a
+ * later import knows of it (LOR-2172). */
+export async function recordTieStatement(
+	db: Queryable,
+	universeId: string,
+	tie: { predicate: ImportedTie['predicate']; subjectId: string; objectId: string },
+	statement: TieStatement
+): Promise<void> {
+	const identity = tieKeys(tie.predicate, [tie.subjectId], [tie.objectId])[0]!;
+	const key = statement.sourceRef.externalId ?? statement.sourceRef.path;
+	for (const row of await claimsBetween(db, universeId, [tie.subjectId, tie.objectId])) {
+		const predicate = { id: row.predicateId, inverseOf: row.inverseOf };
+		if (tieKeys(predicate, [row.subjectId], [row.objectId!])[0] !== identity) continue;
+		if (row.trigger !== 'import' || row.sourceKind === 'reading' || !row.proposalId) continue;
+		const known = statementsOf(row.evidence).some(
+			(one) => one.key === key && one.quote === statement.quote
+		);
+		if (!known) await addTieStatement(db, row.proposalId, statement);
+	}
+}
+
+/** Records on an accepted tie that a later version of its file states it in other words. */
+export async function addTieStatement(
+	db: Queryable,
+	proposalId: string,
+	statement: TieStatement
+): Promise<void> {
+	await db
+		.update(proposal)
+		.set({
+			evidence: sql`jsonb_set(${proposal.evidence}, '{alsoIn}', coalesce(${proposal.evidence} -> 'alsoIn', '[]'::jsonb) || ${JSON.stringify([statement])}::text::jsonb)`
+		})
+		.where(eq(proposal.id, proposalId));
+}
+
+/** A card that asks whether to end a tie, and can still be answered by what a file says: waiting,
+ * or turned down with the file not having said the tie since. */
+export interface TieEndCard {
+	id: string;
+	claimIds: string[];
+	pending: boolean;
+	/** The key of the file that dropped the tie, and what it had said. */
+	key: string;
+	quotes: string[];
+}
+
+export async function openTieEndCards(
+	db: Queryable,
+	universeId: string,
+	sourceSystem: string
+): Promise<TieEndCard[]> {
+	const rows = await db
+		.select({
+			id: proposal.id,
+			outcome: proposal.outcome,
+			patch: proposal.patch,
+			evidence: proposal.evidence
+		})
+		.from(proposal)
+		.innerJoin(proposalPlan, eq(proposalPlan.id, proposal.planId))
+		.innerJoin(importJob, eq(importJob.id, proposalPlan.importJobId))
+		.where(
+			and(
+				eq(proposal.universeId, universeId),
+				eq(proposal.kind, 'relation'),
+				eq(importJob.sourceType, sourceSystem),
+				sql`${proposal.patch} ->> 'ends' is not null`,
+				inArray(proposal.outcome, ['pending', 'rejected']),
+				sql`${proposal.evidence} ->> 'saidAgain' is null`
+			)
+		);
+	return rows.map((row) => {
+		const evidence = row.evidence as {
+			sourceRef: { path: string; externalId?: string };
+			quotes: string[];
+		};
+		return {
+			id: row.id,
+			claimIds: (row.patch as { claims: string[] }).claims,
+			pending: row.outcome === 'pending',
+			key: evidence.sourceRef.externalId ?? evidence.sourceRef.path,
+			quotes: evidence.quotes
+		};
+	});
+}
+
+/** Withdraws the waiting ones of these cards. With `saidByFile` the file that dropped the tie says
+ * it again, so one turned down is marked too: should a later version drop it, that is asked. */
+export async function withdrawTieEndCards(
+	db: Queryable,
+	ids: string[],
+	saidByFile: boolean
+): Promise<void> {
+	if (ids.length === 0) return;
+	await db
+		.update(proposal)
+		.set({ outcome: 'superseded', decidedAt: new Date() })
+		.where(and(inArray(proposal.id, ids), eq(proposal.outcome, 'pending')));
+	if (!saidByFile) return;
+	await db
+		.update(proposal)
+		.set({ evidence: sql`jsonb_set(${proposal.evidence}, '{saidAgain}', 'true'::jsonb)` })
+		.where(and(inArray(proposal.id, ids), eq(proposal.outcome, 'rejected')));
 }
 
 /** Adds a later sighting's evidence to the pending relation proposal that already says it. */

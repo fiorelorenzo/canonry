@@ -200,7 +200,7 @@ export function renderReport(results: CandidateResult[], catalogue: Catalogue): 
 const TASK_DESCRIPTIONS: Record<string, string> = {
 	rank: 'of the deterministic shortlist, keeps what a GM wants and drops the noise, and writes the plan in the reader locale',
 	audit:
-		'judges whether two statements from different entries disagree, against twenty labelled pairs, half of them deliberately compatible',
+		'judges whether two statements from different entries disagree, against labelled pairs, more than half of them deliberately compatible',
 	extract:
 		'runs the real import loop over one document and scores the entities and relations it proposed against the corpus gold',
 	diff: 'writes the propagated update to one entry, judged for grounding, usefulness and craft',

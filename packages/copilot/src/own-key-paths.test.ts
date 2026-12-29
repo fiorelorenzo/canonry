@@ -38,6 +38,8 @@ function answerFor(prompt: string): string {
 		name: 'A Nephew',
 		aliases: [],
 		usedSources: [],
+		first: '',
+		second: '',
 		disagree: true,
 		topic: 'who led the watch',
 		claims: [],
