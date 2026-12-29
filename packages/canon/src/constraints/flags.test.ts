@@ -26,7 +26,9 @@ const KIND: Record<string, string> = {
 	cairnmouth: 'place',
 	reach: 'place',
 	rat: 'tavern',
-	watch: 'faction'
+	watch: 'faction',
+	council: 'faction',
+	cyn: 'character'
 };
 
 const predicates: ConstraintPredicate[] = [
@@ -59,6 +61,16 @@ const predicates: ConstraintPredicate[] = [
 		temporal: true,
 		allowedFrom: ['character', 'faction'],
 		allowedTo: ['character']
+	},
+	{
+		id: 'commands',
+		key: 'commands',
+		objectKind: 'entity',
+		valueType: null,
+		functional: false,
+		temporal: true,
+		allowedFrom: ['character', 'faction'],
+		allowedTo: ['character', 'faction']
 	},
 	{
 		id: 'status',
@@ -360,5 +372,87 @@ describe('one status, said twice', () => {
 		expect(
 			run([dead, entityClaim('employs', 'watch', 'aldric', 6)]).flags.map((f) => f.rule)
 		).toEqual(['acts_after_end']);
+	});
+});
+
+describe('two people at the head of one group (LOR-2172)', () => {
+	it('flags two people who command one faction at once, about the faction', () => {
+		const a = entityClaim('commands', 'aldric', 'watch');
+		const b = entityClaim('commands', 'bryn', 'watch');
+		expect(run([a, b]).flags).toMatchObject([
+			{ rule: 'two_holders', focusId: 'watch', claimIds: [a.id, b.id] }
+		]);
+		// A write that touches the faction finds it; one that touches neither end does not judge it.
+		expect(run([a, b], ['watch']).flags).toHaveLength(1);
+		expect(run([a, b], ['valdoria']).flags).toEqual([]);
+	});
+
+	it('asks one question about the people, however many claims say it and however many they are', () => {
+		const twice = [
+			entityClaim('commands', 'aldric', 'watch'),
+			entityClaim('commands', 'aldric', 'watch'),
+			entityClaim('commands', 'bryn', 'watch'),
+			entityClaim('commands', 'bryn', 'watch')
+		];
+		const [pair, ...others] = run(twice).flags;
+		expect(others).toEqual([]);
+		expect(pair!.claimIds).toHaveLength(2);
+		// The key is the group and the people, whichever claims say them.
+		expect(run([twice[1]!, twice[3]!]).flags[0]!.key).toBe(pair!.key);
+
+		const three = run([...twice, entityClaim('commands', 'cyn', 'watch')]).flags;
+		expect(three).toHaveLength(1);
+		expect(three[0]!.claimIds).toHaveLength(3);
+		expect(three[0]!.key).not.toBe(pair!.key);
+	});
+
+	it('stops counting a holder from their own ending: dead, or dismissed', () => {
+		const aldric = entityClaim('commands', 'aldric', 'watch');
+		const later = entityClaim('commands', 'bryn', 'watch', 5);
+		for (const word of ['dead', 'Dismissed.', 'destituito']) {
+			const status = valueClaim('status', 'aldric', word, 3);
+			expect(run([aldric, later, status]).flags, word).toEqual([]);
+			// Writing the status judges the group again.
+			expect(run([aldric, later, status], ['aldric']).judged).toContain('watch');
+		}
+		// With no session it says they hold nothing now.
+		expect(run([aldric, later, valueClaim('status', 'aldric', 'dead')]).flags).toEqual([]);
+		// Before it, or once they are back, they did hold it beside the other.
+		expect(
+			run([
+				aldric,
+				entityClaim('commands', 'bryn', 'watch', 2),
+				valueClaim('status', 'aldric', 'dead', 3)
+			]).flags.map((f) => f.overlap)
+		).toEqual([{ validFrom: 2, validTo: 2 }]);
+		expect(
+			run([aldric, later, valueClaim('status', 'aldric', 'retired', 3, 6)]).flags
+		).toHaveLength(1);
+		// A status that says neither changes nothing.
+		expect(run([aldric, later, valueClaim('status', 'aldric', 'wounded', 3)]).flags).toHaveLength(
+			1
+		);
+	});
+
+	it('leaves alone a succession, one person said twice, and a chain of command', () => {
+		expect(
+			run([
+				entityClaim('commands', 'aldric', 'watch', 1, 2),
+				entityClaim('commands', 'bryn', 'watch', 3)
+			]).flags
+		).toEqual([]);
+		expect(
+			run([entityClaim('commands', 'aldric', 'watch'), entityClaim('commands', 'aldric', 'watch')])
+				.flags
+		).toEqual([]);
+		// A faction over the watch, and two people a third one answers to.
+		expect(
+			run([
+				entityClaim('commands', 'aldric', 'watch'),
+				entityClaim('commands', 'council', 'watch'),
+				entityClaim('commands', 'aldric', 'bryn'),
+				entityClaim('commands', 'cyn', 'bryn')
+			]).flags
+		).toEqual([]);
 	});
 });

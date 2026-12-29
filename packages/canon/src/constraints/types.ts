@@ -5,11 +5,13 @@ import type { Interval } from '../interval.js';
 // run over claims and nothing else: no model, no clock, no database, so they run again on every
 // write that changes a claim and give the same answer to the same claims.
 
-/** The four checks. `two_places` is `functional_overlap` of the one predicate that says where an
- * entry is, written apart because the question the GM is asked is a different one. */
+/** The five checks. `two_places` is `functional_overlap` of the one predicate that says where an
+ * entry is, written apart because the question the GM is asked is a different one. `two_holders`
+ * reads a predicate from its object's end: a group with two people at its head. */
 export const FLAG_RULES = [
 	'functional_overlap',
 	'two_places',
+	'two_holders',
 	'acts_after_end',
 	'domain_range'
 ] as const;
@@ -59,15 +61,16 @@ export interface RawFlag {
 	/** What identifies the flag across runs: the rule, the claims and the sessions at stake. A
 	 * flag the GM dismissed is not raised again while its key is the same. */
 	key: string;
-	/** The entry the question is about: the one that is in two places, has two values, acts after
-	 * its end, or whose claim does not fit. */
+	/** The entry the question is about: the one that is in two places, has two values or two
+	 * holders, acts after its end, or whose claim does not fit. */
 	focusId: string;
-	/** One claim for a domain or range violation, otherwise two, in the order they are read. For
-	 * `acts_after_end` the first is the claim that ends the entry and the second the one that
-	 * begins after it. */
+	/** One claim for a domain or range violation, one for each person for `two_holders` (two or
+	 * more), otherwise two, in the order they are read. For `acts_after_end` the first is the claim
+	 * that ends the entry and the second the one that begins after it. */
 	claimIds: string[];
-	/** The sessions both claims hold at (`functional_overlap`, `two_places`), or the sessions the
-	 * entry is past its end and the second claim begins in (`acts_after_end`). */
+	/** The sessions the claims all hold at (`functional_overlap`, `two_places`, `two_holders`,
+	 * null when three or more holders never all share one), or the sessions the entry is past its
+	 * end and the second claim begins in (`acts_after_end`). */
 	overlap: Interval | null;
 	/** For `acts_after_end`: what the first claim says the entry is, as written. */
 	ending: string | null;
@@ -142,6 +145,35 @@ export function endingGroupOf(value: string): string | null {
 	return null;
 }
 
+/** The predicates whose object has one holder at a time when the object is a group and the holders
+ * are people: one person commands a guild. `functional` says the same of a subject, and a
+ * predicate has no column for this end; the other one-to-many predicates (who employs, owns, is
+ * parent of, appointed) are shared often enough in a world that two subjects are no question. */
+export const ONE_HOLDER_PREDICATE_KEYS: readonly string[] = ['commands'];
+/** The words of a status that say somebody left what they held, while still being about: with the
+ * ones in `ENDING_GROUPS`, when a person stops being the one at the head of a group. English and
+ * Italian, any gender, as a GM writes the value. */
+export const STOOD_DOWN_WORDS: readonly string[] = [
+	'dismissed',
+	'deposed',
+	'removed',
+	'resigned',
+	'retired',
+	'exiled',
+	'destituito',
+	'destituita',
+	'deposto',
+	'deposta',
+	'rimosso',
+	'rimossa',
+	'congedato',
+	'congedata',
+	'ritirato',
+	'ritirata',
+	'esiliato',
+	'esiliata',
+	'in pensione'
+];
 /** The key of the predicate that holds what an entry is (alive, dead, ruined). */
 export const STATUS_PREDICATE_KEY = 'status';
 /** The key of the predicate that says where an entry is. */

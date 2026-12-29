@@ -128,6 +128,8 @@
 		} | null;
 		/** A `value_claim`'s value, the object of the claim an accept writes. */
 		valueClaim: { value: string | number | boolean; lang: string | null } | null;
+		/** A `relation` card that ends a tie rather than adding one (LOR-2172). */
+		endsTie?: boolean;
 		/** What a proposed claim says about when: session ordinals and the in-world date. */
 		timing: { validFrom: number | null; validTo: number | null; validLabel: string | null } | null;
 		/** Issue #628: optional so nothing else that structurally satisfies this interface
@@ -553,6 +555,9 @@
 		{/if}
 	{:else if candidate.kind === 'relation'}
 		<p class="mb-3 rounded-md bg-panel-2 px-3 py-2 text-body text-ink-2">
+			{#if candidate.endsTie}
+				<span class="mb-1 block text-meta font-semibold text-warn">{t.diffCard.endTie}</span>
+			{/if}
 			<span class="font-semibold text-ink">{candidate.targetName}</span>
 			<!-- T4 (round fifteen, #431): as above, no copilot hue on the relation's own
 				label - the card's frame already says this is the proposal. -->
@@ -796,7 +801,7 @@
 			<EvidenceQuote quote={sentence.quote}>{sentence.cite}</EvidenceQuote>
 		</div>
 	{/if}
-	{#if onOnlyYou && candidate.outcome === 'pending' && (candidate.kind === 'relation' || candidate.kind === 'value_claim')}
+	{#if onOnlyYou && candidate.outcome === 'pending' && !candidate.endsTie && (candidate.kind === 'relation' || candidate.kind === 'value_claim')}
 		<label class="mb-2 flex min-h-11 items-center gap-2 text-body text-ink-2">
 			<input
 				type="checkbox"

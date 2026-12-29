@@ -81,6 +81,10 @@ export async function waitingRows(db: Db, universeId: string) {
 			patchName: sql<string | null>`${proposal.patch} ->> 'name'`,
 			patchType: sql<string | null>`${proposal.patch} ->> 'type'`,
 			patchLabel: sql<string | null>`${proposal.patch} ->> 'label'`,
+			// A flag over more than two statements: three holders of one group (LOR-2172).
+			manySides: sql<boolean>`coalesce(jsonb_array_length(${proposal.evidence} -> 'claims') > 2, false)`,
+			// A card that ends a tie rather than adding one (LOR-2172).
+			endsTie: sql<boolean>`${proposal.patch} ->> 'ends' is not null`,
 			// The deleted entry whose mentions this one asks about (LOR-1319).
 			deletedName: sql<string | null>`${proposal.patch} -> 'mention' ->> 'deletedName'`,
 			relationKey: relationType.key,

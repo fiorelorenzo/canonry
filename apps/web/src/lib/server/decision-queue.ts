@@ -261,6 +261,8 @@ export async function decisionQueue(
 			card: cardOf(row),
 			kind: row.kind,
 			title: titleOf(row),
+			endsTie: row.endsTie,
+			manySides: row.manySides,
 			entryKind,
 			planId: row.planId,
 			importJobId: row.importJobId,

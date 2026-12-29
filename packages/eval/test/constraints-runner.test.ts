@@ -19,7 +19,7 @@ describe('the constraint eval corpus', () => {
 	it('has the planted contradiction that comes down to claims, the synthetic cases for the other rules and what must be left alone', () => {
 		const kinds = constraintWorlds.flatMap((w) => w.cases.map((c) => c.kind));
 		expect(kinds.filter((k) => k === 'planted')).toHaveLength(1);
-		expect(kinds.filter((k) => k === 'synthetic')).toHaveLength(3);
+		expect(kinds.filter((k) => k === 'synthetic')).toHaveLength(4);
 		expect(kinds.filter((k) => k === 'must_not_flag').length).toBeGreaterThanOrEqual(4);
 		const rules = new Set(
 			constraintWorlds.flatMap((w) => w.cases.flatMap((c) => c.expect.map((e) => e.rule)))
@@ -28,6 +28,7 @@ describe('the constraint eval corpus', () => {
 			'acts_after_end',
 			'domain_range',
 			'functional_overlap',
+			'two_holders',
 			'two_places'
 		]);
 	});
@@ -55,8 +56,8 @@ describe('runConstraintEval', () => {
 		expect(report).toMatchObject({
 			plantedFound: 1,
 			plantedTotal: 1,
-			syntheticFound: 3,
-			syntheticTotal: 3,
+			syntheticFound: 4,
+			syntheticTotal: 4,
 			casesWithExtraFlags: 0
 		});
 	});

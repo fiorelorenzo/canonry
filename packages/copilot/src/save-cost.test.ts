@@ -24,6 +24,8 @@ function answerFor(prompt: string): string {
 	const reading = prompt.includes('The sentences to read:');
 	return JSON.stringify({
 		summary: 'A change.',
+		first: '',
+		second: '',
 		disagree: false,
 		topic: 'nothing',
 		claims: reading

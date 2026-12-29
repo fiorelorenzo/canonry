@@ -1,6 +1,8 @@
 import {
 	CONTAINMENT_PREDICATE_KEY,
+	STATUS_PREDICATE_KEY,
 	findConstraintFlags,
+	ONE_HOLDER_PREDICATE_KEYS,
 	renderFlagReason,
 	type ConstraintClaim,
 	type ConstraintPredicate,
@@ -170,6 +172,28 @@ export async function refreshConstraintFlags(
 			return found.map((row) => row.id);
 		};
 
+		const idsOf = (keys: readonly string[]) =>
+			predicateRows.filter((row) => keys.includes(row.key)).map((row) => row.id);
+		const holderIds = idsOf(ONE_HOLDER_PREDICATE_KEYS);
+		const statusIds = idsOf([STATUS_PREDICATE_KEY]);
+		/** The groups a touched entry commands (LOR-2172), which the rules judge with it. */
+		const groupsHeldBy = async (touched: string[]): Promise<string[]> => {
+			if (holderIds.length === 0) return [];
+			const found = await tx
+				.selectDistinct({ id: claim.objectEntityId })
+				.from(claim)
+				.where(
+					and(
+						eq(claim.universeId, universeId),
+						eq(claim.status, 'active'),
+						ne(claim.sourceKind, 'derived'),
+						inArray(claim.predicateId, holderIds),
+						inArray(claim.subjectEntityId, touched)
+					)
+				);
+			return found.flatMap((row) => (row.id === null ? [] : [row.id]));
+		};
+
 		type ReadRow = Awaited<ReturnType<typeof readable>>[number];
 		let rows: ReadRow[];
 		if (!scope || scope.entityIds.length > LIST_LIMIT) {
@@ -184,7 +208,13 @@ export async function refreshConstraintFlags(
 			// never read. The rules see the same claims they would see in the whole universe for every
 			// entry they judge.
 			const touched = [...new Set(scope.entityIds)];
-			const judgedIds = [...new Set([...touched, ...(await subjectsPointingAt(touched))])];
+			const judgedIds = [
+				...new Set([
+					...touched,
+					...(await subjectsPointingAt(touched)),
+					...(await groupsHeldBy(touched))
+				])
+			];
 			if (judgedIds.length > LIST_LIMIT) {
 				rows = await readable();
 			} else {
@@ -212,8 +242,30 @@ export async function refreshConstraintFlags(
 							: await inBatches(compared, (batch) =>
 									readable(containment, inArray(claim.subjectEntityId, batch))
 								);
+				// What the other holders of a judged group are said to be: a dead one holds nothing.
+				const holders = [
+					...new Set(
+						around.flatMap((row) =>
+							holderIds.includes(row.predicateId) &&
+							row.objectId !== null &&
+							judgedSet.has(row.objectId) &&
+							!judgedSet.has(row.subjectId)
+								? [row.subjectId]
+								: []
+						)
+					)
+				];
+				const statuses =
+					holders.length === 0 || statusIds.length === 0
+						? []
+						: await inBatches(holders, (batch) =>
+								readable(
+									inArray(claim.predicateId, statusIds),
+									inArray(claim.subjectEntityId, batch)
+								)
+							);
 				const seen = new Set(around.map((row) => row.id));
-				rows = [...around, ...nesting.filter((row) => !seen.has(row.id))];
+				rows = [...around, ...nesting.filter((row) => !seen.has(row.id)), ...statuses];
 			}
 		}
 
@@ -294,8 +346,26 @@ export async function refreshConstraintFlags(
 				);
 		}
 
+		// Who each dismissed question about a group's holders named (LOR-2172): a question that names
+		// nobody else has been answered, though one of them has since gone.
+		const dismissedHolders = stored.flatMap((row) => {
+			const evidence = row.evidence as RuleFlagEvidence;
+			return row.outcome === 'rejected' && evidence.rule === 'two_holders'
+				? [{ group: row.targetEntityId, people: new Set(evidence.claims.map((c) => c.subject.id)) }]
+				: [];
+		});
+		const subjectOf = new Map(claims.map((c) => [c.id, c.subjectId]));
+		const answered = (flag: RawFlag): boolean =>
+			flag.rule === 'two_holders' &&
+			dismissedHolders.some(
+				(one) =>
+					one.group === flag.focusId &&
+					flag.claimIds.every((id) => one.people.has(subjectOf.get(id)!))
+			);
 		// Only the flags that need writing are quoted: a new one, or a pending one to compare.
-		const toQuote = flags.filter((flag) => storedByKey.get(flag.key)?.outcome !== 'rejected');
+		const toQuote = flags.filter(
+			(flag) => storedByKey.get(flag.key)?.outcome !== 'rejected' && !answered(flag)
+		);
 		let raised = 0;
 		let updated = 0;
 		if (toQuote.length > 0) {
@@ -353,6 +423,8 @@ export async function refreshConstraintFlags(
 function relatedEntityOf(flag: RawFlag, claims: readonly ConstraintClaim[]): string {
 	const last = claims.find((c) => c.id === flag.claimIds[flag.claimIds.length - 1]);
 	if (!last) return flag.focusId;
+	// The group is the focus; the second person is the other entry.
+	if (flag.rule === 'two_holders') return last.subjectId;
 	if (flag.rule === 'acts_after_end') {
 		return last.subjectId === flag.focusId ? (last.objectId ?? flag.focusId) : last.subjectId;
 	}
@@ -516,16 +588,27 @@ async function quoteFlags(
 	return out;
 }
 
-/** LOR-1307: the entries a pending or a dismissed rule flag already asks about against one of
- * `claimIds`: the two ends of the flag's other claim. `focusIds` are the entries those claims are
- * about, which is what a flag is filed under. */
+/** LOR-1307: what a pending or a dismissed rule flag already asks about against one of `wrote`,
+ * claims just read: the flag's other claims and their ends and, for two or more holders of a group
+ * (LOR-2172), the people, by whichever claim they are said. `focusIds` are the entries those claims
+ * are about, which is what a flag is filed under. */
 export async function entriesRuledAgainst(
 	db: Pick<Db, 'select'>,
 	universeId: string,
-	claimIds: ReadonlySet<string>,
+	wrote: readonly { id: string; subjectId: string; objectId: string | null }[],
 	focusIds: readonly string[]
-): Promise<string[]> {
-	if (claimIds.size === 0 || focusIds.length === 0) return [];
+): Promise<{
+	entryIds: Set<string>;
+	claimIds: Set<string>;
+	holders: Map<string, Set<string>>;
+}> {
+	const ruled = {
+		entryIds: new Set<string>(),
+		claimIds: new Set<string>(),
+		holders: new Map<string, Set<string>>()
+	};
+	if (wrote.length === 0 || focusIds.length === 0) return ruled;
+	const claimIds = new Set(wrote.map((row) => row.id));
 	const flags = await db
 		.select({ evidence: proposal.evidence })
 		.from(proposal)
@@ -538,13 +621,21 @@ export async function entriesRuledAgainst(
 				inArray(proposal.targetEntityId, [...focusIds])
 			)
 		);
-	return flags.flatMap(({ evidence }) => {
-		const claims = (evidence as RuleFlagEvidence).claims;
-		if (!claims.some((row) => claimIds.has(row.claimId))) return [];
-		return claims
-			.filter((row) => !claimIds.has(row.claimId))
-			.flatMap((row) =>
-				'entity' in row.object ? [row.subject.id, row.object.entity.id] : [row.subject.id]
-			);
-	});
+	for (const { evidence } of flags) {
+		const { claims, rule, subject } = evidence as RuleFlagEvidence;
+		const people = new Set(rule === 'two_holders' ? claims.map((row) => row.subject.id) : []);
+		const asked = wrote.some((row) => row.objectId === subject.id && people.has(row.subjectId));
+		if (asked) {
+			const known = ruled.holders.get(subject.id) ?? new Set<string>();
+			ruled.holders.set(subject.id, new Set([...known, ...people]));
+		}
+		if (!asked && !claims.some((row) => claimIds.has(row.claimId))) continue;
+		for (const row of claims) {
+			if (claimIds.has(row.claimId)) continue;
+			ruled.claimIds.add(row.claimId);
+			ruled.entryIds.add(row.subject.id);
+			if ('entity' in row.object) ruled.entryIds.add(row.object.entity.id);
+		}
+	}
+	return ruled;
 }

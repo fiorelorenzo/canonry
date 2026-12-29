@@ -58,7 +58,7 @@ export const openFlags = defineTool({
 				id: z.uuid(),
 				/** What raised it: `rules` over claims, or the `model_audit` over sentences. */
 				source: z.enum(['rules', 'model_audit']),
-				/** For a flag raised by rules: which one (`functional_overlap`, `two_places`, `acts_after_end`, `domain_range`). Null for the audit's. */
+				/** For a flag raised by rules: which one (`functional_overlap`, `two_places`, `two_holders`, `acts_after_end`, `domain_range`). Null for the audit's. */
 				rule: z.enum(FLAG_RULES).nullable(),
 				raisedAt: z.iso.datetime(),
 				/** Why the two may disagree: in the caller's language for a flag raised by rules, and in

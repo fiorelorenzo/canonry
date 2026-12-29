@@ -124,9 +124,27 @@ export const LEFT_OUT_OF_PLAN: Record<Locale, (count: number) => string> = {
 /** `buildFlagRationale`'s exact framing (audit.ts), one bilingual pair per guardrail 7's
  * own wording (C9, `docs/design/DECISIONS.md`) - a question addressed to the GM, never a
  * verdict, in either language. */
+/** Italian joins "su" to the article that follows it ("sul genere", "sull'età"). Only an article in
+ * lower case: a capital one opens a name, which is written as it is. */
+const SU_ARTICLE: Readonly<Record<string, string>> = {
+	il: 'sul',
+	lo: 'sullo',
+	la: 'sulla',
+	i: 'sui',
+	gli: 'sugli',
+	le: 'sulle'
+};
+
+function onItalian(topic: string): string {
+	const elided = /^l(?=['\u2019])/.exec(topic);
+	if (elided) return `sull${topic.slice(1)}`;
+	const [, article, rest] = /^(il|lo|la|i|gli|le) (.*)$/s.exec(topic) ?? [];
+	return article === undefined ? `su ${topic}` : `${SU_ARTICLE[article]} ${rest}`;
+}
+
 export const AUDIT_DISAGREEMENT: Record<Locale, (a: string, b: string, topic: string) => string> = {
 	en: (a, b, topic) => `${a} and ${b} do not agree on ${topic}.`,
-	it: (a, b, topic) => `${a} e ${b} non sono d'accordo su ${topic}.`
+	it: (a, b, topic) => `${a} e ${b} non sono d'accordo ${onItalian(topic)}.`
 };
 
 /** The topic-less framing `buildFlagRationale` falls back to when the model's topic
@@ -235,7 +253,9 @@ export const TYPED_NAME_RATIONALE: Record<Locale, (entry: string) => string> = {
 export type ImportReason =
 	| { code: 'extracted' | 'conflict' | 'hiddenTie' | 'addition' }
 	| { code: 'matched' | 'tie'; again: boolean }
-	| { code: 'ambiguous'; count: number };
+	| { code: 'ambiguous'; count: number }
+	/** A tie the new version of a file no longer states (LOR-2172): `quote` is what stated it. */
+	| { code: 'tieGone'; quote: string };
 
 export function importRationale(reason: ImportReason, path: string, locale: Locale): string {
 	const it = locale === 'it';
@@ -270,6 +290,12 @@ export function importRationale(reason: ImportReason, path: string, locale: Loca
 		case 'tie':
 			if (reason.again) return it ? `Reimportato da "${path}".` : `Re-imported from "${path}".`;
 			return it ? `Importato da "${path}".` : `Imported from "${path}".`;
+		case 'tieGone': {
+			const said = reason.quote.replace(/[.\s]+$/, '');
+			return it
+				? `"${path}" non lo dice più. Prima diceva: "${said}". Accettando, il legame finisce.`
+				: `"${path}" no longer says this. It said: "${said}". Accepting ends the link.`;
+		}
 		case 'hiddenTie':
 			return it
 				? `Letto in un passo di "${path}" che i giocatori non vedono, quindi il legame è segnato "Solo tu".`

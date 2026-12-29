@@ -29,7 +29,7 @@ export const auditTask: BenchTask = {
 	id: 'audit',
 	purpose: 'cheap',
 	measures:
-		'judges whether two statements from different entries disagree, against twenty labelled pairs, half of them deliberately compatible',
+		'judges whether two statements from different entries disagree, against labelled pairs, more than half of them deliberately compatible',
 	caseIds: () => AUDIT_PAIRS.map((p) => p.id),
 
 	async runCase(ctx: TaskContext, caseId: string): Promise<CaseOutcome> {

@@ -1515,6 +1515,7 @@ export const en: Messages = {
 			fromTable: 'Drafted while preparing the table',
 			toPrepare: 'to draft',
 			twoSentences: 'two sentences',
+			severalSentences: 'several sentences',
 			newName: 'a name with no entry',
 			noText: 'No wording is written yet. Drafting it costs credits; dropping it writes nothing.',
 			drop: 'Drop',
@@ -1596,6 +1597,7 @@ export const en: Messages = {
 			movedOn:
 				'The entry has changed since this was drafted, in a passage the draft rewrites, so it cannot be accepted: it would write over your change. Reject it, or make the change in the entry yourself.',
 			currentText: 'The entry now says',
+			endTie: 'End the link',
 			valueClaimValue: (value) => `\u201c${value}\u201d`,
 			onlyYou: 'Only you: keep it off the table and the players’ wiki',
 			entityTypeLabel: (type) => {

@@ -54,7 +54,7 @@ function judgmentModel(verdicts: Array<{ disagree: boolean; topic: string }>): L
 			const verdict = verdicts[call] ?? verdicts[verdicts.length - 1]!;
 			call += 1;
 			return {
-				content: [{ type: 'text', text: JSON.stringify(verdict) }],
+				content: [{ type: 'text', text: JSON.stringify({ first: '', second: '', ...verdict }) }],
 				finishReason: { unified: 'stop', raw: undefined },
 				usage: usage(60, 20),
 				warnings: []
@@ -76,7 +76,7 @@ function capturingJudgmentModel(
 		doGenerate: async (options) => {
 			capture(options);
 			return {
-				content: [{ type: 'text', text: JSON.stringify(verdict) }],
+				content: [{ type: 'text', text: JSON.stringify({ first: '', second: '', ...verdict }) }],
 				finishReason: { unified: 'stop', raw: undefined },
 				usage: usage(60, 20),
 				warnings: []
@@ -907,5 +907,37 @@ describe('findCandidatePairs uncapped, and the pair census (issue #278)', () => 
 
 		const charged = await db.select().from(modelCall).where(eq(modelCall.universeId, universe.id));
 		expect(charged).toHaveLength(AUDIT_PAIR_CAP);
+	});
+});
+
+describe('the sentence of a flag (LOR-2172)', () => {
+	it('joins the Italian preposition to the article the topic starts with, and leaves a name alone', () => {
+		const said = (topic: string) => buildFlagRationale('Nives', 'Tommaso', topic, 'it');
+		expect(said('il genere di Nives.')).toBe(
+			"Nives e Tommaso non sono d'accordo sul genere di Nives."
+		);
+		expect(said('l\u2019et\u00e0 della torre')).toBe(
+			"Nives e Tommaso non sono d'accordo sull\u2019et\u00e0 della torre."
+		);
+		expect(said('gli anni di servizio')).toBe(
+			"Nives e Tommaso non sono d'accordo sugli anni di servizio."
+		);
+		expect(said('chi guida la gilda')).toBe(
+			"Nives e Tommaso non sono d'accordo su chi guida la gilda."
+		);
+		expect(said('La Rocca')).toBe("Nives e Tommaso non sono d'accordo su La Rocca.");
+	});
+
+	it('says no topic rather than one in the other language', () => {
+		expect(buildFlagRationale('Nives', 'Tommaso', 'the cause of the starvation', 'it')).toBe(
+			"Nives e Tommaso non sono d'accordo."
+		);
+		expect(buildFlagRationale('Nives', 'Tommaso', 'chi ha guidato la gilda', 'en')).toBe(
+			'Nives and Tommaso do not agree.'
+		);
+		// A name in another language inside the reader's words stays.
+		expect(
+			buildFlagRationale('Nives', 'Tommaso', 'il proprietario di The Red Hand', 'it')
+		).toContain('The Red Hand');
 	});
 });

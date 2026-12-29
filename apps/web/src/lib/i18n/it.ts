@@ -1547,6 +1547,7 @@ export const it: Messages = {
 			fromTable: 'Abbozzate preparando il tavolo',
 			toPrepare: 'da preparare',
 			twoSentences: 'due frasi',
+			severalSentences: 'più frasi',
 			newName: 'un nome senza voce',
 			noText:
 				'Il testo non \u00e8 ancora scritto. Prepararlo costa crediti; toglierla non scrive nulla.',
@@ -1632,6 +1633,7 @@ export const it: Messages = {
 			movedOn:
 				'La voce è cambiata dopo questa bozza, in un passaggio che la bozza riscrive, quindi non si può accettare: cancellerebbe la tua modifica. Rifiutala, oppure fai la modifica nella voce.',
 			currentText: 'La voce ora dice',
+			endTie: 'Chiudere il legame',
 			valueClaimValue: (value) => `\u201c${value}\u201d`,
 			onlyYou: 'Solo per te: resta fuori dal tavolo e dalla wiki dei giocatori',
 			entityTypeLabel: (type) => {

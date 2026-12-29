@@ -186,12 +186,14 @@ export async function loadClaimPairs(
 		return sentence === undefined ? [] : [{ ...row, sentence }];
 	});
 	if (wrote.length === 0) return none;
-	const ruled = new Set(
-		await entriesRuledAgainst(db, universeId, new Set(wrote.map((row) => row.id)), [
-			// A flag is filed under the entry it is about, which may be either end of the claim.
-			...new Set(wrote.flatMap((row) => [row.subjectId, ...(row.objectId ? [row.objectId] : [])]))
-		])
+	const flagged = await entriesRuledAgainst(
+		db,
+		universeId,
+		wrote,
+		// A flag is filed under the entry it is about, which may be either end of the claim.
+		[...new Set(wrote.flatMap((row) => [row.subjectId, ...(row.objectId ? [row.objectId] : [])]))]
 	);
+	const ruled = flagged.entryIds;
 	ruled.delete(entityId);
 	const own = wrote
 		.flatMap((row) => (row.objectId === null ? [] : [{ ...row, objectId: row.objectId }]))
@@ -254,7 +256,12 @@ export async function loadClaimPairs(
 					? 0
 					: null;
 			const sentence = otherSentence(theirs);
-			if (!overlap || rank === null || sentence === '') continue;
+			// Two people at the head of one group are the rules' (LOR-2172), like the rest they judge.
+			const holders = flagged.holders.get(mine.objectId);
+			const ruledPair =
+				flagged.claimIds.has(theirs.id) ||
+				(same && holders?.has(mine.subjectId) === true && holders.has(theirs.subjectId));
+			if (!overlap || rank === null || sentence === '' || ruledPair) continue;
 			pairs.push({ edited: mine.sentence, entityId: theirs.sourceId, other: sentence, rank });
 		}
 	}

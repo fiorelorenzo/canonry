@@ -143,7 +143,12 @@ function combinedCheapModel(delayMs = 0): LanguageModel {
 			if (delayMs > 0) await delay(delayMs);
 			const promptText = JSON.stringify(options.prompt);
 			if (promptText.includes('disagree')) {
-				const object = { disagree: true, topic: 'who led the watch through the second freeze' };
+				const object = {
+					first: '',
+					second: '',
+					disagree: true,
+					topic: 'who led the watch through the second freeze'
+				};
 				return {
 					content: [{ type: 'text', text: JSON.stringify(object) }],
 					finishReason: { unified: 'stop', raw: undefined },
@@ -544,7 +549,14 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 							],
 							names: []
 						}
-					: { summary: 'Nothing else.', affected: [], disagree: false, topic: '' };
+					: {
+							summary: 'Nothing else.',
+							affected: [],
+							first: '',
+							second: '',
+							disagree: false,
+							topic: ''
+						};
 				return {
 					content: [{ type: 'text', text: JSON.stringify(object) }],
 					finishReason: { unified: 'stop', raw: undefined },

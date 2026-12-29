@@ -99,6 +99,8 @@
 					: card.type === 'name'
 						? card.name.name
 						: card.flag.entries.map((entry) => entry.name).join(' \u00b7 '),
+			endsTie: card.type === 'change' && card.candidate.endsTie === true,
+			manySides: card.type === 'flag' && card.flag.sides.length > 2,
 			entryKind: null,
 			planId: null,
 			importJobId: null,
@@ -370,10 +372,11 @@
 	}
 
 	function subtitle(row: Row): string {
-		if (row.card === 'flag') return tq.twoSentences;
+		if (row.card === 'flag') return row.manySides ? tq.severalSentences : tq.twoSentences;
 		if (row.card === 'name') return tq.newName;
 		if (row.card === 'mention') return tq.mentions;
 		if (row.card === 'undrafted') return tq.toPrepare;
+		if (row.endsTie) return t.diffCard.endTie;
 		return t.diffCard.kindLabel(row.kind);
 	}
 
