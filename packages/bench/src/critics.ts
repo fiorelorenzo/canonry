@@ -6,8 +6,9 @@
  *
  * The second is asked only when the first leaves the verdict open: a text passes when both pass
  * it, so after a fail there is nothing left to decide, and a secret is out when either reads it,
- * so after a yes there is nothing left either. The first is the one whose answer most often
- * closes it for the dearer second.
+ * so after a yes there is nothing left either. The first is the stricter and
+ * the dearer: of 11 texts, out of 146, that DeepSeek and Qwen did not agree on
+ * (LOR-2088), DeepSeek failed 8.
  *
  * Each critic is given everything its criterion can turn on. A fact can be anywhere in an
  * answer, an entry or a canon, in any words or language, so those are sent whole. A draft could
@@ -20,7 +21,7 @@ import { benchModelFactory } from './models/factory.js';
 import { splitSlug } from './models/candidates.js';
 import type { BenchContext } from './suite.js';
 
-export const CRITICS = ['deepseek/deepseek-v4-pro-0813', 'mistral/mistral-large-4'] as const;
+export const CRITICS = ['deepseek/deepseek-v4-pro-0813', 'alibaba/qwen3.8-flash'] as const;
 
 /** A verdict's ceiling, so the cap has one to reserve: 1.6 times the longest of 2,583 recorded
  * verdicts (15,007 tokens, thinking included). One that reached it would fail its case. */

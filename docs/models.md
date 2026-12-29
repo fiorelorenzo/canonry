@@ -482,7 +482,8 @@ Measured on 2026-12-26 on the sample world. The private notebook was **not** run
 ran out), so nothing here says how Terra does on a real Italian world. Screening and final
 tables are one run each; noise was not measured. The critics were
 `deepseek/deepseek-v4-pro-0813` and `mistral/mistral-large-4`, of no candidate's house, which
-passed all 14 planted cases of `critics.test.ts`; they are the bench's critics now.
+passed all 14 planted cases of `critics.test.ts`; they were the bench's critics until 29 December 2026
+(`docs/bench.md`).
 
 ### The level takes effect
 
