@@ -132,13 +132,13 @@ describe('PLAYBOOK_COLD_START_ESTIMATE (issue #272): every shipped playbook, not
 });
 
 describe('deriveJobBudget / budgetCreditsForEstimate (issue #261 item 3, #272)', () => {
-	it('a 3-document onenote-shaped job quotes 4 credits / 1 minute and budgets 24', () => {
+	it('a 3-document onenote-shaped job quotes 4 credits / 2 minutes and budgets 24', () => {
 		const { costCredits, estimatedMinutes, budgetCredits } = deriveJobBudget(
 			PLAYBOOK_COLD_START_ESTIMATE.onenote!,
 			3
 		);
 		expect(costCredits).toBe(4);
-		expect(estimatedMinutes).toBe(1);
+		expect(estimatedMinutes).toBe(2);
 		// The real three-note Obsidian job that motivated the multiplier spent 16.8720 on two
 		// of its three documents, so a budget of 18 could not finish it. This was 54 before
 		// #330 and is 24 after. [INFERENCE] Those 16.8720 credits were billed before #313
@@ -148,13 +148,13 @@ describe('deriveJobBudget / budgetCreditsForEstimate (issue #261 item 3, #272)',
 		expect(budgetCredits).toBe(24);
 	});
 
-	it('a 14-document onenote-shaped job quotes 17 credits / 3 minutes and budgets 102', () => {
+	it('a 14-document onenote-shaped job quotes 17 credits / 6 minutes and budgets 102', () => {
 		const { costCredits, estimatedMinutes, budgetCredits } = deriveJobBudget(
 			PLAYBOOK_COLD_START_ESTIMATE.onenote!,
 			14
 		);
 		expect(costCredits).toBe(17);
-		expect(estimatedMinutes).toBe(3);
+		expect(estimatedMinutes).toBe(6);
 		expect(budgetCredits).toBe(102);
 	});
 
@@ -199,8 +199,8 @@ describe('timeoutMsForEstimate: the wall clock a job is allowed, derived not fix
 			PLAYBOOK_COLD_START_ESTIMATE.onenote!,
 			14
 		);
-		expect(estimatedMinutes).toBe(3);
-		expect(timeoutMs).toBe(21 * 60_000);
+		expect(estimatedMinutes).toBe(6);
+		expect(timeoutMs).toBe(42 * 60_000);
 		expect(timeoutMs).toBeGreaterThan(IMPORT_TIMEOUT_FLOOR_MS);
 	});
 

@@ -110,7 +110,7 @@ import { importJob } from '@canonry/db/schema';
  * below is the status-by-status answer that replaced it.
  *
  * LOR-1792 moved imports to a model that takes 1.55 times as long per page on the bench, so every
- * seconds figure below is the measured one times 1.5, rounded up. The credits are the old model's.
+ * seconds figure below is the measured one times 1.5, rounded up, but OneNote's (its own comment). The credits are the old model's.
  */
 
 /** The row a playbook id with no measured row of its own gets: the highest measured figures in
@@ -120,7 +120,7 @@ import { importJob } from '@canonry/db/schema';
  * playbook we ship. */
 export const UNMEASURED_PLAYBOOK_ESTIMATE = {
 	avgCreditsPerDocument: 1.1492,
-	avgSecondsPerDocument: 39
+	avgSecondsPerDocument: 58
 };
 
 export const PLAYBOOK_COLD_START_ESTIMATE: Record<
@@ -128,8 +128,9 @@ export const PLAYBOOK_COLD_START_ESTIMATE: Record<
 	{ avgCreditsPerDocument: number; avgSecondsPerDocument: number }
 > = {
 	// #330: two real `.mht` jobs of a real 70-page notebook, 93 documents for 106.8722 credits.
-	// Seconds measured at 15.4 and left at 20, #330's own call.
-	onenote: { avgCreditsPerDocument: 1.1492, avgSecondsPerDocument: 30 },
+	// Seconds: the mean of six imports of dense pages with the playbook that gives every thing a
+	// card (LOR-2093).
+	onenote: { avgCreditsPerDocument: 1.1492, avgSecondsPerDocument: 58 },
 	// #606, corpus `obsidian/v1.zip`: 35 documents for 30.3658, settled `stopped_at_ceiling`
 	// because 2 documents reached their step ceiling. Every document still ran, and a document
 	// that spends its whole step budget is the dearest a document can be, not a truncated one.
