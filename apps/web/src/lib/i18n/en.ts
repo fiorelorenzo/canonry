@@ -1752,8 +1752,11 @@ export const en: Messages = {
 				'This import stopped before the end. What it proposed is kept: decide it before you start the import again, so nothing is proposed twice.',
 			noCredits:
 				'Your credits no longer cover this import, so it did not go on. What it read is kept: continue it once your credits cover the rest.',
-			waiting: (documents, pages) =>
-				`${documents} document${documents === 1 ? '' : 's'}, ${pages} page${pages === 1 ? '' : 's'}, still to be read. What was read is kept: continue the import when your credits cover more.`,
+			waiting: (documents, pages) => {
+				// No pages where all that is left was paid for before.
+				const size = pages === 0 ? '' : `, ${pages} page${pages === 1 ? '' : 's'},`;
+				return `${documents} document${documents === 1 ? '' : 's'}${size} still to be read. What was read is kept: continue the import when your credits cover more.`;
+			},
 			unchanged: (documents) =>
 				`Nothing changed: all ${documents} document${documents === 1 ? '' : 's'} matched what was already imported.`,
 			stoppedNoOffender: (documents, proposals) =>
@@ -1790,6 +1793,12 @@ export const en: Messages = {
 				count === 1
 					? `some passages of ${path} were not found on a card`
 					: `some passages of ${count} pages were not found on a card, ${path} among them`,
+			pagesLeft: (path, count, others) => {
+				const pages = count === 1 ? '1 scanned page has' : `${count} scanned pages have`;
+				const where =
+					others === 0 ? path : `${path} and ${others} other file${others === 1 ? '' : 's'}`;
+				return `${pages} not been looked at yet, in ${where}`;
+			},
 			unlisted: (path, count) =>
 				count === 1
 					? `the passages of ${path} were not checked against the cards: read the page yourself`

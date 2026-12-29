@@ -46,6 +46,12 @@ export interface DocumentRunContext {
 	sourcePath: string;
 	/** `ImportJob.withheld`: files no tool shows the model (LOR-2091). */
 	withheld?: ReadonlySet<string>;
+	/** LOR-2087: the document's pages an earlier run looked at, which are not looked at again,
+	 * and those with text of their own, which are not counted when looked at. */
+	lookedBefore: ReadonlySet<number>;
+	textPages: ReadonlySet<number>;
+	/** Pages rendered that the model has not been sent yet. */
+	rendered: number[];
 	/** Current step number, set by the driver before each `generateText` call. */
 	step: number;
 	/** Events a tool call produced this step; the driver drains and yields these after
@@ -109,6 +115,9 @@ export function createDocumentRunContext(
 		jobId,
 		documentId,
 		sourcePath,
+		lookedBefore: new Set(),
+		textPages: new Set(),
+		rendered: [],
 		step: 0,
 		pending: [],
 		localIds: new Set(),
@@ -270,17 +279,16 @@ function documentHost(ctx: DocumentRunContext, deps: CreateImportToolsDeps): Imp
 		}),
 		page_image: guarded('page_image', async (input) => {
 			if (ctx.withheld?.has(input.path)) return withheld(input.path);
+			const own = input.path === ctx.sourcePath;
+			if (own && ctx.lookedBefore.has(input.page)) {
+				return {
+					ok: false,
+					error: `page ${input.page} was read by an earlier run of this import: look at a page it did not reach`
+				};
+			}
 			try {
 				const rendered = await deps.sources.renderPage(input.path, input.page);
-				if (input.path === ctx.sourcePath) {
-					ctx.pending.push({
-						type: 'page_looked',
-						jobId: ctx.jobId,
-						documentId: ctx.documentId,
-						step: ctx.step,
-						page: input.page
-					});
-				}
+				if (own && !ctx.textPages.has(input.page)) ctx.rendered.push(input.page);
 				return { ok: true, ...rendered };
 			} catch (cause) {
 				return failed(cause);

@@ -40,6 +40,7 @@ import {
 	InMemoryImageStore,
 	documentsForPlaybook,
 	importJobWorkLeft,
+	importScanGoesOn,
 	countImportDocuments,
 	type ImportFile,
 	KANKA_KIND,
@@ -1524,7 +1525,9 @@ export async function resumePlan(database: Db, job: ImportJobRow) {
 		for (const { id, sourcePath } of left) {
 			const counted = { ...(documentPages[id] ?? now[id]!), path: sourcePath };
 			const newer = readSince?.has(sourceKey(reader, sourcePath)) || readSince?.has(sourcePath);
-			if (now[id]!.unchanged || newer) counted.unchanged = true;
+			// An accepted card of its first pages records a scan the job has not finished (LOR-2087).
+			const unchanged = now[id]!.unchanged && !importScanGoesOn(job.checkpoint, id, counted);
+			if (unchanged || newer) counted.unchanged = true;
 			else delete counted.unchanged;
 			documentPages[id] = counted;
 		}

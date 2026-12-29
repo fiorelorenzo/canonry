@@ -139,6 +139,25 @@ export function formatPdfPageText(pageTexts: readonly string[]): string {
 	return pageTexts.map((text, index) => `--- page ${index + 1} ---\n${text}`).join('\n\n') + '\n';
 }
 
+/** Whether `offset` of what `formatPdfPageText` wrote falls on a page that has text. */
+export function onTextPage(content: string, offset: number): boolean {
+	const marker = content.lastIndexOf('--- page ', offset);
+	if (marker < 0) return false;
+	const end = content.indexOf('\n--- page ', marker + 1);
+	const page = content.slice(marker, end < 0 ? undefined : end);
+	return page.slice(page.indexOf('\n') + 1).trim() !== '';
+}
+
+/** The numbers of the pages with text in what `formatPdfPageText` wrote. */
+export function pagesWithText(content: string): Set<number> {
+	const parts = content.split(/^--- page (\d+) ---$/m);
+	const written = new Set<number>();
+	for (let at = 1; at < parts.length; at += 2) {
+		if (parts[at + 1]!.trim()) written.add(Number(parts[at]));
+	}
+	return written;
+}
+
 export interface PdfTextExtraction {
 	/** The full `source_read` payload: every page's text, `--- page N ---`-joined. */
 	text: string;

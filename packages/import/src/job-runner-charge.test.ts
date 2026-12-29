@@ -3,6 +3,7 @@
  * before it is read; and a run that could not be paid for reads nothing.
  */
 import { randomUUID } from 'node:crypto';
+import { zipSync } from 'fflate';
 import {
 	closeDb,
 	createDb,
@@ -13,12 +14,15 @@ import {
 	priceOf,
 	resumeImportJob,
 	settleImportJob,
+	sql,
 	type Db
 } from '@canonry/db';
 import {
 	creditHold,
 	creditTransaction,
 	importJob,
+	proposal,
+	proposalPlan,
 	universe,
 	user,
 	userBilling
@@ -28,17 +32,22 @@ import { MockLanguageModelV4 } from 'ai/test';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { ImportDriver, JobEvent } from './driver.js';
 import {
+	acceptImportProposal,
 	admitAndCreateImportJob,
 	ImportJobRunner,
 	importPagesToPay,
 	quoteImport,
 	type RunImportJobParams
 } from './job-runner.js';
+import { ArchiveSourceReader } from './archive.js';
 import { countImportDocuments } from './file-history.js';
+import { GatewayDriver } from './gateway-driver.js';
+import { parseOutcomeNote } from './outcome-note.js';
 import { loadBuiltinPlaybook } from './playbook.js';
 import { InMemoryImageStore } from './images.js';
 import { InMemorySourceReader } from './sources.js';
 import { TEST_CONCURRENCY_LIMIT, TEST_DATABASE_URL } from './test-db.js';
+import { textlessPdf } from './test-pdf.js';
 
 // Read once, by the first call that asks: the operator's switch for a GM's own text keys.
 process.env.BYO_TEXT_KEYS = 'on';
@@ -524,4 +533,309 @@ describe('what an import costs (LOR-1972)', () => {
 			documentsQuota: 20_000
 		});
 	});
+
+	/** A model that looks at one page of a scan a call, from the first one no run has looked at,
+	 * and proposes who it finds on pages 1, 45 and 50 once it has been given them. */
+	function pageByPage(path: string, pages: number): MockLanguageModelV4 {
+		const found: Record<number, [localId: string, name: string, summary: string][]> = {
+			1: [
+				['a', 'Aldric Voss', 'Commands the harbour watch.'],
+				['w', 'Harbour Watch', 'Guards the docks.']
+			],
+			45: [['a', 'Aldric Voss', 'Sold the harbour keys to smugglers.']],
+			50: [['m', 'Mira Sable', 'Keeps the lighthouse.']]
+		};
+		let calls = 0;
+		return new MockLanguageModelV4({
+			provider: 'test-provider',
+			modelId: 'test-model',
+			doGenerate: async ({ prompt }) => {
+				const seen = prompt.flatMap((message) =>
+					message.role === 'assistant'
+						? message.content.flatMap((part) => (part.type === 'tool-call' ? [part] : []))
+						: []
+				);
+				const looked = seen.filter((call) => call.toolName === 'page_image');
+				// The first page to look at is the one after those the driver says were read.
+				const before = /hold: (?:\d+-)?(\d+)\./.exec(JSON.stringify(prompt))?.[1];
+				const next = (before ? Number(before) + 1 : 1) + looked.length;
+				const content: [name: string, input: unknown][] = [];
+				if (!seen.some((call) => call.toolName === 'source_read')) {
+					content.push(['source_read', { path }]);
+				} else {
+					for (const [localId, name, summary] of looked.length ? (found[next - 1] ?? []) : []) {
+						content.push([
+							'entity_propose',
+							{
+								localId,
+								type: 'character',
+								name,
+								aliases: [],
+								summary,
+								sourceRef: { documentId: 'scan' },
+								evidenceSpan: { start: 0, end: 14 },
+								images: []
+							}
+						]);
+					}
+					content.push(
+						next <= pages
+							? ['page_image', { path, page: next }]
+							: ['job_finish', { outcome: 'completed', summary: 'done' }]
+					);
+				}
+				return {
+					content: content.map(([toolName, input]) => ({
+						type: 'tool-call' as const,
+						toolCallId: `call-${++calls}`,
+						toolName,
+						input: JSON.stringify(input)
+					})),
+					finishReason: { unified: 'tool-calls' as const, raw: undefined },
+					usage: {
+						inputTokens: { total: 10, noCache: 10, cacheRead: undefined, cacheWrite: undefined },
+						outputTokens: { total: 5, text: 5, reasoning: undefined }
+					},
+					warnings: []
+				};
+			}
+		});
+	}
+
+	async function goOn(jobId: string, userId: string): Promise<void> {
+		await resumeImportJob(db, jobId, {
+			remainingBudgetCredits: 1000,
+			runBy: userId,
+			locale: 'en',
+			reading: 'model'
+		});
+		await db
+			.update(importJob)
+			.set({ status: 'running', leaseHolder: 'first' })
+			.where(eq(importJob.id, jobId));
+	}
+
+	it('charges nothing again for a scan paid before the job recorded its pages', async () => {
+		const userId = await account(100);
+		const { jobId, params } = await job(userId, ['scan']);
+		await db
+			.update(importJob)
+			.set({ documentPages: { scan: { pages: 10, scan: { textChars: 0, scanned: 40 } } } })
+			.where(eq(importJob.id, jobId));
+		const stopsAt = (looks: number) =>
+			new ImportJobRunner().run({
+				...params,
+				driver: reads({ status: 'stopped_at_ceiling', looks })
+			});
+
+		await stopsAt(24);
+		expect(await spent(userId)).toBe(6 * price);
+		// As a job stopped before LOR-2087 is: a spend, and no record of the pages.
+		await db.execute(
+			sql`update import_job set checkpoint = checkpoint - 'scans' where id = ${jobId}`
+		);
+		expect(await importPagesToPay(db, await getImportJob(db, jobId))).toBe(0);
+		// A shorter run, and then a longer one.
+		for (const looks of [8, 40]) {
+			await goOn(jobId, userId);
+			await stopsAt(looks);
+			expect(await importPagesToPay(db, await getImportJob(db, jobId))).toBe(0);
+		}
+		expect(await spent(userId)).toBe(6 * price);
+		expect(await holds(userId)).toEqual([]);
+	});
+
+	it("does not append to a waiting card what a text page's second reading says", async () => {
+		const userId = await account(100);
+		const { jobId, params: notes } = await job(userId, ['scan']);
+		const written = '--- page 1 ---\nAldric Voss commands the harbour watch.';
+		const params = {
+			...notes,
+			documents: [{ id: 'scan', sourcePath: 'mixed.pdf' }],
+			sources: new InMemorySourceReader({
+				files: { 'mixed.pdf': `${written}\n\n--- page 2 ---\n\n\n\n--- page 3 ---\n\n` }
+			})
+		};
+		await db
+			.update(importJob)
+			.set({ documentPages: { scan: { pages: 1, scan: { textChars: 40, scanned: 2 } } } })
+			.where(eq(importJob.id, jobId));
+		/** A run that looks at one page and says these things of one character, each at the page
+		 * it is on. */
+		const says = (
+			status: 'finished' | 'stopped_at_ceiling',
+			page: number,
+			said: [summary: string, at: number][]
+		) => {
+			const driver: ImportDriver = {
+				cancel: () => {},
+				startJob: (running) => {
+					async function* events(): AsyncGenerator<JobEvent> {
+						const event = { jobId: running.id, documentId: 'scan', step: 1 };
+						for (const [index, [summary, start]] of said.entries()) {
+							yield {
+								...event,
+								type: 'proposal',
+								proposal: {
+									kind: 'entity',
+									payload: {
+										localId: `e${index}`,
+										type: 'character',
+										name: 'Aldric Voss',
+										aliases: [],
+										summary,
+										sourceRef: { documentId: 'scan', path: 'mixed.pdf' },
+										evidenceSpan: { start, end: start + 10 },
+										images: [],
+										language: null
+									}
+								}
+							};
+						}
+						yield { ...event, type: 'page_looked', page };
+						yield {
+							...event,
+							type: 'progress',
+							status,
+							entityCount: said.length,
+							relationCount: 0,
+							detail: ''
+						};
+					}
+					return Object.assign(events(), { jobId: running.id });
+				}
+			};
+			return new ImportJobRunner().run({ ...params, driver });
+		};
+		const bodies = async () =>
+			(
+				await db
+					.select({ patch: proposal.patch })
+					.from(proposal)
+					.innerJoin(proposalPlan, eq(proposalPlan.id, proposal.planId))
+					.where(eq(proposalPlan.importJobId, jobId))
+			).map(({ patch }) => (patch as { body: string }).body);
+
+		await says('stopped_at_ceiling', 2, [['Commands the harbour watch.', 0]]);
+		await goOn(jobId, userId);
+		const { content } = await params.sources.read('mixed.pdf');
+		// The first is said of the scanned page 3, the second of page 1 again in other words.
+		await says('finished', 3, [
+			['Sold the harbour keys.', content.indexOf('--- page 3 ---')],
+			['Leads the guard of the harbour.', 16]
+		]);
+		expect(await bodies()).toEqual(['Commands the harbour watch.\n\nSold the harbour keys.']);
+	});
+
+	it('counts only the pages of a scan not yet paid for among those still waiting', async () => {
+		const userId = await account(100);
+		const { jobId, params } = await job(userId, ['scan', 'later']);
+		await db
+			.update(importJob)
+			.set({
+				documentPages: {
+					scan: { pages: 10, scan: { textChars: 0, scanned: 40 } },
+					later: { pages: 1, waits: true }
+				}
+			})
+			.where(eq(importJob.id, jobId));
+
+		await new ImportJobRunner().run({
+			...params,
+			driver: reads({ status: 'stopped_at_ceiling', looks: 24 })
+		});
+
+		// Six pages of the scan are paid: four of it are left, and the one document waiting.
+		expect(parseOutcomeNote((await getImportJob(db, jobId)).outcomeNote)).toMatchObject({
+			kind: 'waiting',
+			documents: 2,
+			pages: 5
+		});
+	});
+
+	it('reads a 60-page scan whole over one Continue, charging no page twice', async () => {
+		const userId = await account(100);
+		const { jobId, params: notes } = await job(userId, ['scan']);
+		const params = {
+			...notes,
+			sourceSystem: 'pdf',
+			playbook: await loadBuiltinPlaybook('pdf'),
+			documents: [{ id: 'scan', sourcePath: 'scan.pdf' }],
+			sources: ArchiveSourceReader.open(zipSync({ 'scan.pdf': textlessPdf(60) }))
+		};
+		const run = () => {
+			const model = pageByPage('scan.pdf', 60);
+			const driver = new GatewayDriver({
+				gateway: (languageModel) => languageModel,
+				models: {
+					resolve: async () => ({
+						languageModel: model,
+						provider: 'test-provider',
+						modelId: 'test-model',
+						params: { pricePerInputMTok: 1, pricePerOutputMTok: 2, creditsPerEur: 100 }
+					})
+				}
+			});
+			return new ImportJobRunner().run({ ...params, driver });
+		};
+		const cards = async () =>
+			(
+				await db
+					.select({ row: proposal })
+					.from(proposal)
+					.innerJoin(proposalPlan, eq(proposalPlan.id, proposal.planId))
+					.where(eq(proposalPlan.importJobId, jobId))
+			).map(({ row }) => ({
+				id: row.id,
+				patch: row.patch as { name: string; body: string },
+				evidence: row.evidence as { sourceRef: { path: string }; contentHash: string }
+			}));
+		const note = async () => parseOutcomeNote((await getImportJob(db, jobId)).outcomeNote);
+
+		// Forty steps: the file read, pages 1 to 38 given to the model, page 39 rendered, not sent.
+		const first = await run();
+		expect(first.finalStatus).toBe('stopped_at_ceiling');
+		// 38 pages of 2,500 characters are ten of the fifteen quoted.
+		expect(await spent(userId)).toBe(10 * price);
+		expect(await note()).toMatchObject({ pagesLeft: { path: 'scan.pdf', count: 22 } });
+
+		// A card of the first pages is accepted before Continue: the file is then on record.
+		const watch = (await cards()).find((card) => card.patch.name === 'Harbour Watch')!;
+		await acceptImportProposal(db, {
+			proposalId: watch.id,
+			sourceSystem: 'pdf',
+			externalId: watch.evidence.sourceRef.path,
+			sourceUrl: null,
+			contentHash: watch.evidence.contentHash,
+			importJobId: jobId
+		});
+		expect(await importPagesToPay(db, await getImportJob(db, jobId))).toBe(5);
+		await resumeImportJob(db, jobId, {
+			remainingBudgetCredits: 1000,
+			runBy: userId,
+			locale: 'en',
+			reading: 'model'
+		});
+		await db
+			.update(importJob)
+			.set({ status: 'running', leaseHolder: 'first' })
+			.where(eq(importJob.id, jobId));
+
+		const second = await run();
+		expect(second.finalStatus).toBe('finished');
+		expect(await spent(userId)).toBe(15 * price);
+		expect(await importPagesToPay(db, await getImportJob(db, jobId))).toBe(0);
+		expect(await note()).not.toHaveProperty('pagesLeft');
+		const after = await cards();
+		expect(after.map((card) => card.patch.name).sort()).toEqual([
+			'Aldric Voss',
+			'Harbour Watch',
+			'Mira Sable'
+		]);
+		// What the later pages say of an entry still waiting joins its card.
+		const aldric = after.find((card) => card.patch.name === 'Aldric Voss')!;
+		expect(aldric.patch.body).toContain('Commands the harbour watch.');
+		expect(aldric.patch.body).toContain('Sold the harbour keys to smugglers.');
+		expect(await holds(userId)).toEqual([]);
+	}, 60_000);
 });

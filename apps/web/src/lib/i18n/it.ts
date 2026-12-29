@@ -1802,8 +1802,11 @@ export const it: Messages = {
 				'L’importazione si è fermata prima della fine. Quello che ha proposto resta: decidilo prima di riavviarla, così niente viene proposto due volte.',
 			noCredits:
 				'I tuoi crediti non bastano più per questa importazione, che quindi non è andata avanti. Quello che ha letto resta: continuala quando i crediti coprono il resto.',
-			waiting: (documents, pages) =>
-				`Da leggere: ${documents} document${documents === 1 ? 'o' : 'i'}, ${pages} pagin${pages === 1 ? 'a' : 'e'}. Quello che ha letto resta: continua l’import quando i crediti ne coprono di più.`,
+			waiting: (documents, pages) => {
+				// Nessuna pagina quando tutto ciò che resta è già stato pagato.
+				const size = pages === 0 ? '' : `, ${pages} pagin${pages === 1 ? 'a' : 'e'}`;
+				return `Da leggere: ${documents} document${documents === 1 ? 'o' : 'i'}${size}. Quello che ha letto resta: continua l’import quando i crediti ne coprono di più.`;
+			},
 			unchanged: (documents) =>
 				documents === 1
 					? "Nulla di cambiato: l'unico documento corrisponde a ciò che era già stato importato."
@@ -1842,6 +1845,17 @@ export const it: Messages = {
 				count === 1
 					? `alcuni passaggi di ${path} non sono stati trovati su nessuna scheda`
 					: `alcuni passaggi di ${count} pagine non sono stati trovati su nessuna scheda, tra cui ${path}`,
+			pagesLeft: (path, count, others) => {
+				const pages =
+					count === 1
+						? '1 pagina scansionata non è ancora stata guardata'
+						: `${count} pagine scansionate non sono ancora state guardate`;
+				const where =
+					others === 0
+						? path
+						: `${path} e in ${others === 1 ? 'un altro file' : `altri ${others} file`}`;
+				return `${pages}, in ${where}`;
+			},
 			unlisted: (path, count) =>
 				count === 1
 					? `i passaggi di ${path} non sono stati confrontati con le schede: leggi la pagina per intero`

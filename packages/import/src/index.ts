@@ -272,6 +272,7 @@ export {
 	importJobRulesPages,
 	importJobLeftPassages,
 	importJobWorkLeft,
+	importScanGoesOn,
 	type ImportMatchOutcome,
 	type ImportNoteMatch,
 	type ImportEstimate,
