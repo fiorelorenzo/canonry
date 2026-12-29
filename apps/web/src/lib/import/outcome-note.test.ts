@@ -10,6 +10,11 @@ import { describe, expect, it as vitestIt } from 'vitest';
 import { renderOutcomeNote } from './outcome-note.js';
 
 describe('renderOutcomeNote (issue #263)', () => {
+	vitestIt('gives no page count where what waits was all paid for (LOR-2087)', () => {
+		const raw = JSON.stringify({ v: 1, kind: 'waiting', documents: 1, pages: 0 });
+		expect(renderOutcomeNote('en', raw)).toContain('1 document still to be read.');
+		expect(renderOutcomeNote('it', raw)).toContain('Da leggere: 1 documento.');
+	});
 	vitestIt('a finished job with no issues reads as a plain Italian sentence', () => {
 		const raw = JSON.stringify({ v: 1, kind: 'finished', documents: 3, proposals: 5 });
 		const rendered = renderOutcomeNote('it', raw);

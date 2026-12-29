@@ -1917,6 +1917,9 @@ export interface Messages {
 			uncarried: (path: string, count: number) => string;
 			/** LOR-2093: pages not checked for them. */
 			unlisted: (path: string, count: number) => string;
+			/** LOR-2087: scanned pages not looked at, `count` of them, `path` the first file with
+			 * some and `others` how many more files have. */
+			pagesLeft: (path: string, count: number, others: number) => string;
 			offenderReason: Record<
 				Exclude<OutcomeNoteOffenderReason, 'model_call_failed' | 'loop_guard' | 'other'>,
 				string

@@ -785,7 +785,7 @@ its own children.
 `,
 	"pdf": `---
 id: pdf
-version: 4
+version: 5
 name: PDF document
 description: Imports a PDF, reading its text layer first and looking at any page that has none.
 modelPurpose: import
@@ -909,7 +909,9 @@ job's unpacked export are given to you in the first user message.
 
    You have a limited number of steps for this document. Looking at a page costs a
    step like any other tool call, so do not call \`page_image\` on a page that already
-   had a full text layer, and stop early rather than run out mid-thought.
+   had a full text layer. Do not finish while a page with no text has not been looked
+   at, and propose what each page holds as you go: if your steps run out first, a
+   later run goes on from the first page you did not look at.
 `,
 	"world-anvil": `---
 id: world-anvil

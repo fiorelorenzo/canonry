@@ -104,6 +104,9 @@ export type OutcomeNotePayload = (
 	uncarried?: OutcomeNoteLeftOut;
 	/** Documents not checked for them. */
 	unlisted?: OutcomeNoteLeftOut;
+	/** Scanned pages no model has looked at (LOR-2087): `count` is of pages, over every
+	 * document, `path` the first that has some and `others` how many more have. */
+	pagesLeft?: OutcomeNoteLeftOut & { others?: number };
 };
 
 export type ParsedOutcomeNote = OutcomeNotePayload | { kind: 'legacy'; text: string } | null;

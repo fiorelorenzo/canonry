@@ -1745,6 +1745,9 @@ export interface FoldEntitySightingInput {
 	/** A GM note of what this document hides about the entry, added after the pending text
 	 * unless that holds it already (LOR-1988). */
 	note?: string;
+	/** `note` is what later pages of a file read in parts say (LOR-2087): what the file noted
+	 * before stays. */
+	readsOn?: boolean;
 	/** The sentences of this sighting's text that give a plot away (LOR-2085), and, for a card
 	 * joined into this one, what the GM chose about its own. */
 	plot?: string[] | undefined;
@@ -1920,12 +1923,14 @@ export async function foldEntitySightingIntoPendingProposal(
 		const previous = notes[file];
 		// Recorded as the card holds it, so that a later reading can take it off again.
 		const note = input.note && keepPlot(input.note, keptSoFar);
-		const stale = previous !== undefined && previous !== note;
+		const stale = !input.readsOn && previous !== undefined && previous !== note;
 		const base = stale ? withoutText(patch.body, previous) : patch.body;
 		const added = [shown && !open ? shown.body : null, note].filter(
 			(text): text is string => typeof text === 'string' && !base.includes(text)
 		);
-		if (note) notes[file] = note;
+		if (input.readsOn) {
+			if (note) notes[file] = previous ? `${previous}\n\n${note}` : note;
+		} else if (note) notes[file] = note;
 		else delete notes[file];
 		const newlyHidden = additions.filter((name) => input.hiddenNames?.includes(name));
 		// What the card was told only by hidden passages stays marked, however it is rewritten.

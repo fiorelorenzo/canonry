@@ -142,6 +142,10 @@ export function renderOutcomeNote(locale: Locale, raw: string): string | null {
 	if (parsed.unlisted) {
 		suffixes.push(t.unlisted(parsed.unlisted.path, parsed.unlisted.count));
 	}
+	if (parsed.pagesLeft) {
+		const { path, count, others = 0 } = parsed.pagesLeft;
+		suffixes.push(t.pagesLeft(path, count, others));
+	}
 	if (parsed.readSince) {
 		suffixes.push(t.readSince(parsed.readSince.path, parsed.readSince.count));
 	}

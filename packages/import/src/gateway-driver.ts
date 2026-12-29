@@ -69,6 +69,7 @@ import {
 	type StepProfiler
 } from './transcript-profile.js';
 import { carriedBy, leftPassages, passagesOf, worthAsking } from './coverage.js';
+import { pagesWithText } from './pdf.js';
 
 /**
  * Structural shape of `@canonry/ai`'s `AiGateway` (from `ai-gateway-provider`): call it
@@ -649,6 +650,18 @@ function moreMessage(ctx: DocumentRunContext): ModelMessage | null {
 	};
 }
 
+/** `1-38, 41` for the pages of those numbers. */
+function pageRanges(pages: readonly number[]): string {
+	const sorted = [...pages].sort((a, b) => a - b);
+	const ranges: string[] = [];
+	for (let at = 0; at < sorted.length; at += 1) {
+		const first = sorted[at]!;
+		while (sorted[at + 1] === sorted[at]! + 1) at += 1;
+		ranges.push(first === sorted[at] ? `${first}` : `${first}-${sorted[at]}`);
+	}
+	return ranges.join(', ');
+}
+
 /** What a step's calls queued. A step's calls run in any order and `job_finish` can sit beside
  * the proposals it closes, while the runner writes a document's cards when it reads that the
  * document is done: so what ends the document goes last, with the counts of all of them. */
@@ -728,6 +741,17 @@ async function* runDocument(params: RunDocumentParams): AsyncGenerator<JobEvent>
 	);
 	ctx.hidden = hidden;
 	if (params.withheld) ctx.withheld = params.withheld;
+	ctx.lookedBefore = new Set(document.looked);
+	ctx.textPages = pagesWithText(sourceText);
+	const goingOn = document.looked?.length
+		? ` An earlier run of this import already looked at these pages with page_image and ` +
+			`proposed what they hold: ${pageRanges(document.looked)}. Do not look at them again: ` +
+			'go on from the first page with no text that is not among them.' +
+			(ctx.textPages.size > 0
+				? ' The pages with text were read then too: propose again what they hold only to ' +
+					'tie it to what a page you look at now says.'
+				: '')
+		: '';
 	const enabledTools = new Set<string>(playbook.tools);
 	const tools = createImportTools(
 		ctx,
@@ -759,7 +783,7 @@ async function* runDocument(params: RunDocumentParams): AsyncGenerator<JobEvent>
 			role: 'user',
 			content:
 				`Process the document with id "${document.id}" at path "${document.sourcePath}" ` +
-				`in this job's unpacked export. Call source_read on that path first.`
+				`in this job's unpacked export. Call source_read on that path first.${goingOn}`
 		}
 	];
 	// issue #134: the *initial* prompt, before the loop grows `messages` - reused every
@@ -780,6 +804,8 @@ async function* runDocument(params: RunDocumentParams): AsyncGenerator<JobEvent>
 	/** Asked for more and cut short, a document was still read to its end: it finishes with what
 	 * it has, or goes on to its hidden passages. */
 	function* settleAsRead(step: number): Generator<JobEvent, boolean> {
+		// Cut off the conversation below, a page rendered for the question is never sent.
+		ctx.rendered.length = 0;
 		if (ctx.hidden.length === 0) {
 			yield progressEvent(ctx, step, 'finished', 'completed');
 			return true;
@@ -830,6 +856,8 @@ async function* runDocument(params: RunDocumentParams): AsyncGenerator<JobEvent>
 		// afford-a-retry exit - an earlier one of the same step.
 		let outcome!: StepOutcome;
 		let retryCount = 0;
+		// What the last step rendered goes with this step's call, and counts once it is answered.
+		let sending = ctx.rendered.splice(0);
 		// The turn asked for more could not be paid for: on to the hidden passages.
 		let unaffordable = false;
 		let failedAsking = false;
@@ -1077,6 +1105,10 @@ async function* runDocument(params: RunDocumentParams): AsyncGenerator<JobEvent>
 				ownKey: outcome.ownKey,
 				latencyMs
 			};
+			for (const page of sending) {
+				yield { type: 'page_looked', jobId, documentId: document.id, step, page };
+			}
+			sending = [];
 
 			for (const call of outcome.toolCalls) {
 				params.logger.log({

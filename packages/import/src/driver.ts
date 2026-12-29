@@ -35,6 +35,8 @@ export interface JobDocument {
 	 * default, because the playbook's own `hardBytesThreshold` (playbook.ts) marked it
 	 * hard. Set by whoever enumerates a job's documents, never by the model. */
 	hard?: boolean;
+	/** LOR-2087: the pages of a PDF an earlier run of this job had the model look at. */
+	looked?: readonly number[];
 }
 
 /** Credit ceiling for the whole job (SPEC.md §6.7, §15: "a per-job ceiling... a clean
@@ -160,8 +162,9 @@ export type JobEvent =
 			path: string;
 	  }
 	| {
-			/** A page of the document rendered for the model to look at. A scanned page is charged
-			 * once it has been (LOR-1323). */
+			/** A page of the document with no text that the model has been given to look at: sent
+			 * with a call that was answered, not only rendered. A scanned page is charged once it
+			 * has been (LOR-1323, LOR-2087). */
 			type: 'page_looked';
 			jobId: string;
 			documentId: string;

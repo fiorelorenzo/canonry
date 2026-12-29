@@ -217,6 +217,7 @@ import type {
 	RelationProposalPayload
 } from './driver.js';
 import { PARALLEL_DOCUMENTS } from './driver.js';
+import { onTextPage } from './pdf.js';
 import type { LoadedPlaybook } from './playbook.js';
 import { SCANNED_PAGE_CHARS, sourceKey, type SourceReader } from './sources.js';
 import { fileHistory, pagesOf, readFileForImport, PARSED_HASH_PREFIX } from './file-history.js';
@@ -438,15 +439,17 @@ export async function coverImport(
 	};
 }
 
-/** The documents of a job no run has finished, skipped as unchanged or charged. */
+/** The documents of a job with pages still to pay for: those no run has finished, skipped as
+ * unchanged or charged, and the scans charged only for the pages a run got to (LOR-2087). */
 async function documentsNotSettled(db: Db, job: ImportJobRow) {
+	const { documents, scans } = readCheckpoint(job.checkpoint);
 	const done = new Set(
-		Object.entries(readCheckpoint(job.checkpoint).documents)
+		Object.entries(documents)
 			.filter(([, { status }]) => status === 'finished' || status === 'skipped_unchanged')
 			.map(([id]) => id)
 	);
 	const paid = await paidImportDocuments(db, job);
-	return (id: string) => !done.has(id) && !paid.has(id);
+	return (id: string) => !done.has(id) && (scans?.[id] !== undefined || !paid.has(id));
 }
 
 /** LOR-2091: a document no model reads and nobody pays for: a rules page, kept or left out, or
@@ -461,15 +464,17 @@ const documentNumber = (id: string) => Number(id.slice(id.indexOf('-') + 1));
  * passed over included. Counted from the rows, without reading the upload. */
 export async function importDocumentsToPay(db: Db, job: ImportJobRow) {
 	const open = await documentsNotSettled(db, job);
+	const { scans } = readCheckpoint(job.checkpoint);
 	return Object.entries(job.documentPages)
 		.filter(([id, counted]) => !counted.unchanged && !readByNobody(counted) && open(id))
 		.map(([id, { pages, path, waits, passed }]) => ({
 			id,
-			pages,
+			pages: pages - (scans?.[id]?.charged ?? 0),
 			path,
 			/** Whether the job as it stands reads it. */
 			held: waits === true || passed === true
 		}))
+		.filter(({ pages }) => pages > 0)
 		.sort((a, b) => documentNumber(a.id) - documentNumber(b.id));
 }
 
@@ -642,8 +647,35 @@ interface CheckpointDocument {
 /** Who reads an import's documents: a model, or a parser with no model (B199). */
 type ImportReading = 'model' | 'rules';
 
+/** How far the job has got in a PDF with pages that have no text (LOR-2087). Kept by a
+ * Continue, which reads the rest of it. */
+interface ScanProgress {
+	/** The pages with no text whose proposals are written. */
+	looked: number[];
+	/** The pages of the document already paid for. */
+	charged: number;
+}
+
 interface CheckpointShape {
 	documents: Record<string, CheckpointDocument>;
+	scans?: Record<string, ScanProgress>;
+}
+
+/** The pages with no text of a document that no run of the job has looked at. */
+const scanPagesLeft = (
+	progress: ScanProgress | undefined,
+	counted: ImportDocumentPages | undefined
+): number =>
+	progress && counted?.scan ? Math.max(0, counted.scan.scanned - progress.looked.length) : 0;
+
+/** LOR-2087: whether an earlier run of this job left pages of this document not looked at, so
+ * that it is read on although an accepted card has recorded the file as it is. */
+export function importScanGoesOn(
+	checkpoint: unknown,
+	documentId: string,
+	counted: ImportDocumentPages | undefined
+): boolean {
+	return scanPagesLeft(readCheckpoint(checkpoint).scans?.[documentId], counted) > 0;
 }
 
 /** The documents of an import a model still has something to do with: those no run has read to
@@ -750,7 +782,10 @@ function readCheckpoint(value: unknown): CheckpointShape {
 	const record = value as Record<string, unknown>;
 	const documents = record.documents;
 	if (typeof documents !== 'object' || documents === null) return { documents: {} };
-	return { documents: documents as Record<string, CheckpointDocument> };
+	return {
+		documents: documents as Record<string, CheckpointDocument>,
+		...(record.scans ? { scans: record.scans as Record<string, ScanProgress> } : {})
+	};
 }
 
 /** Whether two recorded hashes are of the same file, however it was read. */
@@ -946,6 +981,7 @@ type OutcomeNoteSuffixes = Pick<
 	| 'uncheckedPages'
 	| 'uncarried'
 	| 'unlisted'
+	| 'pagesLeft'
 >;
 
 /** Something a document holds that a parser did not propose (`left_out`), a page not wholly
@@ -962,7 +998,9 @@ interface LeftOut {
 		| 'passed_over'
 		| 'unchecked'
 		| 'uncarried'
-		| 'unlisted';
+		| 'unlisted'
+		/** One for each page of a scan no model has looked at (LOR-2087). */
+		| 'pages_left';
 	path: string;
 }
 
@@ -977,13 +1015,16 @@ function leftOutSuffixes(leftOut: LeftOut[]): OutcomeNoteSuffixes {
 		passed_over: 'passedOver',
 		unchecked: 'uncheckedPages',
 		uncarried: 'uncarried',
-		unlisted: 'unlisted'
+		unlisted: 'unlisted',
+		pages_left: 'pagesLeft'
 	} as const;
 	for (const { reason, path } of leftOut) {
 		const found = suffixes[keys[reason]];
 		if (found) found.count += 1;
 		else suffixes[keys[reason]] = { path, count: 1 };
 	}
+	const scans = new Set(leftOut.flatMap((one) => (one.reason === 'pages_left' ? one.path : [])));
+	if (scans.size > 1) suffixes.pagesLeft!.others = scans.size - 1;
 	return suffixes;
 }
 
@@ -1240,8 +1281,10 @@ export class ImportJobRunner {
 				};
 				recounted = true;
 			}
-			// SPEC.md §6.4: an unchanged file proposes nothing.
-			if (unchanged) {
+			// SPEC.md §6.4: an unchanged file proposes nothing. A scan this job is part way through
+			// is read on: the record of the file came from a card of its first pages (LOR-2087).
+			const progress = checkpoint.scans?.[doc.id];
+			if (unchanged && scanPagesLeft(progress, counted[doc.id]) === 0) {
 				skip(doc, 'unchanged since the last import');
 				// Not `finished`: this document cost nothing, and `estimate.ts` divides a
 				// job's real spend by the documents that did cost something (issue #620).
@@ -1259,7 +1302,7 @@ export class ImportJobRunner {
 			if (existing?.contentHash === `${PARSED_HASH_PREFIX}${fileHash}`) {
 				unchangedSinceParsed.add(doc.id);
 			}
-			documentsToRun.push(doc);
+			documentsToRun.push(progress ? { ...doc, looked: progress.looked } : doc);
 		}
 		await updateImportJobCheckpoint(db, params.dbJobId, {
 			checkpoint,
@@ -1327,7 +1370,21 @@ export class ImportJobRunner {
 		if (userId && documentPrice.credits > 0) {
 			const paid = await paidImportDocuments(db, jobRow);
 			for (const doc of documentsToRun) {
-				if (!paid.has(doc.id)) unpaid.set(doc.id, counted[doc.id]!.pages);
+				// A scan paid for by a run that recorded no pages, as one stopped before LOR-2087
+				// is: what was paid cannot be told apart from the rest, so none of it is charged again.
+				if (paid.has(doc.id) && counted[doc.id]!.scan && !checkpoint.scans?.[doc.id]) {
+					checkpoint.scans = {
+						...checkpoint.scans,
+						[doc.id]: { looked: [], charged: counted[doc.id]!.pages }
+					};
+				}
+				const before = checkpoint.scans?.[doc.id];
+				const owed = before
+					? counted[doc.id]!.pages - before.charged
+					: paid.has(doc.id)
+						? 0
+						: counted[doc.id]!.pages;
+				if (owed > 0) unpaid.set(doc.id, owed);
 			}
 		}
 		const unpaidPages = () => [...unpaid.values()].reduce((sum, pages) => sum + pages, 0);
@@ -1421,31 +1478,44 @@ export class ImportJobRunner {
 		const platformDocuments = new Set<string>();
 		/** LOR-1972: documents a model read on our account that are not charged yet. */
 		const unbilled = new Set<string>();
-		/** The pages of each PDF a model has looked at. */
+		/** The pages with no text of each PDF a model has been given in this run. */
 		const looked = new Map<string, Set<number>>();
 		/** LOR-2093: the documents written in this run, with what no card of theirs carries. */
 		const leftOfRun = new Map<string, { checked: CheckedDocument; left: Passage[] }>();
-		const chargeDocument = async (conn: Db, documentId: string): Promise<void> => {
-			if (!userId) return;
-			// A scanned page nobody looked at was not read: a document stopped at its step ceiling
-			// is charged for its text and the pages it got to, never more than was quoted.
+		/** Where the job stands in a scan once this run's pages are added to the earlier ones,
+		 * and how many of its pages that makes. A scanned page nobody looked at was not read: a
+		 * document stopped at its step ceiling is charged for its text and the pages it got to,
+		 * never more than was quoted. */
+		const tally = (documentId: string): { pages: number; progress?: ScanProgress } => {
 			const { pages, scan } = counted[documentId]!;
-			const read = scan
-				? Math.min(
-						pages,
-						pagesOf(
-							scan.textChars +
-								Math.min(looked.get(documentId)?.size ?? 0, scan.scanned) * SCANNED_PAGE_CHARS
-						)
-					)
-				: pages;
+			if (!scan) return { pages };
+			const before = checkpoint.scans?.[documentId];
+			const seen = [...new Set([...(before?.looked ?? []), ...(looked.get(documentId) ?? [])])];
+			return {
+				pages: Math.min(
+					pages,
+					pagesOf(scan.textChars + Math.min(seen.length, scan.scanned) * SCANNED_PAGE_CHARS)
+				),
+				progress: { looked: seen.sort((a, b) => a - b), charged: before?.charged ?? 0 }
+			};
+		};
+		/** Takes `pages` of a document out of the hold, less the `paid` of an earlier run of the
+		 * job: each part under a key of its own, so that a run done again charges nothing. */
+		const chargeDocument = async (
+			conn: Db,
+			documentId: string,
+			pages: number,
+			paid: number
+		): Promise<void> => {
+			if (!userId || (paid > 0 && pages <= paid)) return;
+			const key = importChargeKey(params.dbJobId, documentId);
 			await chargeImportDocument(conn, {
 				userId,
 				universeId: params.universeId,
 				operation: 'import.document',
 				pricePerPage: documentPrice.credits,
-				pages: read,
-				idempotencyKey: importChargeKey(params.dbJobId, documentId),
+				pages: pages - paid,
+				idempotencyKey: paid > 0 ? `${key}:${paid}` : key,
 				modelCallId: lastModelCallIdByDocument.get(documentId) ?? null,
 				holdId: params.dbJobId
 			});
@@ -1504,6 +1574,7 @@ export class ImportJobRunner {
 						params,
 						checkpoint,
 						buffers,
+						tally,
 						chargeDocument,
 						unbilled,
 						unpaid,
@@ -1601,6 +1672,13 @@ export class ImportJobRunner {
 			}
 			// Off the checkpoint, so that a continued job's note keeps what an earlier run found.
 			for (const { id, sourcePath } of params.documents) {
+				const status = checkpoint.documents[id]?.status;
+				if (status === 'finished' || status === 'stopped_at_ceiling') {
+					const pages = scanPagesLeft(checkpoint.scans?.[id], counted[id]);
+					for (let at = 0; at < pages; at += 1) {
+						leftOut.push({ reason: 'pages_left', path: sourcePath });
+					}
+				}
 				if (checkpoint.documents[id]?.left) {
 					leftOut.push({ reason: 'uncarried', path: sourcePath });
 				}
@@ -1628,8 +1706,28 @@ export class ImportJobRunner {
 						const written = new Set(outcomes.map((outcome) => outcome.documentId));
 						const at = documents.find((doc) => !written.has(doc.id));
 						if (at && unbilled.has(at.id)) {
-							await chargeDocument(db, at.id);
+							const { pages, progress } = tally(at.id);
+							const paid = progress?.charged ?? 0;
+							await chargeDocument(db, at.id, pages, paid);
 							unpaid.delete(at.id);
+							// Its proposals are not written, so a Continue looks at these pages again, and
+							// pays for none of them twice.
+							if (progress) {
+								checkpoint.scans = {
+									...checkpoint.scans,
+									[at.id]: {
+										looked: checkpoint.scans?.[at.id]?.looked ?? [],
+										charged: Math.max(paid, pages)
+									}
+								};
+								await updateImportJobCheckpoint(db, params.dbJobId, {
+									checkpoint,
+									spentCreditsDelta: 0,
+									inputTokensDelta: 0,
+									outputTokensDelta: 0,
+									...(leaseHolder ? { leaseHolder } : {})
+								});
+							}
 						}
 					}
 					await releaseHold(db, params.dbJobId);
@@ -1667,7 +1765,11 @@ export class ImportJobRunner {
 				const status = checkpoint.documents[doc.id]?.status;
 				return status !== 'finished' && status !== 'skipped_unchanged';
 			});
-			const pages = unread.reduce((sum, doc) => sum + counted[doc.id]!.pages, 0);
+			// A scan's pages already paid for are not among those still to be read (LOR-2087).
+			const pages = unread.reduce(
+				(sum, doc) => sum + counted[doc.id]!.pages - (checkpoint.scans?.[doc.id]?.charged ?? 0),
+				0
+			);
 			const suffixes = leftOutSuffixes(leftOut);
 			return { v: 1, kind: 'waiting', documents: unread.length, pages, ...suffixes };
 		};
@@ -2156,8 +2258,10 @@ interface HandleEventContext {
 	params: RunImportJobParams;
 	checkpoint: CheckpointShape;
 	buffers: Map<string, DocumentBuffer>;
-	/** Takes one document's price out of the job's hold, once per job and document. */
-	chargeDocument: (conn: Db, documentId: string) => Promise<void>;
+	/** How many pages of a document have been read, and where a scan stands (LOR-2087). */
+	tally: (documentId: string) => { pages: number; progress?: ScanProgress };
+	/** Takes one document's price out of the job's hold, once per job and part of a document. */
+	chargeDocument: (conn: Db, documentId: string, pages: number, paid: number) => Promise<void>;
 	/** Documents a model read on our account that are not charged yet. */
 	unbilled: Set<string>;
 	/** Documents whose price the job still holds for. */
@@ -2309,6 +2413,10 @@ async function handleEvent(event: JobEvent, ctx: HandleEventContext): Promise<vo
 	) {
 		ctx.unbilled.add(documentId);
 	}
+	// Read before any transaction: one rolled back and tried again starts from the same place.
+	const { pages, progress } = ctx.tally(documentId);
+	const paid = progress?.charged ?? 0;
+	const readsOn = (ctx.checkpoint.scans?.[documentId]?.looked.length ?? 0) > 0;
 	// The checkpoint and the charge of a document, written in the transaction that writes its
 	// proposals, so a run that dies leaves all of them or none and the next one reads the
 	// document once (LOR-1714). The checkpoint goes first: it refuses a job taken from this
@@ -2324,6 +2432,22 @@ async function handleEvent(event: JobEvent, ctx: HandleEventContext): Promise<vo
 		const modelMs = ctx.modelMsByDocument.get(documentId);
 		const listed = checked && leftDocument(checked, left);
 		if (checked) ctx.leftOfRun.set(documentId, { checked, left });
+		// LOR-1972: a document a model read is charged whatever it proposed, unless reading it
+		// failed or ran out of the job's time. Nothing is charged for one read wholly on the GM's
+		// own key (LOR-1695).
+		const onOwnKey = ctx.ownKeyDocuments.has(documentId) && !ctx.platformDocuments.has(documentId);
+		const ourFailure = status === 'failed' || (status === 'cancelled' && ctx.timedOut());
+		const charges = (proposals > 0 || ctx.unbilled.has(documentId)) && !onOwnKey && !ourFailure;
+		if (progress && wasRead && ctx.params.reading !== 'rules') {
+			ctx.checkpoint.scans = {
+				...ctx.checkpoint.scans,
+				[documentId]: {
+					looked: progress.looked,
+					// Pages read on the GM's own key are not charged by a later run either.
+					charged: charges || onOwnKey ? Math.max(paid, pages) : paid
+				}
+			};
+		}
 		ctx.checkpoint.documents[documentId] = {
 			status,
 			...(listed ? { left: listed } : {}),
@@ -2349,14 +2473,7 @@ async function handleEvent(event: JobEvent, ctx: HandleEventContext): Promise<vo
 				? { leaseHolder: ctx.params.leaseHolder, onlyWhileRunning: true }
 				: {})
 		});
-		// LOR-1972: a document a model read is charged whatever it proposed, unless reading it
-		// failed or ran out of the job's time. Nothing is charged for one read wholly on the GM's
-		// own key (LOR-1695).
-		const onOwnKey = ctx.ownKeyDocuments.has(documentId) && !ctx.platformDocuments.has(documentId);
-		const ourFailure = status === 'failed' || (status === 'cancelled' && ctx.timedOut());
-		if ((proposals > 0 || ctx.unbilled.has(documentId)) && !onOwnKey && !ourFailure) {
-			await ctx.chargeDocument(db, documentId);
-		}
+		if (charges) await ctx.chargeDocument(db, documentId, pages, paid);
 	};
 	const buffer = ctx.buffers.get(documentId);
 	const wasRead = status === 'finished' || status === 'stopped_at_ceiling';
@@ -2372,6 +2489,7 @@ async function handleEvent(event: JobEvent, ctx: HandleEventContext): Promise<vo
 			ctx.contentHashByDocument.get(documentId) ?? '',
 			status,
 			ctx.unchangedSinceParsed.has(documentId),
+			readsOn,
 			pageEntries,
 			checked,
 			settle
@@ -3105,6 +3223,8 @@ async function materializeOnce(
 	/** A file a parser read before and that has not changed: what it says about an entry is
 	 * left alone. */
 	unchangedSinceParsed: boolean,
+	/** An earlier run of this job wrote what the first pages of this scan hold (LOR-2087). */
+	readsOn: boolean,
 	/** The entries made from this export's pages (LOR-2004). */
 	pageEntries: PageEntry[],
 	/** The document's passages, checked against what is written of it (LOR-2093). */
@@ -3582,19 +3702,28 @@ async function materializeOnce(
 					contentHash,
 					jobId: params.dbJobId,
 					// Two names folded by rule may be wrong, so the card says what this page said of it
-					// (LOR-2002); under one name it keeps what it hides.
-					...(decision.outcome === 'identity' &&
-					decision.via === 'same' &&
-					!isBareMention({
-						name: payload.name,
-						body: modelText,
-						sourceText: sourceTexts.get(payload.sourceRef.path),
-						documentNames
-					})
-						? { note: held.body }
-						: held.hiddenNote
-							? { note: held.hiddenNote }
-							: {}),
+					// (LOR-2002); under one name it keeps what it hides. A card an earlier run made of
+					// the first pages of a scan takes what the later ones say (LOR-2087).
+					...(readsOn &&
+					card?.importJobId === params.dbJobId &&
+					card.path === payload.sourceRef.path
+						? // A page with text was given to the earlier run too: what the model says of it
+							// again is on the card already, in other words. What later pages noted stays.
+							onTextPage(sourceTexts.get(payload.sourceRef.path) ?? '', payload.evidenceSpan.start)
+							? { readsOn: true }
+							: { note: held.body, readsOn: true }
+						: decision.outcome === 'identity' &&
+							  decision.via === 'same' &&
+							  !isBareMention({
+									name: payload.name,
+									body: modelText,
+									sourceText: sourceTexts.get(payload.sourceRef.path),
+									documentNames
+							  })
+							? { note: held.body }
+							: held.hiddenNote
+								? { note: held.hiddenNote }
+								: {}),
 					plot: plotPatch(held.gmOnly ? '' : held.body, payload.plot).plot,
 					...(held.shown === null
 						? {}
