@@ -559,17 +559,38 @@ describe('players wiki: leak test (#85)', () => {
 		const session = result.sessions.find((s) => s.id === sessionEntity.id);
 		if (!session) throw new Error('expected the met session in the diary');
 
+		// B1100: the session was never revealed itself, and only things learned in it were, so
+		// not a word of its note is on any players' page.
+		expect(session.body).toBe('');
+		expect(JSON.stringify(result)).not.toContain(SESSION_SAFE_PROSE);
+		const unrevealedPage = await loadEntity({
+			params: { universe: universeRow.slug, slug: sessionEntity.slug },
+			parent: async () => layoutData
+		} as Parameters<typeof loadEntity>[0]);
+		expect(JSON.stringify(unrevealedPage)).not.toContain(SESSION_SAFE_PROSE);
+
+		await revealEntityLive(db, {
+			universeId: universeRow.id,
+			entityId: sessionEntity.id,
+			sessionEntityId: sessionEntity.id
+		});
+		const after = (await loadIndex({ parent: async () => layoutData } as Parameters<
+			typeof loadIndex
+		>[0])) as PlayerDiaryData;
+		assertNoLeak(after);
+		const revealedSession = after.sessions.find((s) => s.id === sessionEntity.id)!;
+
 		// Positive control: the session's own safe prose really is there, so the fences'
 		// absence below is a real filter, not an empty response.
-		expect(session.body).toContain(SESSION_SAFE_PROSE);
+		expect(revealedSession.body).toContain(SESSION_SAFE_PROSE);
 		// Guardrail 6's own note for this round: a session's body is canon prose, so its
 		// `:::secret`/`:::gmnote` fences go through the same filter an entry's does -
 		// neither the seeded world's own payroll secret nor the session's GM note, and
 		// not the fence markers themselves.
-		expect(session.body).not.toContain(SEEDED_WORLD_SECRET);
-		expect(session.body).not.toContain(SESSION_GMNOTE_TEXT);
-		expect(session.body).not.toContain(':::secret');
-		expect(session.body).not.toContain(':::gmnote');
+		expect(revealedSession.body).not.toContain(SEEDED_WORLD_SECRET);
+		expect(revealedSession.body).not.toContain(SESSION_GMNOTE_TEXT);
+		expect(revealedSession.body).not.toContain(':::secret');
+		expect(revealedSession.body).not.toContain(':::gmnote');
 
 		// What the party learned: the revealed entity and its one safe fact are there...
 		const entityRefs = session.revelations.filter((r) => r.kind === 'entity');

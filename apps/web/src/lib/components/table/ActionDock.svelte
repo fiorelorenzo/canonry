@@ -121,6 +121,7 @@
 						<p>
 							{placePartial ? t.who.confirmRevealRest(placeName) : t.who.confirmReveal(placeName)}
 						</p>
+						<p class="mt-1">{t.who.diaryName}</p>
 						<PlotWarning sentences={placePlot} {locale} />
 						<div class="mt-2 flex flex-wrap gap-2">
 							<Button

@@ -63,7 +63,7 @@ export interface RevealOffer {
 }
 
 /** The entry's copy when players read its text: it has a page, or it is a session whose recap the
- * diary shows. */
+ * diary shows. A session the diary only names has none. */
 async function readCopy(db: Pick<Db, 'select'>, entityId: string) {
 	const [copy] = await db
 		.select()
@@ -73,10 +73,13 @@ async function readCopy(db: Pick<Db, 'select'>, entityId: string) {
 				eq(revealedEntry.entityId, entityId),
 				or(
 					entityRevealedExists(sql`"revealed_entry"."entity_id"`),
-					sql`exists (
-						select 1 from ${revelation} r
-						where r.confirmed_at is not null and r.session_entity_id = "revealed_entry"."entity_id"
-					)`
+					and(
+						ne(revealedEntry.body, ''),
+						sql`exists (
+							select 1 from ${revelation} r
+							where r.confirmed_at is not null and r.session_entity_id = "revealed_entry"."entity_id"
+						)`
+					)
 				)
 			)
 		);

@@ -29,7 +29,7 @@ import { relationType, relationTypeLabel } from '../schema/relation.js';
 import { revision } from '../schema/revision.js';
 import { entityKindRootKey } from './entity-kinds.js';
 import { keptToGm } from './link-marks.js';
-import { entityRevealedExists, isPubliclyVisible, publiclyVisible } from './visibility.js';
+import { entityRevealedExists, publiclyVisible } from './visibility.js';
 import { plotMarks } from './plot.js';
 
 type Tx = Pick<Db, 'select' | 'insert' | 'update' | 'delete'>;
@@ -372,23 +372,20 @@ export async function ensureEntryVersion(
 	if (version) await replaceCopy(tx, { ...version, told: null });
 }
 
-/** The first thing learned in a session puts it in the players' diary, with its name and recap as
- * they read then. No pictures: those are of the session's own page, which this does not reveal.
- * Of a session the GM keeps to themselves only the name is taken: players have read none of its
- * recap, so allowing it later must not hand them one. */
+/** The first thing learned in a session puts it in the players' diary, under its name as it reads
+ * then. Not a word of its recap, no alias and no picture: those take revealing the session entry
+ * itself (B1100). */
 export async function ensureSessionVersion(tx: Tx, sessionEntityId: string): Promise<void> {
 	await holdText(tx, [sessionEntityId]);
 	const version = (await currentEntryVersions(tx, [sessionEntityId])).get(sessionEntityId);
 	if (!version) return;
-	const [night] = await tx
-		.select({ visibility: entity.visibility })
-		.from(entity)
-		.where(eq(entity.id, sessionEntityId));
 	await tx
 		.insert(revealedEntry)
 		.values({
 			...version,
-			...(isPubliclyVisible(night!.visibility) ? {} : { body: '', aliases: [], links: [] }),
+			body: '',
+			aliases: [],
+			links: [],
 			imageIds: [],
 			coverAssetId: null
 		})
@@ -645,7 +642,7 @@ export interface RevealedDrift {
 	entityId: string;
 	slug: string;
 	name: string;
-	/** The entry has no page or diary recap for players: only claims about it were told. */
+	/** The entry has no page or diary copy for players: only claims about it were told. */
 	claimsOnly: boolean;
 	/** Only some of the entry's sentences were revealed: the rest are not yet revealed, which is
 	 * no older version, and revealing again never adds one of them. */
@@ -1033,12 +1030,17 @@ async function driftStates(
 			const { revealedAt: _revealedAt, secretsPending: _pending, told, ...version } = copy;
 			// Of an entry revealed in part, only the sentences players read are compared.
 			const theirs = told === null ? next : partOf(next, new Set(), copy.body);
+			// A diary-only session copy has no page, so no pictures. One that holds no text has
+			// none to be older: only revealing the session entry gives it some (B1101).
+			const diary =
+				copy.body === ''
+					? { ...theirs, body: '', aliases: copy.aliases, links: copy.links }
+					: theirs;
 			return [
 				state(
 					{ id: copy.entityId, slug, name: currentName },
 					version,
-					// A diary-only session copy has no page, so no pictures.
-					hasPage ? theirs : { ...theirs, imageIds: [], coverAssetId: null },
+					hasPage ? theirs : { ...diary, imageIds: [], coverAssetId: null },
 					told !== null
 				)
 			];

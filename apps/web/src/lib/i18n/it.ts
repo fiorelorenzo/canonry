@@ -744,6 +744,9 @@ export const it: Messages = {
 			'Spunta frasi, legami e fatti. Un titolo si spunta con la prima frase che spunti sotto, e puoi toglierlo. Quello che lasci fuori per loro non esiste.',
 		session: 'Sessione',
 		noSession: 'Nessuna sessione',
+		diaryName:
+			'Nel diario dei giocatori entra il nome della sessione, non il suo testo. Il testo ci va solo se riveli la voce della sessione.',
+		diaryText: 'Le frasi che riveli compaiono anche nel diario dei giocatori.',
 		sentences: 'Frasi',
 		noSentences: 'Questa voce non ha frasi da scegliere.',
 		heading: 'Titolo',
@@ -2331,6 +2334,7 @@ export const it: Messages = {
 			revealedInPart: 'I giocatori ne conoscono una parte',
 			confirmRevealRest: (name) =>
 				`I giocatori conoscono una parte di ${name}. Se riveli adesso ricevono tutto quello che hai lasciato fuori. Rivelare tutto?`,
+			diaryName: 'Nel diario entra il nome della sessione, non il suo testo.',
 			confirm: 'Rivela',
 			cancel: 'Annulla',
 			note: (name) => `Nota su ${name}`,
@@ -2464,7 +2468,8 @@ export const it: Messages = {
 			savedAsProposal: (via) => `Salvata come proposta (${via})`,
 			savedAsProposalScaffold: (via) =>
 				`Salvata come proposta (${via}, nessun modello: una scheda vuota da compilare)`,
-			markedRevealed: (name) => `Rivelazione registrata: ${name}`,
+			markedRevealed: (name) =>
+				`Rivelazione registrata: ${name}. Nel diario entra il nome della sessione, non il suo testo.`,
 			revealedOlder: (name) =>
 				`I giocatori conoscono già ${name}, ma leggono una versione precedente. Rivela quella nuova dalla sua pagina.`,
 			noteSaveFailed: 'Impossibile salvare la nota',

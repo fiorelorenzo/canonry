@@ -32,6 +32,7 @@ import { claim } from '../src/schema/claim.js';
 import { entity } from '../src/schema/entity.js';
 import { SHIPPED_ENTITY_KIND_ID } from '../src/schema/entity-kind.js';
 import { mediaAsset } from '../src/schema/media.js';
+import { revealedEntry } from '../src/schema/players.js';
 import { proposal } from '../src/schema/proposal.js';
 import { relationType } from '../src/schema/relation.js';
 import { revision } from '../src/schema/revision.js';
@@ -448,25 +449,56 @@ describe('what players keep reading after a reveal (LOR-1583)', () => {
 		expect(await publicMediaAssetById(db, u.id, shown.id)).toBeUndefined();
 	});
 
-	it('keeps a session recap and name as the diary first showed them', async () => {
+	it('names a session in the diary without a word of it until the session is revealed', async () => {
 		const w = await world();
 		const diary = async () => {
 			const [first] = await publicSessionDiary(db, w.u.id);
 			return [first!.name, first!.body];
 		};
-		expect(await diary()).toEqual(['Session 1', 'They met the captain.']);
+		expect(await diary()).toEqual(['Session 1', '']);
+		// Being in the diary does not make the session's own page something they have discovered.
+		expect((await publicEntityBySlug(db, w.u.id, w.session.slug))?.status).toBe('gap');
+		// Its text is no older version of nothing: only a reveal of the session gives it.
+		expect(await drift(w, w.session)).toBeUndefined();
+		await save(w.session, 'They caught the captain lying.');
+		expect(await drift(w, w.session)).toBeUndefined();
+		expect(await diary()).toEqual(['Session 1', '']);
+
+		await revealEntityLive(db, {
+			universeId: w.u.id,
+			sessionEntityId: w.session.id,
+			entityId: w.session.id
+		});
+		expect(await diary()).toEqual(['Session 1', 'They caught the captain lying.']);
+	});
+
+	it('brings the name of a session up to date without giving its text', async () => {
+		const w = await world();
 		await db.update(entity).set({ name: 'The Betrayal' }).where(eq(entity.id, w.session.id));
+
+		expect(await revealNew(w, w.session)).toBe('revealed');
+
+		const [first] = await publicSessionDiary(db, w.u.id);
+		expect([first!.name, first!.body]).toEqual(['The Betrayal', '']);
+	});
+
+	it('keeps the text players already read, and its wait for a reveal', async () => {
+		const w = await world();
+		// A diary copy taken before B1100, which held the recap.
+		await db
+			.update(revealedEntry)
+			.set({ body: 'They met the captain.' })
+			.where(eq(revealedEntry.entityId, w.session.id));
 		await save(w.session, 'They caught the captain lying.');
 		await revealEntityLive(db, {
 			universeId: w.u.id,
 			sessionEntityId: w.session.id,
 			entityId: w.cellar.id
 		});
-		expect(await diary()).toEqual(['Session 1', 'They met the captain.']);
-		// Being in the diary does not make the session's own page something they have discovered.
-		expect((await publicEntityBySlug(db, w.u.id, w.session.slug))?.status).toBe('gap');
-		expect(await revealNew(w, w.session)).toBe('revealed');
-		expect(await diary()).toEqual(['The Betrayal', 'They caught the captain lying.']);
+
+		const [first] = await publicSessionDiary(db, w.u.id);
+		expect(first!.body).toBe('They met the captain.');
+		expect((await drift(w, w.session))!.after.text).toBe('They caught the captain lying.');
 	});
 
 	it('keeps the revealed version through an accept and through its undo', async () => {

@@ -827,6 +827,10 @@ export interface Messages {
 		intro: string;
 		session: string;
 		noSession: string;
+		/** B1100: what a reveal in a session puts in the players’ diary. */
+		diaryName: string;
+		/** The same, when the entry being revealed is a session. */
+		diaryText: string;
 		sentences: string;
 		noSentences: string;
 		/** Says that a row of the list is a title of the entry, not a sentence of it. */
@@ -2293,6 +2297,8 @@ export interface Messages {
 			confirmReveal: (name: string) => string;
 			revealedInPart: string;
 			confirmRevealRest: (name: string) => string;
+			/** B1100: what a tap at the table puts in the players’ diary. */
+			diaryName: string;
 			confirm: string;
 			cancel: string;
 			note: (name: string) => string;

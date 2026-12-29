@@ -315,6 +315,12 @@
 					</Button>
 				</div>
 
+				{#if offer.sessions.some((session) => session.id === offer.entity.id)}
+					<p class="text-meta text-ink-2">{t.diaryText}</p>
+				{:else if sessionId}
+					<p class="text-meta text-ink-2">{t.diaryName}</p>
+				{/if}
+
 				{#if plot.length > 0}
 					<Notice tone="warn">{tp.reveal(plot.length)}</Notice>
 				{/if}

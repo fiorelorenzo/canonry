@@ -460,6 +460,12 @@ export async function seedFixture(
 	if (!sessionId || !gildedRatId || !ashenLedgerId || !memberRelationId) {
 		throw new Error('fixture players-wiki seed data does not resolve');
 	}
+	// The session entry too: its recap is in the diary only once it is revealed itself.
+	await revealEntityLive(db, {
+		universeId: world.id,
+		entityId: sessionId,
+		sessionEntityId: sessionId
+	});
 	await revealEntityLive(db, {
 		universeId: world.id,
 		entityId: aldricId,
