@@ -4,9 +4,16 @@ import { MockLanguageModelV4 } from 'ai/test';
 import type { LanguageModel } from 'ai';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { ResolvedModel } from '@canonry/ai';
+import { semanticDiff } from './diff.js';
 import type { RoutedModel } from './models.js';
-import { writePlanRationale } from './ranking.js';
-import { insertHomebrewUniverse, insertUser, systemPromptOf } from './test-helpers.js';
+import { writePlanRationale, type PlanCandidateInput } from './ranking.js';
+import { MAX_EXCERPT_CHARS, MAX_PLAN_CANDIDATES } from './grounds.js';
+import {
+	insertHomebrewUniverse,
+	insertUser,
+	systemPromptOf,
+	userPromptOf
+} from './test-helpers.js';
 import { openTestDb } from './test-db.js';
 
 function usage(inputTotal: number, outputTotal: number) {
@@ -21,19 +28,6 @@ function usage(inputTotal: number, outputTotal: number) {
 	};
 }
 
-function scriptedModel(object: unknown): LanguageModel {
-	return new MockLanguageModelV4({
-		provider: 'test',
-		modelId: 'test-cheap',
-		doGenerate: {
-			content: [{ type: 'text', text: JSON.stringify(object) }],
-			finishReason: { unified: 'stop', raw: undefined },
-			usage: usage(50, 20),
-			warnings: []
-		}
-	}) as unknown as LanguageModel;
-}
-
 const RESOLVED: ResolvedModel = {
 	purpose: 'cheap',
 	provider: 'test-provider',
@@ -43,6 +37,45 @@ const RESOLVED: ResolvedModel = {
 
 function routed(languageModel: LanguageModel): RoutedModel {
 	return { languageModel, resolved: RESOLVED };
+}
+
+function candidate(
+	entityId: string,
+	name: string,
+	rest: Partial<PlanCandidateInput> = {}
+): PlanCandidateInput {
+	return { entityId, name, aliases: [], body: '', ties: [], ...rest };
+}
+
+const ISELDE = candidate('iselde-wrenn', 'Iselde Wrenn', {
+	body: 'Harbour magistrate. She appointed Aldric Vane.'
+});
+const LEDGER = candidate('the-ashen-ledger', 'The Ashen Ledger', {
+	body: 'A merchant bank.',
+	ties: ['The Ashen Ledger employs Aldric Vane']
+});
+
+const pick = (entityId: string, because: string, rationale: string) => ({
+	entityId,
+	because,
+	rationale
+});
+
+/** A planner that answers `object`, and keeps the prompt it was asked with. */
+function planner(object: unknown, prompts: string[] = []): LanguageModel {
+	return new MockLanguageModelV4({
+		provider: 'test',
+		modelId: 'test-cheap',
+		doGenerate: async (options) => {
+			prompts.push(userPromptOf(options));
+			return {
+				content: [{ type: 'text', text: JSON.stringify(object) }],
+				finishReason: { unified: 'stop', raw: undefined },
+				usage: usage(50, 20),
+				warnings: []
+			};
+		}
+	}) as unknown as LanguageModel;
 }
 
 describe('writePlanRationale', () => {
@@ -56,49 +89,47 @@ describe('writePlanRationale', () => {
 		await closeDb(db);
 	});
 
-	it('returns an empty plan and charges nothing when there are no candidates', async () => {
+	async function plan(
+		model: LanguageModel,
+		candidates: PlanCandidateInput[],
+		diff = semanticDiff('', 'Iselde Wrenn is reviewing his appointment.'),
+		locale: 'en' | 'it' = 'en'
+	) {
 		const owner = await insertUser(db);
 		const universe = await insertHomebrewUniverse(db, { ownerUserId: owner.id });
-
 		const result = await writePlanRationale({
 			db,
 			userId: owner.id,
 			universeId: universe.id,
 			editedEntityName: 'Aldric Vane',
-			diff: [],
-			candidates: [],
-			model: routed(scriptedModel({})),
-			locale: 'en'
+			diff,
+			candidates,
+			model: routed(model),
+			locale
 		});
+		const calls = await db.select().from(modelCall).where(eq(modelCall.userId, owner.id));
+		return { result, calls };
+	}
+
+	it('returns an empty plan and charges nothing when there are no candidates', async () => {
+		const { result, calls } = await plan(planner({}), []);
 
 		expect(result.candidates).toEqual([]);
 		expect(result.credits).toBe(0);
+		expect(calls).toEqual([]);
 	});
 
-	it('writes a rationale per candidate and charges propagate.plan through withQuota', async () => {
-		const owner = await insertUser(db);
-		const universe = await insertHomebrewUniverse(db, { ownerUserId: owner.id });
-		const model = scriptedModel({
-			summary: 'This touches 2 entries.',
-			candidates: [
-				{ entityId: 'iselde-wrenn', rationale: 'She appointed him.' },
-				{ entityId: 'the-ashen-ledger', rationale: 'They employ him.' }
-			]
-		});
-
-		const result = await writePlanRationale({
-			db,
-			userId: owner.id,
-			universeId: universe.id,
-			editedEntityName: 'Aldric Vane',
-			diff: [{ kind: 'added', statement: 'Iselde is reviewing his appointment.' }],
-			candidates: [
-				{ entityId: 'iselde-wrenn', name: 'Iselde Wrenn' },
-				{ entityId: 'the-ashen-ledger', name: 'The Ashen Ledger' }
-			],
-			model: routed(model),
-			locale: 'en'
-		});
+	it('writes a rationale per picked entry and charges propagate.plan through withQuota', async () => {
+		const { result, calls } = await plan(
+			planner({
+				summary: 'This touches 2 entries.',
+				affected: [
+					pick('the-ashen-ledger', 'c1', 'They employ him.'),
+					pick('iselde-wrenn', '[s1]', 'She appointed him.')
+				]
+			}),
+			[ISELDE, LEDGER]
+		);
 
 		expect(result.summary).toBe('This touches 2 entries.');
 		expect(result.candidates).toEqual([
@@ -106,52 +137,98 @@ describe('writePlanRationale', () => {
 			{ entityId: 'the-ashen-ledger', rationale: 'They employ him.' }
 		]);
 		expect(result.credits).toBeGreaterThan(0);
-
-		const calls = await db
-			.select()
-			.from(modelCall)
-			.where(eq(modelCall.operation, 'propagate.plan'));
-		const matching = calls.filter((c) => c.userId === owner.id);
-		expect(matching).toHaveLength(1);
-		expect(matching[0]?.agent).toBe('propagate');
-		expect(matching[0]?.credits).toBeGreaterThan(0);
-		expect(matching[0]?.inputTokens).toBe(50);
-		expect(matching[0]?.outputTokens).toBe(20);
+		expect(calls).toHaveLength(1);
+		expect(calls[0]).toMatchObject({
+			operation: 'propagate.plan',
+			agent: 'propagate',
+			inputTokens: 50,
+			outputTokens: 20
+		});
 	});
 
-	it('drops a candidate the model omits and never invents one outside the shortlist', async () => {
-		const owner = await insertUser(db);
-		const universe = await insertHomebrewUniverse(db, { ownerUserId: owner.id });
-		// The model only writes a rationale for one of the two offered candidates - the
-		// schema's entityId enum would reject an invented id outright, so this only tests
-		// the "the model may narrow, never widen" half.
-		const model = scriptedModel({
-			summary: 'Only one entry really matters here.',
-			candidates: [{ entityId: 'iselde-wrenn', rationale: 'She appointed him.' }]
-		});
+	it('asks about no entry that is only named in a part of a sentence that did not change', async () => {
+		const prompts: string[] = [];
+		const cairnmouth = candidate('cairnmouth', 'Cairnmouth', { body: 'A fishing town.' });
+		const { result, calls } = await plan(
+			planner({ summary: 'x', affected: [] }, prompts),
+			[cairnmouth],
+			semanticDiff(
+				'He wears a violet cloak when he rides to Cairnmouth.',
+				'He wears a green cloak when he rides to Cairnmouth.'
+			)
+		);
 
-		const result = await writePlanRationale({
-			db,
-			userId: owner.id,
-			universeId: universe.id,
-			editedEntityName: 'Aldric Vane',
-			diff: [{ kind: 'added', statement: 'Iselde is reviewing his appointment.' }],
-			candidates: [
-				{ entityId: 'iselde-wrenn', name: 'Iselde Wrenn' },
-				{ entityId: 'the-ashen-ledger', name: 'The Ashen Ledger' }
-			],
-			model: routed(model),
-			locale: 'en'
-		});
+		expect(prompts).toEqual([]);
+		expect(calls).toEqual([]);
+		expect(result.summary).toBe('Aldric Vane changed; nothing else looks affected.');
+	});
 
-		expect(result.candidates).toEqual([
-			{ entityId: 'iselde-wrenn', rationale: 'She appointed him.' }
-		]);
+	it('shows each entry what of its own text speaks of the edit, and what is different', async () => {
+		const prompts: string[] = [];
+		const harbour = candidate('harbour', 'The Harbour', {
+			body: 'Ships dock here. The watch captain, Vane, collects the toll.'
+		});
+		await plan(
+			planner({ summary: 'x', affected: [] }, prompts),
+			[harbour],
+			semanticDiff('Aldric Vane collects the toll.', 'Aldric Brask collects the toll.')
+		);
+
+		expect(prompts[0]).toContain('The watch captain, Vane, collects the toll.');
+		expect(prompts[0]).not.toContain('Ships dock here.');
+		expect(prompts[0]).toContain('«Vane» became «Brask»');
+	});
+
+	// LOR-1978: the model words what a pick rests on as it likes; insisting on an id dropped
+	// wanted entries and nothing else.
+	it('keeps every pick, however it says what the pick rests on', async () => {
+		const { result } = await plan(
+			planner({
+				summary: 'This touches 2 entries.',
+				affected: [
+					pick('the-ashen-ledger', 'tie', 'They employ him.'),
+					pick('iselde-wrenn', 's1, s2', 'She appointed him.')
+				]
+			}),
+			[ISELDE, LEDGER]
+		);
+
+		expect(result.candidates.map((c) => c.entityId)).toEqual(['iselde-wrenn', 'the-ashen-ledger']);
+		expect(result.summary).toBe('This touches 2 entries.');
+	});
+
+	it('cuts a sentence with no end to the words around the name it was picked for', async () => {
+		const prompts: string[] = [];
+		const annals = candidate('annals', 'The Annals', {
+			body: `${'year after year '.repeat(2000)}Aldric Vane held the gate ${'and on '.repeat(2000)}`
+		});
+		await plan(planner({ summary: 'x', affected: [] }, prompts), [annals]);
+
+		expect(prompts[0]).toContain('Aldric Vane held the gate');
+		expect(prompts[0]!.length).toBeLessThan(2 * MAX_EXCERPT_CHARS);
+	});
+
+	it('asks about the most tied entries only when too many are, and records the rest', async () => {
+		const prompts: string[] = [];
+		const named = Array.from({ length: MAX_PLAN_CANDIDATES + 4 }, (_, at) =>
+			candidate(`e${at}`, `Entry ${at}`, { body: 'Aldric Vane was here.' })
+		);
+		// Listed last and tied by a claim as well: kept over the earlier ones.
+		const employer = { ...LEDGER, body: 'Aldric Vane works for it.' };
+		const { result } = await plan(
+			planner({ summary: 'This touches 1 entry.', affected: [pick('e0', 's1', 'x')] }, prompts),
+			[...named, employer]
+		);
+
+		expect(prompts[0]!.match(/^- /gm)).toHaveLength(MAX_PLAN_CANDIDATES);
+		expect(prompts[0]).toContain('- the-ashen-ledger:');
+		expect(prompts[0]).not.toContain(`- e${MAX_PLAN_CANDIDATES}:`);
+		expect(result.summary).toBe(
+			'This touches 1 entry. Entries that may be concerned and were not read: 5.'
+		);
 	});
 
 	it('SPEC.md §17 rule two (issue #123): the prompt states the locale explicitly, and an Italian locale produces an Italian rationale from an English edit', async () => {
-		const owner = await insertUser(db);
-		const universe = await insertHomebrewUniverse(db, { ownerUserId: owner.id });
 		let capturedSystem = '';
 		const model = new MockLanguageModelV4({
 			provider: 'test',
@@ -160,7 +237,7 @@ describe('writePlanRationale', () => {
 				capturedSystem = systemPromptOf(options);
 				const object = {
 					summary: 'Questo cambiamento tocca una voce.',
-					candidates: [{ entityId: 'iselde-wrenn', rationale: 'Perché lei stessa lo ha nominato.' }]
+					affected: [pick('iselde-wrenn', 'c1', 'Perché lei stessa lo ha nominato.')]
 				};
 				return {
 					content: [{ type: 'text', text: JSON.stringify(object) }],
@@ -171,16 +248,7 @@ describe('writePlanRationale', () => {
 			}
 		}) as unknown as LanguageModel;
 
-		const result = await writePlanRationale({
-			db,
-			userId: owner.id,
-			universeId: universe.id,
-			editedEntityName: 'Aldric Vane',
-			diff: [{ kind: 'added', statement: 'Iselde is reviewing his appointment.' }],
-			candidates: [{ entityId: 'iselde-wrenn', name: 'Iselde Wrenn' }],
-			model: routed(model),
-			locale: 'it'
-		});
+		const { result } = await plan(model, [ISELDE], undefined, 'it');
 
 		expect(capturedSystem).toContain('Italiano');
 		expect(capturedSystem).toContain('locale "it"');
@@ -194,19 +262,7 @@ describe('writePlanRationale', () => {
 	});
 
 	it('the empty-shortlist fallback is locale-templated too - no model call, still Italian', async () => {
-		const owner = await insertUser(db);
-		const universe = await insertHomebrewUniverse(db, { ownerUserId: owner.id });
-
-		const result = await writePlanRationale({
-			db,
-			userId: owner.id,
-			universeId: universe.id,
-			editedEntityName: 'Aldric Vane',
-			diff: [],
-			candidates: [],
-			model: routed(scriptedModel({})),
-			locale: 'it'
-		});
+		const { result } = await plan(planner({}), [], [], 'it');
 
 		expect(result.summary).toBe("Aldric Vane è cambiato; nient'altro sembra interessato.");
 		expect(result.credits).toBe(0);

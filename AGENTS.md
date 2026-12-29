@@ -171,9 +171,10 @@ the `full` tier, so `edit` then drafts every planned entry instead of `standard`
 those numbers do not compare with a baseline. Most of what a notebook `edit` run costs is the
 two critics judging drafts (1.26 of 1.65 USD on 27 December), which the plan's numbers do not
 need: to work on the plan, replay `writePlanRationale` over the candidate graphs of a
-`--keep-db` run, at a few cents for every edit of both worlds. And keep half of the notebook's
-edits unread: a plan prompt tuned on one half took its recall from 0.51 to 0.56 there and from
-0.74 to 0.56 on the other (LOR-1978, B916). `pnpm bench run`,
+`--keep-db` run, at a few cents for every edit of both worlds. And keep edits nobody has read for
+the end: a plan prompt tuned on half the notebook's edits took its recall from 0.51 to 0.56 there
+and from 0.74 to 0.56 on the other half, so it was shipped only once edits written afterwards
+agreed (LOR-1978, B1089). `pnpm bench run`,
 `compare` and `accept` measure quality, cost and latency against a committed baseline, on demand
 and never in CI (`docs/bench.md`).
 A bench run spends on the key production uses, so the credit balance's movement can include

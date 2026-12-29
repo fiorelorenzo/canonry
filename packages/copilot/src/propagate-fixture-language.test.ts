@@ -84,7 +84,11 @@ function dynamicRankingModel(): LanguageModel {
 			const ids = Array.from(new Set(Array.from(promptText.matchAll(UUID_RE)).map((m) => m[0])));
 			const object = {
 				summary: `This change touches ${ids.length} entries.`,
-				candidates: ids.map((id) => ({ entityId: id, rationale: 'Because it is nearby.' }))
+				affected: ids.map((id) => ({
+					entityId: id,
+					because: 'c1',
+					rationale: 'Because it is nearby.'
+				}))
 			};
 			return {
 				content: [{ type: 'text', text: JSON.stringify(object) }],
@@ -121,7 +125,8 @@ describe('propagation against the real bilingual fixture (issue #128, SPEC.md §
 
 		// Only relation each fixture entity actually carries in packages/db/src/seed-fixture.ts:
 		// both are "located in" valdoria, never each other. smugglers-ledger is therefore a
-		// genuine 2-hop graph neighbour of la-casa-dei-mercanti, not a fabricated direct link.
+		// genuine 2-hop graph neighbour of la-casa-dei-mercanti, not a fabricated direct link. The
+		// edit names it, which is what puts an entry that far away in front of the planner.
 		const rt = await insertRelationType(db, universe.id, {
 			label: 'located in',
 			inverseLabel: 'hosts'
@@ -160,7 +165,7 @@ describe('propagation against the real bilingual fixture (issue #128, SPEC.md §
 
 		const newBody =
 			LA_CASA_BODY +
-			"\n\nDa quest'inverno, la Casa ha iniziato a comprare i debiti che nessun altro riesce più a riscuotere.";
+			"\n\nDa quest'inverno, la Casa ha iniziato a comprare i debiti che nessun altro riesce più a riscuotere, e li segna in The Smugglers' Ledger.";
 
 		const plan = await planPropagation({
 			db,

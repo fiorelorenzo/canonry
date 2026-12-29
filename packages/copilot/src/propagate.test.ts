@@ -57,7 +57,11 @@ function dynamicRankingModel(): LanguageModel {
 			const ids = Array.from(new Set(Array.from(promptText.matchAll(UUID_RE)).map((m) => m[0])));
 			const object = {
 				summary: `This change touches ${ids.length} entries.`,
-				candidates: ids.map((id) => ({ entityId: id, rationale: 'Because it is affected.' }))
+				affected: ids.map((id) => ({
+					entityId: id,
+					because: 'c1',
+					rationale: 'Because it is affected.'
+				}))
 			};
 			return {
 				content: [{ type: 'text', text: JSON.stringify(object) }],
@@ -574,7 +578,11 @@ describe('propagation pipeline against the real database', () => {
 				const ids = Array.from(new Set(Array.from(promptText.matchAll(UUID_RE)).map((m) => m[0])));
 				const object = {
 					summary: 'Questo cambiamento tocca una voce.',
-					candidates: ids.map((id) => ({ entityId: id, rationale: 'Perché lo impiegano ora.' }))
+					affected: ids.map((id) => ({
+						entityId: id,
+						because: 'c1',
+						rationale: 'Perché lo impiegano ora.'
+					}))
 				};
 				return {
 					content: [{ type: 'text', text: JSON.stringify(object) }],
