@@ -1868,14 +1868,14 @@ export const en: Messages = {
 			rulesOnly:
 				'Generation is switched off for this world, so a parser reads the files without a model. Each note or record becomes one proposal with its text as written, [[links]] included. Relations are proposed only where a Kanka file lists them between its own records. Note properties, embedded files and the links of web pages are not read. Obsidian comments become notes only you see.',
 			rules: {
-				heading: 'Pages that may be rules',
+				heading: 'Pages that may be rules or catalogues',
 				intro:
 					'A page kept as rules is stored as written, read by no model and not charged, and you find it under Rules, in the menu. Pictures are not kept, nor the link targets of HTML, Word and PDF files.',
-				sure: 'Mostly prices, dice or stat terms.',
+				sure: 'Mostly prices, dice or stat terms, or already kept as rules.',
 				maybe: (count) =>
 					count === 1
-						? '1 page may be rules: it has many prices, dice or stat terms among other text. Unless you choose otherwise, it is treated like any other page.'
-						: `${count} pages may be rules: they have many prices, dice or stat terms among other text. Unless you choose otherwise, they are treated like any other page.`,
+						? '1 page may be rules or a catalogue: it has many prices, dice or stat terms, or is a long list of small things. Unless you choose otherwise, it is treated like any other page, and a model can make an entry of every line of a list.'
+						: `${count} pages may be rules or catalogues: they have many prices, dice or stat terms, or are long lists of small things. Unless you choose otherwise, they are treated like any other page, and a model can make an entry of every line of a list.`,
 				choice: {
 					keep: 'Keep as rules',
 					read: 'Read as entries',

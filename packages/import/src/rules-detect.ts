@@ -12,7 +12,9 @@
  *
  * `maybe` is only listed, preselected to be read as any page is, so a wrong one costs nothing
  * unless the GM keeps it: many figures of the rules and few of the verbs that tell, whatever the
- * prose and however the page is laid out.
+ * prose and however the page is laid out. A catalogue is a maybe too (LOR-2108): a page that is
+ * nearly all lines of a name and what the thing is, with or without figures, which read as
+ * entries can give a card for every line.
  *
  * A session's log is neither, whatever it counts.
  *
@@ -68,6 +70,30 @@ const TELLING = 1.8;
 const MAYBE_FIGURES = 8;
 const MAYBE_LINES = 5;
 const MAYBE_DENSITY = 1.8;
+
+/** What a page has at least to be a catalogue: this many things named, on this share of its lines
+ * and of its characters. */
+const CATALOGUE_ITEMS = 20;
+const CATALOGUE_SHARE = 0.75;
+/** The most characters of a line that is one item, and words of its name; the least words of
+ * what it says of it. */
+const ITEM_CHARS = 800;
+const ITEM_NAME_WORDS = 8;
+/** The most words of a name that only a full stop parts from the rest, as a short sentence does. */
+const ITEM_STOP_WORDS = 5;
+const ITEM_TEXT_WORDS = 4;
+/** What parts a name from what is said of it: a colon or a dash, or else the first full stop. */
+const ITEM_BREAK = /:[*_]{0,3}\s|\s[-\u2013]\s|\s?\u2014\s?/;
+/** What a list item starts with, the glyphs a PDF or a Word file draws included. */
+const ITEM_BULLET = /^(?:[*+\u2022\u25CF\u25AA\u25E6-]|\d{1,3}[.)])\s+/;
+const ITEM_STOP = /\.[*_]{0,3}\s/;
+/** The verbs a list of people is made of and one of things is not, and how many a hundred words
+ * of a catalogue may hold. What a thing is and has is said of it, so those verbs do not count. */
+const PEOPLE =
+	/(?<![\p{L}])(?:vive|vivono|vuole|vogliono|lives?|wants?|we|our|us|noi|ho|abbiamo|siamo|eravamo|nostr[oaie]|\p{L}{2,}(?:ammo|emmo))(?![\p{L}])/giu;
+const PEOPLE_TOLD = 1;
+/** A line that goes on with the one before it, as the text of a PDF breaks them. */
+const GOES_ON = /^\p{Ll}/u;
 
 /** A table's separator row, given that the line is a row and holds a dash. */
 const SEPARATOR_ROW = /^[\s:|-]+$/;
@@ -139,6 +165,70 @@ function proseChars(line: string): number {
 	return chars;
 }
 
+/** The name a line gives when it is an item of a catalogue (`Name (code): what it is`, or a row
+ * that starts with one), or null. */
+function itemName(line: string): string | null {
+	if (line.length > ITEM_CHARS || line.startsWith('#')) return null;
+	let name: string;
+	let said: string;
+	let most = ITEM_NAME_WORDS;
+	if (line.startsWith('|')) {
+		const cells = line.split('|');
+		name = cells[1] ?? '';
+		said = cells.slice(2).join(' ');
+	} else {
+		const text = line.replace(ITEM_BULLET, '');
+		let found = ITEM_BREAK.exec(text);
+		if (!found) {
+			found = ITEM_STOP.exec(text);
+			most = ITEM_STOP_WORDS;
+		}
+		if (!found) return null;
+		name = text.slice(0, found.index);
+		said = text.slice(found.index + found[0].length);
+	}
+	name = name.replace(/[*_`[\]]/g, '').trim();
+	// What is in brackets tells two things of one name apart, and is no part of its length.
+	const bare = name.replace(/\([^()]*\)?/g, ' ').trim();
+	// A line of running text that a PDF broke starts in lower case, and names nothing.
+	const starts = line.startsWith('|') || ITEM_BULLET.test(line) ? /^\p{L}/u : /^[\p{Lu}\p{Lo}]/u;
+	if (!starts.test(bare) || bare.split(/\s+/).length > most) return null;
+	return count(said, WORD) >= ITEM_TEXT_WORDS ? name.toLowerCase() : null;
+}
+
+/** Whether a page is nearly all things named one by one, each with what it is. Names are counted
+ * once, so what two people say to each other is not one. */
+function isCatalogue(lines: readonly Line[]): boolean {
+	const names = new Set<string>();
+	let itemChars = 0;
+	let chars = 0;
+	let entries = 0;
+	let words = 0;
+	let people = 0;
+	let inItem = false;
+	for (const { text } of lines) {
+		chars += text.length;
+		words += count(text, WORD);
+		people += count(text, PEOPLE);
+		const name = itemName(text);
+		if (name === null && inItem && GOES_ON.test(text)) {
+			itemChars += text.length;
+			continue;
+		}
+		entries += 1;
+		inItem = name !== null;
+		if (name === null) continue;
+		names.add(name);
+		itemChars += text.length;
+	}
+	return (
+		names.size >= CATALOGUE_ITEMS &&
+		names.size >= CATALOGUE_SHARE * entries &&
+		itemChars >= CATALOGUE_SHARE * chars &&
+		100 * people <= PEOPLE_TOLD * words
+	);
+}
+
 export type RulesTier = 'sure' | 'maybe';
 
 /** How surely a page's text is rules, or null when it is not. */
@@ -168,8 +258,8 @@ export function rulesTier(body: string): RulesTier | null {
 	if (words === 0) return null;
 	const share = mechanicChars / chars;
 	const per100 = (n: number) => (100 * n) / words;
-	if (per100(told) > TELLING) return null;
-	if (prose <= Math.min(PROSE_CHARS, PROSE_SHARE * chars)) {
+	const tells = per100(told) > TELLING;
+	if (!tells && prose <= Math.min(PROSE_CHARS, PROSE_SHARE * chars)) {
 		// Lists and tables of prices or dice.
 		if (share >= 0.55 && mechanicLines >= 5 && per100(hard) >= 2.5) return 'sure';
 		// Longer pages of stat terms, which have to hold even less telling.
@@ -178,8 +268,9 @@ export function rulesTier(body: string): RulesTier | null {
 		}
 	}
 	const many =
+		!tells &&
 		hard + stat >= MAYBE_FIGURES &&
 		mechanicLines >= MAYBE_LINES &&
 		per100(hard + stat) >= MAYBE_DENSITY;
-	return many ? 'maybe' : null;
+	return many || isCatalogue(lines) ? 'maybe' : null;
 }

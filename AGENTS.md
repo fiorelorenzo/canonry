@@ -89,7 +89,7 @@ search by meaning are the readers today. `apps/web`'s `rules-index.ts` sweeps th
 is behind on. On the table screen, which the players may see, a rules page is its name: a search
 quotes nothing of it and `table/rules/[id]` loads no text until the GM presses (LOR-2092). An import
 recognises them with `packages/import`'s `rules-detect.ts` (code, never a model; `sure` is
-preselected to be kept, `maybe` to be read as any page): a document with
+preselected to be kept, `maybe` to be read as any page, a catalogue of small things included): a document with
 `rules` or `unread` in `documentPages` is read by nobody, so anything that counts pages to read,
 quote or charge skips it.
 

@@ -1921,14 +1921,14 @@ export const it: Messages = {
 			rulesOnly:
 				'La generazione è spenta per questo mondo, quindi i file li legge un parser, senza modello. Ogni nota o scheda diventa una proposta con il testo com’è scritto, [[collegamenti]] compresi. Le relazioni sono proposte solo dove un file Kanka le elenca tra le sue schede. Le proprietà delle note, i file incorporati e i link delle pagine web non vengono letti. I commenti di Obsidian diventano note che vedi solo tu.',
 			rules: {
-				heading: 'Pagine che potrebbero essere regole',
+				heading: 'Pagine che potrebbero essere regole o cataloghi',
 				intro:
 					'Una pagina tenuta come regole resta com’è scritta, non la legge nessun modello e non si paga, e la trovi in Regole, nel menu. Non vengono tenute le immagini, né gli indirizzi dei link di file HTML, Word e PDF.',
-				sure: 'Quasi solo prezzi, dadi o statistiche.',
+				sure: 'Quasi solo prezzi, dadi o statistiche, oppure già tenute come regole.',
 				maybe: (count) =>
 					count === 1
-						? '1 pagina potrebbe essere di regole: ha molti prezzi, dadi o statistiche in mezzo ad altro testo. Se non scegli diversamente, viene trattata come le altre.'
-						: `${count} pagine potrebbero essere di regole: hanno molti prezzi, dadi o statistiche in mezzo ad altro testo. Se non scegli diversamente, vengono trattate come le altre.`,
+						? '1 pagina potrebbe essere di regole o un catalogo: ha molti prezzi, dadi o statistiche, oppure è un lungo elenco di piccole cose. Se non scegli diversamente, viene trattata come le altre, e da un elenco un modello può fare una voce per ogni riga.'
+						: `${count} pagine potrebbero essere di regole o cataloghi: hanno molti prezzi, dadi o statistiche, oppure sono lunghi elenchi di piccole cose. Se non scegli diversamente, vengono trattate come le altre, e da un elenco un modello può fare una voce per ogni riga.`,
 				choice: {
 					keep: 'Tieni come regole',
 					read: 'Leggi come voci',

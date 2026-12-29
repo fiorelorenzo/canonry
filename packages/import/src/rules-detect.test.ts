@@ -4,6 +4,10 @@ import { rulesTier } from './rules-detect.js';
 
 const lines = (...all: string[]) => all.join('\n');
 
+const THINGS = ['Cup', 'Bell', 'Comb', 'Lamp', 'Quill', 'Ring', 'Cloak'].flatMap((thing) =>
+	['Tide', 'Ember', 'Thorn'].map((of) => `${of} ${thing}`)
+);
+
 describe('rulesTier', () => {
 	it.each([
 		[
@@ -157,6 +161,70 @@ describe('rulesTier', () => {
 				'Climbing without a rope calls for a check at DC 15, or DC 10 with one.',
 				'Poison of the marsh deals 2d6 damage and allows a saving throw, DC 13.'
 			)
+		],
+		[
+			'a catalogue of small things, no figure in it',
+			lines(
+				'Small wonders of the salt market',
+				...THINGS.map((name) => `${name} (C): a trinket sailors buy to keep their hands warm.`)
+			)
+		],
+		[
+			'un catalogo a punti, con i nomi in grassetto',
+			lines(
+				...THINGS.map((name) => `- **${name}.** Oggetto comune, usato dai marinai della costa.`)
+			)
+		],
+		[
+			'a catalogue laid out as a table',
+			lines(
+				'| Thing | What it does |',
+				'| --- | --- |',
+				...THINGS.map((name) => `| ${name} | Glows when rain comes near the coast |`)
+			)
+		],
+		[
+			'a catalogue that says what each thing is and has',
+			lines(
+				...THINGS.map((name) => `${name} (C): a trinket that is always warm and has a silver rim.`)
+			)
+		],
+		[
+			'un catalogo che dice che cosa ogni oggetto è',
+			lines(
+				...THINGS.map((name) => `${name}: un oggetto che è sempre tiepido e ha il bordo dorato.`)
+			)
+		],
+		[
+			'a catalogue whose lines a PDF broke in two',
+			lines(
+				...THINGS.flatMap((name) => [
+					`${name} (C): a trinket sailors buy at the harbour market when the`,
+					'spring tide turns and the boats come home for the season.'
+				])
+			)
+		],
+		[
+			'a catalogue whose bold names lost their bold',
+			lines(...THINGS.map((name) => `${name}. A trinket sailors buy at the market for luck.`))
+		],
+		[
+			'a catalogue in bullets that starts its names in lower case',
+			lines(
+				...THINGS.map((name) => `- ${name.toLowerCase()}: a trinket sailors buy at the market.`)
+			)
+		],
+		[
+			'a catalogue whose bullets are glyphs, as a PDF draws them',
+			lines(...THINGS.map((name) => `\u2022 ${name}: a trinket sailors buy at the market.`))
+		],
+		[
+			'a catalogue parted by dashes with no space',
+			lines(...THINGS.map((name) => `${name}\u2014a trinket sailors buy at the market.`))
+		],
+		[
+			'a catalogue of one thing in many kinds, told apart in brackets',
+			lines(...THINGS.map((kind) => `Charm (${kind}): a trinket sailors buy at the market.`))
 		]
 	])('lists as a maybe %s', (_, body) => {
 		expect(rulesTier(body)).toBe('maybe');
@@ -242,6 +310,53 @@ describe('rulesTier', () => {
 			)
 		],
 		['three prices, too little to tell', lines('- Ale 2 cp', '- Bread 1 cp', '- Room 5 sp')],
+		[
+			'a short list of things, one line each',
+			lines(...THINGS.slice(0, 19).map((name) => `${name}: a trinket sailors buy at the market.`))
+		],
+		[
+			'what two people say to each other, however long',
+			lines(
+				...THINGS.flatMap((thing) => [
+					`Mira: take the ${thing} down to the ferry before dark.`,
+					`Berto: the ${thing} stays here until somebody pays.`
+				])
+			)
+		],
+		[
+			'a story in short sentences, its lines broken by a PDF',
+			lines(
+				'Nobody at the ford would say who had taken the',
+				...THINGS.map(
+					(name) => `${name.toLowerCase()}. The men waited by the ferry, then asked for the`
+				)
+			)
+		],
+		[
+			'paragraphs that each open with a sentence of eight words',
+			lines(
+				...THINGS.map((name) => `The keeper sold the ${name} at dawn. Rain came from the hills.`)
+			)
+		],
+		[
+			'a catalogue between many short lines that name nothing',
+			lines(...THINGS.flatMap((name) => [`${name}: a trinket sailors buy at the market.`, 'Sold']))
+		],
+		[
+			'a catalogue under the long story of its market',
+			lines(
+				...THINGS.map((name) => `${name}: a trinket sailors buy at the market.`),
+				'Nobody in Ferrow remembers who first carved these things, or for whom they did. '.repeat(
+					20
+				)
+			)
+		],
+		[
+			'a list of people told by what they want',
+			lines(
+				...THINGS.map((name) => `${name}: a ferrier of the lower ford, wants a boat of her own.`)
+			)
+		],
 		['a page with no text', '']
 	])('leaves %s', (_, body) => {
 		expect(rulesTier(body)).toBeNull();
