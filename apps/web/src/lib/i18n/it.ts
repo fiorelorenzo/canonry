@@ -2501,6 +2501,7 @@ export const it: Messages = {
 			loopType: { continuous: 'continuo', oneshot: 'una volta', interval: 'a tratti' },
 			layerSummary: (count) => `${count} ${count === 1 ? 'suono' : 'suoni'}`,
 			play: 'Riproduci',
+			stop: 'Ferma',
 			starting: 'Avvio…',
 			audioPausedByBrowser:
 				"L'audio è in pausa per via del browser finché non interagisci con la pagina.",

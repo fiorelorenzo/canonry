@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
 	AmbientEngine,
 	type PackSpec,
@@ -412,5 +412,34 @@ describe('AmbientEngine.stopWithFade', () => {
 	it('is a no-op when nothing is playing', async () => {
 		const { engine } = buildEngine();
 		await expect(engine.stopWithFade(2)).resolves.toBeUndefined();
+	});
+});
+
+describe("the page's own fetch", () => {
+	it('is called the way a browser accepts it, on no object', async () => {
+		// A browser refuses `engine.fetchFn(url)` with "Illegal invocation"; Node does not.
+		const ctx = new FakeAudioContext();
+		vi.stubGlobal('fetch', function (this: unknown) {
+			if (this !== undefined && this !== globalThis) throw new TypeError('Illegal invocation');
+			return fakeFetch();
+		});
+		try {
+			const engine = new AmbientEngine({ createContext: () => ctx as unknown as AudioContext });
+			const voice = await engine.loadPack(packWith([CONTINUOUS_LAYER]));
+			expect(voice.loadErrors).toEqual([]);
+			expect(voice.layers).toHaveLength(1);
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+});
+
+describe('AmbientEngine.stopAll', () => {
+	it('starts nothing for a pack that finishes loading after it', async () => {
+		const { ctx, engine } = buildEngine();
+		const loading = engine.playNewPack(packWith([CONTINUOUS_LAYER]));
+		engine.stopAll();
+		await loading;
+		expect(ctx.createdSources).toEqual([]);
 	});
 });

@@ -122,6 +122,7 @@ export class AmbientEngine {
 	private readonly fetchFn: typeof fetch;
 	private readonly rng: () => number;
 	private masterVolumeValue = 1;
+	private ended = false;
 
 	constructor(options: AmbientEngineOptions = {}) {
 		this.createContext = options.createContext ?? (() => new AudioContext());
@@ -129,7 +130,8 @@ export class AmbientEngine {
 			options.setTimeoutFn ??
 			((callback, delayMs) => setTimeout(callback, delayMs) as unknown as TimerHandle);
 		this.clearTimeoutFn = options.clearTimeoutFn ?? ((handle) => clearTimeout(handle));
-		this.fetchFn = options.fetchFn ?? fetch;
+		// Not `fetch` itself: called as `this.fetchFn(url)` a browser refuses it ("Illegal invocation").
+		this.fetchFn = options.fetchFn ?? ((input, init) => fetch(input, init));
 		this.rng = options.rng ?? Math.random;
 	}
 
@@ -232,6 +234,7 @@ export class AmbientEngine {
 	 * firing. Nothing here restarts a source on its `ended` event - that is the
 	 * loop-gap defect this issue exists to avoid. */
 	playPack(voice: PackVoice): void {
+		if (this.ended) return this.disposeVoice(voice);
 		const ctx = this.ensureContext();
 		for (const layer of voice.layers) {
 			if (layer.spec.loopType === 'continuous') {
@@ -383,7 +386,10 @@ export class AmbientEngine {
 		voice.packGain.disconnect();
 	}
 
+	/** For good: a pack still loading when the panel goes away must not start afterwards,
+	 * with nothing left on screen to stop it. */
 	stopAll(): void {
+		this.ended = true;
 		if (this.active) this.disposeVoice(this.active);
 		this.active = null;
 		for (const voice of this.fadingOut) this.disposeVoice(voice);
