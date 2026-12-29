@@ -2458,6 +2458,7 @@ export interface Messages {
 			loopType: Record<'continuous' | 'oneshot' | 'interval', string>;
 			layerSummary: (count: number) => string;
 			play: string;
+			stop: string;
 			starting: string;
 			audioPausedByBrowser: string;
 			enableAudio: string;

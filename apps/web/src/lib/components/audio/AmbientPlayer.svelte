@@ -67,6 +67,7 @@
 	const t = $derived(messages(locale).table.ambientPlayer);
 
 	const DEFAULT_CROSSFADE_SECONDS = 4;
+	const STOP_FADE_SECONDS = 0.5;
 	const DIAGNOSTICS_REFRESH_MS = 500;
 
 	let engine: AmbientEngine | null = null;
@@ -194,6 +195,17 @@
 		} finally {
 			loading = false;
 		}
+	}
+
+	/** Back to the Play button: declaring another place starts nothing until it is pressed. */
+	function stop(): void {
+		engine?.stopWithFade(STOP_FADE_SECONDS);
+		started = false;
+		activeVoice = null;
+		currentPack = null;
+		activeLayers = [];
+		loadErrors = [];
+		showDiagnostics = false;
 	}
 
 	async function crossfadeToPack(id: string): Promise<void> {
@@ -347,6 +359,17 @@
 				{t.layersFailedToLoad(loadErrors.length)}
 			</p>
 		{/if}
+
+		<Button
+			type="button"
+			variant="secondary"
+			class="mt-2 h-11"
+			disabled={loading}
+			onclick={stop}
+			data-testid="ambient-stop"
+		>
+			{t.stop}
+		</Button>
 
 		<!-- #147: the mixer below - mute toggle, master/crossfade/layer sliders - stays
 			native. It is the ambient player's transport, not a form: the range inputs

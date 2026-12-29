@@ -2435,6 +2435,7 @@ export const en: Messages = {
 			loopType: { continuous: 'loop', oneshot: 'once', interval: 'at times' },
 			layerSummary: (count) => `${count} ${count === 1 ? 'sound' : 'sounds'}`,
 			play: 'Play',
+			stop: 'Stop',
 			starting: 'Starting…',
 			audioPausedByBrowser: 'Audio is paused by the browser until you interact with the page.',
 			enableAudio: 'Enable audio',
