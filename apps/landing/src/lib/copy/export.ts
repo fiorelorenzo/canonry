@@ -14,12 +14,12 @@ const en = {
 		{ strong: 'A README', rest: ' with the name of the world and the date' }
 	],
 	excludes: [
-		'Relations and facts are not in the zip: only what is written in the entries',
+		'Relations and facts are not in the zip',
 		'What you have revealed to players is not in the zip',
 		'Images are not in the zip',
 		'The proposals you have not accepted stay out'
 	],
-	flat: 'It is flat: no folders split by type.',
+	flat: 'Entries sit together at the top, with no folders split by type. Rules pages, if you have any, are in rules/.',
 	lockInHeading: 'No lock-in',
 	lockIn: {
 		before:
@@ -45,12 +45,12 @@ const it: typeof en = {
 		{ strong: 'Un README', rest: ' con il nome del mondo e la data' }
 	],
 	excludes: [
-		'Relazioni e fatti non sono nello zip: c’è quello che è scritto nelle voci',
+		'Relazioni e fatti non sono nello zip',
 		'Quello che hai rivelato ai giocatori non è nello zip',
 		'Le immagini non sono nello zip',
 		'Le proposte che non hai accettato restano fuori'
 	],
-	flat: 'È piatto: nessuna cartella divisa per tipo.',
+	flat: 'Le voci stanno tutte insieme, senza cartelle divise per tipo. Le pagine di regole, se ne hai, sono in rules/.',
 	lockInHeading: 'Niente lock-in',
 	lockIn: {
 		before:

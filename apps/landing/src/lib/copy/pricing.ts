@@ -85,18 +85,25 @@ const en = {
 				how: 'The Loremaster drafts the entry, and you decide what goes in.'
 			},
 			{
-				what: 'What a change touches',
+				what: 'Saving an entry',
+				badge: 'up to 6 credits',
+				icon: 'coins',
+				tone: 'info',
+				how: 'One to find the entries the change affects, and one for each pair of sentences checked for a contradiction, five at most. The button tells you the ceiling before you save. With generation off it costs nothing.'
+			},
+			{
+				what: 'A drafted update',
 				badge: '1 credit',
 				icon: 'coins',
 				tone: 'info',
-				how: 'One to find the entries a change affects, then one for each update you ask to have drafted.'
+				how: 'One for each update you ask to have drafted.'
 			},
 			{
 				what: 'A portrait',
 				badge: '3 credits',
 				icon: 'coins',
 				tone: 'info',
-				how: 'One portrait of an entry.'
+				how: 'One portrait of an entry. Four alternatives to choose from cost 4.'
 			},
 			{
 				what: 'A scene image',
@@ -104,13 +111,6 @@ const en = {
 				icon: 'coins',
 				tone: 'info',
 				how: 'One large, wide picture for an entry.'
-			},
-			{
-				what: 'A layer of ambient sound',
-				badge: '12 credits',
-				icon: 'coins',
-				tone: 'info',
-				how: 'An ambience is made of layers, and each new one is paid for.'
 			}
 		]
 	} as PriceTable,
@@ -186,18 +186,25 @@ const it: typeof en = {
 				how: 'Il Loremaster scrive la bozza della voce e tu decidi cosa entra.'
 			},
 			{
-				what: 'Cosa tocca una modifica',
+				what: 'Salvare una voce',
+				badge: 'fino a 6 crediti',
+				icon: 'coins',
+				tone: 'info',
+				how: 'Uno per trovare le voci toccate dalla modifica, e uno per ogni coppia di frasi controllata in cerca di un contrasto, cinque al massimo. Il pulsante ti dice il tetto prima di salvare. A generazione spenta non costa niente.'
+			},
+			{
+				what: 'La bozza di un aggiornamento',
 				badge: '1 credito',
 				icon: 'coins',
 				tone: 'info',
-				how: 'Uno per trovare le voci toccate da una modifica, poi uno per ogni aggiornamento di cui chiedi la bozza.'
+				how: 'Uno per ogni aggiornamento di cui chiedi la bozza.'
 			},
 			{
 				what: 'Un ritratto',
 				badge: '3 crediti',
 				icon: 'coins',
 				tone: 'info',
-				how: 'Il ritratto di una voce.'
+				how: 'Il ritratto di una voce. Quattro alternative tra cui scegliere ne costano 4.'
 			},
 			{
 				what: 'Un’immagine di scena',
@@ -205,13 +212,6 @@ const it: typeof en = {
 				icon: 'coins',
 				tone: 'info',
 				how: 'Un’immagine grande e larga per una voce.'
-			},
-			{
-				what: 'Un livello di suono d’ambiente',
-				badge: '12 crediti',
-				icon: 'coins',
-				tone: 'info',
-				how: 'Un ambiente è fatto di livelli, e ogni livello nuovo si paga.'
 			}
 		]
 	},
