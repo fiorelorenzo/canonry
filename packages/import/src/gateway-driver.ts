@@ -530,6 +530,8 @@ interface RunDocumentParams {
 	images: ImageStore;
 	entityKinds?: readonly ImportEntityKind[];
 	predicates?: readonly ImportPredicate[];
+	/** `CreateImportToolsDeps.minted`, one per job. */
+	minted: Map<string, ImportPredicate>;
 	models: ModelSelector;
 	gateway: GatewayWrapper;
 	logger: LoopLogger;
@@ -759,7 +761,11 @@ async function* runDocument(params: RunDocumentParams): AsyncGenerator<JobEvent>
 			sources: params.sources,
 			images: params.images,
 			...(params.entityKinds !== undefined ? { entityKinds: params.entityKinds } : {}),
-			...(params.predicates !== undefined ? { predicates: params.predicates } : {})
+			// The world's before the job's own: a long list is cut at its end.
+			...(params.predicates !== undefined
+				? { predicates: [...params.predicates, ...params.minted.values()] }
+				: {}),
+			minted: params.minted
 		},
 		enabledTools
 	);
@@ -1329,6 +1335,7 @@ export class GatewayDriver implements ImportDriver {
 		async function* run(): AsyncGenerator<JobEvent> {
 			const budget = createBudgetTracker(job.budget.maxCredits);
 			const gate = new CallGate(parallel, waits);
+			const minted = new Map<string, ImportPredicate>();
 			const read = async function* (document: JobDocument): AsyncGenerator<JobEvent> {
 				// A reading of this document that failed, the model was told of and carried on past.
 				const { sources, failure } = watched(job.sources);
@@ -1341,6 +1348,7 @@ export class GatewayDriver implements ImportDriver {
 					images: job.images,
 					...(job.entityKinds !== undefined ? { entityKinds: job.entityKinds } : {}),
 					...(job.predicates !== undefined ? { predicates: job.predicates } : {}),
+					minted,
 					models,
 					gateway,
 					logger,

@@ -1,6 +1,6 @@
 ---
 id: obsidian
-version: 6
+version: 7
 name: Obsidian vault
 description: Imports a folder or zip of an Obsidian vault, treating every wikilink as a candidate relation.
 modelPurpose: import
@@ -31,7 +31,9 @@ is: an Italian note gets an Italian `summary`, an English note gets an English
 the one the note was written in, and never translate it.
 
 The `label` and `inverseLabel` of a `relation_propose` follow the same rule: they are
-words the GM reads, so write them in the document's language.
+words the GM reads. A tie that one of the labels `relation_propose` lists covers is written
+with that label, as listed; for any other tie, write your own words in the document's
+language, at most four.
 
 **Proper nouns are copied exactly as written, never translated.** A person's name, a
 place name, an inn's name: if the note calls it "The Gilded Rat", it stays "The Gilded

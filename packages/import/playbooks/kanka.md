@@ -1,6 +1,6 @@
 ---
 id: kanka
-version: 5
+version: 6
 name: Kanka campaign export
 description: Imports a Kanka campaign export, one entry at a time, with its relations.
 modelPurpose: import
@@ -23,7 +23,9 @@ Write every `summary` in the same language as the entry's own text, whatever tha
 is. Never translate it, and never switch because the line labels below are in English.
 
 The `label` and `inverseLabel` of a `relation_propose` follow the same rule: they are
-words the GM reads, so write them in the document's language.
+words the GM reads. A tie that one of the labels `relation_propose` lists covers is written
+with that label, as listed; for any other tie, write your own words in the document's
+language, at most four.
 
 **Proper nouns are copied exactly as written, never translated.** This applies to `name`,
 to every entry in `aliases`, and to any proper noun you mention inside `summary`.

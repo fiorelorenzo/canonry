@@ -41,6 +41,7 @@ import {
 	proposal as proposalTable,
 	proposalPlan,
 	claim,
+	relationType,
 	universe,
 	user
 } from '@canonry/db/schema';
@@ -56,6 +57,7 @@ import { InMemorySourceReader } from './sources.js';
 import { InMemoryImageStore } from './images.js';
 import { admitAndCreateImportJob, ImportJobRunner } from './job-runner.js';
 import { MATCH_THRESHOLDS, normalizeForMatching } from './matching.js';
+import { importRationaleOf } from '@canonry/copilot';
 import type { SimilarityFn } from './matching.js';
 import type { Embedder } from '@canonry/copilot';
 
@@ -241,8 +243,14 @@ describe('a first import of a page hierarchy: both ends of every relation are ne
 		return { userId, universeId: u.id };
 	}
 
-	async function runImport(scripts: Script[], playbookId: 'onenote' | 'obsidian' = 'onenote') {
+	async function runImport(
+		scripts: Script[],
+		playbookId: 'onenote' | 'obsidian' = 'onenote',
+		offered: string[] = [],
+		seed?: (universeId: string) => Promise<unknown>
+	) {
 		const { userId, universeId } = await fixture();
+		await seed?.(universeId);
 		const playbook = await loadBuiltinPlaybook(playbookId);
 		const documents = scripts.map((s) => ({ id: s.page.id, sourcePath: s.page.sourcePath }));
 		const admission = await admitAndCreateImportJob(db, {
@@ -265,7 +273,9 @@ describe('a first import of a page hierarchy: both ends of every relation are ne
 		const steps = stepsFor(scripts);
 		let step = 0;
 		const model = new MockLanguageModelV4({
-			doGenerate: async () => {
+			doGenerate: async (options) => {
+				const tie = options.tools?.find((one) => one.name === 'relation_propose');
+				offered.push(tie?.type === 'function' ? (tie.description ?? '') : '');
 				const next = steps[step++];
 				if (!next) throw new Error('the mock model ran out of scripted steps');
 				return next;
@@ -594,5 +604,110 @@ describe('a first import of a page hierarchy: both ends of every relation are ne
 		expect(unblockedProposalIds).toHaveLength(1);
 		await acceptProposal(db, { proposalId: unblockedProposalIds[0]! });
 		expect(await db.select().from(claim).where(eq(claim.universeId, universeId))).toHaveLength(1);
+	});
+
+	it('asks once for a tie named from either end, whatever its gender, and offers it on', async () => {
+		const offered: string[] = [];
+		const { proposals } = await runImport(
+			[
+				page('doc-1', [
+					{
+						fromLocalId: 'e1',
+						toLocalId: 'e2',
+						span,
+						label: 'guardiana di',
+						inverseLabel: 'ha come guardiana'
+					}
+				]),
+				page('doc-2', [
+					{
+						fromLocalId: 'e2',
+						toLocalId: 'e1',
+						span,
+						label: 'ha come guardiano',
+						inverseLabel: 'custodisce'
+					}
+				])
+			],
+			'onenote',
+			offered
+		);
+
+		const questions = proposals.filter((p) => p.kind === 'relation_type_new');
+		expect(questions).toHaveLength(1);
+		expect(importRationaleOf(questions[0]!.evidence, 'it')).toContain('"guardiana di"');
+		expect(importRationaleOf(questions[0]!.evidence, 'it')).toMatch(/proposto come nuovo/);
+		// The second document is offered what the first one named.
+		expect(offered[0]).not.toContain('guardiana di / ha come guardiana');
+		expect(offered.some((said) => said.includes('guardiana di / ha come guardiana'))).toBe(true);
+	});
+
+	it('quotes a link whole where the span the model gave cuts into it', async () => {
+		const text = 'Il molo sta sotto [[Il Faro Cieco|Faro Cieco]]. Lo guarda il porto.';
+		const at = (words: string) => text.indexOf(words);
+		const { proposals } = await runImport([
+			{
+				page: { ...HARBOUR.page, text },
+				entities: HARBOUR.entities.map((entity) => ({ ...entity, span: { start: 0, end: 20 } })),
+				links: [
+					{ fromLocalId: 'e1', toLocalId: 'e2', span: { start: at('Cieco]]'), end: text.length } }
+				]
+			}
+		]);
+
+		const link = proposals.find((p) => p.kind === 'relation')!;
+		expect(stringField(link.evidence, 'quote')).toBe(text.slice(at('[[')));
+	});
+
+	it('widens the type that already has the label, so that what waited on it can be accepted', async () => {
+		const { proposals, universeId } = await runImport([
+			page('doc-1', [{ fromLocalId: 'e1', toLocalId: 'e2', span }], 'character')
+		]);
+		const question = proposals.find((p) => p.kind === 'relation_type_new')!;
+		// The same words became a type, narrower, while this question waited.
+		await db.insert(relationType).values({
+			universeId,
+			label: stringField(question.patch, 'label')!,
+			inverseLabel: stringField(question.patch, 'inverseLabel')!,
+			cardinality: 'many_to_one',
+			allowedFrom: ['place'],
+			allowedTo: ['place']
+		});
+		for (const card of proposals.filter((p) => p.kind === 'create')) {
+			await acceptProposal(db, { proposalId: card.id });
+		}
+		const { unblockedProposalIds } = await acceptRelationTypeProposal(db, {
+			proposalId: question.id
+		});
+		await acceptProposal(db, { proposalId: unblockedProposalIds[0]! });
+		expect(await db.select().from(claim).where(eq(claim.universeId, universeId))).toHaveLength(1);
+	});
+
+	it('cuts the reading\u2019s own ties before the world\u2019s, where the list is full', async () => {
+		const offered: string[] = [];
+		const own = Array.from({ length: 40 }, (_, at) => `accepted tie ${at}`);
+		await runImport(
+			[
+				page('doc-1', [{ fromLocalId: 'e1', toLocalId: 'e2', span, label: 'guardiana di' }]),
+				page('doc-2', [])
+			],
+			'onenote',
+			offered,
+			(universeId) =>
+				db.insert(relationType).values(
+					own.map((label) => ({
+						universeId,
+						label,
+						inverseLabel: `${label} back`,
+						cardinality: 'many_to_many' as const,
+						allowedFrom: ['place'],
+						allowedTo: ['place']
+					}))
+				)
+		);
+
+		const last = offered.findLast((said) => said !== '')!;
+		expect(own.filter((label) => !last.includes(`- ${label} /`))).toEqual([]);
+		expect(last).not.toContain('guardiana di / contains');
 	});
 });

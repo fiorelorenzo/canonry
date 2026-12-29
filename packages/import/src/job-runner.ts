@@ -148,6 +148,7 @@ import {
 	refreshImportCard,
 	refreshImportUpdate,
 	proposeRelationTypeVocabulary,
+	pendingNewRelationTypes,
 	type ImportCard,
 	queuePositionFor,
 	recordEntitySourceRef,
@@ -180,7 +181,8 @@ import {
 	type Embedder,
 	type RelationTypeResolution,
 	importRationale,
-	type ImportReason
+	type ImportReason,
+	type VocabularyReason
 } from '@canonry/copilot';
 import {
 	plotUnits,
@@ -190,6 +192,9 @@ import {
 	splitSecretBlocks,
 	stripSecretsForPlayers,
 	withoutArticle,
+	shippedRelationKey,
+	tieKey,
+	wholeMentions,
 	type Locale
 } from '@canonry/lang';
 import {
@@ -203,6 +208,7 @@ import {
 	ownTextKeysEnabled
 } from '@canonry/ai';
 import { aliasLanguagesFromFrontmatter, tagAliasesFromSource } from './alias-tags.js';
+import type { ImportPredicate } from '@canonry/tools';
 import type { PlotRequest } from './plot.js';
 import { fileNames, gmNote, passagesText, sourcePrivacy, splitHidden } from './hidden.js';
 import {
@@ -1463,18 +1469,7 @@ export class ImportJobRunner {
 				if (switchedOff) params.driver.cancel(params.dbJobId);
 			},
 			entityKinds: await listEntityKindsForUniverse(db, params.universeId),
-			// The most used first, then by label: a long list of the world's own is cut.
-			predicates: (await listRelationTypesForUniverse(db, params.universeId))
-				.filter((type) => type.objectKind === 'entity')
-				.sort((a, b) => b.usageCount - a.usageCount)
-				.map((type) => ({
-					key: type.key,
-					label: type.label,
-					inverseLabel: type.inverseLabel,
-					from: type.allowedFrom,
-					to: type.allowedTo,
-					shipped: type.universeId === null
-				}))
+			predicates: await tiesToOffer(db, params.universeId)
 		};
 
 		let timedOut = false;
@@ -2746,6 +2741,39 @@ async function writeVocabularyProposals(
 	return made;
 }
 
+/** The ties a reading is offered: the world's, the most used first, then those asked about and
+ * not answered (LOR-2181): a long list of the world's own is cut at its end. */
+async function tiesToOffer(db: Db, universeId: string): Promise<ImportPredicate[]> {
+	const [types, asked] = await Promise.all([
+		listRelationTypesForUniverse(db, universeId),
+		pendingNewRelationTypes(db, universeId)
+	]);
+	return [
+		...types
+			.filter((type) => type.objectKind === 'entity')
+			.sort((a, b) => b.usageCount - a.usageCount)
+			.map((type) => ({
+				key: type.key,
+				label: type.label,
+				inverseLabel: type.inverseLabel,
+				from: type.allowedFrom,
+				to: type.allowedTo,
+				shipped: type.universeId === null
+			})),
+		// A wider copy of a shipped type is offered as that type is.
+		...asked
+			.filter((patch) => shippedRelationKey(patch.label) === null)
+			.map((patch) => ({
+				key: tieKey(patch.label),
+				label: patch.label,
+				inverseLabel: patch.inverseLabel,
+				from: patch.allowedFrom,
+				to: patch.allowedTo,
+				shipped: false
+			}))
+	];
+}
+
 /** Translates `@canonry/copilot`'s `RelationTypeResolution` into the plain shape
  * `@canonry/db`'s `proposeRelationTypeVocabulary` accepts - `packages/db` stays free of
  * a dependency on `@canonry/copilot` (see import.ts's own comment on that boundary), so
@@ -2756,15 +2784,22 @@ async function writeVocabularyProposals(
  * - `key` (decision L1, #195) is for comparing identity across contexts that have no
  * shared row to join against (evidence paths, the reject signal), which this is not. */
 function toVocabResolutionInput(
-	resolution: Exclude<RelationTypeResolution, { kind: 'existing' }>
+	resolution: Exclude<RelationTypeResolution, { kind: 'existing' }>,
+	locale: Locale
 ): RelationTypeVocabResolutionInput {
+	// The reason is a code, worded for whoever reads the card; `why` is the job's wording of it.
+	const said = (reason: VocabularyReason) => ({ reason, why: importRationale(reason, '', locale) });
+	const met = (type: { key: string; label: string; universeId: string | null }) => ({
+		key: type.universeId === null ? type.key : null,
+		type: type.label
+	});
 	switch (resolution.kind) {
 		case 'reuse-proposed':
 			return {
 				kind: 'relation_type_reuse',
 				existingTypeId: resolution.type.id,
 				proposedLabel: resolution.proposedLabel,
-				why: resolution.why
+				...said({ code: 'reuseTie', label: resolution.proposedLabel, ...met(resolution.type) })
 			};
 		case 'widen-proposed':
 			return {
@@ -2772,9 +2807,11 @@ function toVocabResolutionInput(
 				existingTypeId: resolution.type.id,
 				addFrom: resolution.addFrom ?? null,
 				addTo: resolution.addTo ?? null,
-				why: resolution.why
+				...said({ code: 'widenTie', ...met(resolution.type) })
 			};
-		case 'new-proposed':
+		case 'new-proposed': {
+			// Under a shipped type's words: that type, which does not admit these kinds yet.
+			const key = shippedRelationKey(resolution.label);
 			return {
 				kind: 'relation_type_new',
 				label: resolution.label,
@@ -2782,8 +2819,13 @@ function toVocabResolutionInput(
 				cardinality: resolution.cardinality,
 				fromType: resolution.from,
 				toType: resolution.to,
-				why: resolution.why
+				...said(
+					key === null
+						? { code: 'newTie', label: resolution.label }
+						: { code: 'widenTie', key, type: resolution.label }
+				)
 			};
+		}
 	}
 }
 
@@ -3029,7 +3071,9 @@ function inDocument(
 	if (text === undefined) return span;
 	const start = Math.max(0, span.start);
 	const end = Math.min(text.length, span.end);
-	return text.slice(start, end).trim() ? { start, end } : { start: 0, end: text.length };
+	return text.slice(start, end).trim()
+		? wholeMentions(text, start, end)
+		: { start: 0, end: text.length };
 }
 
 /** The slice `evidenceSpan` names, out of the same string `source_read` returned to the
@@ -4242,7 +4286,7 @@ async function materializeOnce(
 		// vocabulary patch is jsonb that outlives this function, so it cannot carry an index
 		// into an array that no longer exists. Queued here, written once the ids are real.
 		vocabularyWaiting.push({
-			resolution: toVocabResolutionInput(resolution),
+			resolution: toVocabResolutionInput(resolution, params.locale ?? 'en'),
 			from: fromEnd,
 			to: toEnd,
 			rationale,

@@ -170,5 +170,6 @@ export {
 	importRationaleOf,
 	leftOffNotice,
 	type ImportReason,
+	type VocabularyReason,
 	TYPED_NAME_RATIONALE
 } from './speech.js';

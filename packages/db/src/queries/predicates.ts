@@ -17,8 +17,8 @@
  * (the world may have moved between the two), and in the database (so no other writer gets past
  * it): `validatePredicate` is the one definition of the first two.
  */
-import { and, eq, sql } from 'drizzle-orm';
-import { normalizeRelationLabel } from '@canonry/lang';
+import { and, eq } from 'drizzle-orm';
+import { tieKey } from '@canonry/lang';
 import type { Db } from '../client.js';
 import type {
 	PredicateObjectKind,
@@ -167,7 +167,7 @@ export async function proposeGmRelationType(
 	);
 	if (violations.length > 0) throw new RelationTypeInvalidError(violations);
 
-	const dedupKey = normalizeRelationLabel(label);
+	const dedupKey = tieKey(label);
 	return db.transaction(async (tx) => {
 		const [taken] = await tx
 			.select({ id: relationType.id })
@@ -175,19 +175,20 @@ export async function proposeGmRelationType(
 			.where(and(eq(relationType.universeId, input.universeId), eq(relationType.label, label)))
 			.limit(1);
 		if (taken) throw new RelationTypeLabelConflictError(input.universeId, label);
-		const [waiting] = await tx
-			.select({ id: proposal.id })
+		const waiting = await tx
+			.select({ patch: proposal.patch })
 			.from(proposal)
 			.where(
 				and(
 					eq(proposal.universeId, input.universeId),
 					eq(proposal.kind, 'relation_type_new'),
-					eq(proposal.outcome, 'pending'),
-					sql`${proposal.patch} ->> 'dedupKey' = ${dedupKey}`
+					eq(proposal.outcome, 'pending')
 				)
-			)
-			.limit(1);
-		if (waiting) throw new RelationTypeProposalPendingError(label);
+			);
+		// By the words, as an import asks it, so one stored under an older key is found.
+		if (waiting.some((row) => tieKey((row.patch as { label: string }).label) === dedupKey)) {
+			throw new RelationTypeProposalPendingError(label);
+		}
 
 		const [plan] = await tx
 			.insert(proposalPlan)

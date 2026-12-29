@@ -16,7 +16,8 @@ import {
 	opposesRelationType,
 	RELATION_TYPE_CATALOGUE,
 	wordPredicates,
-	relationTypeMatchCandidates
+	relationTypeMatchCandidates,
+	tieKey
 } from './relation-catalogue.js';
 import { LOCALES } from './locale.js';
 
@@ -547,5 +548,27 @@ describe('wordPredicates', () => {
 
 	it('leaves a label of the GM’s own as written', () => {
 		expect(wordPredicates(flag('moored at'), 'it').claims[0]!.predicate.label).toBe('moored at');
+	});
+});
+
+describe('tieKey', () => {
+	it('reads one tie whatever the gender and the number of who stands in it', () => {
+		expect(tieKey('guardiano di')).toBe(tieKey('è guardiana di'));
+		expect(tieKey('ha come guardiana')).toBe(tieKey('ha come guardiani'));
+		expect(tieKey('nata a')).toBe(tieKey('nato a'));
+		expect(tieKey('fondate da')).toBe(tieKey('fondato dal'));
+	});
+
+	it('keeps apart two words that differ by their last vowel alone', () => {
+		expect(tieKey('porta di')).not.toBe(tieKey('porto di'));
+		expect(tieKey('colpa di')).not.toBe(tieKey('colpo di'));
+		expect(tieKey('nato a')).not.toBe(tieKey('nato da'));
+		// Opposite ways round: owned by and owner of, lordship of and lord of.
+		expect(tieKey('proprietà di')).not.toBe(tieKey('proprietario di'));
+		expect(tieKey('è proprietà di')).not.toBe(tieKey('proprietaria di'));
+		expect(tieKey('signoria di')).not.toBe(tieKey('signore di'));
+		expect(tieKey('unità a')).not.toBe(tieKey('unito a'));
+		expect(tieKey('amicizia di')).not.toBe(tieKey('amico di'));
+		expect(tieKey('custodia di')).not.toBe(tieKey('custode di'));
 	});
 });

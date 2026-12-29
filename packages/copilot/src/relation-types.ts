@@ -77,7 +77,8 @@ import {
 import {
 	normalizeRelationLabel,
 	opposesRelationType,
-	relationTypeMatchCandidates
+	relationTypeMatchCandidates,
+	tieKey
 } from '@canonry/lang';
 
 export type RelationTypeResolution = {
@@ -98,13 +99,12 @@ export type RelationTypeResolution = {
 	reversed: boolean;
 } & (
 	| { kind: 'existing'; type: RelationTypeRow }
-	| { kind: 'reuse-proposed'; type: RelationTypeRow; proposedLabel: string; why: string }
+	| { kind: 'reuse-proposed'; type: RelationTypeRow; proposedLabel: string }
 	| {
 			kind: 'widen-proposed';
 			type: RelationTypeRow;
 			addFrom?: EntityKindKey;
 			addTo?: EntityKindKey;
-			why: string;
 	  }
 	| {
 			kind: 'new-proposed';
@@ -113,7 +113,6 @@ export type RelationTypeResolution = {
 			cardinality: RelationCardinality;
 			from: EntityKindKey;
 			to: EntityKindKey;
-			why: string;
 	  }
 );
 
@@ -154,7 +153,7 @@ export interface ResolveRelationTypeInput {
 // Rung 1: normalised exact match.
 // ---------------------------------------------------------------------------
 
-/** Rung 1's identity function for a relation label lives in `@canonry/lang`, beside the
+/** Rung 1's identity function for a relation label lives in `@canonry/lang` (`tieKey`), beside the
  * catalogue it compares against (issue #669 moved it there): `packages/db`'s vocabulary dedupe
  * key has to answer the same "are these two labels the same question" that this rung answers,
  * and it cannot depend on this package. See that module's own doc for the three rules and for
@@ -170,21 +169,17 @@ export interface ResolveRelationTypeInput {
  * row (#197) - `relationTypeMatchCandidates` is the one place that expansion happens,
  * shared with the forward check below and with rung 2's embedding set. */
 function isInverseMatch(type: RelationTypeRow, label: string): boolean {
-	const normalizedLabel = normalizeRelationLabel(label);
+	const key = tieKey(label);
 	return relationTypeMatchCandidates(type).some(
-		(candidate) =>
-			candidate.direction === 'inverse' &&
-			normalizeRelationLabel(candidate.label) === normalizedLabel
+		(candidate) => candidate.direction === 'inverse' && tieKey(candidate.label) === key
 	);
 }
 
 /** `isInverseMatch`'s forward-direction counterpart. Rung 1a below is the only caller. */
 function isForwardMatch(type: RelationTypeRow, label: string): boolean {
-	const normalizedLabel = normalizeRelationLabel(label);
+	const key = tieKey(label);
 	return relationTypeMatchCandidates(type).some(
-		(candidate) =>
-			candidate.direction === 'forward' &&
-			normalizeRelationLabel(candidate.label) === normalizedLabel
+		(candidate) => candidate.direction === 'forward' && tieKey(candidate.label) === key
 	);
 }
 
@@ -231,6 +226,24 @@ function checkAdmission(
 		...(fromOk ? {} : { addFrom: fromType }),
 		...(toOk ? {} : { addTo: toType })
 	};
+}
+
+/** The type a shipped one that does not admit the pair stands aside for: the world's own of the
+ * same key, where it has one, as `acceptProposal` reads it (LOR-2181). A fork made to admit a
+ * pair goes by the shipped type's English words only, so a document that says it in another
+ * language meets the shipped row, and asking for the fork a second time made a question whose
+ * accept left it as narrow as before. */
+function standIn(
+	type: RelationTypeRow,
+	types: RelationTypeRow[],
+	fromType: EntityKindKey,
+	toType: EntityKindKey,
+	kinds: EntityKindIndex
+): RelationTypeRow {
+	if (type.universeId !== null || checkAdmission(type, fromType, toType, kinds).admitted) {
+		return type;
+	}
+	return types.find((own) => own.universeId !== null && own.key === type.key) ?? type;
 }
 
 // ---------------------------------------------------------------------------
@@ -523,14 +536,8 @@ export async function resolveRelationType(
 	// forward label for a candidate, not just the one stored on the row (#197).
 	for (const candidate of ordered) {
 		if (isForwardMatch(candidate, input.label)) {
-			return resolveAgainstAdmission(
-				candidate,
-				input.fromType,
-				input.toType,
-				kinds,
-				`"${input.label}" is the existing type "${candidate.label}".`,
-				false
-			);
+			const type = standIn(candidate, ordered, input.fromType, input.toType, kinds);
+			return resolveAgainstAdmission(type, input.fromType, input.toType, kinds, false);
 		}
 	}
 
@@ -540,16 +547,8 @@ export async function resolveRelationType(
 	// admission check below already runs on the swapped pair.
 	for (const candidate of ordered) {
 		if (isInverseMatch(candidate, input.label)) {
-			return resolveAgainstAdmission(
-				candidate,
-				input.toType,
-				input.fromType,
-				kinds,
-				`"${input.label}" is the existing type "${candidate.label}"'s inverse label ` +
-					`("${candidate.inverseLabel}"), so this reuses it with the relation's ends ` +
-					`reversed rather than creating a second type.`,
-				true
-			);
+			const type = standIn(candidate, ordered, input.toType, input.fromType, kinds);
+			return resolveAgainstAdmission(type, input.toType, input.fromType, kinds, true);
 		}
 	}
 
@@ -558,20 +557,17 @@ export async function resolveRelationType(
 	const mergeable = ordered.filter((type) => !opposesRelationType(input.label, type));
 	const best = await bestSemanticMatch(deps.embed, input.label, mergeable);
 	if (best && best.similarity >= SEMANTIC_REUSE_THRESHOLD) {
-		const admission = checkAdmission(best.type, input.fromType, input.toType, kinds);
-		const why =
-			`"${input.label}" reads as the same relation as the existing type "${best.type.label}" ` +
-			`- close enough in meaning to reuse rather than duplicate.`;
+		const type = standIn(best.type, ordered, input.fromType, input.toType, kinds);
+		const admission = checkAdmission(type, input.fromType, input.toType, kinds);
 		if (admission.admitted) {
 			return {
 				kind: 'reuse-proposed',
-				type: best.type,
+				type,
 				proposedLabel: input.label,
-				why,
 				reversed: false
 			};
 		}
-		return resolveAdmissionGap(best.type, input.fromType, input.toType, admission, why, false);
+		return resolveAdmissionGap(type, input.fromType, input.toType, admission, false);
 	}
 
 	// Nothing matched closely enough at either rung: a genuinely new relation.
@@ -582,7 +578,6 @@ export async function resolveRelationType(
 		cardinality: input.cardinality,
 		from: input.fromType,
 		to: input.toType,
-		why: `No existing relation type in this universe or the shipped catalogue reads as "${input.label}", so this proposes it as a new type.`,
 		reversed: false
 	};
 }
@@ -596,12 +591,11 @@ function resolveAgainstAdmission(
 	fromType: EntityKindKey,
 	toType: EntityKindKey,
 	kinds: EntityKindIndex,
-	matchedWhy: string,
 	reversed: boolean
 ): RelationTypeResolution {
 	const admission = checkAdmission(type, fromType, toType, kinds);
 	if (admission.admitted) return { kind: 'existing', type, reversed };
-	return resolveAdmissionGap(type, fromType, toType, admission, matchedWhy, reversed);
+	return resolveAdmissionGap(type, fromType, toType, admission, reversed);
 }
 
 /** Both rung-1 and rung-2 land here once a type is chosen but does not admit the pair.
@@ -621,17 +615,14 @@ function resolveAdmissionGap(
 	fromType: EntityKindKey,
 	toType: EntityKindKey,
 	admission: AdmissionCheck,
-	matchedWhy: string,
 	reversed: boolean
 ): RelationTypeResolution {
-	const gap = `${matchedWhy} It does not currently admit ${fromType} -> ${toType}.`;
 	if (type.universeId !== null) {
 		return {
 			kind: 'widen-proposed',
 			type,
 			...(admission.addFrom === undefined ? {} : { addFrom: admission.addFrom }),
 			...(admission.addTo === undefined ? {} : { addTo: admission.addTo }),
-			why: gap,
 			reversed
 		};
 	}
@@ -642,7 +633,6 @@ function resolveAdmissionGap(
 		cardinality: type.cardinality,
 		from: fromType,
 		to: toType,
-		why: `${gap} The shipped catalogue only changes through a migration, so this proposes a universe-scoped "${type.label}" that admits it instead.`,
 		reversed
 	};
 }

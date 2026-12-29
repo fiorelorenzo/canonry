@@ -1,6 +1,6 @@
 ---
 id: world-anvil
-version: 6
+version: 7
 name: World Anvil Full World Export
 description: Imports a World Anvil Full World Export zip (JSON plus HTML), mapping article templates onto entity types.
 modelPurpose: import
@@ -33,7 +33,9 @@ English `summary`. This is not your choice to make - never switch to a different
 language than the one the article was written in, and never translate it.
 
 The `label` and `inverseLabel` of a `relation_propose` follow the same rule: they are
-words the GM reads, so write them in the document's language.
+words the GM reads. A tie that one of the labels `relation_propose` lists covers is written
+with that label, as listed; for any other tie, write your own words in the document's
+language, at most four.
 
 **Proper nouns are copied exactly as written, never translated.** A person's name, a
 place name, an inn's name: if the article calls it "The Gilded Rat", it stays "The

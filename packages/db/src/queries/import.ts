@@ -33,6 +33,7 @@ import {
 	aliasTexts,
 	bareNameKey,
 	normalizeRelationLabel,
+	tieKey,
 	splitSecretBlocks,
 	sentenceKey,
 	sentenceSpans,
@@ -2874,6 +2875,8 @@ export type RelationTypeVocabResolutionInput =
 			existingTypeId: string;
 			proposedLabel: string;
 			why: string;
+			/** `why` as a code, so a reader gets it in their own language (`importRationaleOf`). */
+			reason?: unknown;
 	  }
 	| {
 			kind: 'relation_type_widen';
@@ -2881,6 +2884,7 @@ export type RelationTypeVocabResolutionInput =
 			addFrom: EntityKindKey | null;
 			addTo: EntityKindKey | null;
 			why: string;
+			reason?: unknown;
 	  }
 	| {
 			kind: 'relation_type_new';
@@ -2890,6 +2894,7 @@ export type RelationTypeVocabResolutionInput =
 			fromType: EntityKindKey;
 			toType: EntityKindKey;
 			why: string;
+			reason?: unknown;
 	  };
 
 export type RelationTypeVocabPatch =
@@ -3414,7 +3419,7 @@ async function unstatedRelations(
  *
  * A `relation_type_new` question used to use the same weak key, and issue #669 is what that
  * cost. `resolveRelationType`'s rung 1 already decides whether two labels are the same string
- * for matching purposes, through `normalizeRelationLabel`; asking a *different* question here
+ * for matching purposes, through `tieKey`; asking a *different* question here
  * meant `fondata da` and `fondato da` reached the review queue as two questions after rung 1
  * had established they are one label. Measured on the recorded Italian notebook: seven of its
  * 130 questions, covering 27 relations, are that shape and nothing else. So this key is now
@@ -3422,7 +3427,7 @@ async function unstatedRelations(
  *
  * It is still not the *semantic* step: rung 2's embedding comparison happens once, inside
  * `resolveRelationType`, and nothing here re-runs it. This only asks whether a later document
- * in this same job just asked the identical question, and `normalizeRelationLabel` answers that
+ * in this same job just asked the identical question, and `tieKey` answers that
  * with a normalised exact string match, which is a strictly narrower claim than the one rung 1
  * already acted on when it declined to match the catalogue. */
 function dedupKeyFor(resolution: RelationTypeVocabResolutionInput): string {
@@ -3432,8 +3437,14 @@ function dedupKeyFor(resolution: RelationTypeVocabResolutionInput): string {
 		case 'relation_type_widen':
 			return `${resolution.existingTypeId}::${resolution.addFrom ?? '-'}::${resolution.addTo ?? '-'}`;
 		case 'relation_type_new':
-			return normalizeRelationLabel(resolution.label);
+			return tieKey(resolution.label);
 	}
+}
+
+/** The key a stored question goes by. A new type's is read off its words rather than off what
+ * was stored, so one asked before the key folded gender and number is still found. */
+function keyOfPatch(patch: RelationTypeVocabPatch): string {
+	return patch.kind === 'relation_type_new' ? tieKey(patch.label) : patch.dedupKey;
 }
 
 function initialPatchFor(
@@ -3484,6 +3495,25 @@ function vocabSummaryFor(resolution: RelationTypeVocabResolutionInput): string {
 	}
 }
 
+/** The relation types this world has been asked about and not answered, which a later reading is
+ * offered beside the ones it has, so that it does not name one again (LOR-2181). */
+export async function pendingNewRelationTypes(db: Db, universeId: string) {
+	const rows = await db
+		.select({ patch: proposal.patch })
+		.from(proposal)
+		.where(
+			and(
+				eq(proposal.universeId, universeId),
+				eq(proposal.kind, 'relation_type_new'),
+				eq(proposal.outcome, 'pending')
+			)
+		)
+		.orderBy(proposal.createdAt);
+	return rows
+		.map((row) => row.patch as Extract<RelationTypeVocabPatch, { kind: 'relation_type_new' }>)
+		.filter((patch) => (patch.objectKind ?? 'entity') === 'entity');
+}
+
 export interface PendingRelationTypeProposalMatch {
 	id: string;
 	patch: RelationTypeVocabPatch;
@@ -3493,14 +3523,15 @@ export interface PendingRelationTypeProposalMatch {
 /** Finds the still-pending vocabulary proposal an import of this world filed with the same
  * question (same kind and dedup key), so a later sighting, of this job or a later one
  * (LOR-2006), folds into it instead of asking again - the "ask once, not per relation" shape
- * (issue #190, D6's shape applied to relation vocabulary). */
+ * (issue #190, D6's shape applied to relation vocabulary). A new type asked about from its other
+ * end, under the words of its inverse, is the same question and comes back `reversed`. */
 export async function pendingRelationTypeProposal(
 	db: Db,
 	universeId: string,
 	kind: RelationTypeVocabPatch['kind'],
 	dedupKey: string
-): Promise<PendingRelationTypeProposalMatch | null> {
-	const [row] = await db
+): Promise<(PendingRelationTypeProposalMatch & { reversed: boolean }) | null> {
+	const rows = await db
 		.select({ id: proposal.id, patch: proposal.patch, jobId: proposalPlan.importJobId })
 		.from(proposal)
 		.leftJoin(proposalPlan, eq(proposalPlan.id, proposal.planId))
@@ -3510,14 +3541,23 @@ export async function pendingRelationTypeProposal(
 				eq(proposal.trigger, 'import'),
 				eq(proposal.kind, kind),
 				eq(proposal.outcome, 'pending'),
-				sql`${proposal.patch} ->> 'dedupKey' = ${dedupKey}`
+				kind === 'relation_type_new'
+					? undefined
+					: sql`${proposal.patch} ->> 'dedupKey' = ${dedupKey}`
 			)
 		)
-		.orderBy(proposal.createdAt)
-		.limit(1);
-	return row
-		? { id: row.id, patch: row.patch as RelationTypeVocabPatch, importJobId: row.jobId }
-		: null;
+		.orderBy(proposal.createdAt);
+	const asked = rows.map((row) => ({
+		id: row.id,
+		patch: row.patch as RelationTypeVocabPatch,
+		importJobId: row.jobId
+	}));
+	const same = asked.find((one) => keyOfPatch(one.patch) === dedupKey);
+	if (same) return { ...same, reversed: false };
+	const other = asked.find(
+		(one) => one.patch.kind === 'relation_type_new' && tieKey(one.patch.inverseLabel) === dedupKey
+	);
+	return other ? { ...other, reversed: true } : null;
 }
 
 /** Whether two waiting relations join the same two entries, a card accepted since being the
@@ -3565,10 +3605,6 @@ async function turnedDown(
 	dedupKey: string,
 	relation: RelationTypeWaitingRelation
 ): Promise<boolean> {
-	const reverseKey =
-		resolution.kind === 'relation_type_new'
-			? normalizeRelationLabel(resolution.inverseLabel)
-			: dedupKey;
 	const rows = await db
 		.select({ patch: proposal.patch })
 		.from(proposal)
@@ -3577,22 +3613,33 @@ async function turnedDown(
 				eq(proposal.universeId, universeId),
 				eq(proposal.trigger, 'import'),
 				eq(proposal.kind, resolution.kind),
-				eq(proposal.outcome, 'rejected'),
-				inArray(sql`${proposal.patch} ->> 'dedupKey'`, [dedupKey, reverseKey])
+				eq(proposal.outcome, 'rejected')
 			)
 		);
 	const patches = rows.map((row) => row.patch as RelationTypeVocabPatch);
-	const asked = (key: string) =>
-		patches.filter((patch) => patch.dedupKey === key).flatMap((patch) => patch.relations);
-	if (await alreadyWaiting(db, asked(dedupKey), relation)) return true;
-	if (reverseKey === dedupKey) return false;
-	return alreadyWaiting(db, asked(reverseKey), {
-		...relation,
-		fromEntityId: relation.toEntityId,
-		fromProposalId: relation.toProposalId ?? null,
-		toEntityId: relation.fromEntityId,
-		toProposalId: relation.fromProposalId ?? null
-	});
+	const asked = (matches: (patch: RelationTypeVocabPatch) => boolean) =>
+		patches.filter(matches).flatMap((patch) => patch.relations);
+	if (
+		await alreadyWaiting(
+			db,
+			asked((patch) => keyOfPatch(patch) === dedupKey),
+			relation
+		)
+	) {
+		return true;
+	}
+	if (resolution.kind !== 'relation_type_new') return false;
+	return alreadyWaiting(
+		db,
+		asked((patch) => patch.kind === 'relation_type_new' && tieKey(patch.inverseLabel) === dedupKey),
+		{
+			...relation,
+			fromEntityId: relation.toEntityId,
+			fromProposalId: relation.toProposalId ?? null,
+			toEntityId: relation.fromEntityId,
+			toProposalId: relation.fromProposalId ?? null
+		}
+	);
 }
 
 /** Appends a repeat sighting to an already-pending vocabulary proposal rather than
@@ -3702,47 +3749,32 @@ export async function proposeRelationTypeVocabulary(
 			? { fromType: input.resolution.fromType, toType: input.resolution.toType }
 			: undefined;
 	if (existing) {
+		// The same words asked from the other end are the same question, about the ends turned.
+		const turn = existing.reversed;
+		const { fromEntityId, fromProposalId, toEntityId, toProposalId } = input.relation;
+		const relation = turn
+			? {
+					...input.relation,
+					fromEntityId: toEntityId,
+					fromProposalId: toProposalId ?? null,
+					toEntityId: fromEntityId,
+					toProposalId: fromProposalId ?? null
+				}
+			: input.relation;
 		// What an earlier import already has waiting on this question is not added again (LOR-2006).
 		if (
 			existing.importJobId !== input.importJobId &&
-			(await alreadyWaiting(db, existing.patch.relations, input.relation))
+			(await alreadyWaiting(db, existing.patch.relations, relation))
 		) {
 			return { proposalId: existing.id, created: false };
 		}
-		await foldRelationIntoPendingRelationTypeProposal(db, existing.id, input.relation, newPair);
-		return { proposalId: existing.id, created: false };
-	}
-	// The same pair of words asked from the other end is the same question.
-	if (input.resolution.kind === 'relation_type_new') {
-		const reverse = await pendingRelationTypeProposal(
+		await foldRelationIntoPendingRelationTypeProposal(
 			db,
-			input.universeId,
-			'relation_type_new',
-			normalizeRelationLabel(input.resolution.inverseLabel)
+			existing.id,
+			relation,
+			newPair && turn ? { fromType: newPair.toType, toType: newPair.fromType } : newPair
 		);
-		if (
-			reverse?.patch.kind === 'relation_type_new' &&
-			normalizeRelationLabel(reverse.patch.inverseLabel) === dedupKey
-		) {
-			const { fromEntityId, fromProposalId, toEntityId, toProposalId } = input.relation;
-			const turned = {
-				...input.relation,
-				fromEntityId: toEntityId,
-				fromProposalId: toProposalId ?? null,
-				toEntityId: fromEntityId,
-				toProposalId: fromProposalId ?? null
-			};
-			if (
-				reverse.importJobId === input.importJobId ||
-				!(await alreadyWaiting(db, reverse.patch.relations, turned))
-			) {
-				await foldRelationIntoPendingRelationTypeProposal(db, reverse.id, turned, {
-					fromType: input.resolution.toType,
-					toType: input.resolution.fromType
-				});
-			}
-			return { proposalId: reverse.id, created: false };
-		}
+		return { proposalId: existing.id, created: false };
 	}
 
 	const patch = initialPatchFor(input.resolution, dedupKey, input.relation);
@@ -3761,7 +3793,7 @@ export async function proposeRelationTypeVocabulary(
 					input.resolution.kind === 'relation_type_new' ? null : input.resolution.existingTypeId,
 				relatedEntityId: null,
 				rationale: input.resolution.why,
-				evidence: {},
+				evidence: input.resolution.reason ? { reason: input.resolution.reason } : {},
 				// Issue #638: one relation is waiting the moment the question exists, and the
 				// fold above raises this as more arrive. Never 0, so a question is always
 				// ordered by something true rather than by the column's default.
@@ -3911,6 +3943,9 @@ export async function acceptRelationTypeProposal(
 				if (patch.origin === 'gm' || winner.objectKind !== 'entity') {
 					throw new RelationTypeLabelConflictError(existing.universeId, patch.label);
 				}
+				// What the GM accepted admits these kinds: the row that has the label admits them
+				// too, or the relations that wait on it could never be accepted (LOR-2181).
+				await widenWithPartner(tx, winner, patch.allowedFrom, patch.allowedTo);
 				relationTypeId = winner.id;
 			}
 		} else if (patch.kind === 'relation_type_widen') {

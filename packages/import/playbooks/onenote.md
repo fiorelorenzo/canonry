@@ -1,6 +1,6 @@
 ---
 id: onenote
-version: 7
+version: 8
 name: OneNote page export
 description: Imports one page from a folder tree of exported OneNote pages, trusting the folder hierarchy for parent/subpage relations.
 modelPurpose: import
@@ -74,7 +74,9 @@ is: an Italian page gets an Italian `summary`, an English page gets an English
 the one the page was written in, and never translate it.
 
 The `label` and `inverseLabel` of a `relation_propose` follow the same rule: they are
-words the GM reads, so write them in the document's language.
+words the GM reads. A tie that one of the labels `relation_propose` lists covers is written
+with that label, as listed; for any other tie, write your own words in the document's
+language, at most four.
 
 **Proper nouns are copied exactly as written, never translated.** A person's name, a
 place name, an inn's name: if the page calls it "The Gilded Rat", it stays "The

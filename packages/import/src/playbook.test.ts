@@ -128,7 +128,7 @@ describe('loadBuiltinPlaybook', () => {
 		const playbook = await loadBuiltinPlaybook('generic');
 
 		expect(playbook.id).toBe('generic');
-		expect(playbook.version).toBe(4);
+		expect(playbook.version).toBe(5);
 		expect(playbook.modelPurpose).toBe('import');
 		expect(playbook.stepBudget).toBeGreaterThan(0);
 		expect(playbook.tools).toEqual([

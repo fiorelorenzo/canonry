@@ -27,6 +27,24 @@ export function stripMentionSyntax(text: string): string {
 	);
 }
 
+/** `[start, end)` of `text`, widened so that neither end falls inside a `[[link]]`: a passage
+ * quoted from a file is still a passage of it, with each link whole. */
+export function wholeMentions(
+	text: string,
+	start: number,
+	end: number
+): { start: number; end: number } {
+	/** The link `at` cuts in two, looked for on its own line. */
+	const around = (at: number) => {
+		const open = text.lastIndexOf('[[', at - 1);
+		if (open < 0 || at <= 0) return null;
+		const close = text.indexOf(']]', open + 2);
+		if (close < 0 || at >= close + 2 || text.slice(open, close).includes('\n')) return null;
+		return { start: open, end: close + 2 };
+	};
+	return { start: around(start)?.start ?? start, end: around(end)?.end ?? end };
+}
+
 /** Every name a text mentions with `[[Name]]`, trimmed, each once. */
 export function mentionNames(text: string): string[] {
 	return [
