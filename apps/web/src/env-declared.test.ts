@@ -17,7 +17,6 @@ const SCANNED_PACKAGES = ['ai', 'import', 'media', 'vector'];
 
 /** Read straight from `process.env` by code that never receives the runtime record. */
 const PROCESS_ENV_ONLY = [
-	/^ELEVENLABS_API_KEY$/,
 	/^MEDIA_CONCURRENCY_/,
 	/^CANONRY_AUDIT_PAIR_CENSUS$/,
 	/^CANONRY_SEED_FORCE$/,
