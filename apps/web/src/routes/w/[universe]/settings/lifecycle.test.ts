@@ -2,12 +2,19 @@
 import { randomUUID } from 'node:crypto';
 import { access, mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { closeDb, createDb, eq, UniverseHasDerivedWorldsError, type Db } from '@canonry/db';
+import {
+	closeDb,
+	createDb,
+	eq,
+	othersBuildOnWorldsOf,
+	UniverseHasDerivedWorldsError,
+	type Db
+} from '@canonry/db';
 import { importJob, universe, universeMember, user } from '@canonry/db/schema';
 import { readMediaRoot } from '@canonry/media';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { env } from '#lib/server/runtime-env.ts';
-import { deleteWorld } from '#lib/server/world-deletion.ts';
+import { deleteWorld, deleteWorldsOf } from '#lib/server/world-deletion.ts';
 import { actions as general } from './+page.server.js';
 import { actions as deletion } from './delete/+page.server.js';
 
@@ -111,6 +118,50 @@ describe('renaming and deleting a world from its settings', () => {
 		expect(await rowOf(kept.id)).toBeDefined();
 		expect(await exists(files[0]!)).toBe(false);
 		expect(await exists(files[1]!)).toBe(true);
+	});
+
+	it('takes every world of an account that goes, with its files, and no one else’s', async () => {
+		const [owner, other] = [await person(), await person()];
+		const base = await world(owner, 'Base');
+		const [onTop] = await db
+			.insert(universe)
+			.values({
+				ownerUserId: owner,
+				name: 'On top',
+				slug: unique('life-world'),
+				kind: 'derived',
+				baseUniverseId: base.id
+			})
+			.returning();
+		const others = await world(other, 'Theirs');
+		const files = [base, onTop!, others].map((w) => path.join(readMediaRoot(env), w.id, 'image'));
+		for (const folder of files) {
+			await mkdir(folder, { recursive: true });
+			await writeFile(path.join(folder, 'a.png'), 'x');
+		}
+
+		expect(await othersBuildOnWorldsOf(db, owner)).toBe(false);
+		await deleteWorldsOf(db, owner);
+
+		expect(await rowOf(base.id)).toBeUndefined();
+		expect(await rowOf(onTop!.id)).toBeUndefined();
+		expect(await rowOf(others.id)).toBeDefined();
+		expect(await Promise.all(files.map(exists))).toEqual([false, false, true]);
+	});
+
+	it('sees when somebody else’s world is built on one of an account’s', async () => {
+		const [owner, other] = [await person(), await person()];
+		const base = await world(owner, 'Base');
+		await db.insert(universe).values({
+			ownerUserId: other,
+			name: 'On top',
+			slug: unique('life-world'),
+			kind: 'derived',
+			baseUniverseId: base.id
+		});
+
+		expect(await othersBuildOnWorldsOf(db, owner)).toBe(true);
+		expect(await othersBuildOnWorldsOf(db, other)).toBe(false);
 	});
 
 	it('will not delete a world others are built on', async () => {

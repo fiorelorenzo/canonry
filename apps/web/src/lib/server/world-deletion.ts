@@ -9,11 +9,13 @@ import { rm } from 'node:fs/promises';
 import path from 'node:path';
 import {
 	deleteUniverse,
+	eq,
 	importJobsForUniverse,
 	UniverseHasDerivedWorldsError,
 	worldsDerivedFrom,
 	type Db
 } from '@canonry/db';
+import { universe } from '@canonry/db/schema';
 import { readMediaRoot } from '@canonry/media';
 import { cancelImportRun, removeUpload } from '#lib/server/onboarding.ts';
 import { env } from '#lib/server/runtime-env.ts';
@@ -38,5 +40,21 @@ export async function deleteWorld(database: Db, universeId: string): Promise<voi
 		if (result.status === 'rejected') {
 			console.error(`world ${universeId} deleted, a leftover was not:`, result.reason);
 		}
+	}
+}
+
+/**
+ * Every world an account owns, before the account goes (LOR-2215): the cascade under the
+ * account takes the rows alone. A world others are built on goes after them.
+ */
+export async function deleteWorldsOf(database: Db, ownerUserId: string): Promise<void> {
+	let left = await database
+		.select({ id: universe.id, baseId: universe.baseUniverseId })
+		.from(universe)
+		.where(eq(universe.ownerUserId, ownerUserId));
+	while (left.length > 0) {
+		const bases = new Set(left.map((world) => world.baseId));
+		for (const world of left) if (!bases.has(world.id)) await deleteWorld(database, world.id);
+		left = left.filter((world) => bases.has(world.id));
 	}
 }

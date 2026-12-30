@@ -539,6 +539,8 @@ export const it: Messages = {
 				"Eliminando l'account l'abbonamento viene disdetto subito, e il resto del periodo non è rimborsato.",
 			deleteBillingFailed:
 				"Stripe non ha confermato la disdetta dell'abbonamento, quindi l'account non è stato eliminato. Chiedi un nuovo link di conferma tra qualche minuto, e scrivi a privacy@canonry.io se succede ancora.",
+			deleteWorldsInUse:
+				'Il mondo di un’altra persona è costruito su uno dei tuoi, quindi l’account non è stato eliminato e non è cambiato niente. Scrivi a privacy@canonry.io e lo risolviamo insieme.',
 			deleteRequested:
 				"Controlla la posta in arrivo: il link in quella mail \u00e8 ci\u00f2 che elimina davvero l'account, e scade tra 24 ore.",
 			profileHeading: 'Profilo pubblico',

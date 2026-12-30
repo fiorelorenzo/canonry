@@ -534,6 +534,8 @@ export const en: Messages = {
 				'Your subscription is cancelled at once when the account is deleted, and the rest of the period is not refunded.',
 			deleteBillingFailed:
 				'Stripe did not confirm that your subscription is cancelled, so your account has not been deleted. Ask for a new confirmation link in a few minutes, and write to privacy@canonry.io if it happens again.',
+			deleteWorldsInUse:
+				'Another person’s world is built on one of yours, so your account has not been deleted and nothing has changed. Write to privacy@canonry.io and we will sort it out with you.',
 			deleteRequested:
 				'Check the inbox: the link in that mail is what actually deletes the account, and it expires in 24 hours.',
 			profileHeading: 'Public profile',
