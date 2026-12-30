@@ -326,7 +326,10 @@ describe('the evidence of a PDF proposal is words of the page it came from (LOR-
 		`The Gilded Rat is a tav ern. ${'Nobody there asks who sits in the corner. '.repeat(4)}\n\n` +
 		'--- page 4 ---\nFigure 2: the harbour.\n';
 
-	async function propose(input: { page: number; quote: string }, looked: number[] = []) {
+	async function propose(
+		input: { page: number; quote: string; name?: string; aliases?: string[] },
+		looked: number[] = []
+	) {
 		const ctx = createDocumentRunContext('job-1', 'doc-1', 'notes.pdf', null, PDF);
 		for (const page of looked) ctx.seenPages.add(page);
 		const tools = createImportTools(
@@ -355,6 +358,8 @@ describe('the evidence of a PDF proposal is words of the page it came from (LOR-
 				: undefined;
 		return {
 			result,
+			name: payload?.name,
+			aliases: payload?.aliases,
 			pdf: payload?.pdf,
 			span: payload && PDF.slice(payload.evidenceSpan.start, payload.evidenceSpan.end)
 		};
@@ -374,6 +379,68 @@ describe('the evidence of a PDF proposal is words of the page it came from (LOR-
 	it('keeps the words read off a page it looked at, which no text holds', async () => {
 		const { pdf } = await propose({ page: 2, quote: 'Aldric Vane sold the keys.' }, [2]);
 		expect(pdf).toEqual({ page: 2, quote: 'Aldric Vane sold the keys.', pictured: true });
+	});
+
+	it.each([
+		['Barca di Alvise (2)', 'Barca di Alvise'],
+		['Pozzo di Bettina (secondo)', 'Pozzo di Bettina'],
+		['Bottega di Drusilla (seconda)', 'Bottega di Drusilla']
+	])('drops the number a model made up for an entry read off a picture: %s', async (sent, kept) => {
+		const entry = await propose(
+			{ page: 2, quote: 'Un posto noto a pochi.', name: sent, aliases: [kept] },
+			[2]
+		);
+		expect(entry).toMatchObject({ name: kept, aliases: [] });
+	});
+
+	it('keeps a number the page writes, and one on a page with text', async () => {
+		const written = await propose(
+			{ page: 2, quote: 'La Torre (2) guarda il guado.', name: 'La Torre (2)' },
+			[2]
+		);
+		expect(written.name).toBe('La Torre (2)');
+		const text = await propose({
+			page: 1,
+			quote: 'Aldric Vane keeps the gate.',
+			name: 'Aldric Vane (2)'
+		});
+		expect(text.name).toBe('Aldric Vane (2)');
+	});
+
+	it('keeps the number that tells an entry from one already proposed', async () => {
+		const ctx = createDocumentRunContext('job-1', 'doc-1', 'notes.pdf', null, PDF);
+		ctx.seenPages.add(2);
+		const tools = createImportTools(
+			ctx,
+			{ sources: new InMemorySourceReader({ files: {} }), images: new InMemoryImageStore() },
+			new Set(IMPORT_TOOL_NAMES)
+		);
+		for (const [localId, name] of [
+			['e1', 'La Torre'],
+			['e2', 'La Torre (2)']
+		] as const) {
+			await tools.entity_propose!.execute!(
+				{
+					localId,
+					type: 'place',
+					name,
+					aliases: [],
+					summary: 'Una torre.',
+					sourceRef: { documentId: 'doc-1' },
+					evidenceSpan: { start: 0, end: 1 },
+					images: [],
+					page: 2,
+					quote: 'Una torre sul guado.'
+				},
+				{ toolCallId: localId, messages: [], context: {} }
+			);
+		}
+		const names = ctx.pending.flatMap((event) =>
+			event.type === 'proposal' && event.proposal.kind === 'entity'
+				? [event.proposal.payload.name]
+				: []
+		);
+		expect(names).toEqual(['La Torre', 'La Torre (2)']);
 	});
 
 	it('keeps the words read off the picture of a page that has only a caption', async () => {
