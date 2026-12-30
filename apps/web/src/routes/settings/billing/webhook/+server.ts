@@ -14,6 +14,10 @@ import { error } from '@sveltejs/kit';
 import { MalformedStripeEventError } from '#lib/server/billing/stripe-events.ts';
 import { InvalidWebhookSignatureError } from '#lib/server/billing/stripe-signature.ts';
 import { billing } from '#lib/server/billing/subscription.ts';
+import { db } from '#lib/server/db.ts';
+import { sendPurchaseTerms } from '#lib/server/mail/purchase.ts';
+import { buildMailTransport, isMailTransportConfigured } from '#lib/server/mail/transport.ts';
+import { env } from '#lib/server/runtime-env.ts';
 import type { RequestHandler } from './$types';
 
 export const POST: RequestHandler = async ({ request }) => {
@@ -22,6 +26,12 @@ export const POST: RequestHandler = async ({ request }) => {
 
 	try {
 		const outcome = await billing().receiveWebhook(rawBody, signature);
+		if (outcome.purchase) {
+			if (isMailTransportConfigured(env)) {
+				// A send that fails is thrown, so that Stripe delivers this again.
+				await sendPurchaseTerms({ db: db(), transport: buildMailTransport(env) }, outcome.purchase);
+			} else console.error('billing: no mail transport, so the terms of a purchase were not sent');
+		}
 		return Response.json({ received: true, handled: outcome.handled });
 	} catch (err) {
 		if (err instanceof InvalidWebhookSignatureError) {

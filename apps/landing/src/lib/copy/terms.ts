@@ -185,11 +185,11 @@ const en = {
 			blocks: [
 				{
 					p: [
-						'If you are a consumer in the European Union or the United Kingdom, you can withdraw from the purchase of a paid plan within 14 days of getting access to it, without giving a reason. Write to ',
+						'If you are a consumer in the European Union or the United Kingdom, you can withdraw from the purchase of a paid plan within 14 days of getting access to it, without giving a reason. Press "Withdraw from contract here" in Billing, or write to ',
 						SUPPORT,
 						' that you withdraw, from the address of your account, or ask ',
 						{ text: 'Link’s support', href: LINK_SUPPORT },
-						', giving "cooling off period" as the reason. If you write to us, we confirm by email that we received it. You get back everything you paid for that purchase, with the same payment method, within 14 days.'
+						', giving "cooling off period" as the reason. If you use the button or write to us, we confirm by email that we received it. You get back everything you paid for that purchase, with the same payment method, within 14 days.'
 					]
 				},
 				{ p: ['You can use this form, but you do not have to:'] },
@@ -470,11 +470,11 @@ const it: typeof en = {
 			blocks: [
 				{
 					p: [
-						'Se sei un consumatore nell’Unione europea o nel Regno Unito, puoi recedere dall’acquisto di un piano a pagamento entro 14 giorni da quando ne hai avuto accesso, senza dare un motivo. Scrivi a ',
+						'Se sei un consumatore nell’Unione europea o nel Regno Unito, puoi recedere dall’acquisto di un piano a pagamento entro 14 giorni da quando ne hai avuto accesso, senza dare un motivo. Premi "Recedere dal contratto qui" in Fatturazione, oppure scrivi a ',
 						SUPPORT,
 						' che vuoi recedere, dall’indirizzo del tuo account, oppure chiedilo all’',
 						{ text: 'assistenza di Link', href: LINK_SUPPORT },
-						', indicando come motivo "cooling off period". Se scrivi a noi, ti confermiamo per email di averlo ricevuto. Ti viene restituito tutto quello che hai pagato per quell’acquisto, con lo stesso metodo di pagamento, entro 14 giorni.'
+						', indicando come motivo "cooling off period". Se usi il pulsante o scrivi a noi, ti confermiamo per email di averlo ricevuto. Ti viene restituito tutto quello che hai pagato per quell’acquisto, con lo stesso metodo di pagamento, entro 14 giorni.'
 					]
 				},
 				{ p: ['Puoi usare questo modulo, ma non sei obbligato:'] },

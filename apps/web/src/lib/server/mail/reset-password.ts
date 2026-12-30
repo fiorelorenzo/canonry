@@ -21,9 +21,9 @@
  * context, the same one the form action started.
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { eq, type Db } from '@canonry/db';
-import { user as userTable } from '@canonry/db/schema';
-import { DEFAULT_LOCALE, isLocale, messages, type Locale, type Messages } from '#lib/i18n/index.ts';
+import type { Db } from '@canonry/db';
+import { messages, type Messages } from '#lib/i18n/index.ts';
+import { escapeHtml, localeForUser } from './recipient.js';
 import type { MailTransport } from './transport.js';
 
 export interface ResetSendOutcome {
@@ -31,14 +31,6 @@ export interface ResetSendOutcome {
 }
 
 export const resetSendOutcome = new AsyncLocalStorage<ResetSendOutcome>();
-
-function escapeHtml(value: string): string {
-	return value
-		.replace(/&/g, '&amp;')
-		.replace(/</g, '&lt;')
-		.replace(/>/g, '&gt;')
-		.replace(/"/g, '&quot;');
-}
 
 function resetPasswordText(t: Messages['mail']['passwordReset'], url: string): string {
 	return [t.body, '', t.linkFallback, url, '', t.expiryNotice, t.ignoreNotice].join('\n');
@@ -53,22 +45,6 @@ function resetPasswordHtml(t: Messages['mail']['passwordReset'], url: string): s
 		`<p>${escapeHtml(t.expiryNotice)}</p>`,
 		`<p>${escapeHtml(t.ignoreNotice)}</p>`
 	].join('\n');
-}
-
-/** Which locale the mail is written in: the account's own stored preference
- * (`user.locale`, SPEC.md §17) when one has been chosen, English otherwise - Better
- * Auth's own `User` type carries no `locale` field (`#lib/server/auth.ts` declares no
- * `additionalFields` for it, see `hooks.server.ts`'s `resolveLocale` doc comment), so
- * this reads the same single column hooks.server.ts already does, directly, rather than
- * trusting a session payload that was never told about it. */
-async function localeForUser(db: Db, userId: string): Promise<Locale> {
-	const rows = await db
-		.select({ locale: userTable.locale })
-		.from(userTable)
-		.where(eq(userTable.id, userId))
-		.limit(1);
-	const stored = rows[0]?.locale;
-	return isLocale(stored) ? stored : DEFAULT_LOCALE;
 }
 
 export interface MakeSendResetPasswordDeps {

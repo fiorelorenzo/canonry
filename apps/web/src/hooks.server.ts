@@ -44,6 +44,7 @@ import type { BetterAuthOptions } from 'better-auth';
 import { building } from '$app/env';
 import { withSecurityHeaders } from '#lib/server/security-headers.ts';
 import { withinBodyLimit } from '#lib/server/body-limit.ts';
+import { startWithdrawalSweep } from '#lib/server/billing/withdrawals.ts';
 import { auth } from '#lib/server/auth.ts';
 import { requireProductionOrigin } from '#lib/server/require-origin.ts';
 import {
@@ -75,6 +76,7 @@ if (!building) {
 	startCanonSaveJobWorker();
 	startPreparationWorker();
 	startRulesIndexer();
+	startWithdrawalSweep();
 }
 
 /** Runs as the built server starts, before it listens, so a throw here ends the process. */

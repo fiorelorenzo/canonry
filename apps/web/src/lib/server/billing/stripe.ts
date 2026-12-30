@@ -40,6 +40,10 @@ export interface StripeInvoiceLine {
 export interface StripeInvoice {
 	id: string;
 	status: string;
+	/** In the currency's smallest unit. */
+	amount_paid: number;
+	/** Absent unless expanded. */
+	payments?: { data: { status: string; payment: { payment_intent?: string } }[] };
 	hosted_invoice_url: string | null;
 	parent: { subscription_details?: { subscription: string } | null } | null;
 	lines: { data: StripeInvoiceLine[] };
@@ -48,6 +52,7 @@ export interface StripeInvoice {
 export interface StripeSubscription {
 	id: string;
 	status: string;
+	start_date: number;
 	cancel_at_period_end: boolean;
 	cancel_at: number | null;
 	items: {

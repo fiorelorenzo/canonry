@@ -56,7 +56,8 @@ import { buildOauthPlugins, DEV_BASE_URL, resolveAuthOrigin } from './mcp/config
 import { buildMailTransport } from './mail/transport.js';
 import { makeSendResetPassword } from './mail/reset-password.js';
 import { makeSendDeleteAccountVerification } from './mail/delete-account.js';
-import { endSubscriptionBeforeDeletion } from './billing/subscription.js';
+import { endSubscriptionBeforeDeletion, paymentsConfigured } from './billing/subscription.js';
+import { finishWithdrawalsOf, withdrawalDeps } from './billing/withdrawals.js';
 import { deleteWorldsOf } from './world-deletion.js';
 
 interface SocialProviderEnvVars {
@@ -248,6 +249,7 @@ export function createAuth(settings: CreateAuthSettings) {
 						});
 					}
 					try {
+						if (paymentsConfigured(env)) await finishWithdrawalsOf(withdrawalDeps(), account.id);
 						await endSubscriptionBeforeDeletion(account.id);
 					} catch (err) {
 						console.error('billing: the subscription could not be cancelled:', err);

@@ -18,6 +18,8 @@ export interface StripeEvent {
 	customerId: string;
 	/** The invoice, for `invoice.paid`. */
 	invoiceId?: string;
+	/** On `checkout.session.completed`: the subscription it sold. */
+	boughtSubscriptionId?: string;
 	/** On `checkout.session.completed`: the sale fell back to us as the merchant of record. */
 	notManaged?: boolean;
 }
@@ -51,6 +53,8 @@ export function readStripeEvent(payload: unknown): StripeEvent | null {
 		return {
 			type: known,
 			customerId,
+			boughtSubscriptionId:
+				typeof object.subscription === 'string' ? object.subscription : undefined,
 			notManaged: asRecord(object.managed_payments)?.enabled !== true
 		};
 	}

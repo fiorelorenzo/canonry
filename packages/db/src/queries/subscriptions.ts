@@ -37,6 +37,8 @@ export function isLiveSubscriptionStatus(status: string): boolean {
 export interface SubscriptionState {
 	id: string;
 	status: string;
+	/** When it was bought. */
+	startedAt: Date | null;
 	/** The end of the period Stripe is in, or the date it ends when cancelled. */
 	periodEnd: Date | null;
 	cancelAtPeriodEnd: boolean;
@@ -69,6 +71,7 @@ export async function getBillingAccount(db: Db, userId: string): Promise<Billing
 				? {
 						id: row.stripeSubscriptionId,
 						status: row.subscriptionStatus,
+						startedAt: row.subscriptionStartedAt,
 						periodEnd: row.subscriptionPeriodEnd,
 						cancelAtPeriodEnd: row.subscriptionCancelAtPeriodEnd,
 						planId: row.subscriptionPlan
@@ -131,6 +134,7 @@ export async function setSubscriptionState(
 			.set({
 				stripeSubscriptionId: state?.id ?? null,
 				subscriptionStatus: state?.status ?? null,
+				subscriptionStartedAt: state?.startedAt ?? null,
 				subscriptionPeriodEnd: state?.periodEnd ?? null,
 				subscriptionCancelAtPeriodEnd: state?.cancelAtPeriodEnd ?? false,
 				subscriptionPlan: state?.planId ?? null,

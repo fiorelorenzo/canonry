@@ -78,6 +78,8 @@ export const userBilling = pgTable('user_billing', {
 	 * `plan` above is what was paid for, which only a paid invoice or the end changes. */
 	stripeSubscriptionId: text('stripe_subscription_id'),
 	subscriptionStatus: text('subscription_status'),
+	/** When it was bought: the 14 days to withdraw run from here (LOR-2216). */
+	subscriptionStartedAt: timestamp('subscription_started_at', { withTimezone: true }),
 	/** The end of the period Stripe is in, or the date the subscription ends when cancelled. */
 	subscriptionPeriodEnd: timestamp('subscription_period_end', { withTimezone: true }),
 	subscriptionCancelAtPeriodEnd: boolean('subscription_cancel_at_period_end')
@@ -87,6 +89,23 @@ export const userBilling = pgTable('user_billing', {
 	 * downgrade waits for the end of the period. */
 	subscriptionPlan: text('subscription_plan'),
 	updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow()
+});
+
+/** LOR-2216: a buyer's withdrawal from a purchase, written the moment it is declared and before
+ * Stripe is asked for anything: from then on it is owed, whatever fails after. A sweep finishes
+ * what the press could not. */
+export const withdrawal = pgTable('withdrawal', {
+	id: uuid('id').primaryKey().defaultRandom(),
+	userId: text('user_id')
+		.notNull()
+		.references(() => user.id, { onDelete: 'cascade' }),
+	stripeSubscriptionId: text('stripe_subscription_id').notNull().unique(),
+	plan: text('plan').notNull(),
+	boughtAt: timestamp('bought_at', { withTimezone: true }).notNull(),
+	declaredAt: timestamp('declared_at', { withTimezone: true }).notNull().defaultNow(),
+	/** The payments are given back and the subscription is over. */
+	settledAt: timestamp('settled_at', { withTimezone: true }),
+	receiptSentAt: timestamp('receipt_sent_at', { withTimezone: true })
 });
 
 /** LOR-1972: credits set aside for work that has not finished. What is held cannot be spent by
