@@ -51,7 +51,7 @@ const en = {
 		]
 	} as PriceTable,
 	plansNote:
-		'The first 200 pages you import cost no credits, once per account. A long document counts as more than one page: one for every 10,000 characters, a scanned page counting as 2,500. Plus and Pro are not on sale yet: today there is the free plan.',
+		'The first 200 pages you import cost no credits, once per account. A long document counts as more than one page: one for every 10,000 characters, a scanned page counting as 2,500. Every account starts on Free and moves to Plus or Pro from its settings, where it can also cancel. Prices include VAT.',
 	costs: {
 		heading: 'What things cost',
 		columns: ['What', 'How much', 'How it works'],
@@ -159,7 +159,7 @@ const it: typeof en = {
 		]
 	},
 	plansNote:
-		'Le prime 200 pagine che importi non costano crediti, una volta per account. Un documento lungo conta più di una pagina: una ogni 10.000 caratteri, e una pagina scansionata ne vale 2.500. Plus e Pro non sono ancora in vendita: oggi c’è il piano gratuito.',
+		'Le prime 200 pagine che importi non costano crediti, una volta per account. Un documento lungo conta più di una pagina: una ogni 10.000 caratteri, e una pagina scansionata ne vale 2.500. Ogni account parte da Free e passa a Plus o Pro dalle sue impostazioni, dove può anche disdire. I prezzi includono l’IVA.',
 	costs: {
 		heading: 'Quanto costano le cose',
 		columns: ['Cosa', 'Quanto', 'Come funziona'],
