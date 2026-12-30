@@ -39,5 +39,6 @@
 			</a>
 		{/if}
 		<a href={APP_SIGN_IN_URL} rel="external" class={LINK}>{t.signIn}</a>
+		<p class="w-full text-ink-2">{t.company}</p>
 	</div>
 </footer>

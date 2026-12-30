@@ -721,7 +721,9 @@ export const en: Messages = {
 		footer: {
 			whatCanonryIs: 'What Canonry is',
 			docs: 'Docs',
-			privacy: 'Privacy'
+			privacy: 'Privacy',
+			company:
+				'Rebase S.r.l. · Via Podgora 11, 20122 Milano · VAT number and tax code 14971460960 · REA MI-2819107 · Share capital €10,000 (€2,500 paid up)'
 		},
 		picture: {
 			label: 'One entry and the entries linked to it, one link only proposed.',

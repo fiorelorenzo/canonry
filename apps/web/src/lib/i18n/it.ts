@@ -729,7 +729,9 @@ export const it: Messages = {
 		footer: {
 			whatCanonryIs: 'Cos’è Canonry',
 			docs: 'Documentazione',
-			privacy: 'Privacy'
+			privacy: 'Privacy',
+			company:
+				'Rebase S.r.l. · Via Podgora 11, 20122 Milano · P.IVA e C.F. 14971460960 · REA MI-2819107 · Capitale sociale 10.000 € (versato 2.500 €)'
 		},
 		picture: {
 			label: 'Una voce e le voci a cui è legata, con un legame solo proposto.',

@@ -11,7 +11,9 @@ const en = {
 	signUp: 'Create your account',
 	lightMode: 'Light mode',
 	darkMode: 'Dark mode',
-	menu: 'Menu'
+	menu: 'Menu',
+	company:
+		'Rebase S.r.l. · Via Podgora 11, 20122 Milano · VAT number and tax code 14971460960 · REA MI-2819107 · Share capital €10,000 (€2,500 paid up)'
 };
 
 const it: typeof en = {
@@ -24,7 +26,9 @@ const it: typeof en = {
 	signUp: 'Crea il tuo account',
 	lightMode: 'Modalità chiara',
 	darkMode: 'Modalità scura',
-	menu: 'Menu'
+	menu: 'Menu',
+	company:
+		'Rebase S.r.l. · Via Podgora 11, 20122 Milano · P.IVA e C.F. 14971460960 · REA MI-2819107 · Capitale sociale 10.000 € (versato 2.500 €)'
 };
 
 export const CHROME: Record<Locale, typeof en> = { en, it };

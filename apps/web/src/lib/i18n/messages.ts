@@ -782,7 +782,7 @@ export interface Messages {
 			disconnectNote: string;
 		};
 		languageSwitcher: { label: string };
-		footer: { whatCanonryIs: string; docs: string; privacy: string };
+		footer: { whatCanonryIs: string; docs: string; privacy: string; company: string };
 		/** The picture beside the account forms on a wide screen. */
 		picture: {
 			label: string;
