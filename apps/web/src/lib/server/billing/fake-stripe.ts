@@ -64,6 +64,8 @@ export class FakeStripe {
 	readonly subscriptions = new Map<string, FakeSubscription>();
 	readonly invoices = new Map<string, StripeInvoice>();
 	readonly sessions = new Map<string, Session>();
+	/** What was given back, by payment. */
+	readonly refunded = new Set<string>();
 	/** Every request received, as `METHOD /path`, the version it asked for and its parameters
 	 * under Stripe's flat keys (`a[b][0]`). */
 	readonly requests: { line: string; version: string | undefined; params: URLSearchParams }[] = [];
@@ -75,6 +77,8 @@ export class FakeStripe {
 	declineNext = false;
 	/** Every DELETE is refused. */
 	refuseDeletes = false;
+	/** Every refund is refused. */
+	refuseRefunds = false;
 	/** The share of the period already gone when a change is made. */
 	elapsed = 0.5;
 	base = '';
@@ -138,6 +142,7 @@ export class FakeStripe {
 			id: this.#id('sub'),
 			customer,
 			status: 'active',
+			start_date: PERIOD_START,
 			cancel_at_period_end: false,
 			cancel_at: null,
 			pending_update: null,
@@ -160,7 +165,12 @@ export class FakeStripe {
 			events: [
 				{
 					type: 'checkout.session.completed',
-					object: { customer, mode: 'subscription', managed_payments: { enabled: true } }
+					object: {
+						customer,
+						mode: 'subscription',
+						subscription: subscription.id,
+						managed_payments: { enabled: true }
+					}
 				},
 				{ type: 'customer.subscription.created', object: { customer, id: subscription.id } },
 				{ type: 'invoice.paid', object: { customer, id: invoice.id } }
@@ -224,9 +234,14 @@ export class FakeStripe {
 		status: 'paid' | 'open' | 'draft',
 		lines: StripeInvoice['lines']['data']
 	): StripeInvoice {
+		const id = this.#id('in');
 		const invoice: StripeInvoice = {
-			id: this.#id('in'),
+			id,
 			status,
+			amount_paid: status === 'paid' ? lines.reduce((sum, line) => sum + line.amount, 0) : 0,
+			payments: {
+				data: status === 'paid' ? [{ status, payment: { payment_intent: `pi_${id}` } }] : []
+			},
 			hosted_invoice_url: 'https://invoice.stripe.example/pay',
 			parent: { subscription_details: { subscription: subscription.id } },
 			lines: { data: lines }
@@ -361,6 +376,13 @@ export class FakeStripe {
 			return this.#update(subscription, params);
 		}
 		if (resource === 'account') return { id: 'acct_fake' };
+		if (resource === 'refunds') {
+			if (this.refuseRefunds) throw new Refusal(500, 'api_error');
+			const payment = params.get('payment_intent') ?? '';
+			if (this.refunded.has(payment)) throw new Refusal(400, 'charge_already_refunded');
+			this.refunded.add(payment);
+			return { id: this.#id('re'), status: 'succeeded' };
+		}
 		if (resource === 'invoices') {
 			if (!id) {
 				const subscriptions = [...this.subscriptions.values()].filter(
@@ -370,6 +392,9 @@ export class FakeStripe {
 					data: [...this.invoices.values()].filter(
 						(invoice) =>
 							invoice.status === params.get('status') &&
+							(!params.has('subscription') ||
+								params.get('subscription') ===
+									invoice.parent?.subscription_details?.subscription) &&
 							subscriptions.some(
 								(entry) => entry.id === invoice.parent?.subscription_details?.subscription
 							)

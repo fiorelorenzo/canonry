@@ -12,6 +12,7 @@ import {
 	preparationSpend,
 	setPreparationEnabled,
 	SUBSCRIPTION_PLANS,
+	withdrawalFrom,
 	type BillingAccount
 } from '@canonry/db';
 import { messages } from '#lib/i18n/index.ts';
@@ -19,6 +20,7 @@ import { db } from '#lib/server/db.ts';
 import {
 	billing,
 	BillingError,
+	canWithdraw,
 	billingSummaryFor,
 	MissingStripeEnvError,
 	paymentsConfigured,
@@ -26,6 +28,7 @@ import {
 	type Shown
 } from '#lib/server/billing/subscription.ts';
 import { StripeRequestError } from '#lib/server/billing/stripe.ts';
+import { finishWithdrawal, withdrawalDeps } from '#lib/server/billing/withdrawals.ts';
 import { env } from '#lib/server/runtime-env.ts';
 import type { Actions, PageServerLoad, RequestEvent } from './$types';
 
@@ -46,15 +49,19 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 	const onSale = paymentsConfigured(env);
 	const checkout = url.searchParams.get('checkout');
 	// Back from Checkout the webhook may still be on its way.
-	if (checkout === 'success' && onSale) {
+	const before = onSale ? (await getBillingAccount(db(), userId)).subscription : null;
+	// Or a subscription written before its date was kept, which the withdrawal needs.
+	if (onSale && (checkout === 'success' || (before && !before.startedAt))) {
 		try {
 			await billing().refresh(userId);
 		} catch (err) {
-			console.error('billing: could not read the subscription after checkout:', err);
+			console.error('billing: could not read the subscription back from Stripe:', err);
 		}
 	}
 	const summary = await billingSummaryFor(userId);
 	const account = await getBillingAccount(db(), userId);
+	const { subscription } = account;
+	const withdrawing = subscription ? await withdrawalFrom(db(), subscription.id) : undefined;
 	return {
 		signedIn: true as const,
 		ownTextKeys: ownTextKeysEnabled(),
@@ -63,7 +70,10 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		freeImportPages: FREE_IMPORT_PAGES,
 		balance: summary.balance,
 		plan: summary.plan,
-		subscription: account.subscription,
+		subscription,
+		canWithdraw: !withdrawing && canWithdraw(account),
+		/** Declared, and still waiting for Stripe. */
+		withdrawing: withdrawing !== undefined,
 		upgrades: upgradePreviews(account),
 		preparationSpend: await preparationSpend(db(), userId),
 		checkout
@@ -165,6 +175,16 @@ export const actions: Actions = {
 			billing().cancel(user.id, postedShown(form))
 		);
 		return 'refused' in result ? result.refused : {};
+	},
+
+	withdraw: async ({ request, locals }) => {
+		const form = await request.formData();
+		const result = await billingAction(locals, async (user) =>
+			finishWithdrawal(withdrawalDeps(), await billing().withdraw(user.id, postedShown(form)))
+		);
+		return 'refused' in result
+			? result.refused
+			: { withdrawn: true, ...result.value, email: locals.user?.email ?? '' };
 	},
 
 	resume: async ({ locals }) => {

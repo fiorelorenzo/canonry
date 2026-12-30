@@ -350,6 +350,21 @@ export const it: Messages = {
 				paymentLink: 'Completa il pagamento',
 				seller:
 					"Chi vende è Link, di Stripe: sull'estratto conto della carta compare LINK.COM* seguito dal nostro nome, e le ricevute arrivano da Link.",
+				withdraw: 'Recedere dal contratto qui',
+				confirmWithdraw: 'Conferma recesso',
+				withdrawNote:
+					'Entro 14 giorni dall’acquisto puoi recedere, senza dare un motivo, e riavere tutto quello che hai pagato.',
+				confirmWithdrawTitle: 'Vuoi recedere dal contratto?',
+				withdrawStatement: (name, planName, date) =>
+					`Io, ${name}, recedo dal contratto per Canonry ${planName}, acquistato il ${date}.`,
+				withdrawEffect: (email) =>
+					`Il piano finisce subito e l’account passa a Free. Niente di quello che hai scritto viene eliminato. I soldi tornano sul metodo di pagamento che hai usato, e la conferma arriva a ${email}.`,
+				withdrawn: (email) =>
+					`Abbiamo ricevuto il tuo recesso dal contratto. Il piano finisce adesso e riavrai i tuoi soldi. La conferma è in una email a ${email}.`,
+				withdrawnNoMail:
+					'Abbiamo ricevuto il tuo recesso dal contratto. Il piano finisce adesso e riavrai i tuoi soldi. L’email di conferma non è ancora partita: continuiamo a provare, e puoi scrivere a support@canonry.io.',
+				withdrawing:
+					'Abbiamo ricevuto il tuo recesso dal contratto. Chiudere il piano e restituirti i soldi sta richiedendo più del solito. Non devi fare altro.',
 				errors: {
 					signIn: 'Accedi per cambiare piano.',
 					pickPlan: 'Scegli un piano in vendita.',
@@ -362,6 +377,8 @@ export const it: Messages = {
 						"Il pagamento di questo periodo non è ancora confermato, quindi il piano non si può cambiare. Riprova tra un'ora.",
 					cancelling: "Prima tieni l'abbonamento, poi cambia piano.",
 					stale: 'Questa pagina non era aggiornata, quindi non è cambiato niente. Guarda di nuovo.',
+					withdrawal_over:
+						'I giorni per recedere da questo acquisto sono finiti. Puoi ancora disdire il piano. Scrivi a support@canonry.io se pensi che sia un errore.',
 					notConfigured: 'Qui i pagamenti non sono configurati.',
 					stripeFailed: 'Stripe non ha risposto come previsto. Riprova tra un minuto.'
 				}
@@ -741,7 +758,7 @@ export const it: Messages = {
 			privacy: 'Privacy',
 			terms: 'Termini',
 			company:
-				'Rebase S.r.l. · Via Podgora 11, 20122 Milano · P.IVA e C.F. 14971460960 · REA MI-2819107 · Capitale sociale 10.000 € (versato 2.500 €)'
+				'Rebase S.r.l. · Via Podgora 11, 20122 Milano · P.IVA e C.F. 14971460960 · REA MI-2819107 · Capitale sociale 10.000 €'
 		},
 		picture: {
 			label: 'Una voce e le voci a cui è legata, con un legame solo proposto.',
@@ -772,6 +789,30 @@ export const it: Messages = {
 			expiryNotice: 'Questo link scade tra 24 ore.',
 			ignoreNotice:
 				"Se non hai fatto questa richiesta, ignora questa email: l'account rimarr\u00e0 esattamente com'\u00e8."
+		},
+		purchase: {
+			subject: (planName) => `Il tuo piano Canonry ${planName}: le condizioni del tuo acquisto`,
+			paragraphs: ({ plan, date, price, credits, tablePrep, termsUrl }) => [
+				`Hai acquistato Canonry ${plan} il ${date}. Conserva questa email: contiene le condizioni del tuo acquisto.`,
+				`Che cosa hai: ${credits} crediti al mese per usare l’AI in Canonry, più ${tablePrep} a parte per la preparazione al tavolo.`,
+				`Quanto costa: ${price} al mese, IVA inclusa. Si rinnova ogni mese finché non disdici. Puoi disdire quando vuoi da Fatturazione, nelle impostazioni, e il piano resta fino alla fine del mese che hai pagato.`,
+				'Chi lo fornisce: Rebase S.r.l., Via Podgora 11, 20122 Milano, P.IVA 14971460960, support@canonry.io. Link, di Stripe, incassa il pagamento e manda la ricevuta.',
+				'Se cambi idea: come consumatore puoi recedere entro 14 giorni dall’acquisto, senza dare un motivo, e riavere tutto quello che hai pagato con lo stesso metodo di pagamento, entro 14 giorni. Premi "Recedere dal contratto qui" in Fatturazione, oppure scrivi a support@canonry.io.',
+				`Puoi usare questo modulo, ma non sei obbligato: "A Rebase S.r.l., Via Podgora 11, 20122 Milano, support@canonry.io. Con la presente notifico il recesso dal mio contratto relativo al seguente servizio: Canonry ${plan}. Ordinato il: ${date}. Nome: ... Indirizzo: ... Data: ..."`,
+				'Che cosa serve per usarlo: un indirizzo email, una connessione a internet e un browser aggiornato. La garanzia legale di conformità dei servizi digitali vale per intero.',
+				'Se qualcosa non va, scrivi a support@canonry.io: ti risponde una persona. Se non lo risolviamo insieme, puoi rivolgerti a un organismo di risoluzione delle controversie dei consumatori o al giudice del luogo in cui vivi.',
+				`I termini completi: ${termsUrl}`
+			]
+		},
+		withdrawal: {
+			subject: (planName) => `Hai receduto dal contratto per Canonry ${planName}`,
+			paragraphs: ({ plan, name, email, bought, at }) => [
+				`Abbiamo ricevuto il tuo recesso il ${at}. Questa email lo conferma: conservala.`,
+				`Che cosa hai dichiarato: "Io, ${name} (${email}), recedo dal contratto per Canonry ${plan}, acquistato il ${bought}."`,
+				'Il piano finisce adesso e il tuo account passa a Free. Niente di quello che hai scritto viene eliminato.',
+				'Ti restituiamo tutto quello che hai pagato per questo acquisto, sul metodo di pagamento che hai usato. Arriva entro 14 giorni.',
+				'Se qualcosa non torna, scrivi a support@canonry.io.'
+			]
 		}
 	},
 

@@ -4009,3 +4009,14 @@ The first walk through preview found a guild with two leaders left unflagged, a 
 | B1113 | When is a link offered for ending? (not yet confirmed) | **When a file that changed was read to its end, none of the passages of it that stated the link is on the page, the reading found it in no other words, and nothing else states it**: not the GM, an accepted proposal, a played session, another entry's text, nor another file whose passage is still there or that is not in the upload. The card says what the file said. One card per link: turned down, it is asked again only after the file has said the link and dropped it anew. | Only an import's own links, written from now on: an earlier one kept no passage. |
 | B1114 | What does accepting it do? (not yet confirmed) | **The claims that file's words wrote stop being current (`superseded`)**, and undo brings them back. What the GM or another source has said of the same link since stays. No session is guessed for when it ended. | |
 
+## Withdrawing from a purchase (LOR-2216, 2026-12-30)
+
+B1115 is Lorenzo's decision of 2026-12-30. B1116 to B1118 were decided by the agent that built them where he was silent, and are not yet confirmed by him.
+
+| ID | Question | Answer | Rule it creates |
+| --- | --- | --- | --- |
+| B1115 | Does selling wait for a way to withdraw on the site? | **Yes.** Billing has "Withdraw from contract here" and "Confirm withdrawal", the words article 54-bis of the Codice del consumo gives. | Sales do not open on a stack without it. |
+| B1116 | What does it give back? (not yet confirmed) | **Everything paid, an upgrade included, at once, and the plan ends at once.** Credits already spent are not charged: the buyer never asked for the service to start before the 14 days, so nothing is owed for them. | The declaration is written before Stripe is asked for anything, and a sweep every 10 minutes finishes what a failure left. |
+| B1117 | Until when does it show? (not yet confirmed) | **20 days from the purchase**, which covers the 14 days, the day of the purchase that is not counted, and an end that falls on a holiday or a weekend. The page says 14. | Later, the control is gone and cancelling stays. |
+| B1118 | What does the buyer receive to keep? (not yet confirmed) | **An email after the purchase** with what was bought, its price, how to cancel and to withdraw, the form and a link to the terms, **and one after a withdrawal** with the date and time. | The first is sent by the webhook, and one that fails is delivered again. |
+

@@ -19,6 +19,8 @@ export interface MailMessage {
 	subject: string;
 	text: string;
 	html: string;
+	/** Sends once however often it is asked for within a day (Resend's `Idempotency-Key`). */
+	idempotencyKey?: string;
 }
 
 export interface SentMail {
@@ -110,7 +112,8 @@ export class ResendMailTransport implements MailTransport {
 			method: 'POST',
 			headers: {
 				'content-type': 'application/json',
-				authorization: `Bearer ${apiKey}`
+				authorization: `Bearer ${apiKey}`,
+				...(message.idempotencyKey ? { 'idempotency-key': message.idempotencyKey } : {})
 			},
 			body: JSON.stringify({
 				from,
@@ -125,6 +128,11 @@ export class ResendMailTransport implements MailTransport {
 			// logger, only the status code and a truncated length do (mirrors
 			// packages/media/src/audio/provider.ts's ElevenLabsRequestError).
 			const bodyText = await response.text();
+			// Sent before under this key, with words that have changed since. The other 409 says that
+			// the first request is still running, and is a failure to try again.
+			if (response.status === 409 && bodyText.includes('invalid_idempotent_request')) {
+				return { id: 'already-sent' };
+			}
 			throw new MailSendError(response.status, `${bodyText.length} byte body`);
 		}
 		const data = (await response.json()) as { id: string };

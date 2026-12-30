@@ -72,6 +72,7 @@
 			(subscription.status === 'active' || subscription.status === 'trialing') &&
 			!subscription.cancelAtPeriodEnd &&
 			data.signedIn &&
+			!data.withdrawing &&
 			data.balance.plan !== 'free'
 	);
 	/** What this page shows about the subscription, posted with a press that changes it. */
@@ -146,6 +147,21 @@
 			{@attach (line) => line.scrollIntoView({ block: 'center' })}
 		>
 			{form.error}
+		</p>
+	{:else if form && 'withdrawn' in form}
+		<p
+			role="status"
+			class="mt-4 rounded-md border border-line-2 bg-panel-2 px-3 py-2 text-body text-ink"
+			{@attach (line) => line.scrollIntoView({ block: 'center' })}
+		>
+			{form.receiptSent ? sub.withdrawn(form.email) : sub.withdrawnNoMail}
+		</p>
+	{:else if data.withdrawing}
+		<p
+			role="status"
+			class="mt-4 rounded-md border border-line-2 bg-panel-2 px-3 py-2 text-body text-ink"
+		>
+			{sub.withdrawing}
 		</p>
 	{:else if form && 'paymentPending' in form}
 		<div role="alert" class="mt-4 text-body text-danger">
@@ -228,7 +244,7 @@
 			<InlineLink href={resolve('settings/keys')}>{t.ownKeyLink}</InlineLink>
 		</p>
 
-		{#if subscription && data.onSale}
+		{#if subscription && data.onSale && !data.withdrawing}
 			<div class="mt-4 flex flex-col gap-4 border-t border-line pt-4">
 				<form method="POST" action="?/portal" use:enhance={waitFor('portal')}>
 					<p class="max-w-measure text-meta text-ink-2">{sub.portalNote}</p>
@@ -288,6 +304,28 @@
 							fields={shown}
 							busy={busy === 'cancel'}
 							submit={waitFor('cancel')}
+						/>
+					</div>
+				{/if}
+				{#if data.canWithdraw}
+					{@const planName = data.plan?.name ?? data.balance.plan}
+					<div>
+						<p class="max-w-measure text-meta text-ink-2">{sub.withdrawNote}</p>
+						<ConfirmPlanChange
+							label={sub.withdraw}
+							variant="secondary"
+							class="mt-2 h-11"
+							title={sub.confirmWithdrawTitle}
+							lines={[
+								sub.withdrawStatement(data.user?.name ?? '', planName, day(subscription.startedAt)),
+								sub.withdrawEffect(data.user?.email ?? '')
+							]}
+							confirmLabel={sub.confirmWithdraw}
+							backLabel={sub.backFromCancel}
+							action="?/withdraw"
+							fields={shown}
+							busy={busy === 'withdraw'}
+							submit={waitFor('withdraw')}
 						/>
 					</div>
 				{/if}

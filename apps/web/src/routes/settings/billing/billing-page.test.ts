@@ -9,7 +9,12 @@ import Page from './+page.svelte';
 
 const periodEnd = new Date('2026-04-01T12:00:00Z');
 
-function page(held: 'plus' | 'pro', next: 'plus' | 'pro', cancelAtPeriodEnd = false) {
+function page(
+	held: 'plus' | 'pro',
+	next: 'plus' | 'pro',
+	cancelAtPeriodEnd = false,
+	canWithdraw = false
+) {
 	const data = {
 		signedIn: true,
 		locale: 'en',
@@ -32,10 +37,13 @@ function page(held: 'plus' | 'pro', next: 'plus' | 'pro', cancelAtPeriodEnd = fa
 		subscription: {
 			id: 'sub_1',
 			status: 'active',
+			startedAt: new Date('2026-03-01T12:00:00Z'),
 			periodEnd,
 			cancelAtPeriodEnd,
 			planId: next
 		},
+		canWithdraw,
+		withdrawing: false,
 		upgrades: held === 'plus' ? { pro: { eur: 5, credits: 1, tablePrep: 1 } } : {},
 		preparationSpend: [],
 		checkout: null
@@ -51,6 +59,15 @@ describe('a subscribed account', () => {
 		const html = page(held, held);
 		expect(html).not.toContain('action="?/change"');
 		expect(html).not.toContain('action="?/cancel"');
+	});
+
+	it('offers the withdrawal while it is open, cancelled plan included, and asks first', () => {
+		expect(page('plus', 'plus')).not.toContain('Withdraw from contract here');
+		for (const cancelled of [false, true]) {
+			const html = page('plus', 'plus', cancelled, true);
+			expect(html).toContain('Withdraw from contract here');
+			expect(html).not.toContain('action="?/withdraw"');
+		}
 	});
 
 	it('says why Stripe names the cheaper plan while the dearer one is still held', () => {

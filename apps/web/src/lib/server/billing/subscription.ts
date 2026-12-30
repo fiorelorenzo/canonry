@@ -11,11 +11,13 @@
  * collecting (`unpaid`) is ended here: nothing is left that could be paid and give nothing.
  */
 import {
+	declareWithdrawal,
 	getBalance,
 	getBillingAccount,
 	getSubscriptionPlan,
 	grantPaidInvoice,
 	isLiveSubscriptionStatus,
+	markWithdrawal,
 	setStripeCustomerId,
 	setSubscriptionState,
 	SUBSCRIPTION_PLANS,
@@ -25,7 +27,8 @@ import {
 	type BillingAccount,
 	type Db,
 	type PaidInvoice,
-	type SubscriptionPlan
+	type SubscriptionPlan,
+	type Withdrawal
 } from '@canonry/db';
 import type { SavedMethod } from '#lib/components/settings/saved-card.ts';
 import { env } from '#lib/server/runtime-env.ts';
@@ -69,7 +72,27 @@ export type BillingProblem =
 	/** A change of plan while the subscription is set to end. */
 	| 'cancelling'
 	/** The press answered a page that no longer says what is true. */
-	| 'stale';
+	| 'stale'
+	/** A withdrawal after its days. */
+	| 'withdrawal_over';
+
+/** How long after the purchase the billing page takes a withdrawal (LOR-2216). The law gives 14
+ * days, the day of the purchase not counted, and moves an end on a holiday or a weekend to the
+ * next working day: at Christmas and at Easter that is four days later. */
+const WITHDRAWAL_MS = 20 * 24 * 3600 * 1000;
+
+export function canWithdraw(account: BillingAccount): boolean {
+	const bought = account.subscription?.startedAt;
+	return Boolean(bought) && Date.now() < bought!.getTime() + WITHDRAWAL_MS;
+}
+
+/** A plan just bought, for the email with the terms of the purchase. */
+export interface Purchase {
+	userId: string;
+	subscriptionId: string;
+	planId: string;
+	boughtAt: Date;
+}
 
 /** What an upgrade to a dearer plan would cost and add if pressed at this moment; undefined
  * when the move charges nothing. */
@@ -306,6 +329,65 @@ export class Billing {
 		});
 	}
 
+	/** Takes down that the buyer withdraws. Stripe is not asked for anything, so nothing on its
+	 * side can lose the declaration; `settleWithdrawal` does the rest. */
+	withdraw(userId: string, shown: Omit<Shown, 'amountEur'>): Promise<Withdrawal> {
+		return serialized(userId, async () => {
+			const account = await getBillingAccount(this.#db, userId);
+			const { subscription } = account;
+			if (!subscription?.startedAt) throw new BillingError('no_subscription');
+			assertShown(account, { ...shown, amountEur: null }, null);
+			if (!canWithdraw(account)) throw new BillingError('withdrawal_over');
+			return declareWithdrawal(this.#db, {
+				userId,
+				stripeSubscriptionId: subscription.id,
+				plan: account.plan,
+				boughtAt: subscription.startedAt
+			});
+		});
+	}
+
+	/** Ends the subscription of a declared withdrawal and gives back every payment of it. Run
+	 * again after a failure it passes over what is already done. */
+	settleWithdrawal(declared: Withdrawal): Promise<void> {
+		return serialized(declared.userId, () => this.#settle(declared));
+	}
+
+	async #settle({ id, userId, stripeSubscriptionId: subscription }: Withdrawal): Promise<void> {
+		// Ended first: a refund Stripe keeps refusing must not leave the plan renewing.
+		try {
+			await this.#stripe.delete(`/v1/subscriptions/${subscription}`);
+		} catch (err) {
+			if (!isMissing(err)) throw err;
+		}
+		await this.#sync(userId);
+		const { stripeCustomerId: customer } = await getBillingAccount(this.#db, userId);
+		const invoices = await this.#stripe.get<StripeList<StripeInvoice>>('/v1/invoices', {
+			customer: customer ?? undefined,
+			subscription,
+			status: 'paid',
+			limit: 100,
+			expand: ['data.payments']
+		});
+		for (const invoice of invoices.data) {
+			if (invoice.amount_paid === 0) continue;
+			const paid = (invoice.payments?.data ?? []).filter((entry) => entry.status === 'paid');
+			if (paid.length === 0) throw new Error(`Stripe invoice ${invoice.id} names no payment`);
+			for (const { payment } of paid) {
+				try {
+					await this.#stripe.post('/v1/refunds', {
+						payment_intent: payment.payment_intent,
+						reason: 'requested_by_customer'
+					});
+				} catch (err) {
+					const done = err instanceof StripeRequestError && err.code === 'charge_already_refunded';
+					if (!done) throw err;
+				}
+			}
+		}
+		await markWithdrawal(this.#db, id, 'settledAt');
+	}
+
 	/** Takes back a cancellation that has not happened yet. */
 	resume(userId: string): Promise<void> {
 		return serialized(userId, async () => {
@@ -400,7 +482,10 @@ export class Billing {
 
 	/** The webhook route's work. Throws InvalidWebhookSignatureError or
 	 * MalformedStripeEventError before anything is read or written. */
-	async receiveWebhook(rawBody: string, signature: string | null): Promise<{ handled: boolean }> {
+	async receiveWebhook(
+		rawBody: string,
+		signature: string | null
+	): Promise<{ handled: boolean; purchase?: Purchase }> {
 		verifyStripeSignature(rawBody, signature, this.#webhookSecret);
 		const event = readStripeEvent(JSON.parse(rawBody));
 		if (!event) return { handled: false };
@@ -415,8 +500,20 @@ export class Billing {
 		// shares the Stripe account.
 		const userId = await userIdForStripeCustomer(this.#db, event.customerId);
 		if (!userId) return { handled: false };
-		await serialized(userId, () => this.#sync(userId, event.invoiceId));
-		return { handled: true };
+		const live = await serialized(userId, () => this.#sync(userId, event.invoiceId));
+		const planId = live && planOfPrice(live.items.data[0]!.price)?.id;
+		if (!event.boughtSubscriptionId || event.boughtSubscriptionId !== live?.id || !planId) {
+			return { handled: true };
+		}
+		return {
+			handled: true,
+			purchase: {
+				userId,
+				subscriptionId: live.id,
+				planId,
+				boughtAt: new Date(live.start_date * 1000)
+			}
+		};
 	}
 
 	#paidPlan(planId: string): SubscriptionPlan {
@@ -559,6 +656,7 @@ export class Billing {
 				? {
 						id: live.id,
 						status: live.status,
+						startedAt: new Date(live.start_date * 1000),
 						periodEnd: new Date((live.cancel_at ?? item.current_period_end) * 1000),
 						cancelAtPeriodEnd: live.cancel_at_period_end || Boolean(live.cancel_at),
 						planId: planOfPrice(item.price)?.id ?? null
