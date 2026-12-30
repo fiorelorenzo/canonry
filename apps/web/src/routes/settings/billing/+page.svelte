@@ -4,6 +4,7 @@
 	import type { SubmitFunction } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import ConfirmPlanChange from '#lib/components/settings/ConfirmPlanChange.svelte';
+	import { readSavedCard, type KnownMethod } from '#lib/components/settings/saved-card.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { InlineLink } from '#lib/components/ui/link/index.ts';
 	import { dateFormat, messages, numberFormat } from '#lib/i18n/index.ts';
@@ -26,7 +27,7 @@
 	}
 
 	// The card an upgrade charges, asked from Stripe when its confirmation opens.
-	let card = $state<{ brand: string; last4: string } | null>(null);
+	let known = $state<KnownMethod | null>(null);
 	const CARD_BRANDS: Record<string, string> = {
 		amex: 'American Express',
 		diners: 'Diners Club',
@@ -37,13 +38,7 @@
 		visa: 'Visa'
 	};
 	async function loadCard() {
-		try {
-			const response = await fetch(resolve('settings/billing/card'));
-			card = response.ok ? (await response.json()).card : null;
-		} catch {
-			// The question is asked without naming the card.
-			card = null;
-		}
+		known = await readSavedCard(resolve('settings/billing/card'), data.user?.id ?? '', known);
 	}
 
 	const t = $derived(messages(data.locale).settings.billing);
@@ -54,6 +49,13 @@
 	const periodFormat = $derived(dateFormat(data.locale, { dateStyle: 'medium' }));
 	const quotaT = $derived(messages(data.locale).shell.quota);
 
+	/** The line naming what an upgrade is charged to, when this account's is known. */
+	const chargedTo = $derived.by(() => {
+		if (!known || known.account !== data.user?.id) return [];
+		const { method } = known;
+		if ('link' in method) return [sub.confirmLink];
+		return [sub.confirmCard(CARD_BRANDS[method.brand] ?? method.brand, method.last4)];
+	});
 	const day = (date: Date | string | null | undefined) =>
 		date ? periodFormat.format(new Date(date)) : '';
 	const planById = (id: string | null | undefined) => data.plans.find((plan) => plan.id === id);
@@ -418,9 +420,7 @@
 												upgrade.tablePrep
 											),
 											sub.confirmUpgradeThen(plan.name, price, date),
-											...(card
-												? [sub.confirmCard(CARD_BRANDS[card.brand] ?? card.brand, card.last4)]
-												: [])
+											...chargedTo
 										]
 									: [sub.downgradeNote(paidPlan, price, date)]}
 								confirmLabel={upgrade

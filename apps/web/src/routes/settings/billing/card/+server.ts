@@ -10,8 +10,8 @@ export const GET: RequestHandler = async ({ locals }) => {
 	try {
 		return json({ card: await billing().savedCard(locals.user.id) });
 	} catch (err) {
-		// The confirmation asks without naming the card.
+		// Not `card: null`, which the page takes to mean the account has none.
 		console.error('billing: could not read the saved card:', err);
-		return json({ card: null });
+		error(502);
 	}
 };

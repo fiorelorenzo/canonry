@@ -69,6 +69,8 @@ export class FakeStripe {
 	readonly requests: { line: string; version: string | undefined; params: URLSearchParams }[] = [];
 	/** The key is another account's: it knows none of the customers. */
 	otherAccount = false;
+	/** The method every subscription is charged to. */
+	method: object = { type: 'card', card: { brand: 'visa', last4: '4242' } };
 	/** The next charge of an upgrade is declined. */
 	declineNext = false;
 	/** Every DELETE is refused. */
@@ -352,7 +354,7 @@ export class FakeStripe {
 			if (request.method === 'GET') {
 				return {
 					...subscription,
-					default_payment_method: { card: { brand: 'visa', last4: '4242' } },
+					default_payment_method: this.method,
 					customer: { invoice_settings: { default_payment_method: null } }
 				};
 			}

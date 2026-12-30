@@ -321,6 +321,14 @@ describe('the saved card', () => {
 		await expect(billing.savedCard(userId)).resolves.toEqual({ brand: 'visa', last4: '4242' });
 		await expect(billing.savedCard(await account())).resolves.toBeNull();
 	});
+
+	it('says a method kept in Link is one', async () => {
+		const { userId } = await subscribed('plus');
+		const card = stripe.method;
+		stripe.method = { type: 'link', link: { email: 'gm@example.test' } };
+		await expect(billing.savedCard(userId)).resolves.toEqual({ link: true });
+		stripe.method = card;
+	});
 });
 
 describe('cancelling', () => {

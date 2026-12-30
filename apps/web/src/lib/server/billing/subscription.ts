@@ -27,6 +27,7 @@ import {
 	type PaidInvoice,
 	type SubscriptionPlan
 } from '@canonry/db';
+import type { SavedMethod } from '#lib/components/settings/saved-card.ts';
 import { env } from '#lib/server/runtime-env.ts';
 import { db } from '../db.js';
 import {
@@ -143,11 +144,6 @@ export type ChangeResult =
 	| { kind: 'changed' }
 	/** The upgrade waits for its payment; `url` is where Stripe takes it. */
 	| { kind: 'payment_pending'; url: string | null };
-
-export interface SavedCard {
-	brand: string;
-	last4: string;
-}
 
 /** One account's billing work at a time, so a double press cannot open two checkouts and two
  * deliveries cannot write over each other with what each read. The web app is one process. */
@@ -326,7 +322,7 @@ export class Billing {
 
 	/** The card an upgrade would be charged to, or null when Stripe names none. Asked when the
 	 * confirmation opens rather than on every visit to the page. */
-	async savedCard(userId: string): Promise<SavedCard | null> {
+	async savedCard(userId: string): Promise<SavedMethod | null> {
 		const { subscription } = await getBillingAccount(this.#db, userId);
 		if (!subscription) return null;
 		const found = await this.#stripe.get<{
@@ -338,10 +334,11 @@ export class Billing {
 			expand: ['default_payment_method', 'customer.invoice_settings.default_payment_method']
 		});
 		// The subscription's own method comes before the customer's, as Stripe charges it.
-		const card = (
-			found.default_payment_method ?? found.customer.invoice_settings?.default_payment_method
-		)?.card;
-		return card ? { brand: card.brand, last4: card.last4 } : null;
+		const method =
+			found.default_payment_method ?? found.customer.invoice_settings?.default_payment_method;
+		// Managed Payments can keep a method inside Link, with no card to name.
+		if (method?.type === 'link') return { link: true };
+		return method?.card ? { brand: method.card.brand, last4: method.card.last4 } : null;
 	}
 
 	/** Stripe's own page for the card and the invoices. */

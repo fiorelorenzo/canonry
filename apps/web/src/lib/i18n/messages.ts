@@ -458,6 +458,7 @@ export interface Messages {
 				confirmUpgradeNow: (now: string, credits: string, tablePrep: number) => string;
 				confirmUpgradeThen: (planName: string, price: string, date: string) => string;
 				confirmCard: (brand: string, last4: string) => string;
+				confirmLink: string;
 				pay: (now: string) => string;
 				confirmDowngradeTitle: (planName: string) => string;
 				confirmCancelTitle: string;

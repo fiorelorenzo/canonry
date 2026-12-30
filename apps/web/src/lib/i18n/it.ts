@@ -332,6 +332,7 @@ export const it: Messages = {
 					`Dal ${date} ${planName} costa ${price} al mese.`,
 				confirmCard: (brand, last4) =>
 					`L'addebito va sulla carta ${brand} che finisce con ${last4}.`,
+				confirmLink: "L'addebito va sul metodo salvato in Link.",
 				pay: (now) => `Paga ora circa ${now}`,
 				confirmDowngradeTitle: (planName) => `Scendere a ${planName}?`,
 				confirmCancelTitle: "Disdire l'abbonamento?",
