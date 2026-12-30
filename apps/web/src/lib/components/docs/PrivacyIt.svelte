@@ -19,6 +19,24 @@
 	stesso mostra a persone che non sono te.
 </p>
 
+<h2>Chi risponde dei tuoi dati</h2>
+<p>
+	Rebase S.r.l., Via Podgora 11, 20122 Milano, P.IVA 14971460960, risponde, come titolare del
+	trattamento, dei dati personali descritti in questa pagina. Scrivi a <a
+		href="mailto:privacy@canonry.io"
+	>
+		privacy@canonry.io
+	</a>.
+</p>
+<p>
+	Il GDPR ti dà il diritto di vedere i dati che abbiamo su di te, correggerli, cancellarli e
+	riceverne una copia, di opporti a come li usiamo e di revocare un consenso che hai dato: per farlo
+	scrivi allo stesso indirizzo. Puoi anche presentare un reclamo all’autorità italiana, il Garante
+	per la protezione dei dati personali (<a href="https://www.garanteprivacy.it" rel="external">
+		garanteprivacy.it
+	</a>).
+</p>
+
 <h2>Testo</h2>
 <p>
 	Ogni chiamata di testo, il Loremaster che risponde a una domanda, un diff di propagazione, una

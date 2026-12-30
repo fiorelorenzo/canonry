@@ -76,6 +76,7 @@
 			<a href="https://canonry.io" class="hover:underline">{t.footer.whatCanonryIs}</a>
 			<a href={resolve('docs')} class="hover:underline">{t.footer.docs}</a>
 			<a href={resolve('privacy')} class="hover:underline">{t.footer.privacy}</a>
+			<p class="w-full">{t.footer.company}</p>
 		</footer>
 	</div>
 

@@ -10,6 +10,7 @@
 	let t = $derived(PRIVACY[locale]);
 
 	let sections = $derived([
+		['controller', t.controller.heading],
 		['stored', t.stored.heading],
 		['who', t.who.heading],
 		['use', t.use.heading],
@@ -39,6 +40,18 @@
 	<main id="main" class="min-w-0">
 		<h1 class="font-display text-page-title">{t.heading}</h1>
 		<p class="mt-3 text-prose text-ink-2">{t.lead}</p>
+
+		<h2 id="controller" class={HEADING}>{t.controller.heading}</h2>
+		<p>
+			{t.controller.who}<InlineLink href="mailto:privacy@canonry.io">
+				privacy@canonry.io
+			</InlineLink>.
+		</p>
+		<p class="mt-3">
+			{t.controller.rights}<InlineLink href="https://www.garanteprivacy.it" rel="external">
+				{t.controller.garante}
+			</InlineLink>).
+		</p>
 
 		<h2 id="stored" class={HEADING}>{t.stored.heading}</h2>
 		<p>{t.stored.intro}</p>

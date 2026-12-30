@@ -12,6 +12,13 @@ const en = {
 	heading: 'Privacy',
 	lead: 'This site asks you for one thing: the email address you give when you subscribe to the newsletter. This is exactly what happens to it.',
 	tocLabel: 'On this page',
+	controller: {
+		heading: 'Who is responsible',
+		who: 'Rebase S.r.l., Via Podgora 11, 20122 Milano, VAT number 14971460960, is responsible, as the data controller, for the personal data described on this page. Write to ',
+		rights:
+			'Under the GDPR you can ask to see the data we hold about you, correct it, delete it or receive a copy of it, object to how we use it, and withdraw a consent you gave, by writing to the same address. You can also complain to the Italian data protection authority, the Garante per la protezione dei dati personali (',
+		garante: 'garanteprivacy.it'
+	},
 	stored: {
 		heading: 'What we keep',
 		intro: 'Your address, and with it, in the same database row:',
@@ -67,6 +74,13 @@ const it: typeof en = {
 	heading: 'Privacy',
 	lead: 'Questo sito ti chiede una cosa sola: l’indirizzo email che dai iscrivendoti alla newsletter. Ecco esattamente cosa gli succede.',
 	tocLabel: 'In questa pagina',
+	controller: {
+		heading: 'Chi risponde dei tuoi dati',
+		who: 'Rebase S.r.l., Via Podgora 11, 20122 Milano, P.IVA 14971460960, risponde, come titolare del trattamento, dei dati personali descritti in questa pagina. Scrivi a ',
+		rights:
+			'Il GDPR ti dà il diritto di vedere i dati che abbiamo su di te, correggerli, cancellarli e riceverne una copia, di opporti a come li usiamo e di revocare un consenso che hai dato: per farlo scrivi allo stesso indirizzo. Puoi anche presentare un reclamo all’autorità italiana, il Garante per la protezione dei dati personali (',
+		garante: 'garanteprivacy.it'
+	},
 	stored: {
 		heading: 'Cosa conserviamo',
 		intro: 'Il tuo indirizzo e, insieme, nella stessa riga del database:',
