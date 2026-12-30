@@ -124,6 +124,10 @@ const SPAN = z
 		message: 'evidenceSpan.end must be greater than evidenceSpan.start'
 	});
 
+/** A PDF is cited by page and words, so nothing reads these offsets: a model sends `0, 0`, and a
+ * check on them would cost the proposal (LOR-2183). */
+const UNUSED_SPAN = z.object({ start: z.number().int(), end: z.number().int() }).strict();
+
 /** The model's one assertion of provenance. The path of the document is the loop's to fill in
  * (issue #186): a parameter the loop already knows is one the model can only get wrong. */
 const SOURCE_REF = z.object({ documentId: z.string().min(1) }).strict();
@@ -131,7 +135,7 @@ const SOURCE_REF = z.object({ documentId: z.string().min(1) }).strict();
 /** `type` is limited to the keys of the universe's own catalogue. With no list it is exactly the
  * six shipped kinds. A GM's own kind is named in the description with the kind it sits under, so
  * the model can prefer "tavern" for a tavern and still fall back on "place". */
-function entityProposeInput(kinds: readonly ImportEntityKind[] | undefined) {
+function entityProposeInput(kinds: readonly ImportEntityKind[] | undefined, paged: boolean) {
 	const list: readonly ImportEntityKind[] =
 		kinds ?? SHIPPED_ENTITY_KIND_KEYS.map((key) => ({ key, label: key, parentKey: null }));
 	const [first, ...rest] = list.map((kind) => kind.key);
@@ -153,10 +157,53 @@ function entityProposeInput(kinds: readonly ImportEntityKind[] | undefined) {
 			aliases: z.array(z.string().min(1).max(200)).max(20),
 			summary: z.string().min(1).max(4000),
 			sourceRef: SOURCE_REF,
-			evidenceSpan: SPAN,
+			evidenceSpan: paged ? UNUSED_SPAN : SPAN,
+			...citedFields(paged),
 			images: z.array(z.string().min(1).max(200)).max(20)
 		})
 		.strict();
+}
+
+/** What a proposal from a PDF rests on (guardrail 3): a model cannot count offsets into a text,
+ * and a picture of a page has none, so it names the page and copies the words. Asked only of a
+ * document that has pages. */
+const CITED = {
+	page: z.number().int().nonnegative().describe('The number of the page that says this.'),
+	quote: z
+		.string()
+		.max(600)
+		.describe(
+			'One or two sentences of that page that say this, copied word for word from its text ' +
+				'or its picture.'
+		)
+};
+
+/** A small model writes `"many_to_one,"` now and then, which cost the tie and told the GM the
+ * import had lost a call (LOR-2183). */
+const CARDINALITY = z.preprocess(
+	(value) => (typeof value === 'string' ? value.replace(/[\s,]+$/, '') : value),
+	z.enum(['one_to_one', 'one_to_many', 'many_to_one', 'many_to_many'])
+);
+
+/** Typed as nothing: `ImportToolInput` says the two are there or not. */
+const citedFields = (paged: boolean): object => (paged ? CITED : {});
+
+function relationProposeInput(paged: boolean) {
+	return z
+		.object({
+			fromLocalId: z.string().min(1).max(64),
+			toLocalId: z.string().min(1).max(64),
+			label: z.string().min(1).max(200),
+			inverseLabel: z.string().min(1).max(200),
+			cardinality: CARDINALITY,
+			sourceRef: SOURCE_REF,
+			evidenceSpan: paged ? UNUSED_SPAN : SPAN,
+			...citedFields(paged)
+		})
+		.strict()
+		.refine((r) => r.fromLocalId !== r.toLocalId, {
+			message: 'a relation cannot join an entity to itself'
+		});
 }
 
 const INPUTS = {
@@ -166,20 +213,6 @@ const INPUTS = {
 		.object({ path: z.string().min(1).max(500), page: z.number().int().positive() })
 		.strict(),
 	image_store: z.object({ path: z.string().min(1).max(500) }).strict(),
-	relation_propose: z
-		.object({
-			fromLocalId: z.string().min(1).max(64),
-			toLocalId: z.string().min(1).max(64),
-			label: z.string().min(1).max(200),
-			inverseLabel: z.string().min(1).max(200),
-			cardinality: z.enum(['one_to_one', 'one_to_many', 'many_to_one', 'many_to_many']),
-			sourceRef: SOURCE_REF,
-			evidenceSpan: SPAN
-		})
-		.strict()
-		.refine((r) => r.fromLocalId !== r.toLocalId, {
-			message: 'a relation cannot join an entity to itself'
-		}),
 	checkpoint: z.object({ note: z.string().max(500) }).strict(),
 	job_finish: z
 		.object({ outcome: z.enum(['completed', 'skipped']), summary: z.string().max(1000) })
@@ -216,8 +249,13 @@ const OUTPUTS = {
 	job_finish: result({ entityCount: z.number(), relationCount: z.number() })
 };
 
-type Inputs = typeof INPUTS & { entity_propose: ReturnType<typeof entityProposeInput> };
-export type ImportToolInput<Name extends ImportToolName> = z.output<Inputs[Name]>;
+type Inputs = typeof INPUTS & {
+	entity_propose: ReturnType<typeof entityProposeInput>;
+	relation_propose: ReturnType<typeof relationProposeInput>;
+};
+type Cited = { page?: number; quote?: string };
+export type ImportToolInput<Name extends ImportToolName> = z.output<Inputs[Name]> &
+	(Name extends 'entity_propose' | 'relation_propose' ? Cited : unknown);
 export type ImportToolOutput<Name extends ImportToolName> = z.output<(typeof OUTPUTS)[Name]>;
 
 /** What the import loop does for each of its calls, for one document of one job. */
@@ -238,7 +276,9 @@ const ADDS: ToolAnnotations = { ...READS, readOnlyHint: false, idempotentHint: f
 export function createImportToolDefinitions(
 	kinds?: readonly ImportEntityKind[],
 	predicates?: readonly ImportPredicate[],
-	language: Locale | null = null
+	language: Locale | null = null,
+	/** Whether the document has pages, which its proposals then cite. */
+	paged = false
 ): AnyToolDefinition<ImportToolHost, typeof IMPORT_SCOPE>[] {
 	const scope = IMPORT_SCOPE;
 	return [
@@ -288,7 +328,7 @@ export function createImportToolDefinitions(
 			title: 'Propose an entry',
 			description:
 				'Emit a candidate entity, with the source reference and evidence span that produced it.',
-			inputSchema: entityProposeInput(kinds),
+			inputSchema: entityProposeInput(kinds, paged),
 			outputSchema: OUTPUTS.entity_propose,
 			annotations: ADDS,
 			scope,
@@ -298,7 +338,7 @@ export function createImportToolDefinitions(
 			name: 'relation_propose',
 			title: 'Propose a relation',
 			description: relationDescription(predicates, language),
-			inputSchema: INPUTS.relation_propose,
+			inputSchema: relationProposeInput(paged),
 			outputSchema: OUTPUTS.relation_propose,
 			annotations: ADDS,
 			scope,

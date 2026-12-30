@@ -1850,9 +1850,9 @@ export interface Messages {
 			/** The forced-open header over a quote nothing in the world backs: a source the caller
 			 * quoted that Canonry holds no copy of. */
 			sourceUnchecked: string;
-			reasonImportAmbiguous: (path: string | null, count: number) => string;
-			reasonImportMatched: (path: string | null) => string;
-			reasonImportExtracted: (path: string | null) => string;
+			reasonImportAmbiguous: (path: string | null, count: number, page?: number) => string;
+			reasonImportMatched: (path: string | null, page?: number) => string;
+			reasonImportExtracted: (path: string | null, page?: number) => string;
 		};
 		/** C7's five fixed chips plus free text. `value` (not `label`) is the stable
 		 * English token persisted to the database - only the label is translated. */
@@ -2260,7 +2260,7 @@ export interface Messages {
 			>;
 			untitledProposal: string;
 			accepted: string;
-			from: (path: string) => string;
+			from: (path: string, page: number | null) => string;
 			outcome: { rejected: string; superseded: string };
 		};
 		/** Issue R11 (round thirteen, DECISIONS.md): the door for a world that already

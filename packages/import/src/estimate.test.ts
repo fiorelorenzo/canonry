@@ -10,6 +10,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	budgetCreditsForEstimate,
 	deriveJobBudget,
+	estimateImportMinutes,
 	IMPORT_BUDGET_HEADROOM_MULTIPLIER,
 	IMPORT_TIMEOUT_FLOOR_MS,
 	IMPORT_TIMEOUT_HEADROOM_MULTIPLIER,
@@ -188,6 +189,20 @@ describe('deriveJobBudget / budgetCreditsForEstimate (issue #261 item 3, #272)',
 	it('budgetCreditsForEstimate always derives from the estimate - never a free-floating number a caller could substitute', () => {
 		expect(budgetCreditsForEstimate(10)).toBe(Math.ceil(10 * IMPORT_BUDGET_HEADROOM_MULTIPLIER));
 		expect(budgetCreditsForEstimate(7, 3)).toBe(21);
+	});
+});
+
+describe('the time of a PDF with pages that have no text (LOR-2183)', () => {
+	it('counts every pictured page, not the one document', () => {
+		expect(estimateImportMinutes(1, 38)).toBe(1);
+		expect(estimateImportMinutes(1, 38, [{ textChars: 0, scanned: 50 }])).toBe(5);
+		expect(estimateImportMinutes(1, 38, [{ textChars: 900, scanned: 50 }])).toBe(6);
+	});
+
+	it('reads several scans at once, but none sooner than its own pages', () => {
+		const scan = (scanned: number) => ({ textChars: 0, scanned });
+		expect(estimateImportMinutes(3, 38, [scan(20), scan(20), scan(20)])).toBe(2);
+		expect(estimateImportMinutes(3, 38, [scan(100), scan(1), scan(1)])).toBe(10);
 	});
 });
 

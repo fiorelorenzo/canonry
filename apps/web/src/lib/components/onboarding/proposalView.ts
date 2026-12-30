@@ -24,6 +24,8 @@ export interface ProposalSummary {
 	quote: string | null;
 	/** The file in the upload it was read from. */
 	path: string | null;
+	/** The page of a PDF the passage is on. */
+	page: number | null;
 }
 
 // Import never produces a 'flag' proposal (that is audit mode's own kind, SPEC.md §5.2) -

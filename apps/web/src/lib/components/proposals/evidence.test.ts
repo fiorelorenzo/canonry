@@ -84,6 +84,20 @@ describe('normalizeEvidence', () => {
 		expect(caveat).toBeNull();
 	});
 
+	it('shows the words of a PDF page an import kept, and names the page (LOR-2183)', () => {
+		const { views } = normalizeEvidence('import', {
+			sourceRef: { documentId: 'doc-1', path: 'notes.pdf' },
+			page: 12,
+			quote: 'Aldric Vane keeps\nthe gate.'
+		});
+		expect(views).toEqual([
+			{
+				quote: 'Aldric Vane keeps the gate.',
+				reason: { kind: 'importExtracted', path: 'notes.pdf', page: 12 }
+			}
+		]);
+	});
+
 	it('marks an ambiguous import match as forced-open weak evidence', () => {
 		const { caveat, views } = normalizeEvidence('import', {
 			sourceRef: { path: 'characters/aldric.md' },

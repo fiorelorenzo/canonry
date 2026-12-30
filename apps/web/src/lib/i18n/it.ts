@@ -1765,12 +1765,14 @@ export const it: Messages = {
 					? `citato da "${source}"`
 					: `citato da "${source}", non verificato con nulla di quello che c'è qui`,
 			sourceUnchecked: 'Una citazione che Canonry non può verificare, non una frase del tuo canone',
-			reasonImportAmbiguous: (path, count) => {
+			reasonImportAmbiguous: (path, count, page) => {
 				const form = pluralRules('it').select(count);
-				return `corrispondenza ambigua in "${path ?? "l'import"}", con ${count} ${form === 'one' ? 'voce' : 'voci'}`;
+				return `corrispondenza ambigua in "${path ?? "l'import"}"${page ? `, pagina ${page}` : ''}, con ${count} ${form === 'one' ? 'voce' : 'voci'}`;
 			},
-			reasonImportMatched: (path) => `corrisponde a una voce esistente in "${path ?? "l'import"}"`,
-			reasonImportExtracted: (path) => `estratto da "${path ?? "l'import"}"`
+			reasonImportMatched: (path, page) =>
+				`corrisponde a una voce esistente in "${path ?? "l'import"}"${page ? `, pagina ${page}` : ''}`,
+			reasonImportExtracted: (path, page) =>
+				`estratto da "${path ?? "l'import"}"${page ? `, pagina ${page}` : ''}`
 		},
 
 		rejectChips: {
@@ -2327,7 +2329,7 @@ export const it: Messages = {
 			},
 			untitledProposal: 'Proposta senza titolo',
 			accepted: 'accettata',
-			from: (path) => `da ${path}`,
+			from: (path, page) => `da ${path}${page ? `, pagina ${page}` : ''}`,
 			outcome: { rejected: 'rifiutata', superseded: 'sostituita' }
 		},
 		existing: {

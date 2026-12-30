@@ -81,11 +81,11 @@
 			case 'sourceQuote':
 				return t.reasonSourceQuote(reason.source, reason.verified);
 			case 'importAmbiguous':
-				return t.reasonImportAmbiguous(reason.path, reason.count);
+				return t.reasonImportAmbiguous(reason.path, reason.count, reason.page);
 			case 'importMatched':
-				return t.reasonImportMatched(reason.path);
+				return t.reasonImportMatched(reason.path, reason.page);
 			case 'importExtracted':
-				return t.reasonImportExtracted(reason.path);
+				return t.reasonImportExtracted(reason.path, reason.page);
 		}
 	}
 

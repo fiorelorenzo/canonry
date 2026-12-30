@@ -1,6 +1,6 @@
 ---
 id: pdf
-version: 6
+version: 7
 name: PDF document
 description: Imports a PDF, reading its text layer first and looking at any page that has none.
 modelPurpose: import
@@ -69,7 +69,9 @@ job's unpacked export are given to you in the first user message.
    a candidate for step 2.
 
 2. **Look at any page with no usable text.** Call `page_image` with that page's
-   number:
+   number, and do it ten pages at a time: ten calls in one turn (all that are left,
+   if fewer), then propose everything those pages hold and every tie they state
+   before looking at the next ten.
 
    ```json
    { "path": "handout.pdf", "page": 4 }
@@ -91,15 +93,20 @@ job's unpacked export are given to you in the first user message.
    	"aliases": [],
    	"summary": "A flooded lower level of the old library, accessible only at low tide.",
    	"sourceRef": { "documentId": "<this document's id>" },
-   	"evidenceSpan": { "start": 420, "end": 610 },
+   	"evidenceSpan": { "start": 0, "end": 1 },
+   	"page": 3,
+   	"quote": "The lower level floods, and can be reached only at low tide.",
    	"images": []
    }
    ```
 
-   For a page you looked at with `page_image` rather than read as text, set
-   `evidenceSpan` to the `--- page N ---` marker's own offsets in the text
-   `source_read` returned (there is no character range inside an image); that marker's
-   position in the evidence is what actually points a reviewer at the right spot.
+   The reviewer is shown a page and its words as the proof, so both must be true.
+   `page` is the number in the `--- page N ---` line above the words, or of the page
+   you looked at with `page_image`. `quote` is one or two sentences of that page that
+   support the proposal, copied word for word from the text or from the picture:
+   never rephrased, never a description, never a marker line. The words are found in
+   the document for you, so `evidenceSpan` is not used in a PDF: send
+   `{ "start": 0, "end": 1 }`.
 
    If a page carries a diagram or portrait worth keeping as its own image (not just
    as something you looked at to read text off it), call `image_store` on the
@@ -115,7 +122,9 @@ job's unpacked export are given to you in the first user message.
    	"inverseLabel": "guards",
    	"cardinality": "one_to_many",
    	"sourceRef": { "documentId": "<this document's id>" },
-   	"evidenceSpan": { "start": 610, "end": 700 }
+   	"evidenceSpan": { "start": 0, "end": 1 },
+   	"page": 4,
+   	"quote": "The Tide Wardens guard the Sunken Archive."
    }
    ```
 

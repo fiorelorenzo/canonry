@@ -24,9 +24,9 @@ export type EvidenceReason =
 	| { kind: 'instruction' }
 	| { kind: 'entryQuote'; entryName: string }
 	| { kind: 'sourceQuote'; source: string; verified: boolean }
-	| { kind: 'importAmbiguous'; path: string | null; count: number }
-	| { kind: 'importMatched'; path: string | null }
-	| { kind: 'importExtracted'; path: string | null };
+	| { kind: 'importAmbiguous'; path: string | null; count: number; page?: number }
+	| { kind: 'importMatched'; path: string | null; page?: number }
+	| { kind: 'importExtracted'; path: string | null; page?: number };
 
 export interface EvidenceView {
 	/** The source sentence, when the producer captured one. Import's match evidence only
@@ -151,6 +151,9 @@ function viewForCandidateEvidence(evidence: CandidateEvidenceShape): EvidenceVie
 interface ImportEvidenceShape {
 	documentId?: unknown;
 	sourceRef?: { path?: unknown };
+	/** The words of the source it rests on, where the import kept them, and their PDF page. */
+	quote?: unknown;
+	page?: unknown;
 	similarity?: unknown;
 	ambiguousCandidateIds?: unknown;
 }
@@ -164,24 +167,35 @@ function isImportEvidence(value: unknown): value is ImportEvidenceShape {
  * counts as embedding-strength evidence only when the match itself was uncertain (an
  * `ask` decision, carrying a similarity score) - an exact or confident match has a real
  * channel (the source document itself matched by content), not a stretch. */
+/** A passage of a source as a popover holds it: a span can be a whole page. */
+function shortQuote(quote: string): string {
+	const text = stripMentionSyntax(quote).replace(/\s+/g, ' ').trim();
+	return text.length > 300 ? `${text.slice(0, 300).trimEnd()}\u2026` : text;
+}
+
 function viewForImportEvidence(evidence: ImportEvidenceShape): {
 	view: EvidenceView;
 	weak: boolean;
 } {
 	const path = typeof evidence.sourceRef?.path === 'string' ? evidence.sourceRef.path : null;
+	// A quote is shown only where it names its page: an older import kept other things under it,
+	// a `--- page N ---` marker or a file's own syntax among them.
+	const paged = typeof evidence.page === 'number';
+	const page = paged ? { page: evidence.page as number } : {};
+	const quote = paged && typeof evidence.quote === 'string' ? shortQuote(evidence.quote) : null;
 	const ambiguousCount = Array.isArray(evidence.ambiguousCandidateIds)
 		? evidence.ambiguousCandidateIds.length
 		: 0;
 	if (typeof evidence.similarity === 'number' && ambiguousCount > 0) {
 		return {
-			view: { quote: null, reason: { kind: 'importAmbiguous', path, count: ambiguousCount } },
+			view: { quote, reason: { kind: 'importAmbiguous', path, count: ambiguousCount, ...page } },
 			weak: true
 		};
 	}
 	if (typeof evidence.similarity === 'number') {
-		return { view: { quote: null, reason: { kind: 'importMatched', path } }, weak: true };
+		return { view: { quote, reason: { kind: 'importMatched', path, ...page } }, weak: true };
 	}
-	return { view: { quote: null, reason: { kind: 'importExtracted', path } }, weak: false };
+	return { view: { quote, reason: { kind: 'importExtracted', path, ...page } }, weak: false };
 }
 
 /** Which weakness the forced-open popover states at the top. `embeddingOnly`: nothing but

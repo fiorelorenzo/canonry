@@ -64,6 +64,8 @@ export interface EntityProposalPayload {
 	 * names: that entry holds the file's source record, whichever of them is accepted first. */
 	sourceRef: { documentId: string; path: string; externalId?: string; ownsFile?: boolean };
 	evidenceSpan: { start: number; end: number };
+	/** Set for a PDF. */
+	pdf?: PdfEvidence;
 	/** Asset ids returned by `image_store` (issue #40) that belong to this entity. Empty
 	 * for the common case of a document with no images. */
 	images: string[];
@@ -85,6 +87,8 @@ export interface RelationProposalPayload {
 	cardinality: 'one_to_one' | 'one_to_many' | 'many_to_one' | 'many_to_many';
 	sourceRef: { documentId: string; path: string };
 	evidenceSpan: { start: number; end: number };
+	/** Set for a PDF. */
+	pdf?: PdfEvidence;
 	/** Stated by a passage players do not see: the link lands marked "Only you". */
 	hidden?: boolean;
 }
@@ -190,6 +194,14 @@ export type JobEvent =
 
 /** How many documents of a job are read at once (LOR-1998). */
 export const PARALLEL_DOCUMENTS = 4;
+
+/** Where in a PDF a proposal comes from (guardrail 3): the page, and words of it. `pictured` words
+ * were read off the page's picture, so no text holds them to be checked against. */
+export interface PdfEvidence {
+	page: number;
+	quote: string;
+	pictured?: true;
+}
 
 /** A `startJob` return value is a stream, decorated with the id `cancel` addresses -
  * the id is available synchronously, before the first event is awaited.

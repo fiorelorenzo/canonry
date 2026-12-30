@@ -33,7 +33,13 @@ import type { SourceReader } from './sources.js';
 import { UnsupportedImageFormatError, type ImageStore } from './images.js';
 import { isWhollyHidden, splitHidden, type HiddenPassage } from './hidden.js';
 import { normalizeForMatching } from './matching.js';
-import type { EntityProposalPayload, JobEvent, RelationProposalPayload } from './driver.js';
+import { findWords, mayBePicture, pdfPages, type PdfPageSpan } from './pdf.js';
+import type {
+	EntityProposalPayload,
+	JobEvent,
+	PdfEvidence,
+	RelationProposalPayload
+} from './driver.js';
 
 /** Per-document mutable state, owned by `GatewayDriver` and read/written by the tools
  * below. Every field a tool needs to enforce a real invariant (dedup, dangling
@@ -51,6 +57,9 @@ export interface DocumentRunContext {
 	 * and those with text of their own, which are not counted when looked at. */
 	lookedBefore: ReadonlySet<number>;
 	textPages: ReadonlySet<number>;
+	/** The pages of a PDF, null for any other file, and those this run has looked at. */
+	pdfPages: readonly PdfPageSpan[] | null;
+	seenPages: Set<number>;
 	/** Pages rendered that the model has not been sent yet. */
 	rendered: number[];
 	/** Current step number, set by the driver before each `generateText` call. */
@@ -96,6 +105,8 @@ export interface DocumentRunContext {
 	quotes: { start: number; end: number }[];
 	/** The ties the open reading proposed, as words. */
 	ties: string[];
+	/** The pairs of entries a relation joins, by `pairKey` of their local ids. */
+	tied: Set<string>;
 	/** Set once the model has been asked for what no card of its reading says (LOR-2093). */
 	askedForMore: boolean;
 	/** The ids the model used to add to an entry it had proposed, to that entry's own. */
@@ -112,12 +123,15 @@ export function createDocumentRunContext(
 	documentLanguage: Locale | null = null,
 	sourceText = ''
 ): DocumentRunContext {
+	const pages = /\.pdf$/i.test(sourcePath) ? pdfPages(sourceText) : [];
 	return {
 		jobId,
 		documentId,
 		sourcePath,
 		lookedBefore: new Set(),
 		textPages: new Set(),
+		pdfPages: pages.length > 0 ? pages : null,
+		seenPages: new Set(),
 		rendered: [],
 		step: 0,
 		pending: [],
@@ -137,6 +151,7 @@ export function createDocumentRunContext(
 		proposed: new Map(),
 		quotes: [],
 		ties: [],
+		tied: new Set(),
 		askedForMore: false,
 		addedIds: new Map(),
 		stopAsking: false
@@ -340,7 +355,10 @@ function documentHost(ctx: DocumentRunContext, deps: CreateImportToolsDeps): Imp
 			}
 			try {
 				const rendered = await deps.sources.renderPage(input.path, input.page);
-				if (own && !ctx.textPages.has(input.page)) ctx.rendered.push(input.page);
+				const captioned = ctx.pdfPages?.some(
+					(page) => page.page === input.page && mayBePicture(page)
+				);
+				if (own && (!ctx.textPages.has(input.page) || captioned)) ctx.rendered.push(input.page);
 				return { ok: true, ...rendered };
 			} catch (cause) {
 				return failed(cause);
@@ -373,14 +391,20 @@ function documentHost(ctx: DocumentRunContext, deps: CreateImportToolsDeps): Imp
 				return failed(cause);
 			}
 		}),
-		entity_propose: guarded(
-			'entity_propose',
-			async (input) => evidenceError(ctx, input.evidenceSpan) ?? proposeEntity(ctx, input)
-		),
+		entity_propose: guarded('entity_propose', async (input) => {
+			const evidence = evidenceOf(ctx, input, [input.name, ...input.aliases]);
+			return 'error' in evidence ? evidence : proposeEntity(ctx, { ...input, ...evidence });
+		}),
 		relation_propose: guarded('relation_propose', async (input) => {
-			const refused = evidenceError(ctx, input.evidenceSpan) ?? sentenceError(input);
-			if (refused) return refused;
-			const answer = proposeRelation(ctx, input);
+			const names = [input.fromLocalId, input.toLocalId].flatMap((id) => {
+				const entry = ctx.proposed.get(ctx.addedIds.get(id) ?? id);
+				return entry ? [entry.name, ...entry.aliases] : [];
+			});
+			const evidence = evidenceOf(ctx, input, names);
+			if ('error' in evidence) return evidence;
+			const sentence = sentenceError(input);
+			if (sentence) return sentence;
+			const answer = proposeRelation(ctx, { ...input, ...evidence });
 			if (answer.ok) noteNewTie(input);
 			return answer;
 		}),
@@ -400,7 +424,8 @@ export function createImportTools(
 	const definitions = createImportToolDefinitions(
 		deps.entityKinds,
 		deps.predicates,
-		ctx.documentLanguage
+		ctx.documentLanguage,
+		ctx.pdfPages !== null
 	);
 	const tools: ToolSet = toAiSdkTools(
 		definitions.filter((definition) => enabled.has(definition.name)),
@@ -466,15 +491,21 @@ async function keptWhole(
 	return isWhollyHidden((await sources.read(path)).content);
 }
 
-/** Guardrail 3: the evidence of a proposal is a passage of the document it names. A page read
- * from a picture has no text to point into, so any span stands for it. */
-function evidenceError(
+type Evidence = { evidenceSpan: { start: number; end: number }; pdf?: PdfEvidence };
+type Refusal = { ok: false; error: string };
+
+/** Guardrail 3: the evidence of a proposal is a passage of the document it names. `names` are
+ * those of what it proposes, each of which is a passage on its own. */
+function evidenceOf(
 	ctx: DocumentRunContext,
-	span: { start: number; end: number }
-): { ok: false; error: string } | null {
+	input: { evidenceSpan: { start: number; end: number }; page?: number; quote?: string },
+	names: readonly string[]
+): Evidence | Refusal {
+	if (ctx.pdfPages) return pdfEvidence(ctx, ctx.pdfPages, input, names);
+	const span = input.evidenceSpan;
 	const text = ctx.sourceText;
 	if (!text.trim() || (span.end <= text.length && text.slice(span.start, span.end).trim())) {
-		return null;
+		return { evidenceSpan: span };
 	}
 	return {
 		ok: false,
@@ -486,7 +517,67 @@ function evidenceError(
 	};
 }
 
-function proposeEntity(ctx: DocumentRunContext, input: ImportToolInput<'entity_propose'>) {
+/** A PDF's evidence is words of one page, which the model copies and code finds: a model
+ * cannot count offsets. In the page's text, or, for a page looked at as a picture, on the
+ * picture. A `--- page N ---` line is ours, never evidence. */
+function pdfEvidence(
+	ctx: DocumentRunContext,
+	pages: readonly PdfPageSpan[],
+	input: { page?: number; quote?: string },
+	names: readonly string[]
+): Evidence | Refusal {
+	const refused = (error: string): Refusal => ({ ok: false, error });
+	const quote = (input.quote ?? '').replace(/\s+/g, ' ').trim();
+	if (!/\p{L}/u.test(quote) || /^-* ?page \d+ ?-*$/i.test(quote)) {
+		return refused(
+			'send as page the number of the page that says this and as quote its words that support ' +
+				'it, copied as they are written there, never a page marker or a description of the page.'
+		);
+	}
+	const words = quote.split(' ').filter((word) => /[\p{L}\p{N}]/u.test(word));
+	const whole = normalizeForMatching(quote);
+	if (words.length < 2 && !names.some((name) => normalizeForMatching(name) === whole)) {
+		return refused(`"${quote}" proves nothing: copy the sentence of the page that says this.`);
+	}
+	const named = pages.find((one) => one.page === input.page);
+	const seen = named !== undefined && ctx.seenPages.has(named.page);
+	const pictured = (page: PdfPageSpan): Evidence => ({
+		evidenceSpan: page.marker,
+		pdf: { page: page.page, quote, pictured: true }
+	});
+	if (seen && named.end === named.start) return pictured(named);
+	// The page named first, then the others: a model that numbers a page wrong copies right.
+	for (const page of named ? [named, ...pages] : pages) {
+		const found = findWords(ctx.sourceText.slice(page.start, page.end), quote);
+		if (!found) continue;
+		const start = page.start + found.start;
+		const end = page.start + found.end;
+		return {
+			evidenceSpan: { start, end },
+			pdf: { page: page.page, quote: ctx.sourceText.slice(start, end) }
+		};
+	}
+	const picture = named !== undefined && mayBePicture(named);
+	if (picture && seen) return pictured(named);
+	return refused(
+		picture
+			? `you have not looked at page ${named.page}: call page_image for it, and quote it once ` +
+					'you have seen it'
+			: 'those words are not in the text of the document: copy them exactly as source_read ' +
+					'returned them, with the number of their page'
+	);
+}
+
+/** Two entries of a document, in either order. */
+export const pairKey = (a: string, b: string): string =>
+	a < b ? `${a}\u0000${b}` : `${b}\u0000${a}`;
+
+type Evidenced<Input> = Input & Evidence;
+
+function proposeEntity(
+	ctx: DocumentRunContext,
+	input: Evidenced<ImportToolInput<'entity_propose'>>
+) {
 	if (input.sourceRef.documentId !== ctx.documentId) {
 		return {
 			ok: false as const,
@@ -539,6 +630,7 @@ function proposeEntity(ctx: DocumentRunContext, input: ImportToolInput<'entity_p
 		...(ctx.readingHidden ? { summary: '', secret: input.summary } : { summary: input.summary }),
 		sourceRef: { documentId: input.sourceRef.documentId, path: ctx.sourcePath },
 		evidenceSpan: input.evidenceSpan,
+		...(input.pdf ? { pdf: input.pdf } : {}),
 		images: input.images,
 		language: ctx.documentLanguage
 	};
@@ -611,7 +703,10 @@ function addToEntry(
 	};
 }
 
-function proposeRelation(ctx: DocumentRunContext, input: ImportToolInput<'relation_propose'>) {
+function proposeRelation(
+	ctx: DocumentRunContext,
+	input: Evidenced<ImportToolInput<'relation_propose'>>
+) {
 	if (input.sourceRef.documentId !== ctx.documentId) {
 		return {
 			ok: false as const,
@@ -635,6 +730,7 @@ function proposeRelation(ctx: DocumentRunContext, input: ImportToolInput<'relati
 	}
 	ctx.relationCount += 1;
 	ctx.ties.push(`${input.label} ${input.inverseLabel}`);
+	ctx.tied.add(pairKey(fromLocalId, toLocalId));
 	ctx.quotes.push(input.evidenceSpan);
 	const payload: RelationProposalPayload = {
 		fromLocalId,
@@ -644,7 +740,8 @@ function proposeRelation(ctx: DocumentRunContext, input: ImportToolInput<'relati
 		inverseLabel: input.inverseLabel,
 		cardinality: input.cardinality,
 		sourceRef: { documentId: input.sourceRef.documentId, path: ctx.sourcePath },
-		evidenceSpan: input.evidenceSpan
+		evidenceSpan: input.evidenceSpan,
+		...(input.pdf ? { pdf: input.pdf } : {})
 	};
 	ctx.pending.push({
 		type: 'proposal',

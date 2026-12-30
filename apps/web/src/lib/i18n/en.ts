@@ -1710,12 +1710,14 @@ export const en: Messages = {
 					? `quoted from "${source}"`
 					: `quoted from "${source}", not checked against anything here`,
 			sourceUnchecked: 'A quote Canonry cannot check, not a sentence of your canon',
-			reasonImportAmbiguous: (path, count) => {
+			reasonImportAmbiguous: (path, count, page) => {
 				const form = pluralRules('en').select(count);
-				return `ambiguous match in "${path ?? 'the import'}", against ${count} ${form === 'one' ? 'entry' : 'entries'}`;
+				return `ambiguous match in "${path ?? 'the import'}"${page ? `, page ${page}` : ''}, against ${count} ${form === 'one' ? 'entry' : 'entries'}`;
 			},
-			reasonImportMatched: (path) => `matched an existing entry in "${path ?? 'the import'}"`,
-			reasonImportExtracted: (path) => `extracted from "${path ?? 'the import'}"`
+			reasonImportMatched: (path, page) =>
+				`matched an existing entry in "${path ?? 'the import'}"${page ? `, page ${page}` : ''}`,
+			reasonImportExtracted: (path, page) =>
+				`extracted from "${path ?? 'the import'}"${page ? `, page ${page}` : ''}`
 		},
 
 		rejectChips: {
@@ -2258,7 +2260,7 @@ export const en: Messages = {
 			},
 			untitledProposal: 'Untitled proposal',
 			accepted: 'accepted',
-			from: (path) => `from ${path}`,
+			from: (path, page) => `from ${path}${page ? `, page ${page}` : ''}`,
 			outcome: { rejected: 'rejected', superseded: 'superseded' }
 		},
 		existing: {

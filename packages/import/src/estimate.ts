@@ -273,6 +273,9 @@ const TERMINAL_DOCUMENT_STATUSES: Record<string, true> = {
 	failed: true
 };
 
+const hasScans = (checkpoint: unknown): boolean =>
+	Object.keys(Object((checkpoint as { scans?: unknown } | null)?.scans)).length > 0;
+
 /** Counts checkpoint entries by whether they name a terminal document status and whether
  * they name a skipped one, and sums the model's time over the terminal ones that record it. `checkpoint` is a `jsonb` column whose shape this module does
  * not own, so every level is narrowed rather than asserted: a column the runner never
@@ -291,17 +294,24 @@ function checkpointedDocuments(checkpoint: unknown): {
 	}
 	const documents = checkpoint.documents;
 	if (typeof documents !== 'object' || documents === null) return none;
+	// A scan's time is its pictured pages', which are timed on their own (LOR-2183).
+	const scans = 'scans' in checkpoint ? Object(checkpoint.scans) : {};
 	let ran = 0;
 	let skipped = 0;
 	let timed = 0;
 	let modelMs = 0;
-	for (const entry of Object.values(documents)) {
+	for (const [id, entry] of Object.entries(documents)) {
 		if (typeof entry !== 'object' || entry === null || !('status' in entry)) continue;
 		const status = entry.status;
 		if (typeof status !== 'string') continue;
 		if (TERMINAL_DOCUMENT_STATUSES[status]) {
 			ran += 1;
-			if ('modelMs' in entry && typeof entry.modelMs === 'number' && entry.modelMs > 0) {
+			if (
+				!(id in scans) &&
+				'modelMs' in entry &&
+				typeof entry.modelMs === 'number' &&
+				entry.modelMs > 0
+			) {
 				timed += 1;
 				modelMs += entry.modelMs;
 			}
@@ -406,7 +416,7 @@ export async function estimateAveragesForPlaybook(
 		if (checkpointed.timed > 0) {
 			timedDocs += checkpointed.timed;
 			totalSeconds += checkpointed.modelMs / 1000;
-		} else if (row.startedAt && row.finishedAt) {
+		} else if (row.startedAt && row.finishedAt && !hasScans(row.checkpoint)) {
 			timedDocs += ran;
 			totalSeconds += (row.finishedAt.getTime() - row.startedAt.getTime()) / 1000;
 		}
@@ -547,14 +557,35 @@ export function timeoutMsForEstimate(
  * document at a time and a slow document holds the rest back. */
 const PARALLEL_SPEEDUP = 3;
 
+/** A page with no text is looked at as a picture, one after another within its document.
+ * Measured on a 50-page scan (LOR-2183): 3.5 s a page on 29 December from the dev box, and
+ * between 5 and 8 s a page in a tester's import on preview. */
+export const SCANNED_PAGE_SECONDS = 6;
+
+/** A PDF with pages that have no text: how many, and whether it has text besides. */
+export interface ScannedDocument {
+	textChars: number;
+	scanned: number;
+}
+
 export function estimateImportMinutes(
 	documentCount: number,
-	avgSecondsPerDocument: number
+	avgSecondsPerDocument: number,
+	scans: readonly ScannedDocument[] = []
 ): number {
+	// A document that is all pictures takes its pages' time and no more.
+	const read = documentCount - scans.filter((scan) => scan.textChars === 0).length;
 	// The first document is read alone, the rest at once.
-	const rest = Math.max(0, documentCount - 1);
-	const inTurn = Math.min(documentCount, 1) + rest / Math.max(1, Math.min(rest, PARALLEL_SPEEDUP));
-	return Math.max(1, Math.ceil((inTurn * avgSecondsPerDocument) / 60));
+	const rest = Math.max(0, read - 1);
+	const inTurn = Math.min(read, 1) + rest / Math.max(1, Math.min(rest, PARALLEL_SPEEDUP));
+	// Scans are read at once like any documents, so no sooner than the longest of them.
+	const pictured = scans.reduce((sum, { scanned }) => sum + scanned, 0);
+	const longest = scans.reduce((most, { scanned }) => Math.max(most, scanned), 0);
+	const pages = Math.max(longest, pictured / Math.max(1, Math.min(scans.length, PARALLEL_SPEEDUP)));
+	return Math.max(
+		1,
+		Math.ceil((inTurn * avgSecondsPerDocument + pages * SCANNED_PAGE_SECONDS) / 60)
+	);
 }
 
 /**
@@ -568,14 +599,16 @@ export function estimateImportMinutes(
  * exact arithmetic. */
 export function deriveJobBudget(
 	averages: { avgCreditsPerDocument: number; avgSecondsPerDocument: number },
-	documentCount: number
+	documentCount: number,
+	/** Those of the documents that have pages to be looked at as pictures. */
+	scans: readonly ScannedDocument[] = []
 ): { estimatedMinutes: number; costCredits: number; budgetCredits: number; timeoutMs: number } {
 	const costCredits = Math.ceil(documentCount * averages.avgCreditsPerDocument);
 	// The clock is allowed for the documents read one at a time, which is what a provider that
 	// refuses calls, or a balance that reaches one document at a time, brings a job back to.
 	const oneAtATime = Math.ceil((documentCount * averages.avgSecondsPerDocument) / 60);
 	return {
-		estimatedMinutes: estimateImportMinutes(documentCount, averages.avgSecondsPerDocument),
+		estimatedMinutes: estimateImportMinutes(documentCount, averages.avgSecondsPerDocument, scans),
 		costCredits,
 		budgetCredits: budgetCreditsForEstimate(costCredits),
 		timeoutMs: timeoutMsForEstimate(Math.max(1, oneAtATime))

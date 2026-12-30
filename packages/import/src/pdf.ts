@@ -139,23 +139,88 @@ export function formatPdfPageText(pageTexts: readonly string[]): string {
 	return pageTexts.map((text, index) => `--- page ${index + 1} ---\n${text}`).join('\n\n') + '\n';
 }
 
+const PAGE_MARKER = /^--- page (\d+) ---$/gm;
+
+/** A page in what `formatPdfPageText` wrote: where its marker line is, and where the page's own
+ * words start and end, the same when it has no text. */
+export interface PdfPageSpan {
+	page: number;
+	marker: { start: number; end: number };
+	start: number;
+	end: number;
+}
+
+export function pdfPages(content: string): PdfPageSpan[] {
+	const markers = [...content.matchAll(PAGE_MARKER)];
+	return markers.map((match, at) => {
+		const marker = { start: match.index, end: match.index + match[0].length };
+		let start = marker.end;
+		let end = markers[at + 1]?.index ?? content.length;
+		while (start < end && /\s/.test(content[start]!)) start += 1;
+		while (end > start && /\s/.test(content[end - 1]!)) end -= 1;
+		return { page: Number(match[1]), marker, start, end };
+	});
+}
+
+const TYPED: Record<string, string> = {
+	'\u2018': "'",
+	'\u2019': "'",
+	'\u201c': '"',
+	'\u201d': '"'
+};
+
+/** A text as it is compared: no space, one case, straight quotes, and where each character was. */
+function squeeze(text: string): { squeezed: string; at: number[] } {
+	const at: number[] = [];
+	let squeezed = '';
+	for (let index = 0; index < text.length; index += 1) {
+		const char = text[index]!;
+		if (/[\s\u00ad]/.test(char)) continue;
+		const lower = char.toLowerCase();
+		squeezed += TYPED[char] ?? (lower.length === 1 ? lower : char);
+		at.push(index);
+	}
+	return { squeezed, at };
+}
+
+/** Where `words` stand in `text`, whatever space, line breaks and case are between them: a PDF's
+ * text splits its lines and words where the page did. */
+export function findWords(text: string, words: string): { start: number; end: number } | null {
+	const sought = squeeze(words).squeezed;
+	if (!sought) return null;
+	const { squeezed, at } = squeeze(text);
+	const found = squeezed.indexOf(sought);
+	if (found < 0) return null;
+	return { start: at[found]!, end: at[found + sought.length - 1]! + 1 };
+}
+
+/** The page a place in what `formatPdfPageText` wrote is on. */
+export function pdfPageAt(pages: readonly PdfPageSpan[], offset: number): PdfPageSpan | undefined {
+	return pages.findLast(({ marker }) => marker.start <= offset);
+}
+
+/** The most text a page may have and still be a picture under a caption or a footer. */
+export const CAPTION_CHARS = 150;
+
+/** Whether what a page says may be in its picture and not in its text, so that words read off
+ * the picture count (LOR-2183). */
+export const mayBePicture = (page: PdfPageSpan): boolean => page.end - page.start <= CAPTION_CHARS;
+
+/** `content` without its marker lines, every other character where it was: a separator of ours
+ * is never a sentence of the page. */
+export function blankPageMarkers(content: string): string {
+	return content.replace(PAGE_MARKER, (marker) => ' '.repeat(marker.length));
+}
+
 /** Whether `offset` of what `formatPdfPageText` wrote falls on a page that has text. */
 export function onTextPage(content: string, offset: number): boolean {
-	const marker = content.lastIndexOf('--- page ', offset);
-	if (marker < 0) return false;
-	const end = content.indexOf('\n--- page ', marker + 1);
-	const page = content.slice(marker, end < 0 ? undefined : end);
-	return page.slice(page.indexOf('\n') + 1).trim() !== '';
+	const page = pdfPageAt(pdfPages(content), offset);
+	return page !== undefined && page.end > page.start;
 }
 
 /** The numbers of the pages with text in what `formatPdfPageText` wrote. */
 export function pagesWithText(content: string): Set<number> {
-	const parts = content.split(/^--- page (\d+) ---$/m);
-	const written = new Set<number>();
-	for (let at = 1; at < parts.length; at += 2) {
-		if (parts[at + 1]!.trim()) written.add(Number(parts[at]));
-	}
-	return written;
+	return new Set(pdfPages(content).flatMap(({ page, start, end }) => (end > start ? [page] : [])));
 }
 
 export interface PdfTextExtraction {

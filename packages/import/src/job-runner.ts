@@ -231,7 +231,7 @@ import type {
 	RelationProposalPayload
 } from './driver.js';
 import { PARALLEL_DOCUMENTS } from './driver.js';
-import { onTextPage } from './pdf.js';
+import { onTextPage, pdfPageAt, pdfPages } from './pdf.js';
 import type { LoadedPlaybook } from './playbook.js';
 import { SCANNED_PAGE_CHARS, sourceKey, type SourceReader } from './sources.js';
 import { fileHistory, pagesOf, readFileForImport, PARSED_HASH_PREFIX } from './file-history.js';
@@ -2121,10 +2121,12 @@ async function statementsOfPage(
 	const { hash: contentHash } = await readFileForImport(params.sources, path);
 	const locale: Locale = params.locale ?? 'en';
 	const reason: ImportReason = { code: 'addition' };
+	const pages = /\.pdf$/i.test(path) ? pdfPages(content) : null;
 	let filed = 0;
 	for (const [index, { target, picked: places }] of entries.entries()) {
 		const picked = places.map((place) => sentences[place]!);
 		if (picked.length === 0) continue;
+		const page = pages && pdfPageAt(pages, picked[0]!.start);
 		const { created } = await addStatements(db, {
 			universeId,
 			importJobId: params.dbJobId,
@@ -2145,6 +2147,7 @@ async function statementsOfPage(
 					...(key === path ? {} : { externalId: key })
 				},
 				evidenceSpan: { start: picked[0]!.start, end: picked[0]!.end },
+				...(page ? { page: page.page, quote: picked[0]!.text } : {}),
 				contentHash,
 				foldedSources: [],
 				reason
@@ -3685,7 +3688,8 @@ async function materializeOnce(
 					type: payload.type,
 					summary: oneLineSummary(modelText),
 					sourceSentence: oneLineSummary(
-						spanText(sourceTexts.get(payload.sourceRef.path), payload.evidenceSpan)
+						payload.pdf?.quote ??
+							spanText(sourceTexts.get(payload.sourceRef.path), payload.evidenceSpan)
 					)
 				}
 			},
@@ -4167,10 +4171,11 @@ async function materializeOnce(
 		}
 
 		// The tie is on a card from here on, a new one or one that says it already.
-		const quote = spanText(
-			sourceTexts.get(relationPayload.sourceRef.path),
-			relationPayload.evidenceSpan
-		);
+		const quote =
+			relationPayload.pdf?.quote ??
+			spanText(sourceTexts.get(relationPayload.sourceRef.path), relationPayload.evidenceSpan);
+		// Words read off a picture stand in no text, so a later import cannot look for them.
+		const verifiable = relationPayload.pdf?.pictured ? null : quote;
 		onCards.texts.push(
 			[relationPayload.label, relationPayload.inverseLabel, quote ?? ''].join(' ').slice(0, 400)
 		);
@@ -4214,6 +4219,7 @@ async function materializeOnce(
 							externalId: sourceKey(params.sources, relationPayload.sourceRef.path)
 						},
 			...(quote === null ? {} : { quote }),
+			...relationPayload.pdf,
 			evidenceSpan: relationPayload.evidenceSpan,
 			reason,
 			...(relationPayload.hidden ? { hidden: true } : {})
@@ -4223,14 +4229,14 @@ async function materializeOnce(
 			resolution.kind === 'new-proposed'
 				? []
 				: tieKeys(resolution.type, tieEnd(fromEnd), tieEnd(toEnd));
-		for (const key of keys) readTies.set(key, quote);
+		for (const key of keys) readTies.set(key, verifiable);
 		const said = keys.find((key) => stated.has(key));
 		if (said !== undefined) {
 			const first = stated.get(said);
 			if (typeof first === 'string') restated.push([first, evidence]);
 			else if (first) (first.alsoIn ??= []).push(evidence);
 			else if (
-				quote !== null &&
+				verifiable !== null &&
 				resolution.kind !== 'new-proposed' &&
 				fromEnd.kind === 'entity' &&
 				toEnd.kind === 'entity'
@@ -4241,7 +4247,7 @@ async function materializeOnce(
 						subjectId: fromEnd.entityId,
 						objectId: toEnd.entityId
 					},
-					{ sourceRef: evidence.sourceRef as TieStatement['sourceRef'], quote }
+					{ sourceRef: evidence.sourceRef as TieStatement['sourceRef'], quote: verifiable }
 				]);
 			}
 			continue;
@@ -4635,6 +4641,7 @@ function matchEvidence(
 		documentId,
 		sourceRef: payload.sourceRef,
 		evidenceSpan: payload.evidenceSpan,
+		...payload.pdf,
 		similarity,
 		ambiguousCandidateIds,
 		contentHash,

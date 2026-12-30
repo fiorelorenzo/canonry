@@ -23,8 +23,8 @@ import { InMemoryImageStore } from './images.js';
 import { createDocumentRunContext, createImportTools } from './tools.js';
 import { IMPORT_TOOL_NAMES } from '@canonry/tools';
 
-function toolInputSchemas(): Record<string, z.ZodType> {
-	const ctx = createDocumentRunContext('job-1', 'doc-1', 'notes.md');
+function toolInputSchemas(path: string): Record<string, z.ZodType> {
+	const ctx = createDocumentRunContext('job-1', 'doc-1', path, null, '--- page 1 ---\nAldric.');
 	const tools = createImportTools(
 		ctx,
 		{ sources: new InMemorySourceReader({ files: {} }), images: new InMemoryImageStore() },
@@ -40,10 +40,29 @@ function toolInputSchemas(): Record<string, z.ZodType> {
 }
 
 describe("every import tool's input schema keeps every property in JSON Schema's required (issue #269)", () => {
-	const schemas = toolInputSchemas();
+	const schemas = { notes: toolInputSchemas('notes.md'), pdf: toolInputSchemas('notes.pdf') };
+	const cases = IMPORT_TOOL_NAMES.flatMap((name) => [
+		[name, 'notes'] as const,
+		[name, 'pdf'] as const
+	]);
 
-	it.each(IMPORT_TOOL_NAMES)('%s', (name) => {
-		const schema = schemas[name];
+	it('takes a cardinality a model ended with a stray comma', () => {
+		const call = {
+			fromLocalId: 'e1',
+			toLocalId: 'e2',
+			label: 'keeps',
+			inverseLabel: 'kept by',
+			cardinality: 'many_to_one,',
+			sourceRef: { documentId: 'doc-1' },
+			evidenceSpan: { start: 0, end: 1 }
+		};
+		expect(schemas.notes.relation_propose!.parse(call)).toMatchObject({
+			cardinality: 'many_to_one'
+		});
+	});
+
+	it.each(cases)('%s of %s', (name, document) => {
+		const schema = schemas[document][name];
 		if (!schema) throw new Error(`no schema captured for '${name}'`);
 		const jsonSchema = z.toJSONSchema(schema, { target: 'draft-7', io: 'input' }) as {
 			properties?: Record<string, unknown>;
@@ -298,5 +317,85 @@ describe('the name of a tie the reading words itself (LOR-2181)', () => {
 		expect(await tie('lanterna spenta su pagamento di', 'paga')).toMatchObject({ ok: false });
 		expect(await tie('paga', 'lanterna spenta su pagamento di')).toMatchObject({ ok: false });
 		expect(await tie('ha come guardiana', 'guardiana di')).toMatchObject({ ok: true });
+	});
+});
+
+describe('the evidence of a PDF proposal is words of the page it came from (LOR-2183)', () => {
+	const PDF =
+		'--- page 1 ---\nAldric Vane keeps\nthe gate.\n\n--- page 2 ---\n\n\n--- page 3 ---\n' +
+		`The Gilded Rat is a tav ern. ${'Nobody there asks who sits in the corner. '.repeat(4)}\n\n` +
+		'--- page 4 ---\nFigure 2: the harbour.\n';
+
+	async function propose(input: { page: number; quote: string }, looked: number[] = []) {
+		const ctx = createDocumentRunContext('job-1', 'doc-1', 'notes.pdf', null, PDF);
+		for (const page of looked) ctx.seenPages.add(page);
+		const tools = createImportTools(
+			ctx,
+			{ sources: new InMemorySourceReader({ files: {} }), images: new InMemoryImageStore() },
+			new Set(IMPORT_TOOL_NAMES)
+		);
+		const result = await tools.entity_propose!.execute!(
+			{
+				localId: 'e1',
+				type: 'character',
+				name: 'Aldric Vane',
+				aliases: [],
+				summary: 'Keeps the gate.',
+				sourceRef: { documentId: 'doc-1' },
+				evidenceSpan: { start: 0, end: 14 },
+				images: [],
+				...input
+			},
+			{ toolCallId: 'call-1', messages: [], context: {} }
+		);
+		const event = ctx.pending[0];
+		const payload =
+			event?.type === 'proposal' && event.proposal.kind === 'entity'
+				? event.proposal.payload
+				: undefined;
+		return {
+			result,
+			pdf: payload?.pdf,
+			span: payload && PDF.slice(payload.evidenceSpan.start, payload.evidenceSpan.end)
+		};
+	}
+
+	it("quotes the file's own words, whatever space and lines the model copied them with", async () => {
+		const { pdf, span } = await propose({ page: 1, quote: 'aldric vane keeps the gate.' });
+		expect(pdf).toEqual({ page: 1, quote: 'Aldric Vane keeps\nthe gate.' });
+		expect(span).toBe('Aldric Vane keeps\nthe gate.');
+	});
+
+	it('names the page the words are on when the model names another', async () => {
+		const { pdf } = await propose({ page: 1, quote: 'The Gilded Rat is a tavern.' });
+		expect(pdf).toEqual({ page: 3, quote: 'The Gilded Rat is a tav ern.' });
+	});
+
+	it('keeps the words read off a page it looked at, which no text holds', async () => {
+		const { pdf } = await propose({ page: 2, quote: 'Aldric Vane sold the keys.' }, [2]);
+		expect(pdf).toEqual({ page: 2, quote: 'Aldric Vane sold the keys.', pictured: true });
+	});
+
+	it('keeps the words read off the picture of a page that has only a caption', async () => {
+		const { pdf } = await propose({ page: 4, quote: 'Aldric Vane sold the keys.' }, [4]);
+		expect(pdf).toEqual({ page: 4, quote: 'Aldric Vane sold the keys.', pictured: true });
+	});
+
+	it('takes a whole name as a quote', async () => {
+		const { pdf } = await propose({ page: 1, quote: 'Aldric Vane' });
+		expect(pdf).toEqual({ page: 1, quote: 'Aldric Vane' });
+	});
+
+	it.each([
+		['a page marker', { page: 2, quote: '--- page 2 ---' }, [2]],
+		['no words', { page: 2, quote: '' }, [2]],
+		['one word that is no name', { page: 2, quote: 'keys' }, [2]],
+		['a page it never looked at', { page: 2, quote: 'Aldric Vane sold the keys.' }, []],
+		['a captioned page it never looked at', { page: 4, quote: 'Aldric Vane sold it.' }, []],
+		['words a page of text does not hold', { page: 3, quote: 'Aldric Vane is a baker.' }, [3]]
+	])('refuses %s', async (_, input, looked) => {
+		const { result, pdf } = await propose(input, looked);
+		expect(result).toMatchObject({ ok: false });
+		expect(pdf).toBeUndefined();
 	});
 });
