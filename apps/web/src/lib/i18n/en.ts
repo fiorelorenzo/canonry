@@ -720,10 +720,18 @@ export const en: Messages = {
 		languageSwitcher: {
 			label: 'Interface language'
 		},
+		accept: {
+			before: 'By creating an account you accept the ',
+			terms: 'terms of service',
+			middle: '. How we handle your data is on the ',
+			privacy: 'privacy page',
+			after: '.'
+		},
 		footer: {
 			whatCanonryIs: 'What Canonry is',
 			docs: 'Docs',
 			privacy: 'Privacy',
+			terms: 'Terms',
 			company:
 				'Rebase S.r.l. · Via Podgora 11, 20122 Milano · VAT number and tax code 14971460960 · REA MI-2819107 · Share capital €10,000 (€2,500 paid up)'
 		},
