@@ -63,6 +63,21 @@ export async function worldsDerivedFrom(db: Pick<Db, 'select'>, universeId: stri
 		.orderBy(universe.name);
 }
 
+/** Whether somebody else's world is built on one of this account's, which keeps the account:
+ * its deletion would take the canon that world reads (LOR-2215). */
+export async function othersBuildOnWorldsOf(db: Db, ownerUserId: string): Promise<boolean> {
+	const theirs = db
+		.select({ id: universe.id })
+		.from(universe)
+		.where(eq(universe.ownerUserId, ownerUserId));
+	const [row] = await db
+		.select({ id: universe.id })
+		.from(universe)
+		.where(and(inArray(universe.baseUniverseId, theirs), ne(universe.ownerUserId, ownerUserId)))
+		.limit(1);
+	return row !== undefined;
+}
+
 export class UniverseHasDerivedWorldsError extends Error {
 	constructor(readonly universeId: string) {
 		super(`universe "${universeId}" has worlds derived from it`);

@@ -640,6 +640,7 @@ export interface Messages {
 			deleteSubscription: string;
 			/** Stripe did not confirm the cancellation, so the account was kept. */
 			deleteBillingFailed: string;
+			deleteWorldsInUse: string;
 			/** Issue #158: the Public profile section of this pane, which is where a handle is
 			 * taken, changed and given up. The handle is opt-in and chosen here rather than at
 			 * sign-up (decision recorded on #158), so this section is the entire path to a

@@ -403,6 +403,7 @@ export {
 export {
 	deleteUniverse,
 	renameUniverse,
+	othersBuildOnWorldsOf,
 	universeContents,
 	UniverseHasDerivedWorldsError,
 	worldsDerivedFrom,

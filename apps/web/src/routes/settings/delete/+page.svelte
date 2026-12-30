@@ -33,6 +33,9 @@
 		{#if data.billingFailed}
 			<p role="alert" class="mt-3 text-body text-danger">{t.deleteBillingFailed}</p>
 		{/if}
+		{#if data.worldsInUse}
+			<p role="alert" class="mt-3 text-body text-danger">{t.deleteWorldsInUse}</p>
+		{/if}
 		<p class="mt-3 text-body text-ink-2">
 			{t.deleteExportPrompt}
 			<InlineLink href={resolve('settings/export')}>{t.deleteExportLink}</InlineLink>
