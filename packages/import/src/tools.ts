@@ -574,16 +574,42 @@ export const pairKey = (a: string, b: string): string =>
 
 type Evidenced<Input> = Input & Evidence;
 
-function proposeEntity(
+/** A number a model tells two entries apart by: "(2)", "(seconda)". */
+const INVENTED_NUMBER = /\s*\((?:[2-9]|second[oa]?)\)$/i;
+
+/** LOR-2187: an entry read off a picture has no text to hold its name to, and a model numbers one
+ * it takes for a repeat. The number goes when the quoted words do not write it and no other entry
+ * of the document has the name. */
+function withoutInventedNumber(
 	ctx: DocumentRunContext,
 	input: Evidenced<ImportToolInput<'entity_propose'>>
+): Evidenced<ImportToolInput<'entity_propose'>> {
+	const base = input.name.replace(INVENTED_NUMBER, '');
+	if (base === input.name || !input.pdf?.pictured) return input;
+	const bare = normalizeForMatching(base);
+	const written = ` ${normalizeForMatching(input.pdf.quote)} `;
+	const taken = [...ctx.proposed.values()].some((entry) =>
+		[entry.name, ...entry.aliases].map(normalizeForMatching).includes(bare)
+	);
+	if (!bare || taken || written.includes(` ${normalizeForMatching(input.name)} `)) return input;
+	return {
+		...input,
+		name: base,
+		aliases: input.aliases.filter((alias) => normalizeForMatching(alias) !== bare)
+	};
+}
+
+function proposeEntity(
+	ctx: DocumentRunContext,
+	given: Evidenced<ImportToolInput<'entity_propose'>>
 ) {
-	if (input.sourceRef.documentId !== ctx.documentId) {
+	if (given.sourceRef.documentId !== ctx.documentId) {
 		return {
 			ok: false as const,
-			error: `sourceRef.documentId "${input.sourceRef.documentId}" does not match this run's document`
+			error: `sourceRef.documentId "${given.sourceRef.documentId}" does not match this run's document`
 		};
 	}
+	const input = withoutInventedNumber(ctx, given);
 	const name = normalizeForMatching(input.name);
 	// Reading the hidden passages, an entry the open text gave is proposed again under its own id,
 	// to say what they add to it, and once.
