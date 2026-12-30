@@ -65,6 +65,7 @@ export interface StripeSubscription {
 }
 
 export interface StripePaymentMethod {
+	type: string;
 	/** Absent on a method that is not a card. */
 	card?: { brand: string; last4: string } | null;
 }

@@ -330,6 +330,7 @@ export const en: Messages = {
 				confirmUpgradeThen: (planName, price, date) =>
 					`From ${date} ${planName} is ${price} a month.`,
 				confirmCard: (brand, last4) => `Charged to your ${brand} card ending in ${last4}.`,
+				confirmLink: 'Charged to the payment method saved in Link.',
 				pay: (now) => `Pay about ${now} now`,
 				confirmDowngradeTitle: (planName) => `Move to ${planName}?`,
 				confirmCancelTitle: 'Cancel your subscription?',
