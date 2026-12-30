@@ -35,7 +35,7 @@ import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import type { ClientMetadataResourceFetch } from '@better-auth/oauth-provider';
 import { building, dev } from '$app/env';
 import { env } from '#lib/server/runtime-env.ts';
-import { and, ensureBilling, eq, revokeAllMcpGrants } from '@canonry/db';
+import { and, ensureBilling, eq, othersBuildOnWorldsOf, revokeAllMcpGrants } from '@canonry/db';
 import {
 	account,
 	jwks,
@@ -56,7 +56,9 @@ import { buildOauthPlugins, DEV_BASE_URL, resolveAuthOrigin } from './mcp/config
 import { buildMailTransport } from './mail/transport.js';
 import { makeSendResetPassword } from './mail/reset-password.js';
 import { makeSendDeleteAccountVerification } from './mail/delete-account.js';
-import { endSubscriptionBeforeDeletion } from './billing/subscription.js';
+import { endSubscriptionBeforeDeletion, paymentsConfigured } from './billing/subscription.js';
+import { finishWithdrawalsOf, withdrawalDeps } from './billing/withdrawals.js';
+import { deleteWorldsOf } from './world-deletion.js';
 
 interface SocialProviderEnvVars {
 	idVar: string;
@@ -239,7 +241,15 @@ export function createAuth(settings: CreateAuthSettings) {
 				// does not confirm it the account stays, so nothing is left billing; the link that
 				// brought the reader here is spent, and the page says to ask for a new one.
 				beforeDelete: async (account) => {
+					// LOR-2215: asked before the subscription ends or a world goes, so a refusal
+					// leaves the account whole.
+					if (await othersBuildOnWorldsOf(db(), account.id)) {
+						throw new APIError('FOUND', undefined, {
+							location: '/settings/delete?worlds=in-use'
+						});
+					}
 					try {
+						if (paymentsConfigured(env)) await finishWithdrawalsOf(withdrawalDeps(), account.id);
 						await endSubscriptionBeforeDeletion(account.id);
 					} catch (err) {
 						console.error('billing: the subscription could not be cancelled:', err);
@@ -247,6 +257,7 @@ export function createAuth(settings: CreateAuthSettings) {
 							location: '/settings/delete?billing=failed'
 						});
 					}
+					await deleteWorldsOf(db(), account.id);
 				},
 				sendDeleteAccountVerification: makeSendDeleteAccountVerification({
 					db: db(),

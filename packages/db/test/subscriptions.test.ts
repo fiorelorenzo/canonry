@@ -40,6 +40,7 @@ const state = (overrides: Partial<SubscriptionState> = {}): SubscriptionState =>
 	status: 'active',
 	periodEnd: month(1),
 	cancelAtPeriodEnd: false,
+	startedAt: new Date('2026-03-01T00:00:00Z'),
 	planId: 'plus',
 	...overrides
 });

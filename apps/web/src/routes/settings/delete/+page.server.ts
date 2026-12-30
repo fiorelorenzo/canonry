@@ -41,7 +41,9 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 			: NOTHING_TO_DESTROY,
 		subscribed: subscription !== null && isLiveSubscriptionStatus(subscription.status),
 		/** Back from a confirmation link that could not cancel the subscription (`auth.ts`). */
-		billingFailed: url.searchParams.get('billing') === 'failed'
+		billingFailed: url.searchParams.get('billing') === 'failed',
+		/** Back from one refused because somebody else's world is built on one of these. */
+		worldsInUse: url.searchParams.get('worlds') === 'in-use'
 	};
 };
 

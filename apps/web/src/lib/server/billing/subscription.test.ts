@@ -11,12 +11,13 @@ import {
 	getBalance,
 	getBillingAccount,
 	getSubscriptionPlan,
+	withdrawalFrom,
 	type Db
 } from '@canonry/db';
 import { creditTransaction, user } from '@canonry/db/schema';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeStripe, PERIOD, PERIOD_START, WEBHOOK_SECRET, type Delivery } from './fake-stripe.js';
-import { Billing, upgradePreview, type Shown } from './subscription.js';
+import { Billing, canWithdraw, upgradePreview, type Shown } from './subscription.js';
 import { InvalidWebhookSignatureError } from './stripe-signature.js';
 
 const DATABASE_URL =
@@ -48,6 +49,7 @@ afterAll(async () => {
 beforeEach(() => {
 	stripe.declineNext = false;
 	stripe.refuseDeletes = false;
+	stripe.refuseRefunds = false;
 	stripe.otherAccount = false;
 	stripe.elapsed = 0.5;
 });
@@ -116,6 +118,13 @@ async function shown(userId: string, planId?: string): Promise<Shown> {
 const change = async (userId: string, planId: string) =>
 	billing.changePlan(userId, planId, await shown(userId, planId));
 const cancel = async (userId: string) => billing.cancel(userId, await shown(userId));
+const withdraw = async (userId: string) => {
+	const declared = await billing.withdraw(userId, await shown(userId));
+	await billing.settleWithdrawal(declared);
+	return declared;
+};
+const settled = async (subscriptionId: string) =>
+	Boolean((await withdrawalFrom(db, subscriptionId))?.settledAt);
 
 /** Every request that would change something at Stripe. */
 const writes = () =>
@@ -371,6 +380,89 @@ describe('cancelling', () => {
 	});
 });
 
+describe('withdrawing from the purchase', () => {
+	const days = (count: number) => vi.setSystemTime((PERIOD_START + count * 24 * 3600) * 1000);
+	beforeEach(() => {
+		vi.useFakeTimers({ toFake: ['Date'] });
+		days(10);
+	});
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	it('gives back every payment, an upgrade included, and ends the plan at once', async () => {
+		const { userId, subscription } = await subscribed('plus');
+		await change(userId, 'pro');
+		const paid = [...stripe.invoices.values()].filter(
+			(invoice) => invoice.parent?.subscription_details?.subscription === subscription.id
+		);
+		expect(paid).toHaveLength(2);
+
+		await expect(withdraw(userId)).resolves.toMatchObject({
+			plan: 'pro',
+			boughtAt: new Date(PERIOD_START * 1000)
+		});
+		expect(await settled(subscription.id)).toBe(true);
+		for (const invoice of paid) expect(stripe.refunded).toContain(`pi_${invoice.id}`);
+		expect(subscription.status).toBe('canceled');
+		expect(await held(userId)).toEqual(['free', 100, 50]);
+	});
+
+	it('takes one already set to end', async () => {
+		const { userId, subscription } = await subscribed('plus');
+		await cancel(userId);
+		await withdraw(userId);
+		expect(subscription.status).toBe('canceled');
+	});
+
+	it('keeps a declaration Stripe did not finish, and finishes it later, past the days', async () => {
+		const { userId, subscription } = await subscribed('plus');
+		stripe.refuseDeletes = true;
+		await expect(withdraw(userId)).rejects.toThrow(/500/);
+		expect(await settled(subscription.id)).toBe(false);
+
+		stripe.refuseDeletes = false;
+		days(25);
+		await billing.settleWithdrawal((await withdrawalFrom(db, subscription.id))!);
+		expect(subscription.status).toBe('canceled');
+		expect(await settled(subscription.id)).toBe(true);
+		expect(await held(userId)).toEqual(['free', 100, 50]);
+	});
+
+	it('ends the plan even when Stripe refuses the refund, which is owed until it is made', async () => {
+		const { userId, subscription } = await subscribed('plus');
+		stripe.refuseRefunds = true;
+		await expect(withdraw(userId)).rejects.toThrow(/500/);
+		expect(subscription.status).toBe('canceled');
+		expect(await held(userId)).toEqual(['free', 100, 50]);
+		expect(await settled(subscription.id)).toBe(false);
+
+		stripe.refuseRefunds = false;
+		await billing.settleWithdrawal((await withdrawalFrom(db, subscription.id))!);
+		expect(stripe.refunded).toContain(`pi_${subscription.latest_invoice}`);
+		expect(await settled(subscription.id)).toBe(true);
+	});
+
+	it('is open on the working day after a 14th day that is Christmas, and closed later', async () => {
+		const { userId, subscription } = await subscribed('plus');
+		days(21);
+		expect(canWithdraw(await getBillingAccount(db, userId))).toBe(false);
+		await expect(withdraw(userId)).rejects.toMatchObject({ problem: 'withdrawal_over' });
+		expect(subscription.status).toBe('active');
+		days(18.9);
+		expect(canWithdraw(await getBillingAccount(db, userId))).toBe(true);
+	});
+
+	it('refuses a press on a page that is out of date, and gives nothing back', async () => {
+		const { userId } = await subscribed('plus');
+		const page = await shown(userId);
+		await change(userId, 'pro');
+		const before = stripe.refunded.size;
+		await expect(billing.withdraw(userId, page)).rejects.toMatchObject({ problem: 'stale' });
+		expect(stripe.refunded.size).toBe(before);
+	});
+});
+
 describe('a payment that fails', () => {
 	it('grants nothing while past due, and everything once paid', async () => {
 		const { userId, subscription } = await subscribed('plus');
@@ -484,6 +576,25 @@ describe('the webhook', () => {
 		await expect(billing.receiveWebhook(body, 't=1,v1=00')).rejects.toBeInstanceOf(
 			InvalidWebhookSignatureError
 		);
+	});
+
+	it('names the purchase on the checkout’s own delivery, and on no other', async () => {
+		const { userId, subscription, events } = await subscribed('plus');
+		const purchases = [];
+		for (const event of events) {
+			const { body, signature } = stripe.sign(event);
+			purchases.push((await billing.receiveWebhook(body, signature)).purchase);
+		}
+		expect(purchases).toEqual([
+			{
+				userId,
+				subscriptionId: subscription.id,
+				planId: 'plus',
+				boughtAt: new Date(PERIOD_START * 1000)
+			},
+			undefined,
+			undefined
+		]);
 	});
 
 	it('ignores a customer it does not know', async () => {

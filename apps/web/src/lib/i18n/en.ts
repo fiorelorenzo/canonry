@@ -348,6 +348,21 @@ export const en: Messages = {
 				paymentLink: 'Finish the payment',
 				seller:
 					'Payments are sold through Link, part of Stripe, which is the seller: your card statement shows LINK.COM* and our name, and Link sends the receipts.',
+				withdraw: 'Withdraw from contract here',
+				confirmWithdraw: 'Confirm withdrawal',
+				withdrawNote:
+					'Within 14 days of the purchase you can withdraw from it, without giving a reason, and get back everything you paid.',
+				confirmWithdrawTitle: 'Withdraw from the contract?',
+				withdrawStatement: (name, planName, date) =>
+					`I, ${name}, withdraw from the contract for Canonry ${planName}, bought on ${date}.`,
+				withdrawEffect: (email) =>
+					`The plan ends at once and the account is on Free. Nothing you wrote is deleted. The money goes back to the payment method you used, and a confirmation goes to ${email}.`,
+				withdrawn: (email) =>
+					`We have your withdrawal from the contract. The plan ends now and you get your money back. The confirmation is in an email to ${email}.`,
+				withdrawnNoMail:
+					'We have your withdrawal from the contract. The plan ends now and you get your money back. The email that confirms it has not left yet: we keep trying, and you can write to support@canonry.io.',
+				withdrawing:
+					'We have your withdrawal from the contract. Ending the plan and giving your money back is taking longer than usual. There is nothing left for you to do.',
 				errors: {
 					signIn: 'Sign in to change plans.',
 					pickPlan: 'Pick a plan on sale.',
@@ -360,6 +375,8 @@ export const en: Messages = {
 						'The payment for this period is not confirmed yet, so the plan cannot change. Try again in an hour.',
 					cancelling: 'Keep your subscription first, then change the plan.',
 					stale: 'This page was out of date, so nothing was changed. Look again.',
+					withdrawal_over:
+						'The days to withdraw from this purchase are over. You can still cancel the plan. Write to support@canonry.io if you think this is wrong.',
 					notConfigured: 'Payments are not set up here.',
 					stripeFailed: 'Stripe did not answer as expected. Try again in a minute.'
 				}
@@ -534,6 +551,8 @@ export const en: Messages = {
 				'Your subscription is cancelled at once when the account is deleted, and the rest of the period is not refunded.',
 			deleteBillingFailed:
 				'Stripe did not confirm that your subscription is cancelled, so your account has not been deleted. Ask for a new confirmation link in a few minutes, and write to privacy@canonry.io if it happens again.',
+			deleteWorldsInUse:
+				'Another person’s world is built on one of yours, so your account has not been deleted and nothing has changed. Write to privacy@canonry.io and we will sort it out with you.',
 			deleteRequested:
 				'Check the inbox: the link in that mail is what actually deletes the account, and it expires in 24 hours.',
 			profileHeading: 'Public profile',
@@ -718,12 +737,20 @@ export const en: Messages = {
 		languageSwitcher: {
 			label: 'Interface language'
 		},
+		accept: {
+			before: 'By creating an account you accept the ',
+			terms: 'terms of service',
+			middle: '. How we handle your data is on the ',
+			privacy: 'privacy page',
+			after: '.'
+		},
 		footer: {
 			whatCanonryIs: 'What Canonry is',
 			docs: 'Docs',
 			privacy: 'Privacy',
+			terms: 'Terms',
 			company:
-				'Rebase S.r.l. · Via Podgora 11, 20122 Milano · VAT number and tax code 14971460960 · REA MI-2819107 · Share capital €10,000 (€2,500 paid up)'
+				'Rebase S.r.l. · Via Podgora 11, 20122 Milano · VAT number and tax code 14971460960 · REA MI-2819107 · Share capital €10,000'
 		},
 		picture: {
 			label: 'One entry and the entries linked to it, one link only proposed.',
@@ -754,6 +781,30 @@ export const en: Messages = {
 			expiryNotice: 'This link expires in 24 hours.',
 			ignoreNotice:
 				"If you didn't request this, ignore this email and the account will stay exactly as it is."
+		},
+		purchase: {
+			subject: (planName) => `Your Canonry ${planName} plan: the terms of your purchase`,
+			paragraphs: ({ plan, date, price, credits, tablePrep, termsUrl }) => [
+				`You bought Canonry ${plan} on ${date}. Keep this email: it holds the terms of your purchase.`,
+				`What you get: ${credits} credits a month to use the AI in Canonry, plus ${tablePrep} of their own for table prep.`,
+				`What it costs: ${price} a month, VAT included. It renews every month until you cancel. You can cancel at any time from Billing, in your settings, and the plan stays until the end of the month you paid for.`,
+				'Who provides it: Rebase S.r.l., Via Podgora 11, 20122 Milano, Italy, VAT number 14971460960, support@canonry.io. Link, part of Stripe, takes the payment and sends the receipt.',
+				'If you change your mind: as a consumer you can withdraw within 14 days of the purchase, without giving a reason, and get back everything you paid with the same payment method, within 14 days. Press "Withdraw from contract here" in Billing, or write to support@canonry.io.',
+				`You can use this form, but you do not have to: "To Rebase S.r.l., Via Podgora 11, 20122 Milano, support@canonry.io. I hereby give notice that I withdraw from my contract for the following service: Canonry ${plan}. Ordered on: ${date}. Name: ... Address: ... Date: ..."`,
+				'What you need to use it: an email address, an internet connection and an up-to-date browser. The legal guarantee that a digital service conforms to the contract applies in full.',
+				'If something is wrong, write to support@canonry.io: a person answers. If we do not solve it together, you can go to a consumer dispute body or to the court of the place where you live.',
+				`The full terms: ${termsUrl}`
+			]
+		},
+		withdrawal: {
+			subject: (planName) => `You have withdrawn from your Canonry ${planName} contract`,
+			paragraphs: ({ plan, name, email, bought, at }) => [
+				`We received your withdrawal on ${at}. This email confirms it: keep it.`,
+				`What you declared: "I, ${name} (${email}), withdraw from the contract for Canonry ${plan}, bought on ${bought}."`,
+				'The plan ends now and your account goes to Free. Nothing you wrote is deleted.',
+				'We give back everything you paid for it, to the payment method you used. It arrives within 14 days.',
+				'If something is not right, write to support@canonry.io.'
+			]
 		}
 	},
 

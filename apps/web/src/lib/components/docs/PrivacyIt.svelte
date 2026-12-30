@@ -253,15 +253,15 @@
 </p>
 <p>
 	Ciò che non è in discussione, a prescindere da quell’interruttore: le tue voci vivono nel nostro
-	database sotto il tuo account, e anche ogni immagine o suono che generi o importi è conservato lì,
-	non solo collegato. Lo stesso vale per ogni domanda che fai al Loremaster e per la risposta che
-	dà, ora conservate automaticamente, raggruppate per conversazione, finché non le elimini - le
-	conversazioni con il Loremaster di un universo sono l’archivio, con la sua ricerca, nella pagina
-	Conversazioni di quell’universo, all’indirizzo <code>/w/&lt;universo&gt;/ask</code>, con un
-	comando per eliminare ogni conversazione lì. È un appunto nel nostro database esattamente come una
-	voce, mai inviato altrove se non attraverso la stessa chiamata al gateway che ha risposto alla
-	domanda. Replicate ed ElevenLabs, chiamati direttamente per immagini e suoni, stanno del tutto
-	fuori da questo controllo del gateway - per ora non abbiamo da nessuno dei due una garanzia
+	database sotto il tuo account, e ogni immagine o suono che generi o importi è un file sul nostro
+	server, non un collegamento. Nel database c’è anche ogni domanda che fai al Loremaster e la
+	risposta che dà, ora conservate automaticamente, raggruppate per conversazione, finché non le
+	elimini - le conversazioni con il Loremaster di un universo sono l’archivio, con la sua ricerca,
+	nella pagina Conversazioni di quell’universo, all’indirizzo <code>/w/&lt;universo&gt;/ask</code>,
+	con un comando per eliminare ogni conversazione lì. È un appunto nel nostro database esattamente
+	come una voce, mai inviato altrove se non attraverso la stessa chiamata al gateway che ha risposto
+	alla domanda. Replicate ed ElevenLabs, chiamati direttamente per immagini e suoni, stanno del
+	tutto fuori da questo controllo del gateway - per ora non abbiamo da nessuno dei due una garanzia
 	dichiarata di non addestramento, e questa pagina lo dirà chiaramente il giorno in cui ci sarà,
 	invece di presumerla.
 </p>

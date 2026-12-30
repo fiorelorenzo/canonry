@@ -473,6 +473,17 @@ export interface Messages {
 				portalPlanCancelled: (stripePlan: string, plan: string, date: string) => string;
 				/** Who sells: Stripe's Managed Payments is the merchant of record. */
 				seller: string;
+				/** Words the law gives (art. 54-bis, Codice del consumo): the button and its confirmation. */
+				withdraw: string;
+				confirmWithdraw: string;
+				withdrawNote: string;
+				confirmWithdrawTitle: string;
+				withdrawStatement: (name: string, planName: string, date: string) => string;
+				withdrawEffect: (email: string) => string;
+				withdrawn: (email: string) => string;
+				withdrawnNoMail: string;
+				/** Declared, and Stripe has not finished its part. */
+				withdrawing: string;
 				errors: {
 					signIn: string;
 					pickPlan: string;
@@ -482,6 +493,7 @@ export interface Messages {
 					period_unpaid: string;
 					cancelling: string;
 					stale: string;
+					withdrawal_over: string;
 					notConfigured: string;
 					stripeFailed: string;
 				};
@@ -640,6 +652,7 @@ export interface Messages {
 			deleteSubscription: string;
 			/** Stripe did not confirm the cancellation, so the account was kept. */
 			deleteBillingFailed: string;
+			deleteWorldsInUse: string;
 			/** Issue #158: the Public profile section of this pane, which is where a handle is
 			 * taken, changed and given up. The handle is opt-in and chosen here rather than at
 			 * sign-up (decision recorded on #158), so this section is the entire path to a
@@ -782,7 +795,15 @@ export interface Messages {
 			disconnectNote: string;
 		};
 		languageSwitcher: { label: string };
-		footer: { whatCanonryIs: string; docs: string; privacy: string; company: string };
+		footer: {
+			whatCanonryIs: string;
+			docs: string;
+			privacy: string;
+			terms: string;
+			company: string;
+		};
+		/** Beside what creates an account: creating one accepts the terms (LOR-2214). */
+		accept: { before: string; terms: string; middle: string; privacy: string; after: string };
 		/** The picture beside the account forms on a wide screen. */
 		picture: {
 			label: string;
@@ -816,6 +837,27 @@ export interface Messages {
 			linkFallback: string;
 			expiryNotice: string;
 			ignoreNotice: string;
+		};
+		purchase: {
+			subject: (planName: string) => string;
+			paragraphs: (bought: {
+				plan: string;
+				date: string;
+				price: string;
+				credits: string;
+				tablePrep: string;
+				termsUrl: string;
+			}) => string[];
+		};
+		withdrawal: {
+			subject: (planName: string) => string;
+			paragraphs: (withdrawal: {
+				plan: string;
+				name: string;
+				email: string;
+				bought: string;
+				at: string;
+			}) => string[];
 		};
 	};
 

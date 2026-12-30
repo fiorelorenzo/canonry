@@ -40,6 +40,7 @@
 	} from './nav.ts';
 	import QuotaAlert from './QuotaAlert.svelte';
 	import { measureDockElement, shellLayoutState } from './shell-layout-state.svelte';
+	import { TERMS_URL } from '#lib/terms.ts';
 	import { signOut } from './sign-out.ts';
 	import UniverseSwitcher from './UniverseSwitcher.svelte';
 	import type { ShellQuota, UniverseSetupItem, UniverseSummary } from './types';
@@ -277,12 +278,21 @@
 			{/if}
 
 			<div class="mt-2 flex items-center justify-between border-t border-line px-2.5 pt-2">
-				<a
-					href={resolve('privacy')}
-					class="flex min-h-11 items-center text-body text-ink-2 hover:underline"
-				>
-					{messages(locale).auth.footer.privacy}
-				</a>
+				<div class="flex flex-none gap-3">
+					<a
+						href={resolve('privacy')}
+						class="flex min-h-11 items-center text-body text-ink-2 hover:underline"
+					>
+						{messages(locale).auth.footer.privacy}
+					</a>
+					<a
+						href={TERMS_URL[locale]}
+						rel="external"
+						class="flex min-h-11 items-center text-body text-ink-2 hover:underline"
+					>
+						{messages(locale).auth.footer.terms}
+					</a>
+				</div>
 				<span class="min-w-0 truncate px-2 text-meta text-muted">{user.name}</span>
 				<button
 					type="button"

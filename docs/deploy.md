@@ -4,7 +4,7 @@ Operational runbook for prodbox (SPEC.md #12, issues #94, #95, #98). Read
 `docker/deploy/compose.deploy.yml` and `scripts/deploy/lib.sh` alongside this
 if a command here needs more context than a one-liner gives.
 
-The planned move to Azure is described in [`infra/azure/README.md`](../infra/azure/README.md); nothing of it is applied.
+The planned move to Azure is described in `projects/canonry` of `letsrebase/infra`, a private repository; nothing of it is applied.
 
 ## Architecture in one paragraph
 

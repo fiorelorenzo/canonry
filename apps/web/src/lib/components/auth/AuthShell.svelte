@@ -12,6 +12,7 @@
 	import type { Snippet } from 'svelte';
 	import Mark from '#lib/components/brand/Mark.svelte';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
+	import { TERMS_URL } from '#lib/terms.ts';
 	import LinksPicture from './LinksPicture.svelte';
 	import LocaleSwitcher from './LocaleSwitcher.svelte';
 
@@ -76,6 +77,7 @@
 			<a href="https://canonry.io" class="hover:underline">{t.footer.whatCanonryIs}</a>
 			<a href={resolve('docs')} class="hover:underline">{t.footer.docs}</a>
 			<a href={resolve('privacy')} class="hover:underline">{t.footer.privacy}</a>
+			<a href={TERMS_URL[locale]} rel="external" class="hover:underline">{t.footer.terms}</a>
 			<p class="w-full">{t.footer.company}</p>
 		</footer>
 	</div>

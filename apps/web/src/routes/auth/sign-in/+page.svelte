@@ -12,6 +12,7 @@
 	 */
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
+	import AcceptTerms from '#lib/components/auth/AcceptTerms.svelte';
 	import AuthField from '#lib/components/auth/AuthField.svelte';
 	import AuthShell from '#lib/components/auth/AuthShell.svelte';
 	import { focusFirstInvalid } from '#lib/components/auth/first-invalid.ts';
@@ -115,4 +116,8 @@
 			{t.signUpLink}
 		</InlineLink>
 	</p>
+	{#if data.providers.length > 0}
+		<!-- A provider's button here opens an account for somebody who has none. -->
+		<AcceptTerms locale={data.locale} />
+	{/if}
 </AuthShell>

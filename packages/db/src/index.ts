@@ -403,6 +403,7 @@ export {
 export {
 	deleteUniverse,
 	renameUniverse,
+	othersBuildOnWorldsOf,
 	universeContents,
 	UniverseHasDerivedWorldsError,
 	worldsDerivedFrom,
@@ -871,3 +872,10 @@ export type { RulesPageOrigin } from './schema/rules-page.js';
  * exported from `./schema`: the image's migrator loads the schema and cannot load a workspace
  * package that is TypeScript. */
 export { RULES_PAGE_URL_PREFIX } from '@canonry/lang';
+export {
+	declareWithdrawal,
+	markWithdrawal,
+	unfinishedWithdrawals,
+	withdrawalFrom,
+	type Withdrawal
+} from './queries/withdrawals.js';
