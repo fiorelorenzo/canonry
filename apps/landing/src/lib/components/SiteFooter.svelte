@@ -24,7 +24,7 @@
 			<Mark size={20} ariaHidden />
 			<span class="font-display text-title font-semibold">Canonry</span>
 		</a>
-		{#each ['pricing', 'export', 'privacy'] as const as key (key)}
+		{#each ['pricing', 'export', 'privacy', 'terms'] as const as key (key)}
 			<a href={PAGE_PATH[locale][key]} class={LINK}>{t[key]}</a>
 		{/each}
 		{#if current}

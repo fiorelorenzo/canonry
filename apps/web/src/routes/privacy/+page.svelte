@@ -264,10 +264,10 @@
 		</p>
 		<p>
 			What is not in question, regardless of that switch: your entries live in our own database
-			under your account, and any image or sound you generate or import is stored there too, not
-			just linked to. So is every question you ask the Loremaster and the answer it gives, kept
-			automatically now, grouped by conversation, until you delete it - a universe's own Loremaster
-			conversations are the searchable record on that universe’s Conversations page, at <code>
+			under your account, and any image or sound you generate or import is a file on our server, not
+			a link. The database also holds every question you ask the Loremaster and the answer it gives,
+			kept automatically now, grouped by conversation, until you delete it - a universe's own
+			Loremaster conversations are the searchable record on that universe’s Conversations page, at <code>
 				/w/&lt;universe&gt;/ask
 			</code>, with a delete control on each conversation there. It is a note in our database
 			exactly like an entry, never sent anywhere but through the same gateway call that answered the

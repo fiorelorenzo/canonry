@@ -728,10 +728,18 @@ export const it: Messages = {
 		languageSwitcher: {
 			label: 'Lingua dell’interfaccia'
 		},
+		accept: {
+			before: 'Creando un account accetti i ',
+			terms: 'termini di servizio',
+			middle: '. Come trattiamo i tuoi dati è nella ',
+			privacy: 'pagina sulla privacy',
+			after: '.'
+		},
 		footer: {
 			whatCanonryIs: 'Cos’è Canonry',
 			docs: 'Documentazione',
 			privacy: 'Privacy',
+			terms: 'Termini',
 			company:
 				'Rebase S.r.l. · Via Podgora 11, 20122 Milano · P.IVA e C.F. 14971460960 · REA MI-2819107 · Capitale sociale 10.000 € (versato 2.500 €)'
 		},

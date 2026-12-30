@@ -29,6 +29,7 @@
 	import { resolve } from '$app/paths';
 	import { enhance } from '$app/forms';
 	import { LOCALE_NAMES, LOCALES, messages, type Locale } from '#lib/i18n/index.ts';
+	import { TERMS_URL } from '#lib/terms.ts';
 	import type { ThemePreference } from '#lib/theme.ts';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
 	import { cn } from '#lib/utils/cn.js';
@@ -247,6 +248,13 @@
 		<DropdownMenu.Item>
 			{#snippet child({ props })}
 				<a href={resolve('privacy')} {...props}>{messages(locale).auth.footer.privacy}</a>
+			{/snippet}
+		</DropdownMenu.Item>
+		<DropdownMenu.Item>
+			{#snippet child({ props })}
+				<a href={TERMS_URL[locale]} rel="external" {...props}>
+					{messages(locale).auth.footer.terms}
+				</a>
 			{/snippet}
 		</DropdownMenu.Item>
 

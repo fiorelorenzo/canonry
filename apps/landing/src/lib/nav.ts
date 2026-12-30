@@ -8,20 +8,22 @@ import { resolve } from '$app/paths';
 import type { ResolvedPathname } from '$app/types';
 import type { Locale } from './i18n';
 
-export type PageKey = 'home' | 'pricing' | 'export' | 'privacy';
+export type PageKey = 'home' | 'pricing' | 'export' | 'privacy' | 'terms';
 
 export const PAGE_PATH: Record<Locale, Record<PageKey, ResolvedPathname>> = {
 	en: {
 		home: resolve('/'),
 		pricing: resolve('pricing'),
 		export: resolve('docs/export'),
-		privacy: resolve('privacy')
+		privacy: resolve('privacy'),
+		terms: resolve('terms')
 	},
 	it: {
 		home: resolve('it'),
 		pricing: resolve('it/pricing'),
 		export: resolve('it/docs/export'),
-		privacy: resolve('it/privacy')
+		privacy: resolve('it/privacy'),
+		terms: resolve('it/terms')
 	}
 };
 

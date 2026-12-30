@@ -783,7 +783,15 @@ export interface Messages {
 			disconnectNote: string;
 		};
 		languageSwitcher: { label: string };
-		footer: { whatCanonryIs: string; docs: string; privacy: string; company: string };
+		footer: {
+			whatCanonryIs: string;
+			docs: string;
+			privacy: string;
+			terms: string;
+			company: string;
+		};
+		/** Beside what creates an account: creating one accepts the terms (LOR-2214). */
+		accept: { before: string; terms: string; middle: string; privacy: string; after: string };
 		/** The picture beside the account forms on a wide screen. */
 		picture: {
 			label: string;

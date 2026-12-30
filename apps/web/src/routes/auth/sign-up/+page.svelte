@@ -5,6 +5,7 @@
 	 */
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
+	import AcceptTerms from '#lib/components/auth/AcceptTerms.svelte';
 	import AuthField from '#lib/components/auth/AuthField.svelte';
 	import AuthShell from '#lib/components/auth/AuthShell.svelte';
 	import { focusFirstInvalid } from '#lib/components/auth/first-invalid.ts';
@@ -121,6 +122,8 @@
 			{t.submit}
 		</Button>
 	</form>
+
+	<AcceptTerms locale={data.locale} />
 
 	<p class="text-center text-body text-ink-2">
 		{t.haveAccount}
