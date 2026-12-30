@@ -535,15 +535,15 @@ describe('what an import costs (LOR-1972)', () => {
 	});
 
 	/** A model that looks at one page of a scan a call, from the first one no run has looked at,
-	 * and proposes who it finds on pages 1, 45 and 50 once it has been given them. */
+	 * and proposes who it finds on pages 1, 85 and 90 once it has been given them. */
 	function pageByPage(path: string, pages: number): MockLanguageModelV4 {
 		const found: Record<number, [localId: string, name: string, summary: string][]> = {
 			1: [
 				['a', 'Aldric Voss', 'Commands the harbour watch.'],
 				['w', 'Harbour Watch', 'Guards the docks.']
 			],
-			45: [['a', 'Aldric Voss', 'Sold the harbour keys to smugglers.']],
-			50: [['m', 'Mira Sable', 'Keeps the lighthouse.']]
+			85: [['a', 'Aldric Voss', 'Sold the harbour keys to smugglers.']],
+			90: [['m', 'Mira Sable', 'Keeps the lighthouse.']]
 		};
 		let calls = 0;
 		return new MockLanguageModelV4({
@@ -574,6 +574,8 @@ describe('what an import costs (LOR-1972)', () => {
 								summary,
 								sourceRef: { documentId: 'scan' },
 								evidenceSpan: { start: 0, end: 14 },
+								page: next - 1,
+								quote: summary,
 								images: []
 							}
 						]);
@@ -753,7 +755,7 @@ describe('what an import costs (LOR-1972)', () => {
 		});
 	});
 
-	it('reads a 60-page scan whole over one Continue, charging no page twice', async () => {
+	it('reads a 100-page scan whole over one Continue, charging no page twice', async () => {
 		const userId = await account(100);
 		const { jobId, params: notes } = await job(userId, ['scan']);
 		const params = {
@@ -761,10 +763,10 @@ describe('what an import costs (LOR-1972)', () => {
 			sourceSystem: 'pdf',
 			playbook: await loadBuiltinPlaybook('pdf'),
 			documents: [{ id: 'scan', sourcePath: 'scan.pdf' }],
-			sources: ArchiveSourceReader.open(zipSync({ 'scan.pdf': textlessPdf(60) }))
+			sources: ArchiveSourceReader.open(zipSync({ 'scan.pdf': textlessPdf(100) }))
 		};
 		const run = () => {
-			const model = pageByPage('scan.pdf', 60);
+			const model = pageByPage('scan.pdf', 100);
 			const driver = new GatewayDriver({
 				gateway: (languageModel) => languageModel,
 				models: {
@@ -792,11 +794,12 @@ describe('what an import costs (LOR-1972)', () => {
 			}));
 		const note = async () => parseOutcomeNote((await getImportJob(db, jobId)).outcomeNote);
 
-		// Forty steps: the file read, pages 1 to 38 given to the model, page 39 rendered, not sent.
+		// Eighty steps, forty of them for the pages looked at: the file read, pages 1 to 78 given to
+		// the model, page 79 rendered, not sent.
 		const first = await run();
 		expect(first.finalStatus).toBe('stopped_at_ceiling');
-		// 38 pages of 2,500 characters are ten of the fifteen quoted.
-		expect(await spent(userId)).toBe(10 * price);
+		// 78 pages of 2,500 characters are twenty of the twenty-five quoted.
+		expect(await spent(userId)).toBe(20 * price);
 		expect(await note()).toMatchObject({ pagesLeft: { path: 'scan.pdf', count: 22 } });
 
 		// A card of the first pages is accepted before Continue: the file is then on record.
@@ -823,7 +826,7 @@ describe('what an import costs (LOR-1972)', () => {
 
 		const second = await run();
 		expect(second.finalStatus).toBe('finished');
-		expect(await spent(userId)).toBe(15 * price);
+		expect(await spent(userId)).toBe(25 * price);
 		expect(await importPagesToPay(db, await getImportJob(db, jobId))).toBe(0);
 		expect(await note()).not.toHaveProperty('pagesLeft');
 		const after = await cards();

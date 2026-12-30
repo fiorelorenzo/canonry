@@ -14,7 +14,8 @@ import { openArtefact, type ImportJobRow, type ProposalRow } from '#lib/server/o
 
 const QUOTE_LENGTH = 220;
 const KEPT = 5000;
-const quotes = new Map<string, { quote: string | null; path: string | null }>();
+type Passage = { quote: string | null; path: string | null; page: number | null };
+const quotes = new Map<string, Passage>();
 
 function spanOf(evidence: unknown): { path: string; start: number; end: number } | null {
 	const shape = evidence as {
@@ -63,6 +64,23 @@ export async function importFeed(
 	proposals: ProposalRow[],
 	locale: Locale
 ): Promise<ProposalSummary[]> {
+	if (quotes.size > KEPT) quotes.clear();
+	// A PDF's card carries its words and page; only the others are cut from the file.
+	for (const row of proposals) {
+		if (quotes.has(row.id)) continue;
+		const kept = row.evidence as {
+			sourceRef?: { path?: unknown };
+			quote?: unknown;
+			page?: unknown;
+		} | null;
+		if (typeof kept?.quote === 'string' && typeof kept.page === 'number') {
+			quotes.set(row.id, {
+				quote: plainPreview(kept.quote, QUOTE_LENGTH) || null,
+				path: typeof kept.sourceRef?.path === 'string' ? kept.sourceRef.path : null,
+				page: kept.page
+			});
+		}
+	}
 	let unread = proposals.filter((row) => !quotes.has(row.id));
 	// Reading the upload takes a place like any read of it; without one the passages wait for
 	// the next time the page asks.
@@ -71,7 +89,6 @@ export async function importFeed(
 		: null;
 	if (!release) unread = [];
 	if (unread.length > 0) {
-		if (quotes.size > KEPT) quotes.clear();
 		// An upload that is gone, or a file that is not in it any more, leaves the path alone.
 		// Only a reader that is free now: the page asks again shortly, and uploads come first.
 		const reader = await openArtefact(job.artefactPath, {
@@ -102,7 +119,7 @@ export async function importFeed(
 			if (failed) break;
 			// A passage that is a data file's own syntax says nothing to a reader.
 			const readable = text && !/^\s*[{[<]/.test(text) ? plainPreview(text, QUOTE_LENGTH) : '';
-			quotes.set(row.id, { quote: readable || null, path: span?.path ?? null });
+			quotes.set(row.id, { quote: readable || null, path: span?.path ?? null, page: null });
 		}
 		reader?.close();
 	}
@@ -113,6 +130,6 @@ export async function importFeed(
 		patch: row.patch,
 		rationale: importRationaleOf(row.evidence, locale) ?? row.rationale,
 		outcome: row.outcome,
-		...(quotes.get(row.id) ?? { quote: null, path: null })
+		...(quotes.get(row.id) ?? { quote: null, path: null, page: null })
 	}));
 }

@@ -3101,13 +3101,18 @@ export interface ImportedTie {
 	others: { key: string; quote: string | null }[];
 }
 
-/** The statements on the evidence of an import's card: its own and the ones folded into it. */
+/** The statements on the evidence of an import's card: its own and the ones folded into it.
+ * Words read off a picture of a page count as none kept: no text holds them to be found in. */
 function statementsOf(evidence: unknown): { key: string; quote: string | null }[] {
-	type Said = { sourceRef?: { path?: string; externalId?: string }; quote?: string };
+	type Said = {
+		sourceRef?: { path?: string; externalId?: string };
+		quote?: string;
+		pictured?: boolean;
+	};
 	const own = (evidence ?? {}) as Said & { alsoIn?: Said[] };
-	return [own, ...(own.alsoIn ?? [])].flatMap(({ sourceRef, quote }) => {
+	return [own, ...(own.alsoIn ?? [])].flatMap(({ sourceRef, quote, pictured }) => {
 		const key = sourceRef?.externalId ?? sourceRef?.path;
-		return key === undefined ? [] : [{ key, quote: quote ?? null }];
+		return key === undefined ? [] : [{ key, quote: pictured ? null : (quote ?? null) }];
 	});
 }
 

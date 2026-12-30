@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { sentenceKey, sentenceSpans } from '@canonry/lang';
 import { htmlToText } from './kanka.js';
 import { normalizeForMatching } from './matching.js';
+import { blankPageMarkers } from './pdf.js';
 
 export interface PageSentence {
 	text: string;
@@ -24,6 +25,7 @@ const plain = (text: string) =>
 /** A file as the words it says: an HTML page without its markup, a World Anvil article as its
  * body. Only the body: the article's other fields may be its author's alone. */
 export function pageText(path: string, content: string): string {
+	if (/\.pdf$/i.test(path)) return blankPageMarkers(content);
 	if (/\.x?html?$/i.test(path)) return htmlToText(content);
 	if (/\.json$/i.test(path)) {
 		let article: unknown;

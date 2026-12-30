@@ -32,7 +32,9 @@
 					{/if}
 				</div>
 				{#if proposal.path}
-					<EvidenceQuote quote={proposal.quote}>{t.from(proposal.path)}</EvidenceQuote>
+					<EvidenceQuote quote={proposal.quote}>
+						{t.from(proposal.path, proposal.page)}
+					</EvidenceQuote>
 				{/if}
 			</li>
 		{/each}

@@ -1,6 +1,6 @@
 ---
 id: generic
-version: 5
+version: 6
 name: Generic fallback
 description: Handles any export a source-specific playbook does not recognise yet, one document at a time.
 modelPurpose: import
@@ -78,6 +78,11 @@ which document to work on and you cannot switch to another one.
    ...). `evidenceSpan` is the character offset range, into the text `source_read`
    returned, that supports this entity. Every proposal needs both a source reference
    and an evidence span; there is no tool that accepts a proposal without them.
+
+   For a PDF, send also `page`, the number of the page that says it (the one in the
+   `--- page N ---` line above the words, or of the page you looked at), and `quote`,
+   one or two sentences of that page copied word for word; `relation_propose` takes
+   both too.
 
 3. **Propose relations.** Once two entities exist as proposals (from an earlier step,
    not the one you are in now), call `relation_propose` to connect them:

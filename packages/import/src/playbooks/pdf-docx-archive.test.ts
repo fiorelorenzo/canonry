@@ -100,8 +100,6 @@ describe('ArchiveSourceReader wired to real PDF/DOCX extraction, run through Gat
 		expect(Math.max(directRender.width, directRender.height)).toBe(1568);
 
 		const playbook = await loadBuiltinPlaybook('pdf');
-		const archiveSpan = findSpan(directRead.content, 'The Sunken Archive is a flooded lower level');
-		const page2MarkerSpan = findSpan(directRead.content, '--- page 2 ---');
 
 		const model = scriptedModel([
 			toolCallStep([{ id: 't1', name: 'source_read', input: { path: PDF_PATH } }]),
@@ -118,7 +116,9 @@ describe('ArchiveSourceReader wired to real PDF/DOCX extraction, run through Gat
 						aliases: [],
 						summary: 'A flooded lower level of the old library, reachable only at low tide.',
 						sourceRef: { documentId: 'doc-1' },
-						evidenceSpan: archiveSpan,
+						evidenceSpan: { start: 0, end: 1 },
+						page: 1,
+						quote: 'The Sunken Archive is a flooded lower level',
 						images: []
 					}
 				},
@@ -132,7 +132,9 @@ describe('ArchiveSourceReader wired to real PDF/DOCX extraction, run through Gat
 						aliases: [],
 						summary: "Keeper of the eastern gate, per the handout's page 2 portrait.",
 						sourceRef: { documentId: 'doc-1' },
-						evidenceSpan: page2MarkerSpan,
+						evidenceSpan: { start: 0, end: 1 },
+						page: 2,
+						quote: 'Warden Iset Nour keeps the eastern gate.',
 						images: []
 					}
 				}

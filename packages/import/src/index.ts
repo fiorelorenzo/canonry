@@ -305,6 +305,8 @@ export {
 	budgetCreditsForEstimate,
 	deriveJobBudget,
 	estimateImportMinutes,
+	SCANNED_PAGE_SECONDS,
+	type ScannedDocument,
 	IMPORT_TIMEOUT_HEADROOM_MULTIPLIER,
 	IMPORT_TIMEOUT_FLOOR_MS,
 	timeoutMsForEstimate,

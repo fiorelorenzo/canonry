@@ -28,7 +28,8 @@ import {
 	uploadRefusalReason,
 	type UploadRefusalReason,
 	withUnread,
-	type ImportCover
+	type ImportCover,
+	type ScannedDocument
 } from '@canonry/import';
 import {
 	messages,
@@ -153,9 +154,13 @@ export function intakeData() {
 	};
 }
 
-async function estimateFor(playbookId: KnownPlaybookId, documentCount: number) {
+async function estimateFor(
+	playbookId: KnownPlaybookId,
+	documentCount: number,
+	scans: readonly ScannedDocument[] = []
+) {
 	const averages = await estimateAveragesFor(db(), playbookId);
-	return deriveJobBudget(averages, documentCount);
+	return deriveJobBudget(averages, documentCount, scans);
 }
 
 async function preview(input: {
@@ -237,7 +242,8 @@ async function preview(input: {
 				(id) => documentPages[id]!.path!
 			)
 		: null;
-	const { estimatedMinutes } = await estimateFor(input.playbookId, toRead.length);
+	const scans = toRead.flatMap(({ id }) => documentPages[id]!.scan ?? []);
+	const { estimatedMinutes } = await estimateFor(input.playbookId, toRead.length, scans);
 	const shown: ImportPreview = {
 		stage: 'preview',
 		tempId: input.tempId,
