@@ -42,6 +42,24 @@
 			what the product itself shows to people who are not you.
 		</p>
 
+		<h2>Who is responsible</h2>
+		<p>
+			Rebase S.r.l., Via Podgora 11, 20122 Milano, VAT number 14971460960, is responsible, as the
+			data controller, for the personal data described on this page. Write to <a
+				href="mailto:privacy@canonry.io"
+			>
+				privacy@canonry.io
+			</a>.
+		</p>
+		<p>
+			Under the GDPR you can ask to see the data we hold about you, correct it, delete it or receive
+			a copy of it, object to how we use it, and withdraw a consent you gave, by writing to the same
+			address. You can also complain to the Italian data protection authority, the Garante per la
+			protezione dei dati personali (<a href="https://www.garanteprivacy.it" rel="external">
+				garanteprivacy.it
+			</a>).
+		</p>
+
 		<h2>Text</h2>
 		<p>
 			Every text call, the Loremaster answering a question, a propagation diff, a drafted entry, the
