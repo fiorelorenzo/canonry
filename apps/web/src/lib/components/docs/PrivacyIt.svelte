@@ -71,9 +71,9 @@
 	Generare un’immagine manda il testo di quella voce e lo stile del tuo universo direttamente a
 	<strong>Replicate</strong> - non attraverso il gateway usato dal testo, perché l’AI Gateway di Vercel
 	non ha una strada verso i modelli di Replicate. L’immagine nasce privata per te: non finisce mai automaticamente
-	nel wiki dei giocatori, resta segnata in modo visibile come generata, e la generazione di immagini si
-	può spegnere del tutto per un universo. Quella connessione a Replicate passa dal nostro account, o dal
-	tuo se hai salvato una chiave Replicate (vedi “Usare la tua chiave” più sotto).
+	nella wiki dei giocatori, resta segnata in modo visibile come generata, e la generazione di immagini
+	si può spegnere del tutto per un universo. Quella connessione a Replicate passa dal nostro account,
+	o dal tuo se hai salvato una chiave Replicate (vedi “Usare la tua chiave” più sotto).
 </p>
 
 <h2>Suoni</h2>
@@ -146,8 +146,8 @@
 	Puoi prendere un handle, e un handle ti dà una pagina all’indirizzo <code>/u/&lt;handle&gt;</code>
 	che chiunque su internet può leggere senza un account. Quella pagina mostra tre cose e nessun’altra:
 	il nome visualizzato del tuo account, l’handle stesso e i mondi che hai pubblicato, ciascuno con il
-	collegamento al proprio wiki dei giocatori. Non mostra mai il tuo indirizzo email. Non mostra mai un
-	mondo che hai scritto ma non pubblicato, né il nome né l’indirizzo. Per un mondo che elenca, mostra
+	collegamento alla propria wiki dei giocatori. Non mostra mai il tuo indirizzo email. Non mostra mai
+	un mondo che hai scritto ma non pubblicato, né il nome né l’indirizzo. Per un mondo che elenca, mostra
 	due conteggi che stanno già sulla pagina pubblica di quel mondo, quante voci un lettore può aprire e
 	quando la più recente è diventata leggibile, e nient’altro.
 </p>
@@ -159,10 +159,11 @@
 	un handle che hai già condiviso smette di funzionare nel momento in cui lo cambi.
 </p>
 <p>
-	Un mondo arriva su quella pagina nello stesso modo in cui arriva sul wiki dei giocatori, e non c’è
-	una seconda strada: le voci diventano pubbliche quando vengono rivelate al tavolo, una alla volta,
-	da te. Non c’è un pulsante per pubblicare un mondo intero e non ci sarà, perché una pagina che un
-	estraneo può leggere è esattamente la pagina su cui non deve mai comparire niente di non rivisto.
+	Un mondo arriva su quella pagina nello stesso modo in cui arriva sulla wiki dei giocatori, e non
+	c’è una seconda strada: le voci diventano pubbliche quando vengono rivelate al tavolo, una alla
+	volta, da te. Non c’è un pulsante per pubblicare un mondo intero e non ci sarà, perché una pagina
+	che un estraneo può leggere è esattamente la pagina su cui non deve mai comparire niente di non
+	rivisto.
 </p>
 
 <h2>La lettura resta attiva quando la scrittura è spenta</h2>
@@ -170,8 +171,8 @@
 	L’interruttore per universo ferma la generazione: testo, immagini, suoni, proposte in bozza,
 	preriscaldamento, qualsiasi cosa scriva un modello. Non ferma la lettura. La ricerca nel tuo
 	canone e i suggerimenti di menzione continuano a funzionare con la scrittura spenta, perché niente
-	di questo ti costa qualcosa e un wiki che non sa cercare dentro se stesso non è un buon wiki. Il
-	costo onesto di quella scelta: la ricerca continua a mandare fuori le parti pertinenti del tuo
+	di questo ti costa qualcosa e una wiki che non sa cercare dentro se stessa non è una buona wiki.
+	Il costo onesto di quella scelta: la ricerca continua a mandare fuori le parti pertinenti del tuo
 	canone per costruire e interrogare il suo indice, che la scrittura sia accesa o no. Spento spegne
 	la generazione. Non significa che non esce niente.
 </p>

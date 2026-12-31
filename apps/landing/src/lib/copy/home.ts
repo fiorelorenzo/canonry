@@ -135,13 +135,13 @@ const en = {
 };
 
 const it: typeof en = {
-	title: 'Canonry: un wiki con un copilota che non scrive mai senza di te',
+	title: 'Canonry: una wiki con un copilota che non scrive mai senza di te',
 	description:
 		'Modifica una voce e Canonry ti dice quali altre voci ne risentono, prepara gli aggiornamenti che chiedi e aspetta che tu li accetti o li scarti, uno alla volta.',
 
 	hero: {
 		heading: 'Un copilota che non scrive mai senza di te.',
-		lead: 'Canonry è il wiki del tuo mondo di gioco. Cambi una voce e ti dice quali altre ne risentono, prepara gli aggiornamenti che chiedi e aspetta che tu accetti o scarti ognuno.',
+		lead: 'Canonry è la wiki del tuo mondo di gioco. Cambi una voce e ti dice quali altre ne risentono, prepara gli aggiornamenti che chiedi e aspetta che tu accetti o scarti ognuno.',
 		signUp: 'Crea il tuo account',
 		sample: 'Leggi Valdoria Reach',
 		note: 'L’account è gratuito. Valdoria Reach è un mondo nostro, pubblicato per i suoi giocatori: si legge senza iscriversi.'
@@ -200,7 +200,7 @@ const it: typeof en = {
 
 	players: {
 		heading: 'I giocatori vedono solo quello che è emerso al tavolo',
-		lead: 'Hanno un loro wiki, di sola lettura. Niente ci arriva se non lo riveli tu.',
+		lead: 'Hanno una loro wiki, di sola lettura. Niente ci arriva se non lo riveli tu.',
 		yours: 'come la vedi tu',
 		theirs: 'come la vedono loro',
 		sentences: ['Una locanda nel quartiere della Lanterna.', 'La tiene Mother Sennah.'],
@@ -233,7 +233,7 @@ const it: typeof en = {
 	},
 
 	ai: {
-		heading: 'L’AI si spegne, il wiki resta',
+		heading: 'L’AI si spegne, la wiki resta',
 		text: 'La spegni mondo per mondo. Voci, relazioni, ricerca, wiki dei giocatori ed esportazione continuano.',
 		onNote: 'Con l’AI accesa hai anche bozze, proposte, immagini e le risposte di Chiedi.',
 		offNote: 'Ora bozze, proposte, immagini e le risposte di Chiedi sono ferme.',
