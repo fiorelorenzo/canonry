@@ -40,6 +40,17 @@ describe('KindSymbol', () => {
 		expect(new Set(shapes).size).toBe(SHIPPED_ENTITY_KIND_KEYS.length);
 	});
 
+	it('rings the entry in hand in ink and a proposed one in dashed amber', () => {
+		const body = (props: object) =>
+			render(KindSymbol, { props: { kind: 'faction' as const, ...props } }).body;
+		expect(body({ here: true })).toContain('stroke="var(--color-ink)"');
+		expect(body({ here: true })).not.toContain('stroke-dasharray');
+		expect(body({ proposed: true })).toContain('stroke="var(--color-lore-line)"');
+		expect(body({ proposed: true })).toContain('stroke-dasharray');
+		expect(body({})).toContain('text-kind-faction');
+		expect(body({})).not.toContain('var(--color-ink)');
+	});
+
 	it('names the kind when nothing beside it does, and is silent otherwise', () => {
 		const named = render(KindSymbol, { props: { kind: 'place', label: 'Place' } }).body;
 		expect(named).toContain('role="img"');

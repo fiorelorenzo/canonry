@@ -15,6 +15,9 @@ export interface MapNode {
 	y: number;
 	/** Links away from the entry the map is centred on. */
 	depth: number;
+	/** The first session anything says it: a session's own entry from its session, any other
+	 * from the earliest start of its links. Null when it holds from the beginning. */
+	since: number | null;
 }
 
 export interface MapLink {

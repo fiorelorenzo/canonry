@@ -149,10 +149,16 @@
 	// The Ask pages are the conversation already, and the table has its own dock (O3).
 	const hasPane = $derived(!isTableMode && !page.route.id?.startsWith('/w/[universe]/ask'));
 
+	/** LOR-2234: the map is the page. It runs to every edge of `main`, under the Loremaster's
+	 * launcher, and keeps its own controls clear of it. */
+	const bleeds = $derived(page.route.id === '/w/[universe]/map');
+
 	/** Issue #438, decision T11: `main` reserves the band of what is fixed at the bottom, the
 	 * phone's bar and the Loremaster's launcher. The open pane stands beside the page and
 	 * reserves nothing. */
-	const dockReserve = $derived(shellLayoutState.phoneNavHeight + shellLayoutState.dockHeight);
+	const dockReserve = $derived(
+		shellLayoutState.phoneNavHeight + (bleeds ? 0 : shellLayoutState.dockHeight)
+	);
 </script>
 
 <svelte:window onkeydown={onWindowKeydown} />
@@ -254,7 +260,10 @@
 			<main
 				id="main"
 				tabindex="0"
-				class="relative mb-[var(--dock-reserve,0px)] min-w-0 flex-1 overflow-y-auto px-4 pb-4 md:px-8 md:pb-8"
+				class={[
+					'relative mb-[var(--dock-reserve,0px)] min-w-0 flex-1 overflow-y-auto',
+					!bleeds && 'px-4 pb-4 md:px-8 md:pb-8'
+				]}
 				style:--dock-reserve="{dockReserve}px"
 			>
 				<RouteLoader label={messages(data.locale).shell.routeLoading} />

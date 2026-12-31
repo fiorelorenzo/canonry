@@ -59,11 +59,17 @@ const TEXT: [string[], string[]][] = [
 	[['paper'], ['ink']]
 ];
 
+/** LV2: a kind's shape reads against every ground it stands on, and its glyph against it. The
+ * session's is ink, measured as text above. */
+const KINDS = ['kind-character', 'kind-place', 'kind-faction', 'kind-event', 'kind-item'];
+
 const MARKS: [string[], string[]][] = [
 	[
 		['focus', 'lore'],
 		['paper', 'panel', 'panel-2', 'frame']
-	]
+	],
+	[KINDS, ['paper', 'panel', 'panel-2', 'frame']],
+	[['on-kind'], [...KINDS, 'ink']]
 ];
 
 function under(table: [string[], string[]][], floor: number): string[] {

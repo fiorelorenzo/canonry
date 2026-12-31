@@ -23,6 +23,9 @@
  *          that may name it), and the line grammar is the utilities at the bottom of
  *          this file: solid is canon, dashed is proposed, dotted is derived. Because
  *          amber is taken, selection is leather (--color-selected*).
+ * LV2, a kind is told by a shape and a colour, both: --color-kind-* with --color-on-kind for
+ *          the glyph inside. Person circle, place hexagon, faction shield, event burst, item
+ *          diamond, session square (ink). Amber is the Loremaster's and no kind takes it.
  * RD6, five durations, and reduced motion lets nothing travel.
  * G1 = B, dark is a whole-app preference, so both palettes are first class.
  * I9 = C (#147), shadcn-svelte is the control layer: its vocabulary is aliased onto the
@@ -289,6 +292,13 @@
 	--color-info: var(--light-info);
 	--color-info-bg: var(--light-info-bg);
 	--color-scrim: var(--light-scrim);
+	--color-kind-character: var(--light-kind-character);
+	--color-kind-place: var(--light-kind-place);
+	--color-kind-faction: var(--light-kind-faction);
+	--color-kind-event: var(--light-kind-event);
+	--color-kind-item: var(--light-kind-item);
+	--color-kind-session: var(--color-ink);
+	--color-on-kind: var(--light-on-kind);
 
 	/* Prose measure. Long enough to read, short enough to scan back to the start of
 	 * the next line. */
@@ -389,6 +399,12 @@
 		--light-info: #2f5a73;
 		--light-info-bg: #e3edf0;
 		--light-scrim: rgb(36 23 16 / 0.52);
+		--light-kind-character: #e25a3b;
+		--light-kind-place: #1e8e68;
+		--light-kind-faction: #3d6fe0;
+		--light-kind-event: #d9477f;
+		--light-kind-item: #0c8ea3;
+		--light-on-kind: #ffffff;
 
 		--dark-paper: #1d1712;
 		--dark-frame: #15100c;
@@ -419,6 +435,12 @@
 		--dark-info: #9cc8de;
 		--dark-info-bg: #1d3440;
 		--dark-scrim: rgb(5 3 2 / 0.68);
+		--dark-kind-character: #ff7c5e;
+		--dark-kind-place: #35b287;
+		--dark-kind-faction: #6b95ff;
+		--dark-kind-event: #f26a9b;
+		--dark-kind-item: #2bb3c8;
+		--dark-on-kind: #14100d;
 
 		/* The Loremaster's face (RD5). One set for both palettes: he is a picture, and a
 		 * picture keeps its colours when the page goes dark. Only his hand-drawn parts
@@ -467,6 +489,13 @@
 		--color-info: var(--dark-info);
 		--color-info-bg: var(--dark-info-bg);
 		--color-scrim: var(--dark-scrim);
+		--color-kind-character: var(--dark-kind-character);
+		--color-kind-place: var(--dark-kind-place);
+		--color-kind-faction: var(--dark-kind-faction);
+		--color-kind-event: var(--dark-kind-event);
+		--color-kind-item: var(--dark-kind-item);
+		--color-kind-session: var(--color-ink);
+		--color-on-kind: var(--dark-on-kind);
 
 		/* shadcn's aliases, repeated verbatim, see @theme's own comment. */
 		--color-background: var(--color-paper);
@@ -536,6 +565,13 @@
 		--color-info: var(--light-info);
 		--color-info-bg: var(--light-info-bg);
 		--color-scrim: var(--light-scrim);
+		--color-kind-character: var(--light-kind-character);
+		--color-kind-place: var(--light-kind-place);
+		--color-kind-faction: var(--light-kind-faction);
+		--color-kind-event: var(--light-kind-event);
+		--color-kind-item: var(--light-kind-item);
+		--color-kind-session: var(--color-ink);
+		--color-on-kind: var(--light-on-kind);
 
 		/* shadcn's aliases, repeated verbatim, see @theme's own comment. */
 		--color-background: var(--color-paper);
@@ -596,6 +632,13 @@
 			--color-info: var(--dark-info);
 			--color-info-bg: var(--dark-info-bg);
 			--color-scrim: var(--dark-scrim);
+			--color-kind-character: var(--dark-kind-character);
+			--color-kind-place: var(--dark-kind-place);
+			--color-kind-faction: var(--dark-kind-faction);
+			--color-kind-event: var(--dark-kind-event);
+			--color-kind-item: var(--dark-kind-item);
+			--color-kind-session: var(--color-ink);
+			--color-on-kind: var(--dark-on-kind);
 
 			/* shadcn's aliases, repeated verbatim, see @theme's own comment. */
 			--color-background: var(--color-paper);

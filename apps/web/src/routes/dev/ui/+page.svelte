@@ -34,6 +34,7 @@
 	import { Tabs } from '#lib/components/ui/tabs/index.ts';
 	import { Chip } from '#lib/components/ui/chip/index.ts';
 	import { KindSymbol } from '#lib/components/ui/kind-symbol/index.ts';
+	import MiniMap from '#lib/components/map/MiniMap.svelte';
 	import { Notice } from '#lib/components/ui/notice/index.ts';
 	import { EvidenceQuote } from '#lib/components/ui/evidence-quote/index.ts';
 	import { ProposalFrame } from '#lib/components/ui/proposal-frame/index.ts';
@@ -78,6 +79,30 @@
 		{ kind: 'item', label: 'Item' },
 		{ kind: 'session', label: 'Session' }
 	] as const;
+
+	const miniEntries = [
+		{ id: 'aldric', name: 'Aldric Vane', kind: 'character' as const },
+		{ id: 'inn', name: 'The Gilded Rat', kind: 'place' as const },
+		{ id: 'watch', name: 'The Watch', kind: 'faction' as const },
+		{ id: 'ledger', name: 'Debt ledger', kind: 'item' as const },
+		{ id: 'drowning', name: 'The drowning', kind: 'event' as const }
+	];
+	const miniLinks = (
+		[
+			[0, 1, 'written', 'drinks at'],
+			[0, 2, 'written', 'commands'],
+			[3, 1, 'derived', 'kept at'],
+			[4, 2, 'proposed', 'involves']
+		] as const
+	).map(([a, b, style, words]) => ({
+		a,
+		b,
+		style,
+		words,
+		byModel: style === 'proposed',
+		read: false
+	}));
+	const minimaps = $state<Record<string, MiniMap | undefined>>({});
 	const noticeSamples = [
 		{ tone: 'info', text: 'You can export the whole world as Markdown at any time.' },
 		{ tone: 'ok', text: '214 notes imported.' },
@@ -309,7 +334,7 @@
 					</div>
 
 					<h3 class="mb-2 text-title font-semibold text-ink">
-						Kind symbol: the shape says the kind
+						Kind symbol: a shape and a colour for each kind
 					</h3>
 					<div
 						class="mb-6 flex flex-wrap items-center gap-4 rounded border border-line bg-panel p-4"
@@ -321,6 +346,26 @@
 						<KindSymbol kind="place" label="Proposed place" size="lg" proposed />
 						<KindSymbol kind="faction" label="Faction" />
 						<KindSymbol kind="faction" label="Faction" size="sm" />
+						{#each kindSamples as sample (sample.kind)}
+							<KindSymbol kind={sample.kind} label={sample.label} size="sm" />
+						{/each}
+						<KindSymbol kind="item" label="Item, you are here" size="sm" here />
+						<KindSymbol kind="event" label="Proposed event" size="sm" proposed />
+					</div>
+
+					<h3 class="mb-2 text-title font-semibold text-ink">The map in small (LOR-2234)</h3>
+					<div class="mb-6 flex flex-col items-start gap-2 rounded-3xl bg-frame p-3">
+						<MiniMap
+							bind:this={minimaps[pane.theme]}
+							class="h-64 w-full"
+							ground="frame"
+							label="Five entries of a world and the links between them"
+							entries={miniEntries}
+							links={miniLinks}
+						/>
+						<Button variant="secondary" onclick={() => minimaps[pane.theme]?.wave(0)}>
+							Send a wave
+						</Button>
 					</div>
 
 					<h3 class="mb-2 text-title font-semibold text-ink">Inline link (#551)</h3>

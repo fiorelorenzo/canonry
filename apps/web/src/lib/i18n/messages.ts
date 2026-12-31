@@ -2672,7 +2672,14 @@ export interface Messages {
 		title: string;
 		/** RD3's legend, and the heading of each group of links. */
 		style: { written: string; proposed: string; derived: string };
-		legendRead: string;
+		/** The same, short, on the map itself. */
+		legend: { written: string; proposed: string; derived: string; read: string };
+		play: string;
+		pause: string;
+		/** Lets go of the entry whose neighbours are gathered. */
+		release: string;
+		/** Closes the list beside the map. */
+		close: string;
 		/** After a link that was read from a sentence. */
 		read: string;
 		canvasLabel: string;
@@ -2681,10 +2688,9 @@ export interface Messages {
 		recentre: string;
 		whole: string;
 		partial: (shown: number, total: number) => string;
-		viewLabel: string;
-		viewMap: string;
 		viewList: string;
 		find: string;
+		findPlaceholder: string;
 		noResults: string;
 		openEntry: string;
 		centreHere: string;
