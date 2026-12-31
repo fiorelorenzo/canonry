@@ -90,33 +90,50 @@
 	id={shelled ? undefined : 'main'}
 	class={shelled ? undefined : 'px-4 md:px-8'}
 >
+	<!-- Signed in, the app's band; a visitor gets one card with a public page's title. -->
 	<Page
 		width="reading"
+		bare={!shelled}
 		eyebrow={t.code(page.status)}
 		title={isNotFound ? t.notFoundHeading : t.serverErrorHeading}
 	>
-		<p class="max-w-measure text-ink-2">{isNotFound ? t.notFoundBody : t.serverErrorBody}</p>
-		<div class="mt-5 flex flex-wrap gap-2">
-			{#if !isNotFound}
-				<Button href={retryHref} data-sveltekit-reload>{t.retryAction}</Button>
+		<div
+			class={[!shelled && 'mt-6 rounded-surface bg-panel px-6 py-10 md:mt-12 md:px-12 md:py-14']}
+		>
+			{#if !shelled}
+				<p class="text-meta text-muted">{t.code(page.status)}</p>
+				<h1 class="mt-2 mb-4 font-display text-display text-balance text-ink">
+					{isNotFound ? t.notFoundHeading : t.serverErrorHeading}
+				</h1>
 			{/if}
-			{#if universeSlug}
-				<Button href={resolve(`w/${universeSlug}`)} variant={isNotFound ? 'default' : 'secondary'}>
-					{t.worldHomeAction}
-				</Button>
-				<Button href={resolve(`w/${universeSlug}/entries`)} variant="secondary">
-					{t.entriesAction}
-				</Button>
-			{:else}
-				<Button href={resolve('/')} variant={isNotFound ? 'default' : 'secondary'}>
-					{isSignedIn ? t.allUniversesAction : t.homeAction}
-				</Button>
-			{/if}
-			{#if isNotFound && isSignedIn}
-				<Button type="button" variant="ghost" onclick={() => (paletteState.open = true)}>
-					<SearchIcon aria-hidden="true" />{t.searchAction}
-				</Button>
-			{/if}
+			<p class={['max-w-measure text-ink-2', !shelled && 'text-prose']}>
+				{isNotFound ? t.notFoundBody : t.serverErrorBody}
+			</p>
+			<div class="mt-5 flex flex-wrap gap-2">
+				{#if !isNotFound}
+					<Button href={retryHref} data-sveltekit-reload>{t.retryAction}</Button>
+				{/if}
+				{#if universeSlug}
+					<Button
+						href={resolve(`w/${universeSlug}`)}
+						variant={isNotFound ? 'default' : 'secondary'}
+					>
+						{t.worldHomeAction}
+					</Button>
+					<Button href={resolve(`w/${universeSlug}/entries`)} variant="secondary">
+						{t.entriesAction}
+					</Button>
+				{:else}
+					<Button href={resolve('/')} variant={isNotFound ? 'default' : 'secondary'}>
+						{isSignedIn ? t.allUniversesAction : t.homeAction}
+					</Button>
+				{/if}
+				{#if isNotFound && isSignedIn}
+					<Button type="button" variant="ghost" onclick={() => (paletteState.open = true)}>
+						<SearchIcon aria-hidden="true" />{t.searchAction}
+					</Button>
+				{/if}
+			</div>
 		</div>
 	</Page>
 </svelte:element>

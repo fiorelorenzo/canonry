@@ -21,11 +21,8 @@
 
 <header class="print:hidden">
 	<div class="flex flex-wrap items-center justify-between gap-x-5 gap-y-2 px-4 py-3 md:px-8">
-		<a
-			href={resolve('/')}
-			class="flex items-center gap-2 font-serif text-title font-semibold text-ink"
-		>
-			<Mark size={22} />Canonry
+		<a href={resolve('/')} class="flex items-center gap-2.5 text-ink">
+			<Mark size={28} /><span class="font-display text-head">Canonry</span>
 		</a>
 		<div class="flex flex-wrap items-center gap-x-4 gap-y-2">
 			<nav aria-label={t.label} class="flex gap-4">
@@ -34,15 +31,15 @@
 						href={link.href}
 						aria-current={page.url.pathname === link.href ? 'page' : undefined}
 						class={cn(
-							'border-b-2 py-1 text-body font-medium',
-							link.in ? 'border-ink text-ink' : 'border-transparent text-ink-2 hover:bg-panel-2'
+							'inline-flex min-h-9 items-center rounded-md px-3 text-body font-medium pointer-coarse:min-h-11',
+							link.in ? 'bg-panel text-ink' : 'text-ink-2 hover:bg-frame-2'
 						)}
 					>
 						{link.label}
 					</a>
 				{/each}
 			</nav>
-			<Button href={resolve('auth/sign-in')} variant="secondary" size="sm">{t.signIn}</Button>
+			<Button href={resolve('auth/sign-in')} size="sm">{t.signIn}</Button>
 		</div>
 	</div>
 </header>

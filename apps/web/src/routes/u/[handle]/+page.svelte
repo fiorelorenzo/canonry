@@ -37,19 +37,23 @@
 
 <svelte:head><title>{data.profile.name}: Canonry</title></svelte:head>
 
-<Page width="reading" quiet title={data.profile.name}>
-	{#snippet titleAdornment()}
-		<span class="text-meta text-muted">/u/{data.profile.handle}</span>
-	{/snippet}
+<Page width="reading" quiet bare title={data.profile.name}>
+	<header class="pt-6 pb-8 md:pt-12 md:pb-10">
+		<h1 class="font-display text-display text-balance break-words text-ink">{data.profile.name}</h1>
+		<p class="mt-2 text-body break-all text-muted">/u/{data.profile.handle}</p>
+	</header>
 
 	{#if data.profile.worlds.length === 0}
 		<EmptyState kind="derived" message={t.emptyMessage} explanation={t.emptyExplanation} />
 	{:else}
-		<h2 class="text-title font-semibold text-ink">{t.worldsHeading}</h2>
-		<ul class="mt-2">
+		<h2 class="mb-3 font-display text-head text-ink">{t.worldsHeading}</h2>
+		<ul class="grid gap-3">
 			{#each data.profile.worlds as world (world.slug)}
 				<li>
-					<a href={resolve(`p/${world.slug}`)} class="group flex items-center gap-4 py-5">
+					<a
+						href={resolve(`p/${world.slug}`)}
+						class="group flex items-center gap-4 rounded-surface bg-panel p-5 transition-colors hover:bg-panel-2"
+					>
 						<KindSymbol kind="place" size="lg" />
 						<span class="min-w-0 flex-1">
 							<span

@@ -62,7 +62,11 @@
 	mark={sent ? sentMark : undefined}
 >
 	{#if sent}
-		<Button variant="secondary" class="h-11 w-full" href={resolve('auth/sign-in')}>
+		<Button
+			variant="secondary"
+			class="h-13 w-full rounded-lg text-title"
+			href={resolve('auth/sign-in')}
+		>
 			{t.backToSignIn}
 		</Button>
 		<p class="text-meta text-muted" role="status">
@@ -99,11 +103,16 @@
 				value={form && 'email' in form ? form.email : ''}
 				error={errors.email}
 			/>
-			<Button type="submit" busy={submitting} busyLabel={t.submitting} class="h-11 w-full">
+			<Button
+				type="submit"
+				busy={submitting}
+				busyLabel={t.submitting}
+				class="h-13 w-full rounded-lg text-title"
+			>
 				{t.submit}
 			</Button>
 		</form>
-		<p class="text-center text-body text-ink-2">
+		<p class="text-body text-ink-2">
 			<InlineLink href={resolve('auth/sign-in')}>{t.backToSignIn}</InlineLink>
 		</p>
 	{/if}

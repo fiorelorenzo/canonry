@@ -40,6 +40,7 @@
 		{@render aside?.()}
 	</div>
 	<Input
+		class="h-12"
 		{id}
 		{type}
 		bind:value

@@ -54,7 +54,7 @@
 	<title>{t.title}: Canonry</title>
 </svelte:head>
 
-<AuthShell locale={data.locale} title={t.title}>
+<AuthShell locale={data.locale} title={t.title} failed={!!failure}>
 	<SocialButtons locale={data.locale} providers={data.providers} />
 
 	<form
@@ -105,15 +105,20 @@
 			{/snippet}
 		</AuthField>
 
-		<Button type="submit" busy={submitting} busyLabel={t.submitting} class="h-11 w-full">
+		<Button
+			type="submit"
+			busy={submitting}
+			busyLabel={t.submitting}
+			class="h-13 w-full rounded-lg text-title"
+		>
 			{t.submit}
 		</Button>
 	</form>
 
-	<p class="text-center text-body text-ink-2">
+	<p class="text-body text-ink-2">
 		{t.noAccount}
 		<InlineLink href={resolve('auth/sign-up') + (data.oauthQuery ? `?${data.oauthQuery}` : '')}>
-			{t.signUpLink}
+			{data.oauthQuery ? t.signUpAccountLink : t.signUpLink}
 		</InlineLink>
 	</p>
 	{#if data.providers.length > 0}

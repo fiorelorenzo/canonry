@@ -26,6 +26,8 @@
 	let { data, form }: { data: PageData; form: ActionData } = $props();
 
 	const t = $derived(messages(data.locale).auth.signUp);
+	// While an assistant connects, what is made is an account and no world.
+	const title = $derived(data.oauthQuery ? t.accountTitle : t.title);
 	const problems = $derived(
 		(form && 'errors' in form ? form.errors : undefined) as FieldProblems | undefined
 	);
@@ -54,10 +56,10 @@
 {/snippet}
 
 <svelte:head>
-	<title>{t.title}: Canonry</title>
+	<title>{title}: Canonry</title>
 </svelte:head>
 
-<AuthShell locale={data.locale} title={t.title}>
+<AuthShell locale={data.locale} {title}>
 	<SocialButtons locale={data.locale} providers={data.providers} />
 
 	<form
@@ -118,14 +120,19 @@
 			{/snippet}
 		</AuthField>
 
-		<Button type="submit" busy={submitting} busyLabel={t.submitting} class="h-11 w-full">
-			{t.submit}
+		<Button
+			type="submit"
+			busy={submitting}
+			busyLabel={t.submitting}
+			class="h-13 w-full rounded-lg text-title"
+		>
+			{data.oauthQuery ? t.accountSubmit : t.submit}
 		</Button>
 	</form>
 
 	<AcceptTerms locale={data.locale} />
 
-	<p class="text-center text-body text-ink-2">
+	<p class="text-body text-ink-2">
 		{t.haveAccount}
 		<InlineLink href={signInHref}>{t.signInLink}</InlineLink>
 	</p>

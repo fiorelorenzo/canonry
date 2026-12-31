@@ -100,7 +100,9 @@ export const en: Messages = {
 			nearlySpent: (heading, ratio) => `${heading} nearly spent: ${ratio} left`
 		},
 		door: {
-			createAccount: 'Create an account',
+			title: 'Every choice has consequences',
+			lead: 'Canonry is the wiki of your game world. Change one entry and it shows you which others it may affect.',
+			createAccount: 'Create your world',
 			exportNote: 'Export your canon as Markdown files on any plan.'
 		},
 		// Issue #148 (I10 = B): the phone top bar's drawer trigger, palette icon and
@@ -605,20 +607,23 @@ export const en: Messages = {
 			submit: 'Sign in',
 			submitting: 'Signing in…',
 			noAccount: 'No account yet?',
-			signUpLink: 'Create your account',
+			signUpLink: 'Create your world',
+			signUpAccountLink: 'Create your account',
 			orDivider: 'or',
 			continueWith: (provider) => `Continue with ${provider}`,
 			providerFailed: (provider) => `Could not continue with ${provider}. Try again.`,
 			forgotPasswordLink: 'Forgotten password?'
 		},
 		signUp: {
-			title: 'Create your account',
+			title: 'Create your world',
 			nameLabel: 'Name',
 			emailLabel: 'Email',
 			passwordLabel: 'Password',
 			emailTaken: 'There is already an account with this email.',
 			signUpFailed: 'Could not create an account. Try again.',
-			submit: 'Create your account',
+			submit: 'Create your world',
+			accountTitle: 'Create your account',
+			accountSubmit: 'Create your account',
 			submitting: 'Creating account…',
 			haveAccount: 'Already have an account?',
 			signInLink: 'Sign in'
@@ -732,12 +737,12 @@ export const en: Messages = {
 				'Rebase S.r.l. · Via Podgora 11, 20122 Milano · VAT number and tax code 14971460960 · REA MI-2819107 · Share capital €10,000'
 		},
 		picture: {
-			label: 'One entry and the entries linked to it, one link only proposed.',
-			canonCaption: 'Change one entry: Canonry shows which others it touches and waits for you.',
+			label:
+				'An example world: entries joined by their links, and a change reaching the ones it touches.',
+			canonCaption: 'Change one entry and Canonry shows you which others it may affect.',
 			assistantCaption:
 				'A connected assistant reads the worlds you choose. Its proposals wait for you.',
-			inCanon: 'In canon',
-			proposed: 'Proposed'
+			example: 'Example'
 		}
 	},
 

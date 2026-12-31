@@ -89,12 +89,14 @@
 	mark={view === 'form' ? undefined : stateMark}
 >
 	{#if view === 'done'}
-		<Button class="h-11 w-full" href={resolve('auth/sign-in')}>{t.signInLink}</Button>
+		<Button class="h-13 w-full rounded-lg text-title" href={resolve('auth/sign-in')}>
+			{t.signInLink}
+		</Button>
 	{:else if view === 'expired'}
-		<Button class="h-11 w-full" href={resolve('auth/forgot-password')}>
+		<Button class="h-13 w-full rounded-lg text-title" href={resolve('auth/forgot-password')}>
 			{t.requestNewLink}
 		</Button>
-		<p class="text-center text-body text-ink-2">
+		<p class="text-body text-ink-2">
 			<InlineLink href={resolve('auth/sign-in')}>{t.signInLink}</InlineLink>
 		</p>
 	{:else}
@@ -143,7 +145,12 @@
 				label={t.confirmPasswordLabel}
 				error={errors.confirmPassword}
 			/>
-			<Button type="submit" busy={submitting} busyLabel={t.submitting} class="h-11 w-full">
+			<Button
+				type="submit"
+				busy={submitting}
+				busyLabel={t.submitting}
+				class="h-13 w-full rounded-lg text-title"
+			>
 				{t.submit}
 			</Button>
 		</form>

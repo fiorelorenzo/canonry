@@ -75,17 +75,19 @@
 	<title>{t.headTitle}</title>
 </svelte:head>
 
-<Page
-	width="working"
-	title={data.world ? t.headingFor(data.world.name) : t.heading}
-	description={t.intro}
->
-	<div class="grid items-start gap-10 lg:grid-cols-2">
+<Page width="working" bare title={data.world ? t.headingFor(data.world.name) : t.heading}>
+	<header class="pt-4 pb-8 md:pt-10 md:pb-10">
+		<h1 class="font-display text-display text-balance break-words text-ink">
+			{data.world ? t.headingFor(data.world.name) : t.heading}
+		</h1>
+		<p class="mt-3 max-w-measure text-prose text-ink-2">{t.intro}</p>
+	</header>
+	<div class="grid items-start gap-4 pb-10 lg:grid-cols-2">
 		<form
 			id="first-world"
 			method="POST"
 			action="?{query}/open"
-			class="grid gap-4"
+			class="grid gap-4 rounded-surface bg-panel p-5 sm:p-7"
 			use:enhance={submit}
 		>
 			{#if form && 'openError' in form && form.openError}
@@ -147,12 +149,17 @@
 				<p class="text-meta text-ink-2">{t.firstEntry(name)}</p>
 			{/if}
 			<p class="text-meta text-muted">{t.namesNote}</p>
-			<Button type="submit" class="justify-self-start" busy={opening} busyLabel={t.opening}>
+			<Button
+				type="submit"
+				class="min-h-13 justify-self-start rounded-lg px-7 text-title"
+				busy={opening}
+				busyLabel={t.opening}
+			>
 				{data.world ? t.openExisting(data.world.name) : t.open}
 			</Button>
 		</form>
 
-		<section class="grid gap-4 border-t border-line pt-6 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-8">
+		<section class="grid gap-4 rounded-surface bg-panel p-5 sm:p-7">
 			<h2 class="font-display text-head text-ink">{t.notesHeading}</h2>
 			<ImportIntake
 				locale={data.locale}
@@ -183,7 +190,7 @@
 			<p class="text-meta text-muted">{t.afterImport}</p>
 
 			{#if !data.world}
-				<div class="grid gap-3 border-t border-line pt-4">
+				<div class="grid gap-3 pt-4">
 					{#if data.preIndexedBase}
 						<div class="grid gap-1.5">
 							<Button

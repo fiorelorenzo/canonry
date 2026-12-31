@@ -2,10 +2,9 @@
 	/**
 	 * `/`.
 	 *
-	 * Signed out - issue #138, I1 = B: the door. The mark, the app's own tagline
-	 * sentence (the same catalogue entry `routes/+layout.svelte` ships as its meta
-	 * description, already through guardrail 7), Create an account and Sign in as the
-	 * two actions, and the three links a visitor is owed. Not a second landing page:
+	 * Signed out - issue #138, I1 = B: the door. What the site's opening says (LOR-2250),
+	 * Create your world and Sign in as the two actions, and the links a visitor is owed.
+	 * Not a second landing page:
 	 * the real pitch ships from canonry-landing at canonry.io (DECISIONS.md round
 	 * four), so this grows no demo, no feature list, no pricing table, and its own
 	 * sentence never claims the canon is consistent.
@@ -42,12 +41,20 @@
 </svelte:head>
 
 {#if !data.user}
-	<AuthShell locale={data.locale} title="Canonry" subtitle={t.shell.tagline}>
-		<div class="flex flex-wrap justify-center gap-2">
-			<Button href={resolve('auth/sign-up')}>{t.shell.door.createAccount}</Button>
-			<Button href={resolve('auth/sign-in')} variant="secondary">{t.shell.signIn}</Button>
+	<AuthShell locale={data.locale} title={t.shell.door.title} subtitle={t.shell.door.lead}>
+		<div class="flex flex-wrap gap-2.5">
+			<Button href={resolve('auth/sign-up')} class="min-h-13 rounded-lg px-7 text-title">
+				{t.shell.door.createAccount}
+			</Button>
+			<Button
+				href={resolve('auth/sign-in')}
+				variant="secondary"
+				class="min-h-13 rounded-lg px-7 text-title"
+			>
+				{t.shell.signIn}
+			</Button>
 		</div>
-		<p class="mt-4 text-center text-body text-muted">{t.shell.door.exportNote}</p>
+		<p class="text-body text-muted">{t.shell.door.exportNote}</p>
 	</AuthShell>
 {:else}
 	<Page width="working" title={t.universe.list.heading}>
