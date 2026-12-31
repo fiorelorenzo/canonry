@@ -467,7 +467,7 @@ export function createLiveMap(canvas: HTMLCanvasElement, options: LiveMapOptions
 		const island = places.layout.islands.find((each) => each.key === index);
 		if (island) {
 			if (island.more > 0 && !places.open.has(index)) {
-				places.toggle(index, engine.still);
+				places.toggle(index, now || engine.still);
 			}
 			const at = places.layout.islands.find((each) => each.key === index)!;
 			const free = room();
@@ -480,7 +480,7 @@ export function createLiveMap(canvas: HTMLCanvasElement, options: LiveMapOptions
 			const zoom = Math.min(FIT_ZOOM, free.width / (at.r * 2.2), free.height / (at.r * 2.2));
 			return aim(at.x, at.y, zoom, now);
 		}
-		const spot = places.reveal(index, engine.still);
+		const spot = places.reveal(index, now || engine.still);
 		if (!spot) return;
 		aim(spot.x, spot.y, Math.max(goal.zoom, Math.min(1, width / 500)), now);
 		held();
