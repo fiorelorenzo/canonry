@@ -11,6 +11,6 @@ import type { LayoutServerLoad } from './$types';
 
 export const load: LayoutServerLoad = async ({ params }) => {
 	const universe = await loadPublicUniverse(db(), params.universe);
-	if (!universe) error(404, `No universe called "${params.universe}"`);
+	if (!universe) error(404, `No world called "${params.universe}"`);
 	return { universe };
 };

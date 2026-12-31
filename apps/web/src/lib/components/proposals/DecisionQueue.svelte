@@ -570,7 +570,6 @@
 				<div class="mb-4 flex flex-col items-start gap-3" data-done>
 					<LoremasterPresence {locale} size={96} layout="stack" />
 					<p class="font-serif text-title font-semibold text-ink">{tq.done}</p>
-					<p class="max-w-measure text-body text-ink-2">{tq.doneHint}</p>
 					<Button href={resolve(`w/${universeSlug}`)} variant="secondary">{tq.home}</Button>
 				</div>
 			{/if}

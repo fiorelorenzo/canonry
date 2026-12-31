@@ -63,13 +63,13 @@ async function requireMembership(
 	userId: string
 ): Promise<UniverseAccess> {
 	const access = await universeAccessBySlug(conn, universe, userId);
-	if (!access) error(404, `No universe named "${universe}"`);
+	if (!access) error(404, `No world named "${universe}"`);
 	return access;
 }
 
 /** What every action here starts from: the signed-in GM's own world and this page's words. */
 async function actionContext({ params, locals }: RequestEvent) {
-	if (!locals.user) error(404, `No universe named "${params.universe}"`);
+	if (!locals.user) error(404, `No world named "${params.universe}"`);
 	const conn = db();
 	const userId = locals.user.id;
 	const access = await requireMembership(conn, params.universe, userId);
@@ -110,10 +110,10 @@ function forkFromUrl(
 }
 
 export const load: PageServerLoad = async ({ params, url, locals }) => {
-	if (!locals.user) error(404, `No universe named "${params.universe}"`);
+	if (!locals.user) error(404, `No world named "${params.universe}"`);
 	const conn = db();
 	const access = await universeAccessBySlug(conn, params.universe, locals.user.id);
-	if (!access) error(404, `No universe named "${params.universe}"`);
+	if (!access) error(404, `No world named "${params.universe}"`);
 
 	const types = await listRelationTypesForUniverse(conn, access.universe.id);
 

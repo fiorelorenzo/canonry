@@ -78,7 +78,7 @@ async function sessionFor(database: Db, universeId: string) {
 
 export const load: PageServerLoad = async ({ parent, locals }) => {
 	const { current } = await parent();
-	if (!locals.user) error(404, `no universe called "${current.slug}"`);
+	if (!locals.user) error(404, `no world called "${current.slug}"`);
 	const database = db();
 
 	const [waiting, session, recent, activity, pulseWeeks] = await Promise.all([

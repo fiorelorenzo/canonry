@@ -383,7 +383,6 @@ export interface Messages {
 
 		billing: {
 			title: string;
-			description: string;
 			signInPrompt: string;
 			signInLink: string;
 			/** LOR-2014: what is prepared ahead of play, its switch and this month's spend. */
@@ -706,7 +705,6 @@ export interface Messages {
 		};
 		signIn: {
 			title: string;
-			subtitle: string;
 			emailLabel: string;
 			passwordLabel: string;
 			signInFailed: string;
@@ -721,7 +719,6 @@ export interface Messages {
 		};
 		signUp: {
 			title: string;
-			subtitle: string;
 			nameLabel: string;
 			emailLabel: string;
 			passwordLabel: string;
@@ -747,7 +744,6 @@ export interface Messages {
 		};
 		resetPassword: {
 			title: string;
-			subtitle: string;
 			newPasswordLabel: string;
 			confirmPasswordLabel: string;
 			confirmRequired: string;
@@ -762,11 +758,10 @@ export interface Messages {
 			success: string;
 			signInLink: string;
 		};
-		signOut: { title: string; heading: string; body: string };
+		signOut: { title: string; heading: string };
 		accountDeleted: { title: string; body: string; homeLink: string };
 		consent: {
 			title: string;
-			subtitle: string;
 			asks: (clientName: string) => string;
 			claim: (host: string) => string;
 			redirectNote: (target: string) => string;
@@ -875,7 +870,6 @@ export interface Messages {
 		notDiscovered: string;
 		revealed: string;
 		indexTitle: string;
-		indexSubtitle: string;
 		emptyState: string;
 		learnedHeading: string;
 		learnedEmpty: string;
@@ -996,7 +990,6 @@ export interface Messages {
 	 * limits as the part that earns the trust, not the part that undercuts the pitch. */
 	docsLanguages: {
 		title: string;
-		intro: string;
 		interfaceHeading: string;
 		interfaceBody: string;
 		canonHeading: string;
@@ -1007,7 +1000,6 @@ export interface Messages {
 		noRewriteHeading: string;
 		noRewriteBody: string;
 		limitsHeading: string;
-		limitsIntro: string;
 		limitLocales: string;
 		limitNoBulkTranslation: string;
 		limitQuotations: string;
@@ -1674,7 +1666,6 @@ export interface Messages {
 			empty: string;
 			emptyAction: string;
 			done: string;
-			doneHint: string;
 			home: string;
 			filterLabel: string;
 			all: string;
@@ -2154,7 +2145,6 @@ export interface Messages {
 				start: string;
 				startFor: (credits: string) => string;
 				startFree: string;
-				consent: string;
 				starting: string;
 			};
 			errors: {
@@ -2293,7 +2283,6 @@ export interface Messages {
 		};
 		liveFeed: {
 			empty: string;
-			explanation: string;
 			badge: Record<
 				| 'create'
 				| 'update'
@@ -2681,7 +2670,6 @@ export interface Messages {
 	map: {
 		headTitle: (universeName: string) => string;
 		title: string;
-		description: string;
 		/** RD3's legend, and the heading of each group of links. */
 		style: { written: string; proposed: string; derived: string };
 		legendRead: string;
@@ -3090,7 +3078,7 @@ export interface Messages {
 			freeSearch: string;
 			newQuestion: string;
 			conversations: string;
-			hero: { heading: (world: string) => string; body: string };
+			hero: { heading: (world: string) => string };
 			openDecide: string;
 			proposalLoading: string;
 			proposalFailed: string;
@@ -3493,7 +3481,6 @@ export interface Messages {
 			ownHeading: string;
 			ownDescription: string;
 			emptyOwn: string;
-			emptyOwnExplanation: string;
 			table: {
 				kind: string;
 				/** The column that says which kind a row sits under. */
@@ -3574,7 +3561,6 @@ export interface Messages {
 			ownHeading: string;
 			ownDescription: string;
 			emptyOwn: string;
-			emptyOwnExplanation: string;
 			/** One row's worth of prose: its inverse label, what it connects, and (only when
 			 * `cardinality` is not `null`, i.e. not the unmarked `many_to_many` case) the
 			 * cardinality word. `from`/`to` arrive already joined by `entityTypeLabel` below -
@@ -3598,7 +3584,6 @@ export interface Messages {
 			rename: {
 				trigger: string;
 				dialogTitle: (label: string) => string;
-				dialogDescription: string;
 				labelField: string;
 				inverseLabelField: string;
 				submit: string;
@@ -3765,7 +3750,6 @@ export interface Messages {
 			kindLabel: Record<'entity' | 'fact' | 'relation', string>;
 			sessionUnknown: string;
 			hiddenHeading: string;
-			hiddenDescription: string;
 			hiddenEmpty: string;
 			/** Issue #530 (round eighteen, GM half): the badge on a "still behind the
 			 * screen" row that `pinnedNeighbors` (one hop from anything revealed) says is
@@ -4071,7 +4055,6 @@ export interface Messages {
 		hub: {
 			browserTitle: string;
 			title: string;
-			intro: string;
 			importTitle: string;
 			importText: string;
 			assistantsTitle: string;

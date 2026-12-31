@@ -456,7 +456,6 @@
 								: t.upload.estimate.startFor(credits(shown.estimatedCredits))}
 					{/if}
 				</Button>
-				<p class="text-meta text-muted">{t.upload.estimate.consent}</p>
 				<!-- What a choice submits the form with. Last, so that Enter in a field still starts. -->
 				<button
 					bind:this={requoteButton}

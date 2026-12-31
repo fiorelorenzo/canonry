@@ -60,7 +60,6 @@
 			route: '/settings/billing',
 			href: resolve('settings/billing'),
 			label: t.billing.title,
-			description: t.billing.description,
 			icon: CoinsIcon
 		},
 		{ route: '/settings/keys', href: resolve('settings/keys'), label: t.keys.title, icon: KeyIcon },

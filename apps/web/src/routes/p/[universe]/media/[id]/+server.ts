@@ -21,7 +21,7 @@ import type { RequestHandler } from './$types';
 export const GET: RequestHandler = async ({ params }) => {
 	const conn = db();
 	const universe = await loadPublicUniverse(conn, params.universe);
-	if (!universe) error(404, `No universe called "${params.universe}"`);
+	if (!universe) error(404, `No world called "${params.universe}"`);
 
 	const asset = await publicMediaAssetById(conn, universe.id, params.id);
 	if (!asset) error(404, 'No such image');

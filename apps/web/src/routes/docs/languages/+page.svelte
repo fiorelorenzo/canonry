@@ -26,8 +26,6 @@
 </svelte:head>
 
 <DocPage title={t.title}>
-	<p>{t.intro}</p>
-
 	<h2>{t.interfaceHeading}</h2>
 	<p>{t.interfaceBody}</p>
 
@@ -42,7 +40,6 @@
 	<p>{t.noRewriteBody}</p>
 
 	<h2>{t.limitsHeading}</h2>
-	<p>{t.limitsIntro}</p>
 	<ul>
 		<li>{t.limitLocales}</li>
 		<li>{t.limitNoBulkTranslation}</li>

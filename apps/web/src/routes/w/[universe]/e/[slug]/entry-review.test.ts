@@ -418,9 +418,7 @@ describe('the pane about change beside an entry (LOR-1594)', () => {
 			...gm,
 			locale: 'it'
 		})) as { status: number; data: { dropError: string } };
-		expect(refused.data.dropError).toBe(
-			'Non è stato possibile toglierla: nel frattempo è cambiata.'
-		);
+		expect(refused.data.dropError).toBe('Non tolta: nel frattempo è cambiata.');
 	});
 
 	it('does not save over text the writer has not seen', async () => {

@@ -85,7 +85,7 @@
 <AuthShell
 	locale={data.locale}
 	title={view === 'done' ? t.doneTitle : view === 'expired' ? t.expiredTitle : t.title}
-	subtitle={view === 'done' ? t.success : view === 'expired' ? t.invalidToken : t.subtitle}
+	subtitle={view === 'done' ? t.success : view === 'expired' ? t.invalidToken : undefined}
 	mark={view === 'form' ? undefined : stateMark}
 >
 	{#if view === 'done'}

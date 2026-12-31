@@ -31,7 +31,7 @@ function hidden(body: string): { secret: boolean; gmnote: boolean } {
 
 export const load: PageServerLoad = async ({ parent, url, locals }) => {
 	const { current, kinds: kindViews } = await parent();
-	if (!locals.user) error(404, `no universe called "${current.slug}"`);
+	if (!locals.user) error(404, `no world called "${current.slug}"`);
 	const database = db();
 
 	// The layout already loaded the universe's kinds; the page reads them back out of its

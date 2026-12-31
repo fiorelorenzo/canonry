@@ -58,7 +58,7 @@ describe('message catalogue (issue #120)', () => {
 	});
 
 	vitestIt('a name-interpolating message rejects a non-string argument', () => {
-		expect(en.entry.errors.universeNotFound('valdoria')).toBe('No universe named "valdoria"');
+		expect(en.entry.errors.universeNotFound('valdoria')).toBe('No world named "valdoria"');
 		// @ts-expect-error - `universeNotFound` takes a `string`; a number must not typecheck.
 		en.entry.errors.universeNotFound(1);
 	});

@@ -29,7 +29,7 @@ function creatable(kinds: KindCatalogue, key: string): boolean {
 
 export const load: PageServerLoad = async ({ parent, url, locals }) => {
 	const { current } = await parent();
-	if (!locals.user) error(404, `no universe called "${current.slug}"`);
+	if (!locals.user) error(404, `no world called "${current.slug}"`);
 	const asked = url.searchParams.get('kind');
 	const kinds = asked ? await kindCatalogueFor(db(), current.id, locals.locale) : null;
 	return {
@@ -41,10 +41,10 @@ export const load: PageServerLoad = async ({ parent, url, locals }) => {
 
 export const actions: Actions = {
 	default: async ({ request, params, locals }) => {
-		if (!locals.user) error(404, `no universe called "${params.universe}"`);
+		if (!locals.user) error(404, `no world called "${params.universe}"`);
 		const conn = db();
 		const access = await universeAccessBySlug(conn, params.universe, locals.user.id);
-		if (!access) error(404, `no universe called "${params.universe}"`);
+		if (!access) error(404, `no world called "${params.universe}"`);
 		const world = access.universe;
 
 		const t = messages(locals.locale).universe.index.newEntry;

@@ -61,10 +61,10 @@ describe('the table search by meaning is bounded (LOR-1972)', () => {
 		// All but the last of the minute's searches, counted without the requests.
 		for (let i = 1; i < MEMBER_LIMITS.tableSearch; i += 1) memberMay('tableSearch', userId);
 		expect((await search('scar', 'fast')).unavailableReason).toBe(
-			'nothing indexed yet for this universe'
+			'nothing indexed yet in this world'
 		);
 		expect((await search('scar', 'fast')).unavailableReason).toBe(
-			'That is a lot of searching at once. Give it a minute.'
+			'Too many searches. Wait a minute.'
 		);
 		expect((await search('scar', 'instant')).unavailableReason).toBeUndefined();
 	});

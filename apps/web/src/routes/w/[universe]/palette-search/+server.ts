@@ -17,10 +17,10 @@ import { db } from '#lib/server/db.ts';
 import type { RequestHandler } from './$types';
 
 export const GET: RequestHandler = async ({ params, url, locals }) => {
-	if (!locals.user) error(404, `no universe called "${params.universe}"`);
+	if (!locals.user) error(404, `no world called "${params.universe}"`);
 	const conn = db();
 	const access = await universeAccessBySlug(conn, params.universe, locals.user.id);
-	if (!access) error(404, `no universe called "${params.universe}"`);
+	if (!access) error(404, `no world called "${params.universe}"`);
 
 	const q = url.searchParams.get('q')?.trim() ?? '';
 	// LOR-2092: the world's rules pages too, by their words.

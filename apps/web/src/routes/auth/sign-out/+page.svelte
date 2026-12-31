@@ -27,7 +27,7 @@
 	<title>{t.title}: Canonry</title>
 </svelte:head>
 
-<AuthShell {locale} title={t.heading} subtitle={t.body} side="none" switcher={false}>
+<AuthShell {locale} title={t.heading} side="none" switcher={false}>
 	<div class="justify-self-start" aria-busy="true">
 		<Loader label={t.heading} size={48} />
 	</div>

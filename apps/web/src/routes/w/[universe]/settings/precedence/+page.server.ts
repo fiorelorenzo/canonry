@@ -19,7 +19,7 @@ import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ params, locals }) => {
 	const { universe: world } = await requireMember(params, locals);
-	if (!world.baseUniverseId) error(404, `"${params.universe}" is not a derived universe`);
+	if (!world.baseUniverseId) error(404, `"${params.universe}" is not a derived world`);
 	const conn = db();
 	const [supersedes, baseDataSources, universeEntities] = await Promise.all([
 		listSupersedesForUniverse(conn, world.id),

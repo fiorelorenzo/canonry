@@ -166,8 +166,12 @@
 						<span class="flex-1">
 							<span class="block text-body text-ink">{t.entry.media.fourOptions}</span>
 							<span class="block text-meta text-muted">
-								{variantsModel ? variantsModel.modelId : t.entry.media.notConfigured}
-								{entityType === 'character' ? ` ${t.entry.media.suggestedForCharacter}` : ''}
+								{[
+									variantsModel ? '' : t.entry.media.notConfigured,
+									entityType === 'character' ? t.entry.media.suggestedForCharacter : ''
+								]
+									.filter(Boolean)
+									.join(' · ')}
 							</span>
 						</span>
 						<span
@@ -185,9 +189,9 @@
 						<input type="radio" name="feature" value="portrait" bind:group={feature} class="mt-1" />
 						<span class="flex-1">
 							<span class="block text-body text-ink">{t.entry.media.oneImage}</span>
-							<span class="block text-meta text-muted">
-								{portraitModel ? portraitModel.modelId : t.entry.media.notConfigured}
-							</span>
+							{#if !portraitModel}
+								<span class="block text-meta text-muted">{t.entry.media.notConfigured}</span>
+							{/if}
 						</span>
 						<span
 							class="rounded-full bg-panel-2 px-2 py-0.5 text-meta font-medium text-ink-2 tabular-nums"

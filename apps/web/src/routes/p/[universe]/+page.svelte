@@ -40,7 +40,7 @@
 
 <svelte:head><title>{t.players.indexTitle} &middot; {data.universe.name}</title></svelte:head>
 
-<Page width="reading" quiet title={t.players.indexTitle} description={t.players.indexSubtitle}>
+<Page width="reading" quiet title={t.players.indexTitle}>
 	{#if data.sessions.length === 0}
 		<EmptyState kind="cold" message={t.players.emptyState} />
 	{:else}

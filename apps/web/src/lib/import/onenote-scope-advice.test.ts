@@ -137,8 +137,8 @@ describe('the advice about OneNote export scope (issue #604)', () => {
 		// And the advice has to be in the section a GM reads before exporting, not only in
 		// the limits at the bottom.
 		const whatToHand = lines
-			.slice(lines.indexOf('What to hand Canonry'))
-			.slice(0, lines.indexOf('What it recognises') - lines.indexOf('What to hand Canonry'));
+			.slice(lines.indexOf('What to upload'))
+			.slice(0, lines.indexOf('What it recognises') - lines.indexOf('What to upload'));
 		expect(whatToHand.join('\n')).toMatch(SECTION_AT_A_TIME.en[0]);
 	});
 

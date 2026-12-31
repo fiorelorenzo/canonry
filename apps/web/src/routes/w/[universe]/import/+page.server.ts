@@ -25,9 +25,9 @@ async function requireMembership(
 	userId: string | undefined,
 	slug: string
 ): Promise<UniverseAccess> {
-	if (!userId) error(404, `No universe named "${slug}"`);
+	if (!userId) error(404, `No world named "${slug}"`);
 	const access = await universeAccessBySlug(db(), slug, userId);
-	if (!access) error(404, `No universe named "${slug}"`);
+	if (!access) error(404, `No world named "${slug}"`);
 	return access;
 }
 

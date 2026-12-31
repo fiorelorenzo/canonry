@@ -26,10 +26,10 @@ import type { MentionPreviewData } from '#lib/mentionPreview.ts';
 import type { RequestHandler } from './$types';
 
 export const GET: RequestHandler = async ({ params, locals, url }) => {
-	if (!locals.user) error(404, `no universe called "${params.universe}"`);
+	if (!locals.user) error(404, `no world called "${params.universe}"`);
 	const conn = db();
 	const access = await universeAccessBySlug(conn, params.universe, locals.user.id);
-	if (!access) error(404, `no universe called "${params.universe}"`);
+	if (!access) error(404, `no world called "${params.universe}"`);
 
 	const row = await entityWithKindBySlug(conn, access.universe.id, params.slug);
 	if (!row) error(404, `no entry named "${params.slug}"`);

@@ -9,7 +9,6 @@
 	import {
 		Dialog,
 		DialogContent,
-		DialogDescription,
 		DialogFooter,
 		DialogHeader,
 		DialogTitle
@@ -53,7 +52,6 @@
 			<DialogTitle>
 				{t.rename.dialogTitle(relationTypeDisplayLabel(type, relationTypeLabel, locale))}
 			</DialogTitle>
-			<DialogDescription>{t.rename.dialogDescription}</DialogDescription>
 		</DialogHeader>
 		<form
 			method="POST"

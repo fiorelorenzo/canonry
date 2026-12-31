@@ -916,6 +916,10 @@ issue, never applied on its own authority.
 Follows the shared UI pipeline (`ui-brief-first`, `ui-design-tokens`, `ui-visual-review`;
 `uishot` renders, `uislop` scores).
 
+- Words: rows TX1 to TX3 of "The words of the product (LOR-2230)" in `docs/design/DECISIONS.md`: as few as possible, "world" (never
+  "universe") in anything a person reads, and no partner named where Canonry acts through it.
+  Never run `prettier --write` on `DECISIONS.md`: it realigns every table, so add rows by hand.
+
 - `pnpm dev` (vite) needs Postgres up first: `pnpm db:up`
   (`docker/compose.dev.yml`), plus a `.env` (copy `.env.example`) with at least
   `DATABASE_URL` and `BETTER_AUTH_SECRET`, since `#lib/server/auth.ts` has no insecure

@@ -144,10 +144,10 @@ export function _askFailure(
 }
 
 export const POST: RequestHandler = async ({ request, params, locals }) => {
-	if (!locals.user) error(404, `no universe called "${params.universe}"`);
+	if (!locals.user) error(404, `no world called "${params.universe}"`);
 	const conn = db();
 	const access = await universeAccessBySlug(conn, params.universe, locals.user.id);
-	if (!access) error(404, `no universe called "${params.universe}"`);
+	if (!access) error(404, `no world called "${params.universe}"`);
 
 	const parsed = _parseAskRequestBody(await request.json());
 	if (!parsed) error(400, messages(locals.locale).universe.ask.questionRequired);

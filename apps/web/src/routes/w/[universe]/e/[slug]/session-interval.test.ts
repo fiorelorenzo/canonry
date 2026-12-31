@@ -215,7 +215,7 @@ describe('editing time from the entry page and the session editor (LOR-1234)', (
 			['validTo', '2']
 		]);
 		expect(reversed.status).toBe(400);
-		expect(reversed.data.intervalError).toBe('A relation cannot end before it starts');
+		expect(reversed.data.intervalError).toBe('A link cannot end before it starts');
 
 		const nowhere = await attempt([
 			['claimId', claimId],
@@ -223,7 +223,7 @@ describe('editing time from the entry page and the session editor (LOR-1234)', (
 			['validTo', 'open']
 		]);
 		expect(nowhere.status).toBe(400);
-		expect(nowhere.data.intervalError).toBe('This universe has no session 9');
+		expect(nowhere.data.intervalError).toBe('This world has no session 9');
 
 		// Each crafted value answers with its own reason, not "cannot end before it starts".
 		const notANumber = await attempt([
@@ -247,7 +247,7 @@ describe('editing time from the entry page and the session editor (LOR-1234)', (
 
 		const noClaim = await attempt([['validTo', '2']]);
 		expect(noClaim.status).toBe(400);
-		expect(noClaim.data.intervalError).toBe('Missing relation');
+		expect(noClaim.data.intervalError).toBe('Missing link');
 
 		// A claim between two other entries is not this entry's to change.
 		const notHis = await attempt([
@@ -271,7 +271,7 @@ describe('editing time from the entry page and the session editor (LOR-1234)', (
 		]);
 		const crossing = (await setOrdinal(gm, sessions[1]!.slug, '8')) as unknown as Failure;
 		expect(crossing.status).toBe(409);
-		expect(crossing.data.ordinalError).toMatch(/would change what 1 relation means/);
+		expect(crossing.data.ordinalError).toMatch(/would change 1 link/);
 		// The way out is named: which relation, between which entries, over what interval.
 		expect((crossing.data as { ordinalBlockers?: unknown }).ordinalBlockers).toEqual([
 			expect.objectContaining({

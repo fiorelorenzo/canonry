@@ -12,10 +12,10 @@ import { askRecord } from '#lib/server/ask/record.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ params, url, locals }) => {
-	if (!locals.user) error(404, `no universe called "${params.universe}"`);
+	if (!locals.user) error(404, `no world called "${params.universe}"`);
 	const conn = db();
 	const access = await universeAccessBySlug(conn, params.universe, locals.user.id);
-	if (!access) error(404, `no universe called "${params.universe}"`);
+	if (!access) error(404, `no world called "${params.universe}"`);
 
 	const conversation = await getKeptConversation(conn, {
 		conversationId: params.conversationId,
@@ -33,10 +33,10 @@ export const load: PageServerLoad = async ({ params, url, locals }) => {
 
 export const actions: Actions = {
 	deleteConversation: async ({ request, params, locals }) => {
-		if (!locals.user) error(404, `no universe called "${params.universe}"`);
+		if (!locals.user) error(404, `no world called "${params.universe}"`);
 		const conn = db();
 		const access = await universeAccessBySlug(conn, params.universe, locals.user.id);
-		if (!access) error(404, `no universe called "${params.universe}"`);
+		if (!access) error(404, `no world called "${params.universe}"`);
 		const t = messages(locals.locale).universe.ask.history;
 
 		const form = await request.formData();

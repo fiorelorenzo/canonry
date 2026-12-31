@@ -20,7 +20,6 @@
 </svelte:head>
 
 <DocPage title={t.hub.title} plain>
-	<p class="mb-6 max-w-measure font-serif text-prose text-ink-2">{t.hub.intro}</p>
 	<DocLinks
 		links={[
 			{

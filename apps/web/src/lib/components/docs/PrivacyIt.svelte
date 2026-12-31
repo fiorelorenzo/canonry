@@ -54,26 +54,26 @@
 	un pannello di amministrazione senza un rilascio, quindi questa pagina nomina entrambi gli strati,
 	il gateway e il fornitore a cui punta al momento, invece di fissare qui il nome di un’azienda:
 	quale fornitore stia dietro a ogni tipo di chiamata è una riga nel nostro database, non una
-	promessa fissata in questo paragrafo. Quella tabella la vede solo il nostro staff; nell’app vedi
-	il nome di un modello accanto alla generazione di immagini, e da nessuna parte per il testo.
+	promessa fissata in questo paragrafo. Quella tabella la vede solo il nostro staff; l’app non
+	mostra i nomi dei modelli.
 </p>
 <p>
-	Con la scrittura accesa per un universo, salvare una voce manda fuori del testo senza che tu
-	chieda niente. La voce e le voci collegate vanno al modello economico, che ricava che cosa tocca
-	la tua modifica e cerca che cosa non torna, e le frasi della voce che niente ha ancora letto vanno
-	a lui per leggerne le relazioni e i fatti che affermano. Niente di questo cambia il testo di una
-	voce. Con la scrittura spenta non viene mandato niente di tutto questo; la ricerca sì, come
-	descritto più sotto.
+	Con la scrittura accesa per un mondo, salvare una voce manda fuori del testo senza che tu chieda
+	niente. La voce e le voci collegate vanno al modello economico, che ricava che cosa tocca la tua
+	modifica e cerca che cosa non torna, e le frasi della voce che niente ha ancora letto vanno a lui
+	per leggerne le relazioni e i fatti che affermano. Niente di questo cambia il testo di una voce.
+	Con la scrittura spenta non viene mandato niente di tutto questo; la ricerca sì, come descritto
+	più sotto.
 </p>
 
 <h2>Immagini</h2>
 <p>
-	Generare un’immagine manda il testo di quella voce e lo stile del tuo universo direttamente a
+	Generare un’immagine manda il testo di quella voce e lo stile del tuo mondo direttamente a
 	<strong>Replicate</strong> - non attraverso il gateway usato dal testo, perché l’AI Gateway di Vercel
 	non ha una strada verso i modelli di Replicate. L’immagine nasce privata per te: non finisce mai automaticamente
 	nella wiki dei giocatori, resta segnata in modo visibile come generata, e la generazione di immagini
-	si può spegnere del tutto per un universo. Quella connessione a Replicate passa dal nostro account,
-	o dal tuo se hai salvato una chiave Replicate (vedi “Usare la tua chiave” più sotto).
+	si può spegnere del tutto per un mondo. Quella connessione a Replicate passa dal nostro account, o dal
+	tuo se hai salvato una chiave Replicate (vedi “Usare la tua chiave” più sotto).
 </p>
 
 <h2>Suoni</h2>
@@ -86,21 +86,21 @@
 	account, o dal tuo se hai salvato una chiave ElevenLabs. La stessa descrizione va anche,
 	attraverso il gateway, al fornitore di embedding, per cercare un suono già creato: per descrizioni
 	abbastanza simili viene riusato, quindi lo stesso luogo non significa per forza una nuova chiamata
-	a ElevenLabs. Con la generazione spenta per un universo non si creano suoni nuovi, e quelli che ha
+	a ElevenLabs. Con la generazione spenta per un mondo non si creano suoni nuovi, e quelli che ha
 	già si possono ancora riprodurre.
 </p>
 
 <h2>Assistenti collegati</h2>
 <p>
-	Un assistente AI che colleghi a Canonry tramite MCP vede solo gli universi e i permessi che spunti
+	Un assistente AI che colleghi a Canonry tramite MCP vede solo i mondi e i permessi che spunti
 	nella pagina di consenso. Quello che legge va al fornitore di quell’assistente, alle condizioni
 	che tu hai con lui. Quando cerca nel tuo canone, la sua domanda viene trasformata in embedding, e
 	la domanda e i passaggi trovati vengono messi in ordine, dagli stessi fornitori che servono le tue
 	ricerche (vedi sotto). Può solo proporre. Tutto ciò che deposita aspetta nella tua coda di
 	revisione, segnato con il nome dell’assistente, finché non lo accetti. Per ogni chiamata a uno
 	strumento che fa, compresa una rifiutata come non valida, Canonry registra quale strumento, quale
-	universo se ne ha raggiunto uno, quando, quanto è durata e com’è finita, per limitare la velocità
-	a cui una connessione può chiamare e per vedere come vengono usate le connessioni; il registro non
+	mondo se ne ha raggiunto uno, quando, quanto è durata e com’è finita, per limitare la velocità a
+	cui una connessione può chiamare e per vedere come vengono usate le connessioni; il registro non
 	contiene niente del testo che ha letto o inviato. Una chiamata respinta perché troppo ravvicinata
 	lascia solo una riga nel log del server, e il collegamento o l’elenco degli strumenti non vengono
 	registrati. Una registrazione viene cancellata 90 giorni dopo la chiamata; i backup notturni del
@@ -122,8 +122,8 @@
 <h2>Posta</h2>
 <p>
 	La reimpostazione di una password, la conferma di eliminazione di un account e in futuro una
-	verifica dell’email, un invito a un universo condiviso o un avviso di importazione terminata
-	vengono inviati tramite <strong>Resend</strong>, sul nostro dominio verificato
+	verifica dell’email, un invito a un mondo condiviso o un avviso di importazione terminata vengono
+	inviati tramite <strong>Resend</strong>, sul nostro dominio verificato
 	<code>canonry.io</code>. Resend vede l’indirizzo con cui ti registri e la posta che gli chiediamo
 	di consegnare per nostro conto - mai i contenuti del tuo canone, che da questa connessione non
 	passano affatto. La chiave che teniamo per Resend può solo inviare posta su quel dominio; non può
@@ -168,7 +168,7 @@
 
 <h2>La lettura resta attiva quando la scrittura è spenta</h2>
 <p>
-	L’interruttore per universo ferma la generazione: testo, immagini, suoni, proposte in bozza,
+	L’interruttore per mondo ferma la generazione: testo, immagini, suoni, proposte in bozza,
 	preriscaldamento, qualsiasi cosa scriva un modello. Non ferma la lettura. La ricerca nel tuo
 	canone e i suggerimenti di menzione continuano a funzionare con la scrittura spenta, perché niente
 	di questo ti costa qualcosa e una wiki che non sa cercare dentro se stessa non è una buona wiki.
@@ -257,12 +257,12 @@
 	database sotto il tuo account, e ogni immagine o suono che generi o importi è un file sul nostro
 	server, non un collegamento. Nel database c’è anche ogni domanda che fai al Loremaster e la
 	risposta che dà, ora conservate automaticamente, raggruppate per conversazione, finché non le
-	elimini - le conversazioni con il Loremaster di un universo sono l’archivio, con la sua ricerca,
-	nella pagina Conversazioni di quell’universo, all’indirizzo <code>/w/&lt;universo&gt;/ask</code>,
-	con un comando per eliminare ogni conversazione lì. È un appunto nel nostro database esattamente
-	come una voce, mai inviato altrove se non attraverso la stessa chiamata al gateway che ha risposto
-	alla domanda. Replicate ed ElevenLabs, chiamati direttamente per immagini e suoni, stanno del
-	tutto fuori da questo controllo del gateway - per ora non abbiamo da nessuno dei due una garanzia
+	elimini - le conversazioni con il Loremaster di un mondo sono l’archivio, con la sua ricerca,
+	nella pagina Conversazioni di quel mondo, all’indirizzo <code>/w/&lt;mondo&gt;/ask</code>, con un
+	comando per eliminare ogni conversazione lì. È un appunto nel nostro database esattamente come una
+	voce, mai inviato altrove se non attraverso la stessa chiamata al gateway che ha risposto alla
+	domanda. Replicate ed ElevenLabs, chiamati direttamente per immagini e suoni, stanno del tutto
+	fuori da questo controllo del gateway - per ora non abbiamo da nessuno dei due una garanzia
 	dichiarata di non addestramento, e questa pagina lo dirà chiaramente il giorno in cui ci sarà,
 	invece di presumerla.
 </p>

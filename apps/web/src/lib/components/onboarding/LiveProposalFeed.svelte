@@ -15,7 +15,7 @@
 </script>
 
 {#if proposals.length === 0}
-	<EmptyState kind="derived" message={t.empty} explanation={t.explanation} />
+	<EmptyState kind="derived" message={t.empty} />
 {:else}
 	<ul class="border-t border-line">
 		{#each proposals as proposal (proposal.id)}

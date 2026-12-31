@@ -12,7 +12,7 @@ import { renderOutcomeNote } from './outcome-note.js';
 describe('renderOutcomeNote (issue #263)', () => {
 	vitestIt('gives no page count where what waits was all paid for (LOR-2087)', () => {
 		const raw = JSON.stringify({ v: 1, kind: 'waiting', documents: 1, pages: 0 });
-		expect(renderOutcomeNote('en', raw)).toContain('1 document still to be read.');
+		expect(renderOutcomeNote('en', raw)).toContain('1 document still to read.');
 		expect(renderOutcomeNote('it', raw)).toContain('Da leggere: 1 documento.');
 	});
 	vitestIt('a finished job with no issues reads as a plain Italian sentence', () => {
@@ -35,8 +35,8 @@ describe('renderOutcomeNote (issue #263)', () => {
 			});
 			const rendered = renderOutcomeNote('it', raw);
 			expect(rendered).toBe(
-				'valdris Campaign/Settlements/Millbrook.htm: il costo massimo di questo passo non entra ' +
-					'nel budget di credito rimasto per questo import (e altri 2 documenti che non sono ' +
+				'valdris Campaign/Settlements/Millbrook.htm: il passo successivo potrebbe costare più dei crediti ' +
+					'rimasti per l’importazione (e altri 2 documenti che non sono ' +
 					'finiti correttamente)'
 			);
 			expect(rendered).not.toContain('worst case');
@@ -54,7 +54,7 @@ describe('renderOutcomeNote (issue #263)', () => {
 		});
 		const rendered = renderOutcomeNote('it', raw);
 		expect(rendered).toContain('1 documento elaborato, 1 proposta generata;');
-		expect(rendered).toContain('notes/g.md ha perso 1 chiamata a uno strumento');
+		expect(rendered).toContain('notes/g.md ha perso 1 modifica');
 	});
 
 	vitestIt(
@@ -149,7 +149,7 @@ describe('renderOutcomeNote (issue #263)', () => {
 			skippedImages: { path: 'images/sigil.svg', format: 'image/svg+xml', count: 1 }
 		});
 		const rendered = renderOutcomeNote('en', raw);
-		expect(rendered).toContain('notes/g.md lost 1 tool call');
+		expect(rendered).toContain('notes/g.md lost 1 change');
 		expect(rendered).toContain('images/sigil.svg (image/svg+xml)');
 		expect(rendered?.split('; ').length).toBe(3);
 	});

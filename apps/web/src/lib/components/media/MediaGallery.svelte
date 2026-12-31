@@ -551,7 +551,7 @@
 								>
 									<img
 										src={imageUrl(candidate.id)}
-										alt="Generated candidate"
+										alt={t.entry.media.generatedBadge}
 										class="block h-auto w-full"
 									/>
 								</button>
@@ -774,9 +774,6 @@
 						{#if scene?.model}
 							<p class="mt-2 text-body text-ink-2">
 								{t.entry.media.inBody.sceneCost(scene.price)}
-							</p>
-							<p class="text-meta text-muted">
-								{scene.model.provider}/{scene.model.modelId}
 							</p>
 						{:else}
 							<p class="mt-2 text-body text-ink-2">{t.entry.media.inBody.sceneNotConfigured}</p>

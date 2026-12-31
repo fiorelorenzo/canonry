@@ -89,10 +89,10 @@ export const load: PageServerLoad = async ({ parent, url, locals }) => {
 };
 
 async function requireMembership(locals: App.Locals, universeSlug: string) {
-	if (!locals.user) error(404, `No universe named "${universeSlug}"`);
+	if (!locals.user) error(404, `No world named "${universeSlug}"`);
 	const conn = db();
 	const access = await universeAccessBySlug(conn, universeSlug, locals.user.id);
-	if (!access) error(404, `No universe named "${universeSlug}"`);
+	if (!access) error(404, `No world named "${universeSlug}"`);
 	return { conn, access };
 }
 
