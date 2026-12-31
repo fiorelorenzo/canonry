@@ -16,12 +16,12 @@ import {
 	nextSessionAfterPlayed,
 	recentActivity,
 	runningSessionContext,
-	strongestEntries,
 	weeklyChangeCounts,
 	type Db
 } from '@canonry/db';
 import type { Locale } from '#lib/i18n/index.ts';
 import { db } from '#lib/server/db.ts';
+import { mapPicture } from '#lib/server/map-picture.ts';
 import { decisionQueue } from '#lib/server/decision-queue.ts';
 import { PULSE_WEEKS } from '#lib/components/entries/world-pulse.ts';
 import type { PageServerLoad } from './$types';
@@ -40,26 +40,6 @@ const DECISIONS_SHOWN = 3;
 
 /** How many entries the overview's map draws: the most linked, few enough to read by name. */
 const MAP_ENTRIES = 18;
-
-/** The most linked entries as the small map takes them: links by their place in the list. */
-async function pictureFor(database: Db, universeId: string) {
-	const rows = await strongestEntries(database, universeId, MAP_ENTRIES);
-	const at = new Map(rows.map((row, index) => [row.id, index]));
-	return {
-		entries: rows.map(({ id, slug, name, kind }) => ({ id, slug, name, type: kind })),
-		links: rows.flatMap((row, a) =>
-			row.links.map(({ to, style, read }) => ({
-				a,
-				b: at.get(to)!,
-				style,
-				byModel: false,
-				read,
-				// A small map opens no line, so no line says anything.
-				words: ''
-			}))
-		)
-	};
-}
 
 /** What waits, told apart by where it came from. The total is the queue's own length. */
 async function waitingFor(database: Db, universeId: string, locale: Locale) {
@@ -125,7 +105,7 @@ export const load: PageServerLoad = async ({ parent, locals }) => {
 		listEntitiesForUniverse(database, current.id, { limit: RECENT_LIMIT }),
 		recentActivity(database, current.id, { limit: ACTIVITY_LIMIT, locale: locals.locale }),
 		weeklyChangeCounts(database, current.id, { weeks: PULSE_WEEKS }),
-		pictureFor(database, current.id)
+		mapPicture(database, current.id, MAP_ENTRIES)
 	]);
 
 	return {

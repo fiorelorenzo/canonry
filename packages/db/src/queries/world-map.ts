@@ -241,7 +241,7 @@ export interface StrongEntry {
 	/** The entry's kind key, the universe's own included. */
 	kind: string;
 	/** `read`: every claim that says it was read from a sentence. */
-	links: Array<{ to: string; style: 'written' | 'derived'; read: boolean }>;
+	links: Array<{ to: string; predicate: string; style: 'written' | 'derived'; read: boolean }>;
 }
 
 /**
@@ -254,8 +254,18 @@ export interface StrongEntry {
 export async function strongestEntries(
 	db: Db,
 	universeId: string,
-	limit: number
+	limit: number,
+	/** Draw the surroundings of these instead: them first, then who they are linked to. */
+	around: readonly string[] = []
 ): Promise<StrongEntry[]> {
+	const centres = [...around];
+	const isCentre = sql`${entity.id} in ${centres}`;
+	const near =
+		centres.length > 0
+			? sql`and (${isCentre}
+				or ${entity.id} in (select b from linked where a in ${centres})
+				or ${entity.id} in (select a from linked where b in ${centres}))`
+			: sql``;
 	// Only a session has an ordinal, so the highest one is the latest session's.
 	const [latest] = await db
 		.select({ session: max(entity.sessionOrdinal) })
@@ -265,12 +275,13 @@ export async function strongestEntries(
 		with linked as (
 			select ${claim.subjectEntityId} as a, ${claim.objectEntityId} as b,
 				case when ${claim.sourceKind} = 'derived' then 'derived' else 'written' end as style,
-				bool_and(${claim.sourceKind} = 'reading') as read
+				bool_and(${claim.sourceKind} = 'reading') as read,
+				${claim.predicateId} as predicate
 			from ${claim}
 			where ${claim.universeId} = ${universeId} and ${claim.status} = 'active'
 				and ${claim.objectEntityId} is not null
 				and ${claimHoldsAtSql(latest!.session)}
-			group by a, b, ${claim.predicateId}, style
+			group by a, b, predicate, style
 		), degree as (
 			select id, count(*) as links
 			from (select a as id from linked union all select b from linked) ends
@@ -282,17 +293,19 @@ export async function strongestEntries(
 			from ${entity}
 			join ${entityKind} on ${entityKind.id} = ${entity.kindId}
 			left join degree on degree.id = ${entity.id}
-			where ${entity.universeId} = ${universeId}
-			order by links desc, updated_at desc, id
+			where ${entity.universeId} = ${universeId} ${near}
+			order by ${centres.length > 0 ? sql`${isCentre} desc,` : sql``} links desc, updated_at desc, id
 			limit ${limit}
 		)
 		select s.id, s.slug, s.name, s.kind, coalesce((
-			select json_agg(json_build_object('to', linked.b, 'style', linked.style, 'read', linked.read))
+			select json_agg(json_build_object('to', linked.b, 'predicate', linked.predicate,
+				'style', linked.style, 'read', linked.read))
 			from linked join strongest other on other.id = linked.b
 			where linked.a = s.id
 		), '[]') as links
 		from strongest s
-		order by s.links desc, s.updated_at desc, s.id
+		order by ${centres.length > 0 ? sql`s.id in ${centres} desc,` : sql``}
+			s.links desc, s.updated_at desc, s.id
 	`);
 	return [...rows];
 }

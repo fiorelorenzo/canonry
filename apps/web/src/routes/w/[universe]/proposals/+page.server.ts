@@ -56,7 +56,7 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 	const firstId = openId ?? queue.items[0]?.id ?? null;
 	// An address that names nothing this universe holds opens the list.
 	const openCard = firstId
-		? await decisionCard(conn, access.universe.id, firstId, locals.locale)
+		? await decisionCard(conn, access.universe.id, firstId, locals.locale, { around: true })
 		: null;
 
 	return {

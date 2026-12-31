@@ -22,7 +22,7 @@ export type EvidenceReason =
 	| { kind: 'mention'; direction: 'forward' | 'reverse'; matchedText: string }
 	| { kind: 'embedding' }
 	| { kind: 'instruction' }
-	| { kind: 'entryQuote'; entryName: string }
+	| { kind: 'entryQuote'; entryName: string; entityId?: string }
 	| { kind: 'sourceQuote'; source: string; verified: boolean }
 	| { kind: 'importAmbiguous'; path: string | null; count: number; page?: number }
 	| { kind: 'importMatched'; path: string | null; page?: number }
@@ -138,7 +138,7 @@ function viewForCandidateEvidence(evidence: CandidateEvidenceShape): EvidenceVie
 		case 'entry_quote':
 			return {
 				quote: stripMentionSyntax(evidence.quote),
-				reason: { kind: 'entryQuote', entryName: evidence.entityName }
+				reason: { kind: 'entryQuote', entryName: evidence.entityName, entityId: evidence.entityId }
 			};
 		case 'source_quote':
 			return {

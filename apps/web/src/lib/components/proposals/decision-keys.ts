@@ -19,6 +19,30 @@ export function swallowHeldDecision(
 	return true;
 }
 
+/** A press that comes before the card has settled was meant for the one before it: stopped,
+ * as the second press of a double click is. */
+export function swallowEarlyClick(
+	event: Pick<MouseEvent, 'detail' | 'preventDefault' | 'stopPropagation'>,
+	settled: boolean
+): void {
+	if (settled) return swallowRepeatClick(event);
+	event.preventDefault();
+	event.stopPropagation();
+}
+
+/** True when enough of a card is on screen for a key to decide it: half of it, or half of the
+ * window where the card is taller than that. */
+export function inView(rect: { top: number; bottom: number }, windowHeight: number): boolean {
+	const seen = Math.min(rect.bottom, windowHeight) - Math.max(rect.top, 0);
+	return seen > 0 && seen >= Math.min(rect.bottom - rect.top, windowHeight) / 2;
+}
+
+/** Whether a card's first line is above what can be read, `margin` being what covers the top of
+ * the window. */
+export function startsAbove(rect: { top: number }, margin: number): boolean {
+	return rect.top < margin - 1;
+}
+
 /** The same for a pointer: the second press of a double click or double tap lands on the card
  * that has just taken the first one's place, so it is stopped before it reaches a button. */
 export function swallowRepeatClick(

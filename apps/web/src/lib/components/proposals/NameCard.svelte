@@ -66,14 +66,14 @@
 			</Button>
 		{/if}
 	{:else}
-		<p class="text-body font-semibold text-ink">
+		<p class="text-body font-semibold text-ink" data-title>
 			{t.entry.review.newName(name, kinds().label(kind, t.proposals.diffCard.entityTypeLabel))}
 		</p>
 		<EvidenceQuote {quote}>
 			{entryName ? t.entry.review.sentenceMentions(entryName) : null}
 		</EvidenceQuote>
 		{#if outcome === 'pending' && onCreate && onDismiss}
-			<div class="flex flex-wrap gap-2">
+			<div class="flex flex-wrap gap-2" data-actions>
 				<Button type="button" size="sm" {busy} hint={keys?.accept} onclick={onCreate}>
 					{t.entry.review.createEntry}
 				</Button>

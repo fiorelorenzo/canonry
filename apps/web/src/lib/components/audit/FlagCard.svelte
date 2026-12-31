@@ -112,7 +112,9 @@
 		{#if flag.source === 'rules'}{t.ruleNote}{/if}
 		{t.disclaimer}
 	</p>
-	<div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+	<!-- The decision stands alone, so it can stay in reach on its own (LV6); the other entries
+	     follow it. -->
+	<div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2" data-actions>
 		{#if outcome === 'pending'}
 			{#if onLeave}
 				<Button type="button" variant="secondary" {busy} hint={keys?.reject} onclick={onLeave}>
@@ -122,10 +124,14 @@
 		{:else}
 			<Badge>{t.left}</Badge>
 		{/if}
-		{#each others as entry (entry.id)}
-			<InlineLink href={resolve(`w/${universeSlug}/e/${entry.slug}`)}>
-				{t.open(entry.name)}
-			</InlineLink>
-		{/each}
 	</div>
+	{#if others.length > 0}
+		<div class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
+			{#each others as entry (entry.id)}
+				<InlineLink href={resolve(`w/${universeSlug}/e/${entry.slug}`)}>
+					{t.open(entry.name)}
+				</InlineLink>
+			{/each}
+		</div>
+	{/if}
 </section>

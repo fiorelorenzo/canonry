@@ -20,6 +20,7 @@
 	import type { PredicateCharacteristics } from '#lib/predicates.ts';
 	import RejectChips from './RejectChips.svelte';
 	import { shippedForkQuery } from './forkLink';
+	import { shortChange } from './short-change.ts';
 	import type { EvidenceCaveat, EvidenceView } from './evidence';
 	import type { ProseDiff } from './proseDiff';
 
@@ -157,7 +158,8 @@
 		onlyYou = false,
 		onOnlyYou,
 		keys,
-		sentence
+		sentence,
+		why
 
 		/** True right after this card's own reject fired - C7's chip picker appears here,
 		 * not blocking the queue (see `Decisions.decide`). */
@@ -203,8 +205,30 @@
 		keys?: { accept: string; reject: string };
 		/** LOR-1594 (guardrail 3): the sentence behind the change, shown in the open beside the
 		 * decision, where the caller has one (the entry's own pane). */
-		sentence?: { quote: string; cite: string };
+		sentence?: { quote: string; cite: string; entryName?: string; entryId?: string };
+		/** LV6: the queue's card says why in the open, with the way to each source entry. */
+		why?: { sources: Record<string, string> };
 	} = $props();
+
+	const openEntry = (
+		id: string | undefined,
+		name: string
+	): { href: string; label: string } | null => {
+		const slug = id ? why?.sources[id] : undefined;
+		return slug
+			? {
+					href: resolve(`w/${universeSlug}/e/${slug}`),
+					label: messages(locale).entry.audit.open(name)
+				}
+			: null;
+	};
+	const sentenceSource = $derived(
+		sentence?.entryName ? openEntry(sentence.entryId, sentence.entryName) : null
+	);
+	const opensView = (view: EvidenceView) =>
+		view.reason.kind === 'entryQuote'
+			? openEntry(view.reason.entityId, view.reason.entryName)
+			: null;
 
 	let t = $derived(messages(locale).proposals);
 	let tp = $derived(messages(locale).plot);
@@ -248,6 +272,12 @@
 	// plain solid line; either is drawn solid once accepted and keeps no line once turned down.
 	/** The sentences this card marks; a decided card marks nothing. */
 	let marked = $derived(candidate.outcome === 'pending' ? (candidate.plot ?? []) : []);
+	/** A short change to an entry is drawn as the old sentence over the new one (LV6). */
+	const short = $derived(
+		why && candidate.kind === 'update' && candidate.outcome === 'pending' && marked.length === 0
+			? shortChange(candidate.diff)
+			: null
+	);
 	let changeBar = $derived(
 		candidate.outcome === 'pending'
 			? writtenByGm
@@ -547,6 +577,8 @@
 							<span class="font-semibold text-ink">{relation.toName ?? '?'}</span>
 							{#if relation.evidenceViews.length > 0}
 								<EvidencePopover
+									inline={why !== undefined}
+									opens={opensView}
 									views={relation.evidenceViews}
 									caveat={relation.evidenceCaveat}
 									{locale}
@@ -570,7 +602,7 @@
 			{#if when}
 				<span class="ml-1 text-meta text-ink-2">({when})</span>
 			{/if}
-			{#if candidate.evidenceViews.length > 0}
+			{#if !why && candidate.evidenceViews.length > 0}
 				<EvidencePopover
 					views={candidate.evidenceViews}
 					caveat={candidate.evidenceCaveat}
@@ -592,7 +624,7 @@
 			{#if when}
 				<span class="ml-1 text-meta text-ink-2">({when})</span>
 			{/if}
-			{#if candidate.evidenceViews.length > 0}
+			{#if !why && candidate.evidenceViews.length > 0}
 				<EvidencePopover
 					views={candidate.evidenceViews}
 					caveat={candidate.evidenceCaveat}
@@ -600,6 +632,35 @@
 				/>
 			{/if}
 		</p>
+	{:else if short}
+		<div class="mb-3 max-w-measure space-y-4" data-short-change>
+			{#each short as change, i (i)}
+				<div class="space-y-2">
+					{#if change.before}
+						<div class="rounded-md bg-panel-2 px-4 py-3">
+							<p class="text-meta font-semibold text-ink-2">{t.queue.before}</p>
+							<p class="font-serif text-prose text-ink-2">
+								{#each change.before as run, r (r)}<span
+										class={run.changed ? 'line-through decoration-[1.5px]' : ''}
+									>
+										{r > 0 ? ' ' : ''}{run.text}
+									</span>{/each}
+							</p>
+						</div>
+					{/if}
+					{#if change.after}
+						<div class={['border-l-2 py-1 pr-2 pl-4', changeBar]}>
+							<p class="text-meta font-semibold text-ink-2">{t.queue.after}</p>
+							<p class="font-serif text-prose text-ink" data-change>
+								{#each change.after as run, r (r)}<span class={run.changed ? added : ''}>
+										{r > 0 ? ' ' : ''}{run.text}
+									</span>{/each}
+							</p>
+						</div>
+					{/if}
+				</div>
+			{/each}
+		</div>
 	{:else if candidate.diff.rows.length > 0}
 		<!-- Q1 (round twelve, docs/design/DECISIONS.md): C4's toggle is repealed, so every
 		     changed region is here at once with the unchanged sentences around it, and
@@ -611,7 +672,7 @@
 		     words are struck through in --color-muted, and a screen reader is told in words.
 		     Once decided the amber goes: an accepted change is drawn solid, a rejected one
 		     carries no line at all. -->
-		<div class="mb-3 max-w-measure font-serif text-prose text-ink-2">
+		<div class="mb-3 max-w-measure font-serif text-prose text-ink-2" data-change>
 			{#if candidate.diff.regions > 1}
 				<!-- `text-muted` is 4.13:1 on this card at 11px, so these two labels take
 				     `text-ink-2` (9.63:1 light, 9.54:1 dark) rather than adding a fresh AA
@@ -686,7 +747,7 @@
 								{/if}
 							{/each}
 						{/if}
-						{#if candidate.evidenceViews.length > 0 && i === firstChangedRow}
+						{#if !why && candidate.evidenceViews.length > 0 && i === firstChangedRow}
 							<EvidencePopover
 								views={candidate.evidenceViews}
 								caveat={candidate.evidenceCaveat}
@@ -800,7 +861,32 @@
 		</Notice>
 	{/if}
 
-	{#if sentence}
+	{#if why && !candidate.mention && !candidate.relationVocab && (sentence || candidate.evidenceViews.length > 0)}
+		<section class="mb-4 max-w-measure" data-why>
+			<svelte:element
+				this={`h${blockHeadingLevel}`}
+				class="mb-1.5 text-body font-semibold text-ink"
+			>
+				{t.queue.why}
+			</svelte:element>
+			{#if sentence}
+				<div class="mb-2">
+					<EvidenceQuote quote={sentence.quote}>{sentence.cite}</EvidenceQuote>
+					{#if sentenceSource}
+						{@const way = sentenceSource}
+						<InlineLink href={way.href}>{way.label}</InlineLink>
+					{/if}
+				</div>
+			{/if}
+			<EvidencePopover
+				inline
+				views={candidate.evidenceViews}
+				caveat={candidate.evidenceCaveat}
+				opens={opensView}
+				{locale}
+			/>
+		</section>
+	{:else if sentence}
 		<div class="mb-3">
 			<EvidenceQuote quote={sentence.quote}>{sentence.cite}</EvidenceQuote>
 		</div>
@@ -850,7 +936,7 @@
 	{#if candidate.mention && candidate.outcome === 'pending'}
 		{#if onAccept && onReject}
 			{@const mention = candidate.mention}
-			<div class="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+			<div class="flex flex-col gap-2 sm:flex-row sm:flex-wrap" data-actions>
 				{#if mention.linked}
 					<Button class="h-11 sm:h-10" hint={keys?.accept} onclick={onAccept}>
 						{t.diffCard.mention.keep}
@@ -875,7 +961,7 @@
 		     phone, so below `sm` these are the primary way to decide - full width,
 		     44px minimum, side by side rather than the compact auto-width pair a
 		     mouse gets at `sm` and up. -->
-		<div class="flex gap-2">
+		<div class="flex gap-2" data-actions>
 			<Button class="h-11 flex-1 sm:h-10 sm:flex-none" hint={keys?.accept} onclick={onAccept}>
 				{t.diffCard.accept}
 			</Button>

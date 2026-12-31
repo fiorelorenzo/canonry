@@ -140,6 +140,16 @@
 		quickAskState.open = true;
 	}
 
+	/** A phone's bar is too narrow for the whole hint. */
+	let narrow = $state(false);
+	$effect(() => {
+		const query = matchMedia('(width < 30rem)');
+		const read = () => (narrow = query.matches);
+		read();
+		query.addEventListener('change', read);
+		return () => query.removeEventListener('change', read);
+	});
+
 	/** The bar's small form, for a phone being read downwards. */
 	let shrunk = $state(false);
 	let barEl: HTMLDivElement | undefined = $state();
@@ -374,7 +384,7 @@
 					class="h-11 w-full min-w-0 rounded-md bg-transparent px-2 text-title text-ink placeholder:text-muted focus-visible:outline-hidden"
 					aria-label={t.launcherHint}
 					aria-describedby="quick-ask-launcher-state"
-					placeholder={t.launcherHint}
+					placeholder={narrow ? t.launcherShort : t.launcherHint}
 					autocomplete="off"
 					enterkeyhint="send"
 				/>

@@ -25,13 +25,16 @@
 	import { Notice } from '#lib/components/ui/notice/index.ts';
 	import Loader from '#lib/components/brand/Loader.svelte';
 	import LoremasterPresence from '#lib/components/loremaster/LoremasterPresence.svelte';
+	import LoremasterFace from '#lib/components/loremaster/LoremasterFace.svelte';
+	import QueueMap from './QueueMap.svelte';
+	import { inView, startsAbove } from './decision-keys.js';
 	import type { DecisionCardData } from '#lib/server/decision-card.ts';
 	import { CardCache } from './card-cache.svelte.ts';
 	import DecisionCard from './DecisionCard.svelte';
 	import ImportJobNotice from './ImportJobNotice.svelte';
 	import TypeFilterChips from './TypeFilterChips.svelte';
 	import { computeFilterBuckets } from './importFilter.js';
-	import { Decisions } from './decisions.svelte.ts';
+	import { Decisions, queueEnd } from './decisions.svelte.ts';
 	import {
 		itemKind,
 		queueHref,
@@ -122,12 +125,11 @@
 	// svelte-ignore state_referenced_locally
 	let groups = $state<QueueGroup[]>(data.groups);
 	let shown = $state(WINDOW);
-	/** On a phone the list and the card take the screen in turn. */
-	// svelte-ignore state_referenced_locally
-	let opened = $state(openId !== null);
+	/** The row taken from the list since the last decision: it is shown even when all is done. */
+	let picked = $state<string | null>(null);
 	let detail = $state<HTMLElement | null>(null);
 
-	const cards = new CardCache((id) => fetchCard(universeSlug, id));
+	const cards = new CardCache((id) => fetchCard(universeSlug, id, { around: true }));
 	let cardError = $state<string | null>(null);
 
 	const ordered = (rows: Row[]): Row[] => {
@@ -155,10 +157,34 @@
 			universeSlug: () => universeSlug,
 			locale: () => locale,
 			order: () => ordered(decisions.rows),
-			// The keys work on the window; on a narrow one the card is hidden behind the list,
-			// and before it has been read there is nothing to have judged.
-			readable: (row) => cards.has(row) && detail?.getClientRects().length !== 0,
-			focus: () => detail?.focus({ preventScroll: true }),
+			// The keys work on the window, which can be scrolled to the list under the card; and
+			// before a card has been read there is nothing to have judged.
+			readable: (row) => cards.has(row) && cardInView(),
+			focus: () => {
+				if (!detail) return;
+				(detail.querySelector<HTMLElement>('[data-top-card], [data-done]') ?? detail).focus({
+					preventScroll: true
+				});
+				// The end of a long card is where it is decided: the next one is read from its start,
+				// or its buttons would be under the finger before its first line was ever seen.
+				const margin = parseFloat(getComputedStyle(detail).scrollMarginTop) || 0;
+				if (startsAbove(detail.getBoundingClientRect(), margin)) {
+					detail.scrollIntoView({ block: 'start' });
+				}
+			},
+			exitMs: () => (window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 220),
+			written: (action) => {
+				// Dropping a candidate, or a reading that was wrong, changes what the list holds:
+				// read it again once that is written, never before.
+				if (action === 'readingWrong' || action === 'drop') void refreshAll();
+				// "It is the same" rewrites the other card, and those that asked about this one.
+				if (action === 'sameAs') cards.clear();
+				void cards.reload(decisions.current, null).catch(() => {});
+			},
+			lost: () => {
+				cards.clear();
+				void refreshAll().catch(() => {});
+			},
 			movedOn: (id, currentText) => cards.patch(id, (candidate) => ({ ...candidate, currentText })),
 			seen: (row) => {
 				const card = cards.get(row);
@@ -170,12 +196,7 @@
 			opened: (id, diff) =>
 				cards.patch(id, (candidate) => ({ ...candidate, diff, openable: false })),
 			plotSettled: (id, diff) => cards.patch(id, (candidate) => ({ ...candidate, diff, plot: [] })),
-			decided: (action) => {
-				// The reading that was wrong rewrites what the world holds, so the list is read again.
-				if (action === 'readingWrong' || action === 'drop') void refreshAll();
-				// "It is the same" rewrites the other card, and those that asked about this one.
-				if (action === 'sameAs') cards.clear();
-			}
+			decided: () => (picked = null)
 		},
 		initialId
 	);
@@ -210,18 +231,24 @@
 		}
 	}
 
-	// The card in view is read when it comes into view, and the next one ahead of it.
+	/** How many cards after the one in view are read with it, so the next one is there when this
+	 * one leaves. Reading a card costs no credits. */
+	const AHEAD = 2;
+
 	$effect(() => {
 		const current = decisions.current;
 		if (!current) return;
+		const order = decisions.order;
+		const at = decisions.position;
+		const ahead = [...order.slice(at + 1), ...order.slice(0, Math.max(0, at))]
+			.filter((row) => row.outcome === 'pending')
+			.slice(0, AHEAD)
+			.filter((row) => !cards.has(row));
 		const missing = !cards.has(current);
 		untrack(() => {
 			cardError = null;
 			if (missing) void read(current);
-			else {
-				const next = decisions.order[decisions.position + 1];
-				if (next) void read(next);
-			}
+			for (const row of ahead) void read(row);
 		});
 	});
 
@@ -263,6 +290,11 @@
 		data.jobs.some((found) => found.status === 'queued' || found.status === 'running')
 	);
 
+	/** Everything is decided and nothing was asked for: the end of the queue. */
+	let finished = $derived(
+		left === 0 && !running && picked === null && current?.outcome !== 'pending' && !current?.settled
+	);
+
 	// D2 = B: review starts before the import ends.
 	$effect(() => {
 		if (!running) return;
@@ -282,9 +314,11 @@
 		const left = localStorage.getItem(storageKey());
 		if (left && untrack(() => decisions.rows).some((row) => row.id === left)) {
 			decisions.select(left);
-			void tick().then(() =>
-				document.querySelector(`[data-row="${left}"]`)?.scrollIntoView({ block: 'nearest' })
-			);
+			void tick().then(() => {
+				if (beside()) {
+					document.querySelector(`[data-row="${left}"]`)?.scrollIntoView({ block: 'nearest' });
+				}
+			});
 		}
 	});
 
@@ -294,14 +328,46 @@
 		localStorage.setItem(storageKey(), id);
 	});
 
+	function cardInView(): boolean {
+		const shown = detail?.querySelector('[data-top-card]') ?? detail;
+		return !!shown && inView(shown.getBoundingClientRect(), window.innerHeight);
+	}
+
+	/** `j` and `k` bring the card they move to on screen. */
+	function onKeydown(event: KeyboardEvent): void {
+		const was = decisions.currentId;
+		decisions.onKeydown(event);
+		if (decisions.currentId !== was) {
+			void tick().then(() => {
+				if (!cardInView()) detail?.scrollIntoView({ block: 'start' });
+			});
+		}
+	}
+
+	/** True where the list stands beside the card, not under it. */
+	const beside = () => window.matchMedia('(min-width: 64rem)').matches;
+
+	/** The card's height, which the map beside it takes. */
+	let cardHeight = $state(0);
+
 	function open(id: string): void {
 		decisions.select(id);
-		opened = true;
+		picked = id;
 		// A reload of the page stays on this card.
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- queueHref is a resolve() result plus a query
 		replaceState(queueHref(universeSlug, { item: id }), {});
-		window.scrollTo({ top: 0 });
+		detail?.scrollIntoView({ block: 'start' });
 	}
+
+	// The map takes a column of its own, so it is drawn only where the card keeps its size.
+	let wide = $state(false);
+	$effect(() => {
+		const query = window.matchMedia('(min-width: 85rem)');
+		const read = () => (wide = query.matches);
+		read();
+		query.addEventListener('change', read);
+		return () => query.removeEventListener('change', read);
+	});
 
 	function choose(category: QueueCategory | 'all'): void {
 		filter = category;
@@ -389,7 +455,7 @@
 	]);
 </script>
 
-<svelte:window onkeydown={decisions.onKeydown} />
+<svelte:window onkeydown={onKeydown} />
 
 {#snippet rowButton(row: Row)}
 	{@const selected = row.id === decisions.currentId}
@@ -471,8 +537,72 @@
 		<Button href={resolve(`w/${universeSlug}/entries/new`)}>{tq.emptyAction}</Button>
 	</div>
 {:else}
-	<div class="lg:grid lg:grid-cols-[20rem_minmax(0,1fr)] lg:items-start lg:gap-8">
-		<nav aria-label={tq.listLabel} class={['min-w-0', opened && 'max-lg:hidden']}>
+	<div
+		class="flex flex-col gap-8 lg:grid lg:grid-cols-[13rem_minmax(0,1fr)] lg:items-start lg:gap-6 min-[85rem]:grid-cols-[13rem_minmax(0,1fr)_15rem]"
+	>
+		<section
+			bind:this={detail}
+			tabindex="-1"
+			aria-label={tq.cardLabel}
+			aria-busy={decisions.busy}
+			class="mx-auto w-full max-w-[45rem] min-w-0 scroll-mt-(--page-band-h) overflow-x-clip px-1 pt-6 pb-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus lg:col-start-2 lg:row-start-1 lg:pt-1"
+		>
+			{#if job}
+				<ImportJobNotice {job} {universeSlug} {locale} />
+			{/if}
+			{#if queueEnd(finished, decisions.busy) === 'done'}
+				<div
+					class="mb-4 flex animate-in flex-col items-center gap-5 rounded-surface bg-panel px-6 py-12 text-center duration-change ease-arrive fade-in-0 zoom-in-95 focus-visible:outline-2 focus-visible:outline-focus"
+					tabindex="-1"
+					data-done
+				>
+					<LoremasterFace
+						face="done"
+						sentence={tq.done}
+						size={192}
+						layout="stack"
+						class="[&>span:last-child]:sr-only"
+					/>
+					<p aria-hidden="true" class="font-display text-page-title text-balance text-ink">
+						{tq.done}
+					</p>
+					<div class="flex flex-wrap justify-center gap-3">
+						<Button href={resolve(`w/${universeSlug}`)}>{tq.home}</Button>
+						<Button href={resolve(`w/${universeSlug}/entries`)} variant="secondary">
+							{tq.entries}
+						</Button>
+					</div>
+				</div>
+			{/if}
+			<DecisionCard
+				{decisions}
+				card={finished ? null : card}
+				{finished}
+				onHeight={(height) => (cardHeight = height)}
+				{universeSlug}
+				{locale}
+				headingLevel={2}
+				{draftPrice}
+				{drafting}
+				{aiEnabled}
+				stack
+				behind={Math.max(0, decisions.pending - (current?.outcome === 'pending' ? 1 : 0))}
+				onDraft={(id) => void draft([id])}
+			/>
+			{#if current && !card && !finished}
+				{#if cardError}
+					<Notice tone="danger" role="alert">{cardError}</Notice>
+				{:else}
+					<span class="sr-only"><Loader label={tq.loading} size={24} /></span>
+				{/if}
+			{/if}
+			{#if !finished}
+				<div class="mt-4 flex justify-center max-lg:hidden">
+					<KeyHint pairs={keyPairs} />
+				</div>
+			{/if}
+		</section>
+		<nav aria-label={tq.listLabel} class="min-w-0 lg:col-start-1 lg:row-start-1">
 			<p class="mb-3 text-body text-ink-2" data-left>{tq.left(left)}</p>
 			{#if categories.length > 1}
 				<div class="mb-3 flex flex-wrap gap-1.5" role="group" aria-label={tq.filterLabel}>
@@ -532,57 +662,17 @@
 				</div>
 			{/if}
 		</nav>
-
-		<section
-			bind:this={detail}
-			tabindex="-1"
-			aria-label={tq.cardLabel}
-			aria-busy={decisions.busy}
-			class={[
-				'min-w-0 scroll-mt-(--page-band-h) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus lg:sticky lg:top-[calc(var(--page-band-h)+1rem)]',
-				!opened && 'max-lg:hidden'
-			]}
-		>
-			<div class="mb-3 flex flex-wrap items-center justify-between gap-2">
-				<Button
-					type="button"
-					variant="ghost"
-					size="sm"
-					class="lg:hidden"
-					onclick={() => (opened = false)}
-				>
-					{tq.back}
-				</Button>
-				<KeyHint pairs={keyPairs} />
+		{#if wide}
+			<div class="min-w-0 pt-1 lg:col-start-3 lg:row-start-1">
+				<QueueMap
+					id={current?.id ?? ''}
+					around={card?.around}
+					height={cardHeight}
+					byModel={card?.type === 'change' && card.candidate.origin !== 'gm'}
+					outcome={(id) => decisions.rows.find((row) => row.id === id)?.outcome}
+					label={tq.mapLabel}
+				/>
 			</div>
-			{#if job}
-				<ImportJobNotice {job} {universeSlug} {locale} />
-			{/if}
-			{#if left === 0 && !running}
-				<div class="mb-4 flex flex-col items-start gap-3" data-done>
-					<LoremasterPresence {locale} size={120} layout="stack" />
-					<p class="font-serif text-title font-semibold text-ink">{tq.done}</p>
-					<Button href={resolve(`w/${universeSlug}`)} variant="secondary">{tq.home}</Button>
-				</div>
-			{/if}
-			<DecisionCard
-				{decisions}
-				{card}
-				{universeSlug}
-				{locale}
-				headingLevel={2}
-				{draftPrice}
-				{drafting}
-				{aiEnabled}
-				onDraft={(id) => void draft([id])}
-			/>
-			{#if current && !card}
-				{#if cardError}
-					<Notice tone="danger" role="alert">{cardError}</Notice>
-				{:else}
-					<Loader label={tq.loading} size={24} />
-				{/if}
-			{/if}
-		</section>
+		{/if}
 	</div>
 {/if}

@@ -307,6 +307,7 @@ export interface Messages {
 			/** R6: the sentence on the wide launcher naming what it can be asked, so the
 			 * front door says what the feature is for instead of a bare pill. */
 			launcherHint: string;
+			launcherShort: string;
 			context: (pageName: string) => string;
 			/** Issue #437, decision T10, amended by issue #797 (round twenty-one): guardrail
 			 * 5's disclosure. It used to stand on its own line, read before anything is
@@ -1699,7 +1700,15 @@ export interface Messages {
 			drop: string;
 			/** Over the list, for an import an address asked for that has nothing left. */
 			importDone: string;
-			back: string;
+			noAnswer: string;
+			behind: (count: number) => string;
+			before: string;
+			after: string;
+			saving: string;
+			why: string;
+			entries: string;
+			offline: string;
+			mapLabel: string;
 			listLabel: string;
 			cardLabel: string;
 			loading: string;

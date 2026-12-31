@@ -264,7 +264,7 @@ describe('enrichCandidate, for what a propose tool files (LOR-1313)', () => {
 		expect(cited.evidenceViews).toEqual([
 			{
 				quote: quote.quote,
-				reason: { kind: 'entryQuote', entryName: 'Harbour Watch' }
+				reason: { kind: 'entryQuote', entryName: 'Harbour Watch', entityId: expect.any(String) }
 			}
 		]);
 

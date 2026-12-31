@@ -5,6 +5,8 @@ import type { ReviewSentence } from '#lib/server/entry-review.ts';
 export function citedSentence(t: Messages, source: ReviewSentence) {
 	return {
 		quote: source.quote,
+		entryName: source.entryName,
+		entryId: source.entryId,
 		cite:
 			source.from === 'changed'
 				? t.entry.review.sentenceChanged(source.entryName)
