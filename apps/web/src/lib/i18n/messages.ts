@@ -480,6 +480,9 @@ export interface Messages {
 				confirmWithdrawTitle: string;
 				withdrawStatement: (name: string, planName: string, date: string) => string;
 				withdrawEffect: (email: string) => string;
+				/** Said before the withdrawal is confirmed, never only after. */
+				withdrawNoRebuy: string;
+				buyAgainFrom: (date: string) => string;
 				withdrawn: (email: string) => string;
 				withdrawnNoMail: string;
 				/** Declared, and Stripe has not finished its part. */
@@ -494,6 +497,7 @@ export interface Messages {
 					cancelling: string;
 					stale: string;
 					withdrawal_over: string;
+					withdrew_recently: string;
 					notConfigured: string;
 					stripeFailed: string;
 				};
@@ -857,6 +861,7 @@ export interface Messages {
 				email: string;
 				bought: string;
 				at: string;
+				again: string;
 			}) => string[];
 		};
 	};

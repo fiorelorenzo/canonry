@@ -1,5 +1,5 @@
 /** The withdrawals from a purchase (LOR-2216): declared once, then settled and confirmed. */
-import { and, eq, isNull, or } from 'drizzle-orm';
+import { and, desc, eq, isNull, or } from 'drizzle-orm';
 import type { Db } from '../client.js';
 import { withdrawal } from '../schema/billing.js';
 
@@ -25,6 +25,17 @@ export async function withdrawalFrom(
 		.from(withdrawal)
 		.where(eq(withdrawal.stripeSubscriptionId, stripeSubscriptionId));
 	return row;
+}
+
+/** When the account last withdrew from a purchase. */
+export async function lastWithdrawalAt(db: Db, userId: string): Promise<Date | undefined> {
+	const [row] = await db
+		.select({ declaredAt: withdrawal.declaredAt })
+		.from(withdrawal)
+		.where(eq(withdrawal.userId, userId))
+		.orderBy(desc(withdrawal.declaredAt))
+		.limit(1);
+	return row?.declaredAt;
 }
 
 /** Those that still owe the buyer the money, the end of the plan or the confirmation: every

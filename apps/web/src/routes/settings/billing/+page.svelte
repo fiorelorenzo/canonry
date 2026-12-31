@@ -47,6 +47,10 @@
 	// different digit grouping, not just translated labels around the same digits.
 	const eurFormat = $derived(numberFormat(data.locale, { style: 'currency', currency: 'EUR' }));
 	const periodFormat = $derived(dateFormat(data.locale, { dateStyle: 'medium' }));
+	// The seller's day, as in the emails, wherever the browser is.
+	const contractDay = $derived(
+		dateFormat(data.locale, { dateStyle: 'medium', timeZone: 'Europe/Rome' })
+	);
 	const quotaT = $derived(messages(data.locale).shell.quota);
 
 	/** The line naming what an upgrade is charged to, when this account's is known. */
@@ -318,7 +322,8 @@
 							title={sub.confirmWithdrawTitle}
 							lines={[
 								sub.withdrawStatement(data.user?.name ?? '', planName, day(subscription.startedAt)),
-								sub.withdrawEffect(data.user?.email ?? '')
+								sub.withdrawEffect(data.user?.email ?? ''),
+								sub.withdrawNoRebuy
 							]}
 							confirmLabel={sub.confirmWithdraw}
 							backLabel={sub.backFromCancel}
@@ -371,6 +376,11 @@
 
 	<section class="mt-8">
 		<h2 class="font-display text-head text-ink">{t.plansHeading}</h2>
+		{#if data.onSale && !subscription && data.buyAgainFrom}
+			<p class="mt-1 max-w-measure text-body text-ink-2">
+				{sub.buyAgainFrom(contractDay.format(new Date(data.buyAgainFrom)))}
+			</p>
+		{/if}
 		<div class="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-3">
 			{#each data.plans as plan (plan.id)}
 				{@const current = plan.id === data.balance.plan}
@@ -411,7 +421,7 @@
 								</Button>
 							</form>
 						{/if}
-					{:else if plan.lookupKey && data.onSale && !subscription}
+					{:else if plan.lookupKey && data.onSale && !subscription && !data.buyAgainFrom}
 						<form method="POST" action="?/checkout" class="mt-4" use:enhance={waitFor(plan.id)}>
 							<input type="hidden" name="planId" value={plan.id} />
 							<p class="text-meta text-ink-2">

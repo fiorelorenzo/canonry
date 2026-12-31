@@ -22,7 +22,7 @@ const en = {
 	description:
 		'The agreement between you and Rebase S.r.l. when you use Canonry: your texts, the AI, plans, withdrawal and how an account ends.',
 	heading: 'Terms of service',
-	updated: 'In force since 30 December 2026.',
+	updated: 'In force since 31 December 2026.',
 	lead: 'These terms are the agreement between you and us when you use Canonry at app.canonry.io. You accept them when you create an account.',
 	tocLabel: 'On this page',
 	sections: [
@@ -192,6 +192,11 @@ const en = {
 						', giving "cooling off period" as the reason. If you use the button or write to us, we confirm by email that we received it. You get back everything you paid for that purchase, with the same payment method, within 14 days.'
 					]
 				},
+				{
+					p: [
+						'After a withdrawal the same account cannot buy a paid plan for 12 months, so that the credits of a month are not used and refunded again and again. This never delays or lowers the refund, and the account keeps the Free plan. If you think this should not apply to you, write to us.'
+					]
+				},
 				{ p: ['You can use this form, but you do not have to:'] },
 				{
 					items: [
@@ -305,7 +310,7 @@ const it: typeof en = {
 	description:
 		'L’accordo tra te e Rebase S.r.l. quando usi Canonry: i tuoi testi, l’AI, i piani, il recesso e come si chiude un account.',
 	heading: 'Termini di servizio',
-	updated: 'In vigore dal 30 dicembre 2026.',
+	updated: 'In vigore dal 31 dicembre 2026.',
 	lead: 'Questi termini sono l’accordo tra te e noi quando usi Canonry su app.canonry.io. Li accetti quando crei un account.',
 	tocLabel: 'In questa pagina',
 	sections: [
@@ -475,6 +480,11 @@ const it: typeof en = {
 						' che vuoi recedere, dall’indirizzo del tuo account, oppure chiedilo all’',
 						{ text: 'assistenza di Link', href: LINK_SUPPORT },
 						', indicando come motivo "cooling off period". Se usi il pulsante o scrivi a noi, ti confermiamo per email di averlo ricevuto. Ti viene restituito tutto quello che hai pagato per quell’acquisto, con lo stesso metodo di pagamento, entro 14 giorni.'
+					]
+				},
+				{
+					p: [
+						'Dopo un recesso lo stesso account non può acquistare un piano a pagamento per 12 mesi, perché i crediti di un mese non vengano usati e rimborsati più volte. Il rimborso non cambia e non ritarda, e l’account tiene il piano Free. Se pensi che nel tuo caso non debba valere, scrivici.'
 					]
 				},
 				{ p: ['Puoi usare questo modulo, ma non sei obbligato:'] },

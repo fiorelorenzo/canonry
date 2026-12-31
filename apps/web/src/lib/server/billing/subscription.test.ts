@@ -17,7 +17,7 @@ import {
 import { creditTransaction, user } from '@canonry/db/schema';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeStripe, PERIOD, PERIOD_START, WEBHOOK_SECRET, type Delivery } from './fake-stripe.js';
-import { Billing, canWithdraw, upgradePreview, type Shown } from './subscription.js';
+import { Billing, buyAgainFrom, canWithdraw, upgradePreview, type Shown } from './subscription.js';
 import { InvalidWebhookSignatureError } from './stripe-signature.js';
 
 const DATABASE_URL =
@@ -408,6 +408,25 @@ describe('withdrawing from the purchase', () => {
 		expect(await held(userId)).toEqual(['free', 100, 50]);
 	});
 
+	it('sells to the account again only 12 months later, and asks Stripe nothing before', async () => {
+		const { userId } = await subscribed('plus');
+		// Postgres dates the declaration, with its own clock.
+		const { declaredAt } = await withdraw(userId);
+		const again = new Date(declaredAt);
+		again.setUTCFullYear(declaredAt.getUTCFullYear() + 1);
+		again.setUTCHours(0, 0, 0, 0);
+
+		vi.setSystemTime(again.getTime() - 60_000);
+		expect(await buyAgainFrom(db, userId)).toEqual(again);
+		const before = stripe.requests.length;
+		await expect(checkout(userId, 'pro')).rejects.toMatchObject({ problem: 'withdrew_recently' });
+		expect(stripe.requests).toHaveLength(before);
+
+		vi.setSystemTime(again.getTime() + 60_000);
+		expect(await buyAgainFrom(db, userId)).toBeUndefined();
+		await expect(checkout(userId, 'pro')).resolves.toMatch(/^https:/);
+	});
+
 	it('takes one already set to end', async () => {
 		const { userId, subscription } = await subscribed('plus');
 		await cancel(userId);
@@ -420,6 +439,11 @@ describe('withdrawing from the purchase', () => {
 		stripe.refuseDeletes = true;
 		await expect(withdraw(userId)).rejects.toThrow(/500/);
 		expect(await settled(subscription.id)).toBe(false);
+		// A tab left open still shows the plan as active.
+		const made = writes().length;
+		await expect(change(userId, 'pro')).rejects.toMatchObject({ problem: 'stale' });
+		await expect(billing.resume(userId)).rejects.toMatchObject({ problem: 'stale' });
+		expect(writes()).toHaveLength(made);
 
 		stripe.refuseDeletes = false;
 		days(25);

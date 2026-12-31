@@ -13,7 +13,8 @@ function page(
 	held: 'plus' | 'pro',
 	next: 'plus' | 'pro',
 	cancelAtPeriodEnd = false,
-	canWithdraw = false
+	canWithdraw = false,
+	changed: object = {}
 ) {
 	const data = {
 		signedIn: true,
@@ -44,9 +45,11 @@ function page(
 		},
 		canWithdraw,
 		withdrawing: false,
+		buyAgainFrom: undefined,
 		upgrades: held === 'plus' ? { pro: { eur: 5, credits: 1, tablePrep: 1 } } : {},
 		preparationSpend: [],
-		checkout: null
+		checkout: null,
+		...changed
 	};
 	return render(Page, { props: { data, form: null } as never }).body;
 }
@@ -68,6 +71,17 @@ describe('a subscribed account', () => {
 			expect(html).toContain('Withdraw from contract here');
 			expect(html).not.toContain('action="?/withdraw"');
 		}
+	});
+
+	it('sells no plan to an account that withdrew, and says from when it does', () => {
+		const free = { subscription: null, plan: SUBSCRIPTION_PLANS[0] };
+		expect(page('plus', 'plus', false, false, free)).toContain('action="?/checkout"');
+		const html = page('plus', 'plus', false, false, {
+			...free,
+			buyAgainFrom: new Date('2027-12-31T12:00:00Z')
+		});
+		expect(html).not.toContain('action="?/checkout"');
+		expect(html).toContain('again from Dec 31, 2027');
 	});
 
 	it('says why Stripe names the cheaper plan while the dearer one is still held', () => {

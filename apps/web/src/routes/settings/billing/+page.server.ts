@@ -20,6 +20,7 @@ import { db } from '#lib/server/db.ts';
 import {
 	billing,
 	BillingError,
+	buyAgainFrom,
 	canWithdraw,
 	billingSummaryFor,
 	MissingStripeEnvError,
@@ -74,6 +75,8 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		canWithdraw: !withdrawing && canWithdraw(account),
 		/** Declared, and still waiting for Stripe. */
 		withdrawing: withdrawing !== undefined,
+		/** Set while a withdrawal keeps this account from buying. */
+		buyAgainFrom: await buyAgainFrom(db(), userId),
 		upgrades: upgradePreviews(account),
 		preparationSpend: await preparationSpend(db(), userId),
 		checkout

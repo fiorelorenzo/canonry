@@ -77,6 +77,7 @@ it('confirms a withdrawal with its date, its time and what was declared', async 
 	expect(mail.idempotencyKey).toBe('withdrawal-sub_8');
 	expect(mail.text).toMatch(/January 5, 2027|5 January 2027/);
 	expect(mail.text).toMatch(/0?3:20:07 PM|15:20:07/);
+	expect(mail.text).toMatch(/again from (January 5, 2028|5 January 2028)/);
 	expect(mail.text).toContain(`I, Ada <b> (${userId}@example.test), withdraw`);
 	expect(mail.html).toContain('Ada &lt;b&gt;');
 });
