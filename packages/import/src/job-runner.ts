@@ -860,7 +860,7 @@ export interface RunImportJobParams {
  */
 export interface RelationDropLedger {
 	/** Every relation this document proposed that did not become a pending `relation`
-	 * proposal in its own plan: the sum of the five fields below. A relation held for a
+	 * proposal in its own plan: the sum of the fields below but `deferred`. A relation held for a
 	 * vocabulary question (decision K1) is not in here at all - it is waiting on a
 	 * proposal the GM can already see, which is not a drop. */
 	total: number;
@@ -876,6 +876,11 @@ export interface RelationDropLedger {
 	/** Both endpoints resolved onto the same entity (issue #160). Never proposable at
 	 * all: `relation_from_ne_to` refuses a self-loop. */
 	selfLoop: number;
+	/** The label was function words alone and named no tie for these two kinds (LOR-2188).
+	 * The reading is asked to word one its own kinds leave no tie for, so one gets here when
+	 * an end folded onto an entry of another kind, or the world's ties changed during the job.
+	 * Its passage is on no card, and stays listed among what was left out. */
+	unworded: number;
 	/** Endpoints that are not real yet but were parked against the proposals that will
 	 * make them real, so accepting those unblocks the relation into its own proposal.
 	 * Counted apart from the drops above because it is the opposite of a drop. */
@@ -889,6 +894,7 @@ export function newRelationDropLedger(): RelationDropLedger {
 		oneEndProposed: 0,
 		noEndProposed: 0,
 		selfLoop: 0,
+		unworded: 0,
 		deferred: 0
 	};
 }
@@ -2787,7 +2793,7 @@ async function tiesToOffer(db: Db, universeId: string): Promise<ImportPredicate[
  * - `key` (decision L1, #195) is for comparing identity across contexts that have no
  * shared row to join against (evidence paths, the reject signal), which this is not. */
 function toVocabResolutionInput(
-	resolution: Exclude<RelationTypeResolution, { kind: 'existing' }>,
+	resolution: Exclude<RelationTypeResolution, { kind: 'existing' | 'unworded' }>,
 	locale: Locale
 ): RelationTypeVocabResolutionInput {
 	// The reason is a code, worded for whoever reads the card; `why` is the job's wording of it.
@@ -4170,17 +4176,6 @@ async function materializeOnce(
 			continue;
 		}
 
-		// The tie is on a card from here on, a new one or one that says it already.
-		const quote =
-			relationPayload.pdf?.quote ??
-			spanText(sourceTexts.get(relationPayload.sourceRef.path), relationPayload.evidenceSpan);
-		// Words read off a picture stand in no text, so a later import cannot look for them.
-		const verifiable = relationPayload.pdf?.pictured ? null : quote;
-		onCards.texts.push(
-			[relationPayload.label, relationPayload.inverseLabel, quote ?? ''].join(' ').slice(0, 400)
-		);
-		onCards.quotes.push(relationPayload.evidenceSpan);
-
 		const fromType = endpointType(from, declaredFrom, endpointTypes);
 		const toType = endpointType(to, declaredTo, endpointTypes);
 		const resolution = await resolveRelationType(
@@ -4194,6 +4189,23 @@ async function materializeOnce(
 				toType
 			}
 		);
+
+		if (resolution.kind === 'unworded') {
+			declined.relationDrops.total += 1;
+			declined.relationDrops.unworded += 1;
+			continue;
+		}
+
+		// The tie is on a card from here on, a new one or one that says it already.
+		const quote =
+			relationPayload.pdf?.quote ??
+			spanText(sourceTexts.get(relationPayload.sourceRef.path), relationPayload.evidenceSpan);
+		// Words read off a picture stand in no text, so a later import cannot look for them.
+		const verifiable = relationPayload.pdf?.pictured ? null : quote;
+		onCards.texts.push(
+			[relationPayload.label, relationPayload.inverseLabel, quote ?? ''].join(' ').slice(0, 400)
+		);
+		onCards.quotes.push(relationPayload.evidenceSpan);
 
 		// Issue #628: the label matched the chosen type's *inverse*, so the row belongs in
 		// the type's own direction - the resolver already ran its admission check that way.

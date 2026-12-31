@@ -845,6 +845,28 @@ describe('readEntry (LOR-1299)', () => {
 		]);
 	});
 
+	it('reads a place located in a place as part of it', async () => {
+		const w = await world([
+			{ name: 'Cairnmouth', type: 'place' },
+			{ name: 'The Gilded Rat', type: 'place' }
+		]);
+		await w.save('The Gilded Rat', 'It is at Cairnmouth.');
+		await w.read(
+			'The Gilded Rat',
+			scripted({
+				claims: [
+					{
+						quote: 'It is at Cairnmouth.',
+						subject: '@self',
+						predicate: 'located_in',
+						object: 'Cairnmouth'
+					}
+				]
+			})
+		);
+		expect((await w.claims()).map((c) => c.says)).toEqual(['The Gilded Rat part_of Cairnmouth']);
+	});
+
 	it('retracts every sentence that was read into the triple the GM calls wrong', async () => {
 		const w = await world([...CAST, { name: 'Cairnmouth', type: 'place' }]);
 		await w.save(

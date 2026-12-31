@@ -56,7 +56,7 @@ shan't she she'd she'll she's should shouldn't so some such than that that's the
 theirs them themselves then there there's these they they'd they'll they're they've this
 those through to too under until up very was wasn't we we'd we'll we're we've were weren't
 what what's when when's where where's which while who whom who's whose why why's with
-won't would wouldn't you you'd you'll you're you've your yours yourself yourselves`;
+won't would wouldn't within inside you you'd you'll you're you've your yours yourself yourselves`;
 
 const IT = `a ad affinché agli ai al all alla alle allo anche ancora avere avete abbiamo ha
 hai hanno ho c'è che chi ci coi col come con contro cosa cui da dagli dai dal dalla dalle dallo
@@ -66,7 +66,8 @@ noi non nostra nostre nostri nostro o ogni oppure per perché però più poco po
 quale quali quando quanta quante quanti quanto quel quella quelle quelli quello questa
 queste questi questo qui se sei senza si sia siamo siete solo sono sopra sotto sta su sua
 sue sui sul sulla sulle sullo suo suoi te ti tra tu tua tue tuo tuoi tutta tutte tutti
-tutto un una uno vi voi vostra vostre vostri vostro`;
+tutto un una uno vi voi vostra vostre vostri vostro
+dall dell dentro l nell sull`;
 
 const BY_LOCALE: Partial<Record<Locale, readonly string[]>> = {
 	en: EN.split(/\s+/),

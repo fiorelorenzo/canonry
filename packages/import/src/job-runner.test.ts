@@ -449,6 +449,7 @@ describe('ImportJobRunner (issues #26, #27, #30, #36)', () => {
 					oneEndProposed: 0,
 					noEndProposed: 0,
 					selfLoop: 0,
+					unworded: 0,
 					deferred: 0
 				},
 				truncatedPools: 0,

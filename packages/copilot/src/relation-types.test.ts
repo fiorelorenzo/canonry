@@ -15,7 +15,7 @@
  * Against the real database (`openTestDb`), like every other integration test in this
  * package - `relationTypesForUniverse` is a real drizzle query, not something worth mocking.
  */
-import { closeDb } from '@canonry/db';
+import { closeDb, createEntityKind } from '@canonry/db';
 import { hashingEmbedder } from '@canonry/indexing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -471,6 +471,147 @@ describe('a label that says the opposite of a type (LOR-69)', () => {
 		);
 
 		expect(resolution).toMatchObject({ kind: 'new-proposed', label: 'combatte contro' });
+	});
+});
+
+describe('a place inside a place, and a label of function words (LOR-2188)', () => {
+	const db = openTestDb();
+
+	afterAll(async () => {
+		await closeDb(db);
+	});
+
+	const tie = (
+		universeId: string,
+		label: string,
+		fromType: string,
+		toType: string
+	): ResolveRelationTypeInput => ({
+		universeId,
+		label,
+		inverseLabel: 'x',
+		cardinality: 'many_to_one',
+		fromType,
+		toType
+	});
+	const resolve = async (universeId: string, label: string, from: string, to: string) => {
+		const resolution = await resolveRelationType(
+			{ db, embed: UNREACHABLE_EMBEDDER },
+			tie(universeId, label, from, to)
+		);
+		return {
+			kind: resolution.kind,
+			key: 'type' in resolution ? resolution.type.key : null,
+			reversed: resolution.reversed
+		};
+	};
+	const existing = (key: string, reversed = false) => ({ kind: 'existing', key, reversed });
+
+	it('reads `located in` between two places as `part of`, either way round', async () => {
+		const { id } = await insertHomebrewUniverse(db);
+		for (const label of ['located in', 'is located in', 'si trova in', 'al']) {
+			expect(await resolve(id, label, 'place', 'place'), label).toEqual(existing('part_of'));
+		}
+		for (const label of ['contains', 'contiene']) {
+			expect(await resolve(id, label, 'place', 'place'), label).toEqual(existing('part_of', true));
+		}
+	});
+
+	it('counts a custom kind under place as a place', async () => {
+		const { id } = await insertHomebrewUniverse(db);
+		const tavern = await createEntityKind(db, id, { label: 'Tavern', parentKey: 'place' });
+		expect(await resolve(id, 'si trova in', tavern.key, 'place')).toEqual(existing('part_of'));
+		expect(await resolve(id, 'nella', 'character', tavern.key)).toEqual(existing('located_in'));
+	});
+
+	it('leaves anything else in a place `located in` it', async () => {
+		const { id } = await insertHomebrewUniverse(db);
+		for (const label of ['si trova in', 'al', 'at the']) {
+			expect(await resolve(id, label, 'character', 'place'), label).toEqual(existing('located_in'));
+		}
+	});
+
+	it("keeps a world's own wider `located in`", async () => {
+		const { id } = await insertHomebrewUniverse(db);
+		const own = await insertRelationType(db, id, {
+			label: 'located in',
+			inverseLabel: 'contains',
+			allowedFrom: ['character', 'place'],
+			allowedTo: ['place']
+		});
+		for (const label of ['located in', 'si trova in', 'al']) {
+			const resolution = await resolveRelationType(
+				{ db, embed: UNREACHABLE_EMBEDDER },
+				tie(id, label, 'place', 'place')
+			);
+			expect(resolution, label).toMatchObject({ kind: 'existing', type: { id: own.id } });
+		}
+	});
+
+	it('reads a location said with the verb to be', async () => {
+		const { id } = await insertHomebrewUniverse(db);
+		for (const label of ['is in', 'è al', 'sono in', 'is within']) {
+			expect(await resolve(id, label, 'character', 'place'), label).toEqual(existing('located_in'));
+		}
+	});
+
+	it("takes the shipped `located in` where the world's own does not admit the pair", async () => {
+		const { id } = await insertHomebrewUniverse(db);
+		await insertRelationType(db, id, {
+			label: 'located in',
+			inverseLabel: 'contains',
+			allowedFrom: ['place'],
+			allowedTo: ['place']
+		});
+		for (const label of ['al', 'nella', 'at']) {
+			const resolution = await resolveRelationType(
+				{ db, embed: UNREACHABLE_EMBEDDER },
+				tie(id, label, 'character', 'place')
+			);
+			expect(resolution, label).toMatchObject({ kind: 'existing', type: { universeId: null } });
+		}
+	});
+
+	it('takes for "contains" the tie that admits the pair, not the first row', async () => {
+		const { id } = await insertHomebrewUniverse(db);
+		await insertRelationType(db, id, {
+			label: 'part of',
+			inverseLabel: 'holds',
+			allowedFrom: ['place'],
+			allowedTo: ['place']
+		});
+		const locatedIn = await insertRelationType(db, id, {
+			label: 'located in',
+			inverseLabel: 'holds',
+			allowedFrom: ['character'],
+			allowedTo: ['place']
+		});
+		const resolution = await resolveRelationType(
+			{ db, embed: UNREACHABLE_EMBEDDER },
+			tie(id, 'holds', 'place', 'character')
+		);
+		expect(resolution).toMatchObject({
+			kind: 'existing',
+			type: { id: locatedIn.id },
+			reversed: true
+		});
+	});
+
+	it('never proposes a type for function words that say no tie', async () => {
+		const { id } = await insertHomebrewUniverse(db);
+		for (const [label, from, to] of [
+			['sotto il', 'place', 'place'],
+			['under the', 'item', 'place'],
+			['da', 'character', 'place'],
+			['from', 'character', 'place'],
+			['al', 'character', 'character']
+		] as const) {
+			expect(await resolve(id, label, from, to), label).toEqual({
+				kind: 'unworded',
+				key: null,
+				reversed: false
+			});
+		}
 	});
 });
 

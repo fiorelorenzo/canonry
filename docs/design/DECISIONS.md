@@ -4020,3 +4020,13 @@ B1115 is Lorenzo's decision of 2026-12-30 and B1119 of 2026-12-31. B1116 to B111
 | B1117 | Until when does it show? (not yet confirmed) | **20 days from the purchase**, which covers the 14 days, the day of the purchase that is not counted, and an end that falls on a holiday or a weekend. The page says 14. | Later, the control is gone and cancelling stays. |
 | B1118 | What does the buyer receive to keep? (not yet confirmed) | **An email after the purchase** with what was bought, its price, how to cancel and to withdraw, the form and a link to the terms, **and one after a withdrawal** with the date and time. | The first is sent by the webhook, and one that fails is delivered again. |
 | B1119 | Can somebody who withdrew buy again? | **Not for 12 months, from the same account** (LOR-2224), so a month's credits are not used and refunded over and over. The refund is untouched. | Billing says it before the withdrawal is confirmed, and from which day a plan can be bought again; the terms and both emails say it too. |
+
+## A place inside a place, and ties of prepositions alone (LOR-2188, 2026-12-31)
+
+Decided by the agent that built it. Not yet confirmed by Lorenzo.
+
+| ID | Question | Answer | Rule it creates |
+| --- | --- | --- | --- |
+| B1120 | What is a place said to be `located in` a place? (not yet confirmed) | **`part of` it**, decided by code in the resolver and the entry reader, either way round and for a custom kind under place. A `located in` of the world's own that admits the pair is kept. `located in` is not widened. An MCP caller that names the predicate is still refused, and picks. | A place inside a place is a `part of` card, not a question about a link type. |
+| B1121 | What becomes of a tie worded with prepositions and articles alone? (not yet confirmed) | **For in or at, towards a place, it is `located in`** (`part of` from a place). Otherwise the reading is told it names no tie and asked for a verb or a role, as with a tie worded as a sentence. One that still reaches the resolver is dropped and counted (`unworded`), and the next import reads the file again. No verb list: "vive al" is still a tie of its own words. | Function words alone never make a link type. |
+| B1122 | Which tie is "contains"? (not yet confirmed) | **`located in` and `part of` are both read backwards as that**: the world's own first, then the one that admits the two kinds, `located in` before `part of`. | A label two ties share never rests on the order of their rows. |
