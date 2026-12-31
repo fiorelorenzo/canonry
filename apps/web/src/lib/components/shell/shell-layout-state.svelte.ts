@@ -19,8 +19,8 @@ import type { TableTheme } from '#lib/theme.ts';
  *
  * Each field is the *total* exclusion zone from the bottom of the viewport for its own
  * chrome - not the element's own height, its height plus however far its own `bottom-*`
- * offset already holds it off the edge - so `AppShell.svelte` only has to add the two
- * together, never reason about each one's own CSS positioning. Zero when nothing is
+ * offset already holds it off the edge - so `AppShell.svelte` only has to take the higher
+ * of the two, never reason about each one's own CSS positioning. Zero when nothing is
  * currently rendering that chrome (unmounted, or `hidden` at the current breakpoint) -
  * `measureDockElement` below is what keeps both promises.
  */

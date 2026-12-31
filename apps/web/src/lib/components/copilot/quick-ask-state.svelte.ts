@@ -1,7 +1,7 @@
 /**
  * The conversation with the Loremaster, outside any component: the pane beside a page and the
- * Ask page at full width draw the same one, the phone's top bar opens the pane, and a
- * navigation changes neither (R5). The server keeps every turn as it completes (#437, LOR-1985), so `turns` is a
+ * Ask page at full width draw the same one, his bar opens the pane, and a navigation changes
+ * neither (R5). The server keeps every turn as it completes (#437, LOR-1985), so `turns` is a
  * view of the conversation and not its only copy; `conversationId` is what ties the kept rows
  * together, fresh whenever a new conversation starts.
  */

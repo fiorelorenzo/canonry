@@ -32,7 +32,7 @@
 </svelte:head>
 
 <Page width="reading" title={t.title(data.entry.name)}>
-	<div class="rounded-lg border-2 border-danger p-4">
+	<div class="rounded-surface bg-panel p-6">
 		<p class="text-body font-semibold text-ink">{t.goes}</p>
 		<ul class="mt-2 list-disc pl-5 text-body text-ink-2">
 			{#each goes as item (item)}

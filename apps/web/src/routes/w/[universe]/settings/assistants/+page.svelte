@@ -43,7 +43,7 @@
 	}
 </script>
 
-<div class="flex items-start justify-between gap-4 border-y border-line py-4">
+<div class="flex items-start justify-between gap-4 rounded-surface bg-panel p-5">
 	<div>
 		<h3 id="assistants-switch" class="text-body font-semibold text-ink">
 			{t.switchLabel(data.current.name)}
@@ -68,7 +68,7 @@
 	</form>
 </div>
 
-<div class="mt-4 flex items-start gap-3 rounded-md border border-line bg-panel-2 px-3 py-2.5">
+<div class="mt-4 flex items-start gap-3 rounded-lg bg-panel px-4 py-3">
 	<InfoIcon aria-hidden="true" class="mt-1 size-4 shrink-0 text-ink-2" />
 	<p class="text-body text-ink-2">
 		{consent.disclosure}
@@ -92,9 +92,7 @@
 {#if data.allowed}
 	<section class="mt-6">
 		<h3 class="text-body font-semibold text-ink">{t.addressLabel}</h3>
-		<div
-			class="mt-2 flex flex-wrap items-center gap-3 rounded-md border border-line bg-panel-2 py-2 pr-2 pl-3"
-		>
+		<div class="mt-2 flex flex-wrap items-center gap-3 rounded-lg bg-panel py-2 pr-2 pl-4">
 			<code class="min-w-0 flex-1 font-mono text-meta break-all text-ink">{data.address}</code>
 			<Button type="button" variant="secondary" size="sm" onclick={copyAddress}>
 				{#if copied}
@@ -147,7 +145,7 @@
 					<!-- Two steps without a script: the summary only opens the question. -->
 					<details class="mt-2">
 						<summary
-							class="w-fit cursor-pointer list-none rounded-md border border-line-2 px-3 py-1.5 text-meta font-semibold text-danger focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none [&::-webkit-details-marker]:hidden"
+							class="w-fit cursor-pointer list-none rounded-md bg-control px-4 py-2 text-meta font-semibold text-danger focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none [&::-webkit-details-marker]:hidden"
 							aria-label={t.revokeNamed(name)}
 						>
 							{t.revoke}

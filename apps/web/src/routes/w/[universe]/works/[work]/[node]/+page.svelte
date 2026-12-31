@@ -89,7 +89,7 @@
 	{/snippet}
 
 	<section
-		class="rounded-lg border-[1.5px] border-ink bg-panel p-4 xl:col-start-2 xl:row-start-1"
+		class="rounded-surface bg-panel p-5 xl:col-start-2 xl:row-start-1"
 		aria-label={all.campaign.bring}
 	>
 		{#key data.node.id}

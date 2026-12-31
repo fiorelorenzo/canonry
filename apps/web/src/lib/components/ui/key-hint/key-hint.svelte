@@ -33,7 +33,7 @@
 	{#each pairs as pair, i (i)}
 		<span class="flex items-center gap-1.5">
 			<kbd
-				class="inline-grid min-w-5 place-items-center rounded border border-line-2 bg-panel px-1 font-sans text-meta leading-tight font-medium text-ink-2"
+				class="inline-grid min-w-5 place-items-center rounded-xs bg-control px-1.5 font-sans text-meta leading-tight font-medium text-ink-2"
 			>
 				{pair.key}
 			</kbd>

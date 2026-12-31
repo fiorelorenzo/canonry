@@ -1,18 +1,15 @@
 <script lang="ts">
 	/**
-	 * The shell below `md` (decision RD7), where there is no rail. A top bar with the mark,
-	 * the world, search and the Loremaster; a bottom bar of five places: decide, entries,
-	 * write an entry, campaign and everything else. "More" is a sheet with the rest of
-	 * `nav.ts`, the world switcher, the settings and the account.
-	 *
-	 * The Loremaster is its face with the sentence that says its state (LOR-1591), and opens
-	 * the panel `LoremasterPane.svelte` mounts once for both widths (O3).
+	 * The shell below `md` (decisions RD7 and LV1), where there is no rail. A top bar with the
+	 * mark, the world and search; a bottom bar of five places: decide, entries, write an
+	 * entry, campaign and everything else. "More" is a sheet with the rest of `nav.ts`, the
+	 * world switcher, the settings and the account. The Loremaster's own bar stands above the
+	 * bottom one (`LoremasterPane.svelte`).
 	 *
 	 * With no universe selected there is no bottom bar: the top bar's menu opens the sheet
 	 * with the account's places.
 	 *
-	 * The table has it too, without the Loremaster button: its own actions sit above the
-	 * bar, and there is no floating Loremaster there to open.
+	 * The table has it too: its own actions sit above the bar.
 	 */
 	import MenuIcon from '@lucide/svelte/icons/menu';
 	import MessagesSquareIcon from '@lucide/svelte/icons/messages-square';
@@ -22,8 +19,6 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import Mark from '#lib/components/brand/Mark.svelte';
-	import { quickAskState } from '#lib/components/copilot/quick-ask-state.svelte.ts';
-	import LoremasterPresence from '#lib/components/loremaster/LoremasterPresence.svelte';
 	import { paletteState } from '#lib/components/palette/palette-state.svelte.ts';
 	import * as Sheet from '#lib/components/ui/sheet/index.ts';
 	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
@@ -100,15 +95,26 @@
 		{href}
 		aria-current={active ? 'page' : undefined}
 		class={cn(
-			'relative flex min-h-12 flex-col items-center justify-center gap-0.5 text-meta font-semibold',
+			'relative flex min-h-13 flex-col items-center justify-center gap-0.5 rounded-md text-meta font-semibold transition-transform active:scale-[0.94]',
 			active ? 'text-ink' : 'text-muted'
 		)}
 	>
-		<Icon class="size-5.5" aria-hidden="true" />
+		<span class="relative grid h-7 w-14 place-items-center">
+			{#if active}
+				<span
+					data-nav-current
+					class="absolute inset-0 rounded-full bg-selected forced-colors:border-2"
+					aria-hidden="true"
+				></span>
+			{/if}
+			<span data-nav-item style="--vtn: tab-{id}" class="relative">
+				<Icon class="size-5.5" aria-hidden="true" />
+			</span>
+		</span>
 		<span>{label}</span>
 		{#if count > 0}
 			<span
-				class="absolute top-0 left-[calc(50%+0.75rem)] min-w-4 rounded-full bg-lore px-1 text-center text-meta text-on-lore tabular-nums"
+				class="absolute top-0 left-[calc(50%+0.5rem)] min-w-5 rounded-full bg-lore-fill px-1 text-center text-meta font-bold text-on-lore-fill tabular-nums"
 			>
 				{count}
 			</span>
@@ -139,48 +145,37 @@
 	</li>
 {/snippet}
 
-<header class="flex items-center gap-2 border-b border-line bg-frame px-3 py-1.5 md:hidden">
+<header class="flex items-center gap-2 px-3 pt-2 md:hidden">
 	{#if !inUniverse}
 		<button
 			type="button"
 			onclick={() => (sheetOpen = true)}
-			class="flex size-11 shrink-0 items-center justify-center rounded-md text-ink hover:bg-frame-2"
+			class="flex size-11 shrink-0 items-center justify-center rounded-full text-ink hover:bg-frame"
 			aria-label={t.openNavLabel}
 		>
 			<MenuIcon class="size-5" aria-hidden="true" />
 		</button>
 	{/if}
-	<Mark size={26} />
-	<span class="min-w-0 flex-1 truncate text-body font-semibold text-ink">
+	<Mark size={28} />
+	<span class="min-w-0 flex-1 truncate font-serif text-title font-semibold text-ink">
 		{current?.name ?? 'Canonry'}
 	</span>
 	<button
 		type="button"
 		onclick={() => (paletteState.open = true)}
-		class="flex size-11 shrink-0 items-center justify-center rounded-md text-ink hover:bg-frame-2"
+		class="flex size-11 shrink-0 items-center justify-center rounded-full bg-panel text-ink transition-transform active:scale-[0.94]"
 		aria-label={t.paletteTriggerLabel}
 	>
 		<SearchIcon class="size-5" aria-hidden="true" />
 	</button>
-	<!-- Not at the table, nor on the Ask pages: neither has a pane to open. -->
-	{#if inUniverse && page.route.id !== '/w/[universe]/table' && !page.route.id?.startsWith('/w/[universe]/ask')}
-		<button
-			type="button"
-			onclick={() => (quickAskState.open = true)}
-			aria-expanded={quickAskState.open}
-			class="flex min-h-11 max-w-36 shrink-0 items-center rounded-md px-1.5 text-left leading-tight hover:bg-frame-2"
-		>
-			<span class="sr-only">{t.askLabel}</span>
-			<LoremasterPresence {locale} size={24} />
-		</button>
-	{/if}
 </header>
 
 {#if inUniverse && universeSlug}
 	<!-- Issue #438, decision T11: publishes its own height so `AppShell.svelte`'s `main`
 	     reserves it. -->
 	<nav
-		class="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 items-center border-t border-line bg-paper px-1 py-1 md:hidden"
+		data-nav-bar
+		class="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 items-center rounded-t-surface bg-panel px-2 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] md:hidden"
 		aria-label={t.tabsAriaLabel}
 		use:measureDockElement={(h) => (shellLayoutState.phoneNavHeight = h)}
 	>
@@ -189,7 +184,7 @@
 		<a
 			href={resolve(`w/${universeSlug}/entries/new`)}
 			aria-label={t.write}
-			class="mx-auto flex size-12 items-center justify-center rounded-full bg-primary text-primary-foreground hover:bg-primary-hover"
+			class="mx-auto flex size-13 items-center justify-center rounded-full bg-primary text-primary-foreground transition-transform hover:bg-primary-hover active:scale-[0.92]"
 		>
 			<PlusIcon class="size-6" aria-hidden="true" />
 		</a>
@@ -200,9 +195,11 @@
 			onclick={() => (sheetOpen = true)}
 			aria-haspopup="dialog"
 			aria-expanded={sheetOpen}
-			class="flex min-h-12 flex-col items-center justify-center gap-0.5 text-meta font-semibold text-muted"
+			class="flex min-h-13 flex-col items-center justify-center gap-0.5 rounded-md text-meta font-semibold text-muted transition-transform active:scale-[0.94]"
 		>
-			<MenuIcon class="size-5.5" aria-hidden="true" />
+			<span class="grid h-7 place-items-center">
+				<MenuIcon class="size-5.5" aria-hidden="true" />
+			</span>
 			<span>{t.more}</span>
 		</button>
 	</nav>
@@ -211,7 +208,7 @@
 <Sheet.Root bind:open={sheetOpen}>
 	<Sheet.Content
 		side="bottom"
-		class="max-h-[85dvh] gap-0 overflow-y-auto p-3"
+		class="max-h-[85dvh] gap-0 overflow-y-auto p-4"
 		closeLabel={t.closeNavLabel}
 	>
 		<Sheet.Title class="mb-2 px-2.5 text-title font-semibold text-ink">{t.more}</Sheet.Title>
@@ -220,7 +217,7 @@
 			<UniverseSwitcher {current} {universes} {locale} />
 
 			{#if inUniverse && universeSlug}
-				<nav class="mt-2 border-t border-line pt-2" aria-label={universeT.sidebar.navAriaLabel}>
+				<nav class="mt-3" aria-label={universeT.sidebar.navAriaLabel}>
 					<ul class="flex flex-col gap-0.5">
 						{#each rest as item (item.id)}
 							{@render row(
@@ -234,7 +231,7 @@
 				</nav>
 			{/if}
 
-			<nav class="mt-2 border-t border-line pt-2" aria-label={shellT.sidebar.accountNavAriaLabel}>
+			<nav class="mt-3" aria-label={shellT.sidebar.accountNavAriaLabel}>
 				<ul class="flex flex-col gap-0.5">
 					{#if inUniverse && universeSlug}
 						{@render row(
@@ -277,7 +274,7 @@
 				</div>
 			{/if}
 
-			<div class="mt-2 flex items-center justify-between border-t border-line px-2.5 pt-2">
+			<div class="mt-3 flex items-center justify-between px-2.5">
 				<div class="flex flex-none gap-3">
 					<a
 						href={resolve('privacy')}
@@ -297,7 +294,7 @@
 				<button
 					type="button"
 					onclick={() => void signOut()}
-					class="min-h-11 rounded-md border border-line-2 px-3 text-body text-ink hover:bg-panel-2"
+					class="min-h-11 rounded-md bg-control px-4 text-body font-semibold text-ink hover:bg-frame-2"
 				>
 					{shellT.signOut}
 				</button>

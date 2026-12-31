@@ -25,7 +25,7 @@
 	data-slot="proposal-frame"
 	data-decided={decided}
 	class={cn(
-		'rounded-lg border-[1.5px] bg-panel p-4',
+		'rounded-surface border-[1.5px] bg-panel p-5',
 		decided ? 'border-ink' : byGm ? 'border-line-2' : 'border-dashed border-lore-line',
 		className
 	)}

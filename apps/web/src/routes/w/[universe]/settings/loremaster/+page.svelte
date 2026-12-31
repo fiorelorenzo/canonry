@@ -117,7 +117,7 @@
 			>
 				{#each data.narrationStylePresets as preset (preset.id)}
 					<label
-						class="flex cursor-pointer flex-col overflow-hidden rounded-lg border border-line p-3 text-left transition-all hover:-translate-y-0.5 has-checked:border-ink has-focus-visible:ring-3 has-focus-visible:ring-ring/50"
+						class="flex cursor-pointer flex-col overflow-hidden rounded-lg bg-panel p-3 text-left transition-all hover:-translate-y-0.5 has-checked:bg-selected has-focus-visible:ring-3 has-focus-visible:ring-ring/50 has-checked:forced-colors:outline-2"
 					>
 						<input
 							type="radio"
@@ -151,16 +151,17 @@
 			</form>
 
 			<details
-				class="flex flex-col overflow-hidden rounded-lg border text-left"
-				class:border-ink={isCustomNarrationActive}
-				class:border-line={!isCustomNarrationActive}
+				class={[
+					'flex flex-col overflow-hidden rounded-lg text-left',
+					isCustomNarrationActive ? 'bg-selected forced-colors:outline-2' : 'bg-panel'
+				]}
 				bind:open={customNarrationOpen}
 			>
 				<summary
 					class="flex cursor-pointer list-none items-center gap-1.5 px-3 py-2.5 text-body font-medium text-ink [&::-webkit-details-marker]:hidden"
 				>
 					<span
-						class="text-meta text-muted transition-transform"
+						class="text-meta text-ink-2 transition-transform"
 						class:rotate-90={customNarrationOpen}
 						aria-hidden="true"
 					>
@@ -271,7 +272,7 @@
 			<!-- Round eleven P2 (#344), and guardrail 4 more than P2: the copilot's hue is
 			     the last thing that should announce that the copilot is off. This notice is
 			     the theme's own panel and line. -->
-			<p class="mt-3 rounded-md border border-line bg-panel-2 px-3 py-2">
+			<p class="mt-3 rounded-lg bg-panel px-4 py-3">
 				<LoremasterFace
 					face="asleep"
 					sentence={t.aiToggle.offNotice(data.current.name)}
@@ -307,7 +308,7 @@
 					step="1"
 					bind:value={capInput}
 					disabled={noLimit}
-					class="h-9 w-20 rounded-md border border-line-2 bg-panel px-2 text-body text-ink disabled:opacity-50"
+					class="h-11 w-20 rounded-md border-[1.5px] border-edge bg-field px-3 text-body text-ink disabled:opacity-50"
 				/>
 			</label>
 			<label class="flex items-center gap-2 text-body text-ink-2">

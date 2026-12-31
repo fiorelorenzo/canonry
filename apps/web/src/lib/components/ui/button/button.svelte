@@ -5,26 +5,26 @@
 	import type { HTMLAnchorAttributes, HTMLButtonAttributes } from 'svelte/elements';
 
 	/* The variant names are shadcn's and every call site spells them: `default` is the
-	 * primary ink action, `secondary` the outline, `ghost` the quiet one, `destructive`
-	 * danger. `lore` is an amber outline for asking the Loremaster to do something and
-	 * for nothing else (RD3): never for accepting, saving or navigating. */
+	 * primary ink action, `secondary` a fill that differs from what it stands on, `ghost`
+	 * the quiet one, `destructive` danger. `lore` is the Loremaster's amber, for asking
+	 * him to do something and for nothing else (RD3): never for accepting, saving or
+	 * navigating. A press shrinks the button. The transparent border is what forced
+	 * colours draw it with. */
 	export const buttonVariants = tv({
-		base: "rounded-md border-[1.5px] border-transparent bg-clip-padding text-body font-semibold group/button inline-flex shrink-0 items-center justify-center whitespace-nowrap transition-all select-none active:not-aria-[haspopup]:scale-[0.98] disabled:pointer-events-none disabled:opacity-45 aria-disabled:pointer-events-none aria-disabled:opacity-45 aria-busy:cursor-progress aria-invalid:border-destructive [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+		base: "rounded-md border-[1.5px] border-transparent text-body font-semibold group/button inline-flex shrink-0 items-center justify-center whitespace-nowrap transition-all ease-arrive select-none active:not-aria-[haspopup]:scale-[0.96] disabled:pointer-events-none disabled:opacity-45 aria-disabled:pointer-events-none aria-disabled:opacity-45 aria-busy:cursor-progress aria-invalid:border-destructive [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
 		variants: {
 			variant: {
-				default:
-					'border-primary bg-primary text-primary-foreground hover:border-primary-hover hover:bg-primary-hover',
-				secondary:
-					'border-line-2 bg-panel text-ink hover:border-ink hover:bg-panel-2 aria-expanded:border-ink aria-expanded:bg-panel-2',
-				ghost: 'text-ink hover:bg-frame aria-expanded:bg-frame',
-				destructive: 'border-danger bg-panel text-danger hover:bg-danger-bg',
-				lore: 'border-lore-line bg-panel text-lore hover:bg-lore-bg',
+				default: 'bg-primary text-primary-foreground hover:bg-primary-hover',
+				secondary: 'bg-control text-ink hover:bg-frame-2 aria-expanded:bg-frame-2',
+				ghost: 'text-ink hover:bg-control aria-expanded:bg-control',
+				destructive: 'bg-danger-bg text-danger hover:bg-danger hover:text-destructive-foreground',
+				lore: 'bg-lore-bg text-lore hover:bg-lore-fill hover:text-on-lore-fill',
 				link: 'text-primary underline-offset-4 hover:underline'
 			},
 			size: {
-				default: 'h-10 gap-2 px-4',
-				sm: 'h-8 gap-1.5 px-3',
-				icon: 'size-10'
+				default: 'min-h-11 gap-2 px-5 py-1',
+				sm: 'min-h-9 gap-1.5 px-3.5 pointer-coarse:min-h-11',
+				icon: 'size-11'
 			}
 		},
 		defaultVariants: {

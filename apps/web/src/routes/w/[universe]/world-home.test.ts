@@ -94,6 +94,26 @@ describe('/w/[universe]: what the world home says', () => {
 		expect(body).not.toContain('data-home="session"');
 	});
 
+	it('a world with proposals and no entry yet still leads to the queue', async () => {
+		const row = await world('Imported');
+		const [plan] = await db
+			.insert(proposalPlan)
+			.values({ universeId: row.id, trigger: 'save', summary: '' })
+			.returning();
+		await db.insert(proposal).values({
+			universeId: row.id,
+			planId: plan!.id,
+			trigger: 'save',
+			kind: 'create',
+			patch: {}
+		});
+
+		const body = await read(row);
+		expect(body).toContain(t.emptyHeading);
+		expect(body).toContain(t.waitingCount(1));
+		expect(body).toContain(`/w/${row.slug}/proposals?item=`);
+	});
+
 	it('a quiet world says nothing waits and since when it has been still', async () => {
 		const row = await world('Quiet');
 		const long = new Date(Date.now() - 200 * 24 * 60 * 60 * 1000);

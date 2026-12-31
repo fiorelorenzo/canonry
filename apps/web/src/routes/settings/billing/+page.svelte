@@ -132,14 +132,11 @@
 	</p>
 {:else}
 	{#if data.checkout === 'cancelled'}
-		<p class="mt-4 rounded-md border border-line-2 bg-panel-2 px-3 py-2 text-body text-ink-2">
+		<p class="mt-4 rounded-lg bg-panel px-4 py-3 text-body text-ink-2">
 			{t.checkoutCancelled}
 		</p>
 	{:else if data.checkout === 'success' && data.balance.plan === 'free'}
-		<p
-			role="status"
-			class="mt-4 rounded-md border border-line-2 bg-panel-2 px-3 py-2 text-body text-ink-2"
-		>
+		<p role="status" class="mt-4 rounded-lg bg-panel px-4 py-3 text-body text-ink-2">
 			{sub.confirming}
 		</p>
 	{/if}
@@ -155,16 +152,13 @@
 	{:else if form && 'withdrawn' in form}
 		<p
 			role="status"
-			class="mt-4 rounded-md border border-line-2 bg-panel-2 px-3 py-2 text-body text-ink"
+			class="mt-4 rounded-lg bg-panel px-4 py-3 text-body text-ink"
 			{@attach (line) => line.scrollIntoView({ block: 'center' })}
 		>
 			{form.receiptSent ? sub.withdrawn(form.email) : sub.withdrawnNoMail}
 		</p>
 	{:else if data.withdrawing}
-		<p
-			role="status"
-			class="mt-4 rounded-md border border-line-2 bg-panel-2 px-3 py-2 text-body text-ink"
-		>
+		<p role="status" class="mt-4 rounded-lg bg-panel px-4 py-3 text-body text-ink">
 			{sub.withdrawing}
 		</p>
 	{:else if form && 'paymentPending' in form}
@@ -176,7 +170,7 @@
 		</div>
 	{/if}
 
-	<section class="mt-6 rounded-lg border border-line bg-panel p-4">
+	<section class="mt-6 rounded-surface bg-panel p-6">
 		<h2 class="font-display text-head text-ink">
 			{t.currentPlan(data.plan?.name ?? data.balance.plan)}
 		</h2>
@@ -203,7 +197,7 @@
 		{#if failing}
 			<p
 				role="status"
-				class="mt-3 max-w-measure rounded-md border border-line-2 bg-panel-2 px-3 py-2 text-body text-danger"
+				class="mt-3 max-w-measure rounded-lg bg-panel px-4 py-3 text-body text-danger"
 			>
 				{failing === 'past_due' ? sub.pastDue : sub.incomplete}
 			</p>
@@ -385,9 +379,8 @@
 			{#each data.plans as plan (plan.id)}
 				{@const current = plan.id === data.balance.plan}
 				<div
-					class="flex flex-col rounded-lg border p-4"
-					class:border-ink={current}
-					class:border-line={!current}
+					class="flex flex-col rounded-surface p-5 data-current:forced-colors:outline-2"
+					data-current={current || undefined}
 					class:bg-selected={current}
 					class:bg-panel={!current}
 				>

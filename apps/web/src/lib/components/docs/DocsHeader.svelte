@@ -19,7 +19,7 @@
 	]);
 </script>
 
-<header class="border-b border-line print:hidden">
+<header class="print:hidden">
 	<div class="flex flex-wrap items-center justify-between gap-x-5 gap-y-2 px-4 py-3 md:px-8">
 		<a
 			href={resolve('/')}

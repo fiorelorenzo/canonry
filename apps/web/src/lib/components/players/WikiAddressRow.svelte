@@ -48,16 +48,12 @@
 	that in one sentence rather than the row growing a button that writes nothing.
 -->
 
-<div
-	class="flex flex-col gap-1.5 border-b border-line pb-6"
-	role="group"
-	aria-label={t.wikiLinkLabel}
->
+<div class="flex flex-col gap-1.5 pb-4" role="group" aria-label={t.wikiLinkLabel}>
 	<div class="flex flex-wrap items-center gap-2.5">
 		<button
 			type="button"
 			onclick={copyAddress}
-			class="inline-flex items-center gap-2 rounded-full border border-line-2 bg-panel-2 px-3 py-1.5 font-mono text-meta text-ink-2 transition-colors hover:bg-panel hover:text-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+			class="inline-flex items-center gap-2 rounded-full bg-panel px-4 py-2 font-mono text-meta text-ink-2 transition-colors hover:bg-panel-2 hover:text-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
 			aria-label={copied ? t.addressCopiedLabel : t.copyAddressLabel(wikiPath)}
 		>
 			<span>{wikiPath}</span>

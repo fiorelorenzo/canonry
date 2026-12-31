@@ -26,7 +26,7 @@
 			{t.back}
 		</Button>
 	{/snippet}
-	<div class="px-6 py-8">
+	<div class="pb-8">
 		{#key data.offer.entity.id}
 			<RevealChooser
 				universe={data.universe}

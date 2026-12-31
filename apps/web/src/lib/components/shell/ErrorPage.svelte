@@ -47,6 +47,7 @@
 	import { Page } from '#lib/components/ui/page/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { paletteState } from '#lib/components/palette/palette-state.svelte.ts';
+	import { isPublicReaderPath } from '#lib/publicSurface.ts';
 
 	/** The fields this page reads off the merged `page.data` - the same narrowing
 	 * `AppShell.svelte`'s own `ShellPageData` does, and for the same reason: every
@@ -63,6 +64,8 @@
 	const t = $derived(messages(locale).errorPage);
 	const isNotFound = $derived(page.status === 404);
 	const isSignedIn = $derived(Boolean(data.user));
+	/** Signed out and on the public pages there is no shell to give the page its gutter. */
+	const shelled = $derived(isSignedIn && !isPublicReaderPath(page.route.id ?? ''));
 	const universeSlug = $derived(data.universeSlug ?? null);
 	// A full reload, not a client-side `goto` to the same URL: the point of "try
 	// again" on an unexpected error is to re-run the load that just threw from a
@@ -83,9 +86,9 @@
      does: `AppShell` only owns the landmark once there is a session, so without
      this an unauthenticated error page had none at all. -->
 <svelte:element
-	this={isSignedIn ? 'div' : 'main'}
-	id={isSignedIn ? undefined : 'main'}
-	class={isSignedIn ? undefined : 'px-4 md:px-8'}
+	this={shelled ? 'div' : 'main'}
+	id={shelled ? undefined : 'main'}
+	class={shelled ? undefined : 'px-4 md:px-8'}
 >
 	<Page
 		width="reading"

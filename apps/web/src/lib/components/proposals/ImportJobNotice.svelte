@@ -53,7 +53,7 @@
 </script>
 
 {#if running}
-	<div class="mb-4 flex flex-col gap-2 rounded-md border border-line bg-panel-2 px-4 py-3">
+	<div class="mb-4 flex flex-col gap-2 rounded-lg bg-panel px-4 py-3">
 		<Loader label={t.stillImporting(job.proposalsEmitted)} size={24} />
 		<div
 			class="h-1.5 w-full overflow-hidden rounded-full bg-line-2"
@@ -76,7 +76,7 @@
 {#if job.matched.length > 0}
 	<!-- Closed over a card, so a long list never pushes what waits off the screen. -->
 	<details
-		class="mb-4 rounded-md border border-line bg-panel-2 px-4 py-3 text-body text-ink"
+		class="mb-4 rounded-lg bg-panel px-4 py-3 text-body text-ink"
 		open={alone && job.matched.length <= 10}
 		data-matched
 	>
@@ -99,7 +99,7 @@
 {/if}
 
 {#if job.missing.length > 0}
-	<div class="mb-4 rounded-md border border-line bg-panel-2 px-4 py-3 text-body text-ink">
+	<div class="mb-4 rounded-lg bg-panel px-4 py-3 text-body text-ink">
 		<p class="font-semibold">{t.missing.heading(job.missing.length)}</p>
 		<p class="mt-1 text-ink-2">{t.missing.explanation}</p>
 		<ul class="mt-3 flex flex-col gap-1.5">

@@ -90,7 +90,7 @@
 				bind:this={triggerEl}
 				type="button"
 				class={cn(
-					'flex w-full items-center gap-2.5 rounded-md py-1.5 text-left hover:bg-frame-2',
+					'flex min-h-11 w-full items-center gap-3 rounded-md py-1.5 text-left hover:bg-frame',
 					compact ? 'justify-center' : 'px-2'
 				)}
 				aria-haspopup="true"
@@ -98,11 +98,13 @@
 				aria-controls={panelId}
 				onclick={() => (open = !open)}
 			>
-				<Mark size={28} />
+				<Mark size={32} />
 				<span class={compact ? 'sr-only' : 'min-w-0 flex-1'}>
-					<span class="block truncate text-body font-semibold text-ink">{name}</span>
+					<span class="block truncate font-serif text-body font-semibold text-ink" title={name}>
+						{name}
+					</span>
 					{#if current}
-						<span class="block truncate text-meta text-ink-2">
+						<span class="block truncate text-meta text-muted">
 							{t.entryCount(current.entityCount)}{#if current.kind === 'derived'}
 								&middot; {t.derivedBadge}{/if}
 						</span>
@@ -120,7 +122,7 @@
 			bind:this={panelEl}
 			id={panelId}
 			class={cn(
-				'absolute z-30 max-h-96 overflow-y-auto rounded-lg bg-panel p-2 float-edge',
+				'absolute z-30 max-h-96 overflow-y-auto rounded-lg bg-popover p-2 float-edge',
 				compact ? 'top-0 left-full ml-3 w-72' : 'right-0 left-0 mt-1'
 			)}
 		>
@@ -160,7 +162,7 @@
 						</li>
 					{/each}
 				</ul>
-				<div class="mt-2 grid gap-1 border-t border-line pt-2">
+				<div class="mt-3 grid gap-1">
 					<Button href={resolve('onboarding')} variant="secondary" onclick={close}>
 						<PlusIcon aria-hidden="true" />{t.newUniverse}
 					</Button>

@@ -38,7 +38,7 @@
 	{#each CHIPS as chip (chip.value)}
 		<button
 			type="button"
-			class="rounded-md border border-line-2 px-2 py-1 text-meta text-ink-2 hover:bg-panel-2"
+			class="rounded-full bg-control px-3 py-1 text-meta text-ink-2 hover:bg-frame-2 pointer-coarse:min-h-11"
 			onclick={() => onPick(chip.value)}
 		>
 			{chip.label}
@@ -47,14 +47,14 @@
 	{#if showOther}
 		<input
 			type="text"
-			class="rounded-md border border-line-2 bg-panel px-2 py-1 text-meta text-ink"
+			class="rounded-full bg-selected px-3 py-1 text-meta text-ink pointer-coarse:min-h-11"
 			placeholder={t.otherPlaceholder}
 			bind:value={otherText}
 			onkeydown={(e) => e.key === 'Enter' && submitOther()}
 		/>
 		<button
 			type="button"
-			class="rounded-md border border-line-2 px-2 py-1 text-meta text-ink-2 hover:bg-panel-2"
+			class="rounded-full bg-control px-3 py-1 text-meta text-ink-2 hover:bg-frame-2 pointer-coarse:min-h-11"
 			onclick={submitOther}
 		>
 			{t.save}
@@ -62,7 +62,7 @@
 	{:else}
 		<button
 			type="button"
-			class="rounded-md border border-line-2 px-2 py-1 text-meta text-ink-2 hover:bg-panel-2"
+			class="rounded-full bg-control px-3 py-1 text-meta text-ink-2 hover:bg-frame-2 pointer-coarse:min-h-11"
 			onclick={() => (showOther = true)}
 		>
 			{t.other}

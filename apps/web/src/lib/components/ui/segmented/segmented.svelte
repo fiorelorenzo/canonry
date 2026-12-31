@@ -75,7 +75,7 @@
 	aria-label={ariaLabel}
 	data-slot="segmented"
 	class={cn(
-		'inline-flex flex-wrap items-stretch gap-0.5 rounded-lg border-[1.5px] border-line-2 bg-panel p-[3px] text-body',
+		'inline-flex flex-wrap items-stretch gap-0.5 rounded-lg border-[1.5px] border-transparent bg-control p-1 text-body',
 		className
 	)}
 >
@@ -83,7 +83,7 @@
 		<label
 			data-slot="segmented-item"
 			data-state={value === option.value ? 'on' : 'off'}
-			class="flex cursor-pointer flex-col justify-center rounded-sm px-3 py-1 text-center font-semibold text-ink-2 tabular-nums transition-colors select-none hover:bg-frame hover:text-ink has-checked:bg-primary has-checked:text-primary-foreground has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus has-disabled:cursor-not-allowed has-disabled:opacity-45"
+			class="flex min-h-9 cursor-pointer flex-col justify-center rounded-md px-3.5 py-1 text-center font-semibold text-ink-2 tabular-nums transition-all select-none hover:bg-frame-2 hover:text-ink active:scale-[0.96] has-checked:bg-primary has-checked:text-primary-foreground has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus has-disabled:cursor-not-allowed has-disabled:opacity-45 pointer-coarse:min-h-11"
 		>
 			<input
 				type="radio"

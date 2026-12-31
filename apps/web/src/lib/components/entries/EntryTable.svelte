@@ -151,8 +151,12 @@
 <!-- #789: not `TableScroll`. An `overflow-x: auto` wrapper is a scroll container, and a
      sticky header inside one never moves. `overflow-clip` keeps the rounded corners without
      making one. -->
-<div class="mt-3 overflow-clip rounded-lg border border-line">
-	<table bind:this={tableEl} class="w-full border-collapse text-body" aria-label={t.tableAriaLabel}>
+<div class="mt-3 overflow-clip rounded-surface bg-panel">
+	<table
+		bind:this={tableEl}
+		class="w-full border-collapse text-body [&_tr>*:first-child]:pl-4 [&_tr>*:last-child]:pr-4"
+		aria-label={t.tableAriaLabel}
+	>
 		<thead class="max-sm:hidden">
 			<tr>
 				{#each columns as column (column.sort)}
@@ -164,7 +168,7 @@
 						scope="col"
 						aria-sort={ariaSortFor(params, column.sort)}
 						class={cn(
-							'sticky top-[var(--page-band-h,0px)] z-10 bg-panel-2 px-2 py-2 text-meta font-semibold text-muted shadow-[inset_0_-1px_0_0_var(--color-line-2)]',
+							'sticky top-[var(--page-band-h,0px)] z-10 bg-panel px-2 pt-4 pb-2 text-meta font-semibold text-muted shadow-[inset_0_-1px_0_0_var(--color-line)]',
 							column.numeric ? 'text-right' : 'text-left',
 							column.class
 						)}
@@ -247,12 +251,12 @@
 	<!-- #148: a phone has no keys to hint at. -->
 	<div class="hidden items-center gap-4 sm:flex">
 		<span class="flex items-center gap-1.5">
-			<kbd class="rounded border border-line-2 bg-panel-2 px-1 font-mono">j</kbd>
-			<kbd class="rounded border border-line-2 bg-panel-2 px-1 font-mono">k</kbd>
+			<kbd class="rounded-xs bg-control px-1.5 font-mono">j</kbd>
+			<kbd class="rounded-xs bg-control px-1.5 font-mono">k</kbd>
 			{t.moveHint}
 		</span>
 		<span class="flex items-center gap-1.5">
-			<kbd class="rounded border border-line-2 bg-panel-2 px-1 font-mono">&crarr;</kbd>
+			<kbd class="rounded-xs bg-control px-1.5 font-mono">&crarr;</kbd>
 			{t.openHint}
 		</span>
 	</div>
@@ -266,7 +270,7 @@
 		{#if pageWindow.page > 1}
 			<a
 				href={`${base}${browseQuery(params, { page: pageWindow.page - 1 })}`}
-				class="flex min-h-11 items-center rounded-md border border-line-2 px-2 py-1 font-medium text-ink-2 hover:text-ink sm:min-h-0"
+				class="flex min-h-11 items-center rounded-md bg-control px-3 py-1 font-medium text-ink-2 hover:text-ink sm:min-h-0"
 			>
 				{t.previousPage}
 			</a>
@@ -274,7 +278,7 @@
 		{#if pageWindow.page < pageWindow.pages}
 			<a
 				href={`${base}${browseQuery(params, { page: pageWindow.page + 1 })}`}
-				class="flex min-h-11 items-center rounded-md border border-line-2 px-2 py-1 font-medium text-ink-2 hover:text-ink sm:min-h-0"
+				class="flex min-h-11 items-center rounded-md bg-control px-3 py-1 font-medium text-ink-2 hover:text-ink sm:min-h-0"
 			>
 				{t.nextPage}
 			</a>

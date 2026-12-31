@@ -65,7 +65,7 @@
 	{#if !view || !data.oauthQuery}
 		<p role="alert" class="text-body text-ink-2">{t.problems[problem]}</p>
 	{:else}
-		<div class="grid gap-1 rounded-lg border border-line bg-panel px-4 py-3.5">
+		<div class="grid gap-1 rounded-surface bg-panel px-5 py-4">
 			<p class="text-body font-semibold break-words text-ink">
 				{t.asks(view.client.name ?? view.client.host)}
 			</p>

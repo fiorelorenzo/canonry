@@ -1,30 +1,35 @@
 <script lang="ts">
 	/**
-	 * `/w/[universe]`: the world home (O1 = C, #283), rebuilt as LOR-1596. In order: what
-	 * waits for the GM, then what changed, beside it the next session and the recent entries.
+	 * `/w/[universe]`: the world's overview (O1 = C, #283; LOR-1596; drawn again under LV1). Its
+	 * name and its picture, what waits for the GM beside them, then what changed, the next
+	 * session and the recent entries.
 	 *
 	 * - **A pointer, never a second review.** The one control on what waits leads to the queue;
 	 *   nothing is accepted or rejected here (guardrail 1, RD8).
 	 * - **No session is invented.** The panel is drawn only when the loader has one.
-	 * - **An empty world** says it has no entries and offers the two ways to get some. **A quiet
+	 * - **An empty world** says it has no entries and offers the two ways to get some; after an
+	 *   import nobody has decided yet, what waits stands beside it. **A quiet
 	 *   one** says nothing is waiting and how long it has been still (`WorldPulse`), never that
 	 *   the canon is settled (guardrail 7).
-	 * - The face appears only while something waits and generation is on (RD5).
 	 * - No entrance animation: nothing here arrives after the page does.
+	 *
+	 * A viewer never gets here: the route gate sends them to the players' wiki.
 	 */
+	import WaypointsIcon from '@lucide/svelte/icons/waypoints';
 	import { resolve } from '$app/paths';
 	import { messages } from '#lib/i18n/index.ts';
 	import { getKindCatalogue } from '#lib/kinds-context.ts';
 	import { IMPORT_ITEM } from '#lib/components/shell/nav.ts';
 	import { Page } from '#lib/components/ui/page/index.ts';
-	import { EmptyState } from '#lib/components/ui/empty-state/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Card } from '#lib/components/ui/card/index.ts';
 	import { KindSymbol } from '#lib/components/ui/kind-symbol/index.ts';
-	import LoremasterFace from '#lib/components/loremaster/LoremasterFace.svelte';
 	import ActivityFeed from '#lib/components/entries/ActivityFeed.svelte';
 	import WorldPulse from '#lib/components/entries/WorldPulse.svelte';
-	import { relativeTime } from '#lib/components/entries/relative-time.ts';
 	import { worldPulse } from '#lib/components/entries/world-pulse.ts';
+	import SessionCard from '#lib/components/overview/SessionCard.svelte';
+	import WaitingCard from '#lib/components/overview/WaitingCard.svelte';
+	import WorldPicture from '#lib/components/overview/WorldPicture.svelte';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -38,6 +43,7 @@
 	const newHref = $derived(resolve(`w/${slug}/entries/new`));
 	const importHref = $derived(resolve(IMPORT_ITEM.href(slug)));
 	const empty = $derived(data.navCounts.entries === 0);
+	const waiting = $derived(data.waiting.total > 0);
 
 	// The quiet state's date comes from the feed's newest item, which this page has already
 	// loaded, so saying when a stalled world was last touched costs no second read.
@@ -66,65 +72,73 @@
 
 <!-- eslint-disable svelte/no-navigation-without-resolve -- every href below is a resolve()
      result, some held in a variable the rule cannot see through. -->
-<Page
-	width="wide"
-	title={data.current.name}
-	eyebrow={data.current.baseUniverseName ? t.derivedEyebrow : t.homebrewEyebrow}
-	description={data.current.baseUniverseName
-		? `${t.derivedNoticeBefore}${data.current.baseUniverseName}${t.derivedNoticeAfter}`
-		: undefined}
->
-	{#snippet actions()}
-		{#if !empty}
-			<Button variant="secondary" href={importHref}>{homeT.bringIn}</Button>
-			<Button class="max-md:hidden" href={newHref}>{homeT.write}</Button>
-		{/if}
-	{/snippet}
-
-	{#if data.waiting.total > 0}
-		<section
-			class="mb-8 flex flex-wrap items-center justify-between gap-4 rounded-lg bg-frame p-5"
-			data-home="waiting"
-		>
-			<div class="grid min-w-0 gap-2">
-				<h2 class="font-display text-head text-ink">
-					{homeT.waitingCount(data.waiting.total)}
-				</h2>
-				{#if data.loremaster.aiEnabled}
-					<LoremasterFace face="waiting" size={44} sentence={waitingParts} />
-				{:else}
-					<p class="text-meta text-ink-2">{waitingParts}</p>
-				{/if}
-			</div>
-			<Button href={resolve(`w/${slug}/proposals`)}>{homeT.decide}</Button>
-		</section>
-	{:else if !empty}
-		<p class="mb-6 text-ink-2" data-home="nothing-waiting">{homeT.nothingWaiting}</p>
-	{/if}
-
+<Page width="wide" bare title={data.current.name}>
 	{#if empty}
-		<EmptyState kind="cold" message={homeT.emptyHeading}>
-			{#snippet action()}
-				<div class="flex flex-wrap gap-2">
-					<Button href={resolve(`onboarding?universe=${slug}`)}>{homeT.startWorld}</Button>
-					<Button variant="secondary" href={newHref}>{homeT.writeFirst}</Button>
-				</div>
-			{/snippet}
-		</EmptyState>
-	{:else}
-		<div class="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_21rem]">
-			<section class="min-w-0" data-home="changed">
-				<div class="flex flex-wrap items-center justify-between gap-2">
-					<h2 class="font-display text-head text-ink">{homeT.changedHeading}</h2>
-					<Button variant="ghost" size="sm" href={resolve(`w/${slug}/entries`)}>
-						{homeT.allEntries}
+		<div class={['grid gap-3.5', waiting && 'xl:grid-cols-[minmax(0,1.6fr)_minmax(19rem,1fr)]']}>
+			<Card
+				as="section"
+				class="grid min-h-[60dvh] content-center justify-items-start gap-6 p-7 md:p-14"
+			>
+				{@render name()}
+				<p class="font-serif text-head text-muted">{homeT.emptyHeading}</p>
+				<div class="flex flex-wrap gap-3">
+					<Button class="min-h-13 px-7" href={resolve(`onboarding?universe=${slug}`)}>
+						{homeT.startWorld}
+					</Button>
+					<Button class="min-h-13 px-7" variant="secondary" href={newHref}>
+						{homeT.writeFirst}
 					</Button>
 				</div>
+			</Card>
+			{#if waiting}
+				{@render decide()}
+			{/if}
+		</div>
+	{:else}
+		<div class="grid gap-3.5 xl:grid-cols-[minmax(0,1.6fr)_minmax(19rem,1fr)]">
+			<Card
+				as="section"
+				class={[
+					'flex min-h-88 flex-col p-6 md:p-7 xl:min-h-[min(34rem,62dvh)]',
+					!waiting && 'xl:col-span-2'
+				]
+					.filter(Boolean)
+					.join(' ')}
+				data-home="map"
+			>
+				<div class="flex flex-wrap items-start justify-between gap-3">
+					{@render name()}
+					<div class="flex gap-2">
+						<Button variant="secondary" href={resolve(`w/${slug}/map`)}>
+							<WaypointsIcon aria-hidden="true" />{homeT.openMap}
+						</Button>
+						<Button class="max-md:hidden" href={newHref}>{homeT.write}</Button>
+					</div>
+				</div>
+				{#if !waiting}
+					<p class="mt-2 text-body text-muted" data-home="nothing-waiting">
+						{homeT.nothingWaiting}
+					</p>
+				{/if}
+				<WorldPicture
+					{slug}
+					entries={data.picture.entries}
+					links={data.picture.links}
+					label={t.entries.total(data.navCounts.entries)}
+				/>
+			</Card>
+
+			{#if waiting}
+				{@render decide()}
+			{/if}
+
+			<Card as="section" class="p-6 md:p-7" data-home="changed">
+				<h2 class="font-display text-head">{homeT.changedHeading}</h2>
 				<WorldPulse {pulse} locale={data.locale} t={homeT} />
-				<div class="mt-3">
-					{#if data.activity.length === 0}
-						<p class="py-4 text-muted">{homeT.activityEmpty}</p>
-					{:else}
+				{#if data.activity.length === 0}
+					<p class="py-4 text-muted">{homeT.activityEmpty}</p>
+				{:else}
+					<div class="mt-3">
 						<ActivityFeed
 							universeSlug={slug}
 							items={data.activity}
@@ -132,81 +146,65 @@
 							relativeTimeT={t.relativeTime}
 							relationTypeLabel={all.relationTypeLabel}
 						/>
-					{/if}
-				</div>
-			</section>
+					</div>
+				{/if}
+			</Card>
 
-			<div class="grid min-w-0 gap-8">
+			<div class="flex min-w-0 flex-col gap-3.5">
 				{#if data.session}
-					<section
-						class="grid gap-3 rounded-lg border-[1.5px] border-line-2 bg-panel p-4"
-						data-home="session"
-					>
-						<div class="flex items-center gap-3">
-							<KindSymbol kind="session" />
-							<div class="min-w-0">
-								<h2 class="text-title font-semibold text-ink">
-									{data.session.state === 'running' ? homeT.tableHeading : homeT.nextSessionHeading}
-								</h2>
-								<!-- A session still named by its number says it once. -->
-								{#if data.session.session?.ordinal && data.session.session.name !== homeT.sessionNumber(data.session.session.ordinal)}
-									<p class="text-meta text-muted">
-										{homeT.sessionNumber(data.session.session.ordinal)}
-									</p>
-								{/if}
-							</div>
-						</div>
-						<p class="font-serif break-words text-ink">
-							{data.session.session?.name ?? homeT.tableRunning}
-						</p>
-						{#if data.session.state === 'running' && data.session.placeName}
-							<p class="text-meta text-muted">{homeT.tablePlace(data.session.placeName)}</p>
-						{/if}
-						<div class="flex flex-wrap gap-2">
-							{#if data.session.session}
-								<Button
-									size="sm"
-									variant="secondary"
-									href={resolve(`w/${slug}/e/${data.session.session.slug}`)}
-								>
-									{homeT.openSession}
-								</Button>
-							{/if}
-							<Button size="sm" variant="ghost" href={resolve(`w/${slug}/table`)}>
-								{data.session.state === 'running' ? homeT.backToTable : homeT.openTable}
-							</Button>
-						</div>
-					</section>
+					<SessionCard {slug} session={data.session} locale={data.locale} />
 				{/if}
 
-				<section data-home="recent">
-					<h2 class="mb-2 font-display text-head text-ink">{homeT.recentHeading}</h2>
-					<ul class="flex flex-col divide-y divide-line border-y border-line">
+				<Card as="section" class="flex-1 p-6" data-home="recent">
+					<h2 class="font-display text-head">{homeT.recentHeading}</h2>
+					<ul class="mt-4 flex flex-wrap gap-2">
 						{#each data.recent as entry (entry.id)}
-							<li>
+							<li class="max-w-full">
 								<a
 									href={resolve(`w/${slug}/e/${entry.slug}`)}
-									class="flex items-center gap-3 py-2 hover:bg-panel-2"
+									class="flex min-h-12 items-center gap-2.5 rounded-lg bg-panel-2 py-1.5 pr-4 pl-2 font-semibold transition-all hover:bg-frame-2 active:scale-[0.96]"
 								>
-									<KindSymbol kind={kinds().root(entry.type)} />
-									<span class="min-w-0">
-										<span class="block truncate font-serif font-semibold text-ink">
-											{entry.name}
-										</span>
-										<span class="block truncate text-meta text-muted">
-											{t.entries.preview.meta(
-												kinds().label(entry.type, t.filters.typeLabel),
-												relativeTime(entry.updatedAt, t.relativeTime)
-											)}
-										</span>
-									</span>
+									<KindSymbol
+										kind={kinds().root(entry.type)}
+										label={kinds().label(entry.type, t.filters.typeLabel)}
+									/>
+									<span class="truncate font-serif">{entry.name}</span>
 								</a>
 							</li>
 						{/each}
 					</ul>
-				</section>
+					<div class="mt-4 flex flex-wrap gap-2">
+						<Button variant="secondary" size="sm" href={resolve(`w/${slug}/entries`)}>
+							{homeT.allEntries}
+						</Button>
+						<Button variant="ghost" size="sm" href={importHref}>{homeT.bringIn}</Button>
+					</div>
+				</Card>
 			</div>
 		</div>
 	{/if}
 </Page>
 <!-- eslint-enable svelte/no-navigation-without-resolve -->
+
+{#snippet name()}
+	<div class="min-w-0">
+		<h1 class="font-display text-display text-balance break-words">{data.current.name}</h1>
+		{#if data.current.baseUniverseName}
+			<p class="mt-2 max-w-measure text-meta text-muted">
+				{t.derivedNoticeBefore}{data.current.baseUniverseName}{t.derivedNoticeAfter}
+			</p>
+		{/if}
+	</div>
+{/snippet}
+
+{#snippet decide()}
+	<WaitingCard
+		{slug}
+		total={data.waiting.total}
+		first={data.waiting.first}
+		sources={waitingParts}
+		aiEnabled={data.loremaster.aiEnabled}
+		locale={data.locale}
+		class="max-xl:order-first"
+	/>
+{/snippet}

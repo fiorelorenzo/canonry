@@ -68,7 +68,7 @@
 			<section class="mt-10">
 				<h2 class="font-display text-head text-ink">{t.indexing.now.heading}</h2>
 				<div class="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-					<div class="rounded-lg border border-line bg-panel p-4">
+					<div class="rounded-surface bg-panel p-5">
 						<div
 							class="font-sans text-head tabular-nums {data.now.universesGivenUp > 0
 								? 'text-danger'
@@ -78,17 +78,17 @@
 						</div>
 						<div class="mt-1 text-meta text-muted">{t.indexing.now.universesGivenUp}</div>
 					</div>
-					<div class="rounded-lg border border-line bg-panel p-4">
+					<div class="rounded-surface bg-panel p-5">
 						<div class="font-sans text-head text-ink tabular-nums">
 							{data.now.entriesMissingNow}
 						</div>
 						<div class="mt-1 text-meta text-muted">{t.indexing.now.entriesMissing}</div>
 					</div>
-					<div class="rounded-lg border border-line bg-panel p-4">
+					<div class="rounded-surface bg-panel p-5">
 						<div class="font-sans text-head text-ink tabular-nums">{data.now.inFlight}</div>
 						<div class="mt-1 text-meta text-muted">{t.indexing.now.inFlight}</div>
 					</div>
-					<div class="rounded-lg border border-line bg-panel p-4">
+					<div class="rounded-surface bg-panel p-5">
 						<div class="font-sans text-head text-ink tabular-nums">
 							{data.now.universesEverBackfilled}
 						</div>

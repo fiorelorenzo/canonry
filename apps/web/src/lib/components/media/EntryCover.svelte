@@ -69,10 +69,6 @@
 	);
 </script>
 
-<div
-	class="overflow-hidden rounded-md border border-line bg-panel-2"
-	class:mb-6={variant === 'band'}
-	{style}
->
+<div class="overflow-hidden rounded-lg bg-panel-2" class:mb-6={variant === 'band'} {style}>
 	<img {src} {alt} class="h-full w-full object-cover" style="object-position: {position}" />
 </div>

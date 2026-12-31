@@ -33,7 +33,7 @@
 	 * stays on the account's own language (it is not a public surface), so it is a
 	 * separate switch from `isPublicReader`.
 	 */
-	import type { Snippet } from 'svelte';
+	import { onMount, type Snippet } from 'svelte';
 	import { beforeNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import LeaveTableGuard from '#lib/components/table/LeaveTableGuard.svelte';
@@ -55,6 +55,7 @@
 	import CommandPalette from '../palette/CommandPalette.svelte';
 	import LoremasterPane from '../copilot/LoremasterPane.svelte';
 	import PhoneNav from './PhoneNav.svelte';
+	import { transitionPages } from './page-transition.ts';
 	import RouteLoader from './RouteLoader.svelte';
 	import Sidebar from './Sidebar.svelte';
 	import { isRailOpen, railCookie, type RailChoice } from './rail.ts';
@@ -62,6 +63,8 @@
 	import type { ShellQuota, UniverseSetupItem, UniverseSummary } from './types';
 
 	let { children }: { children: Snippet } = $props();
+
+	transitionPages();
 
 	/** The fields every route's merged `page.data` actually carries, typed locally -
 	 * `App.PageData` stays the SvelteKit default (`Record<string, any>`) because most
@@ -148,17 +151,32 @@
 
 	// The Ask pages are the conversation already, and the table has its own dock (O3).
 	const hasPane = $derived(!isTableMode && !page.route.id?.startsWith('/w/[universe]/ask'));
+	// A page to write on keeps a phone's height for the writing: the Loremaster's bar leaves it.
+	const isWriting = $derived(/\/(new|edit)$/.test(page.route.id ?? ''));
 
 	/** LOR-2234: the map is the page. It runs to every edge of `main`, under the Loremaster's
 	 * launcher, and keeps its own controls clear of it. */
 	const bleeds = $derived(page.route.id === '/w/[universe]/map');
 
 	/** Issue #438, decision T11: `main` reserves the band of what is fixed at the bottom, the
-	 * phone's bar and the Loremaster's launcher. The open pane stands beside the page and
-	 * reserves nothing. */
+	 * phone's bar and the Loremaster's, each measured from the foot of the window: on a phone
+	 * his stands above the other, so the higher of the two is the band. The open pane stands
+	 * beside the page and reserves nothing, and the map runs under his bar. */
 	const dockReserve = $derived(
-		shellLayoutState.phoneNavHeight + (bleeds ? 0 : shellLayoutState.dockHeight)
+		Math.max(shellLayoutState.phoneNavHeight, bleeds ? 0 : shellLayoutState.dockHeight)
 	);
+	// Before anything is measured (the server's page, or no JavaScript) the stylesheet holds
+	// the room the bars take, so the page neither sits under them nor moves when they are
+	// measured.
+	let measured = $state(false);
+	onMount(() => {
+		measured = true;
+	});
+	const assumedReserve = $derived.by(() => {
+		if (!data.current) return 'mb-0';
+		if (!hasPane || bleeds) return 'mb-16 md:mb-0';
+		return isWriting ? 'mb-16 md:mb-23' : 'mb-37 md:mb-23';
+	});
 </script>
 
 <svelte:window onkeydown={onWindowKeydown} />
@@ -181,7 +199,7 @@
 			user={data.user}
 			quota={data.shellQuota}
 		/>
-		<div class="flex min-w-0 flex-1 flex-col">
+		<div class="relative flex min-w-0 flex-1 flex-col">
 			<PhoneNav
 				mode={data.current ? 'universe' : 'account'}
 				universeSlug={data.universeSlug ?? null}
@@ -261,27 +279,40 @@
 				id="main"
 				tabindex="0"
 				class={[
-					'relative mb-[var(--dock-reserve,0px)] min-w-0 flex-1 overflow-y-auto',
+					'relative min-w-0 flex-1 overflow-y-auto',
+					assumedReserve,
 					!bleeds && 'px-4 pb-4 md:px-8 md:pb-8'
 				]}
-				style:--dock-reserve="{dockReserve}px"
+				style:margin-bottom={measured ? `${dockReserve}px` : undefined}
 			>
 				<RouteLoader label={messages(data.locale).shell.routeLoading} />
 				{@render children()}
 			</main>
+			{#if dockReserve > 0 && !bleeds}
+				<!-- What scrolls under the bars goes into the ground rather than stopping at a cut. -->
+				<div
+					class="pointer-events-none absolute inset-x-0 z-10 h-4 bg-linear-to-t from-paper to-transparent"
+					style:bottom="{dockReserve}px"
+					aria-hidden="true"
+				></div>
+			{/if}
 		</div>
 		<!-- LOR-1604: the Loremaster beside every page of a world, a column of this row. -->
 		{#if data.current && data.universeSlug && hasPane}
-			<div class="contents" style:--rail-width={railOpen ? '14.75rem' : '4rem'}>
-				<LoremasterPane
-					universeSlug={data.universeSlug}
-					universeName={data.current.name}
-					universes={data.universes}
-					locale={data.locale}
-					aiEnabled={data.loremaster?.aiEnabled ?? true}
-					askCredits={data.askCredits ?? 0}
-					periodEnd={data.shellQuota?.periodEnd ?? null}
-				/>
+			<div class="contents" style:--rail-width={railOpen ? '14.5rem' : '4.75rem'}>
+				<!-- What was typed for one world is not left in another's bar. -->
+				{#key data.universeSlug}
+					<LoremasterPane
+						universeSlug={data.universeSlug}
+						universeName={data.current.name}
+						universes={data.universes}
+						locale={data.locale}
+						aiEnabled={data.loremaster?.aiEnabled ?? true}
+						askCredits={data.askCredits ?? 0}
+						periodEnd={data.shellQuota?.periodEnd ?? null}
+						barOnPhone={!isWriting}
+					/>
+				{/key}
 			</div>
 		{/if}
 	</div>

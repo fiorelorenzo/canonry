@@ -47,7 +47,7 @@
 	</Notice>
 {/if}
 
-<dl class="divide-y divide-line border-y border-line">
+<dl class="divide-y divide-line rounded-surface bg-panel px-5">
 	<div class={row}>
 		<dt class={label}>{t.worldLabel}</dt>
 		<dd class="grid gap-2">

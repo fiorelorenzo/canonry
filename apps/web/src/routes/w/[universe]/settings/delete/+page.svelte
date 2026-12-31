@@ -43,7 +43,7 @@
 {:else if data.derived.length > 0}
 	<p class="mt-4 text-body text-ink">{t.derived(data.derived.join(', '))}</p>
 {:else}
-	<div class="mt-4 rounded-lg border-2 border-danger p-4">
+	<div class="mt-4 rounded-surface bg-panel p-6">
 		<p class="text-body font-semibold text-ink">{t.goes(world.name)}</p>
 		<ul class="mt-2 list-disc pl-5 text-body text-ink-2">
 			{#each goes as item (item)}

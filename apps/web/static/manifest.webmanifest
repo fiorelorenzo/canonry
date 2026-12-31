@@ -4,8 +4,8 @@
 	"description": "A wiki for your game world where an AI copilot works in every flow, and never writes anything you did not accept.",
 	"start_url": "/",
 	"display": "standalone",
-	"background_color": "#fffdf8",
-	"theme_color": "#fffdf8",
+	"background_color": "#f0e9dd",
+	"theme_color": "#f0e9dd",
 	"icons": [
 		{ "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
 		{ "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },

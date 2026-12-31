@@ -91,7 +91,7 @@
 {:else}
 	<div class="grid grid-cols-4 gap-1">
 		{#each preview as asset (asset.id)}
-			<div class="aspect-square overflow-hidden rounded-md border border-line">
+			<div class="aspect-square overflow-hidden rounded-lg">
 				<img src={imageUrl(asset.id)} alt={entityName} class="h-full w-full object-cover" />
 			</div>
 		{/each}

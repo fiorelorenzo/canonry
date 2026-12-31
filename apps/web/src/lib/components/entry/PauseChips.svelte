@@ -256,7 +256,7 @@
 		<div class="space-y-3">
 			<h2 class="text-meta font-semibold text-ink-2">{t.entry.pause.heading}</h2>
 			{#each ended as line (line.name)}
-				<div class="space-y-1.5 rounded-lg border border-line bg-panel p-3" data-ended={line.name}>
+				<div class="space-y-1.5 rounded-lg bg-panel p-3" data-ended={line.name}>
 					<p class="text-body text-ink">
 						{t.entry.pause.ended(line.name, line.value, line.since)}
 					</p>
@@ -283,7 +283,7 @@
 					<label class="flex items-center gap-2 text-meta text-muted">
 						{t.entry.pause.kind}
 						<select
-							class="h-9 min-w-0 flex-1 rounded-md border-[1.5px] border-line-2 bg-panel px-2 text-body text-ink"
+							class="h-9 min-w-0 flex-1 rounded-md border-[1.5px] border-edge bg-field px-2 text-body text-ink"
 							bind:value={chip.kind}
 							onchange={(event) =>
 								picked.set(chip.name.toLowerCase(), event.currentTarget.value as EntityKindKey)}

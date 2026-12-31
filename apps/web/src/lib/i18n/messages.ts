@@ -222,7 +222,6 @@ export interface Messages {
 			closeNavLabel: string;
 			paletteTriggerLabel: string;
 			/** Names the Loremaster button, before the sentence beside its face. */
-			askLabel: string;
 			tabsAriaLabel: string;
 			/** The bottom bar's first place, shorter than the rail's "Da decidere". */
 			decide: string;
@@ -1193,7 +1192,6 @@ export interface Messages {
 		 */
 		cover: {
 			placeholderAction: string;
-			placeholderHint: string;
 			/** Issue #473: what the placeholder says when the world has no image style
 			 * (`hasImageStyle` is false, decisions S3/T3), which means every generate
 			 * control in the dialog this opens will refuse - said as what is available
@@ -1202,7 +1200,6 @@ export interface Messages {
 			 * is a real, separate anchor to the settings section that unlocks generate,
 			 * `media.noStyle.link`'s same destination, since a link cannot nest inside
 			 * the box's own `<button>`. */
-			placeholderHintNoStyle: string;
 			placeholderNoStyleLink: string;
 		};
 		complete: {
@@ -2374,6 +2371,8 @@ export interface Messages {
 			whereArePlayers: string;
 			placePlaceholder: string;
 			placeCandidatesLabel: string;
+			noPlaces: string;
+			writePlace: string;
 			noPlaceMatch: (query: string) => string;
 			sessionLabel: string;
 			noSessionOption: string;
@@ -2548,7 +2547,6 @@ export interface Messages {
 
 		home: {
 			noContextDeclared: string;
-			beginTableMode: string;
 			draftingNpc: string;
 			/** One complete sentence per action that can fail (#576). */
 			actionFailed: {
@@ -2853,8 +2851,6 @@ export interface Messages {
 		 * the home's own sections, so there is nothing left to collapse and no collapse
 		 * state to name. */
 		index: {
-			homebrewEyebrow: string;
-			derivedEyebrow: string;
 			derivedNoticeBefore: string;
 			derivedNoticeAfter: string;
 			newEntryAction: string;
@@ -2884,6 +2880,9 @@ export interface Messages {
 				pulseAxisEnd: string;
 				/** How many proposals wait, the same number the rail shows. */
 				waitingCount: (pending: number) => string;
+				/** Under the big figure of the overview. */
+				waitingLabel: string;
+				openMap: string;
 				/** The parts of that number, by where the proposals came from. */
 				waitingFromEntry: (pending: number, entryName: string) => string;
 				waitingFromImport: (pending: number) => string;

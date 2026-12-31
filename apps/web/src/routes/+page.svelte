@@ -55,12 +55,12 @@
 			<Button href={resolve('onboarding')}>{t.universe.list.newUniverse}</Button>
 		{/snippet}
 
-		<ul class="border-t border-line">
+		<ul class="grid gap-3">
 			{#each data.universes as universe (universe.id)}
-				<li class="border-b border-line">
+				<li>
 					<a
 						href={resolve(`w/${universe.slug}`)}
-						class="flex items-center gap-4 px-2 py-4 hover:bg-panel-2"
+						class="flex items-center gap-4 rounded-surface bg-panel px-5 py-4 transition-all hover:bg-panel-2 active:scale-[0.99]"
 					>
 						<WorldRow {universe} locale={data.locale} />
 						<ChevronRightIcon class="size-4.5 shrink-0 text-ink-2" aria-hidden="true" />

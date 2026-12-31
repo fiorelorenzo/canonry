@@ -41,6 +41,9 @@ const ALLOWED: Record<string, string> = {
 		'the badges of what a model wrote: a brief, a proposal',
 	'web/src/lib/components/ui/badge/badge.svelte': 'defines the `lore` variant',
 	'web/src/lib/components/ui/button/button.svelte': 'defines the `lore` variant',
+	'web/src/lib/components/copilot/LoremasterPane.svelte': "the send of the Loremaster's own bar",
+	'web/src/lib/components/overview/WaitingCard.svelte': 'what waits on the GM, on the overview',
+	'web/src/lib/components/ui/card/card.svelte': 'defines the `lore` surface',
 	'web/src/lib/components/ui/chip/chip.svelte': 'the chip of a proposed name',
 	'web/src/lib/components/ui/kind-symbol/kind-symbol.svelte': 'the symbol of a proposed entry',
 	'web/src/lib/components/ui/proposal-frame/proposal-frame.svelte': 'the frame of a proposal',
@@ -50,7 +53,7 @@ const ALLOWED: Record<string, string> = {
 };
 
 const UTILITY =
-	/(?<![\w-])(?:bg|text|border(?:-[trblxy])?|ring|outline|fill|stroke|decoration|accent|caret|from|via|to|divide)-(?:on-lore|lore(?:-strong|-bg|-line)?)(?![\w-])/;
+	/(?<![\w-])(?:bg|text|border(?:-[trblxy])?|ring|outline|fill|stroke|decoration|accent|caret|from|via|to|divide)-(?:on-lore(?:-fill)?|lore(?:-strong|-bg|-line|-fill)?)(?![\w-])/;
 const OTHER =
 	/var\(--color-(?:on-)?lore|facePaint\(|--sage-|(?<![\w-])line-proposed(?![\w-])|variant="lore"/;
 

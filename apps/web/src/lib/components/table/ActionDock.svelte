@@ -110,7 +110,7 @@
 </script>
 
 <div
-	class="sticky -bottom-4 z-10 -mx-4 -mb-4 flex flex-col gap-2 border-t-[1.5px] border-ink bg-paper px-3 py-2 max-md:order-last md:static md:mx-0 md:mb-0 md:border-0 md:p-0"
+	class="sticky -bottom-4 z-10 -mx-4 -mb-4 flex flex-col gap-2 rounded-t-surface bg-panel px-3 py-3 max-md:order-last md:static md:mx-0 md:mb-0 md:rounded-none md:bg-transparent md:p-0 md:[--color-control:var(--color-panel)]"
 >
 	<div class="flex flex-col gap-2 empty:hidden md:order-last">
 		{@render feedback()}
@@ -154,7 +154,7 @@
 				<form
 					onsubmit={submitLocation}
 					use:focusFirst
-					class="flex flex-col gap-2 rounded-lg border-[1.5px] border-line-2 bg-panel p-3"
+					class="flex flex-col gap-2 rounded-surface bg-panel p-4"
 				>
 					<label for="table-location-label" class="text-body font-semibold text-ink">
 						{t.dock.nameChildLocation(placeName)}

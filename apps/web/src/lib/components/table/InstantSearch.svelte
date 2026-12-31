@@ -170,11 +170,9 @@
 			</div>
 
 			{#if hits.length + rules.length > 0}
-				<ul class="flex flex-col divide-y divide-line rounded-lg border-[1.5px] border-line-2">
+				<ul class="flex flex-col divide-y divide-line rounded-surface bg-panel px-1">
 					{#each hits as hit ('id' in hit ? hit.id : hit.url)}
-						<li
-							class="flex items-start gap-3 bg-panel px-3 py-2 first:rounded-t-lg last:rounded-b-lg"
-						>
+						<li class="flex items-start gap-3 px-3 py-2">
 							{#if 'id' in hit}
 								<KindSymbol kind={kinds().root(hit.type)} size="sm" class="mt-2.5" />
 								<div class="min-w-0 flex-1">

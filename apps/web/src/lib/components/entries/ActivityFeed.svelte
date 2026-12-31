@@ -54,9 +54,11 @@
 
 <!-- eslint-disable svelte/no-navigation-without-resolve -- `href()` above returns a
      resolve() result per activity kind, which the rule cannot see through. -->
-<ul class="flex flex-col divide-y divide-line">
+<ul class="-mx-2 flex flex-col">
 	{#each items as item (item.kind + item.id)}
-		<li class="flex flex-wrap items-baseline gap-x-3 py-2 text-body sm:flex-nowrap">
+		<li
+			class="flex flex-wrap items-baseline gap-x-3 rounded-md px-2 py-2 text-body hover:bg-panel-2 sm:flex-nowrap"
+		>
 			<a
 				href={href(item)}
 				class="min-w-0 basis-full font-serif break-words text-ink-2 hover:underline hover:underline-offset-4 sm:flex-1 sm:basis-0 sm:truncate"

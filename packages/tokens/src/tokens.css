@@ -27,12 +27,17 @@
  *          the glyph inside. Person circle, place hexagon, faction shield, event burst, item
  *          diamond, session square (ink). Amber is the Loremaster's and no kind takes it.
  * RD6, five durations, and reduced motion lets nothing travel.
+ * LV1, solid surfaces on a warm ground: paper is the ground, panel a surface on it, panel-2
+ *          a sunk part of a surface, told apart by fill and never by a line or a shadow.
+ *          Corners are large, titles very large. --color-control is the fill of a control
+ *          on whatever it stands on, and --color-edge the one edge that stays: a field's
+ *          (WCAG 1.4.11).
  * G1 = B, dark is a whole-app preference, so both palettes are first class.
  * I9 = C (#147), shadcn-svelte is the control layer: its vocabulary is aliased onto the
  *          tokens below once. No raw hex lives outside the `--light-*` and `--dark-*`
  *          literals.
- * No elevation: there are no shadows. A floating surface takes a 1.5px ink border
- *          (`float-edge`), and what sits behind a modal one takes `--color-scrim`, which
+ * No elevation: there are no shadows. A floating surface takes a rim of the ground around
+ *          it (`float-edge`), and what sits behind a modal one takes `--color-scrim`, which
  *          is darker than the ground in both palettes (ink is light in dark, so an ink
  *          scrim would brighten the page it is meant to push back).
  *
@@ -210,28 +215,38 @@
 	/* The type scale (RD2), named by role. A size outside it is a violated rule, and
 	 * apps/web's `routes/type-scale.test.ts` is the enforcement.
 	 *
+	 * - figure (104/90): a count that is the whole point of a surface.
+	 * - display (40-66): a world's or an entry's name where it is the page (LV1).
 	 * - hero (60/62): the landing's title.
-	 * - page-title (34/40): the one h1 of a page.
-	 * - head (22/28): a section heading.
+	 * - page-title (32-52): the one h1 of a page.
+	 * - head (24/30): a section heading.
 	 * - title (17/24): an entry name on a row or a card, a card heading.
 	 * - prose (17/29): the text of an entry.
 	 * - body (15/23): controls and running text of the interface.
 	 * - meta (13/19): detail, labels, chips, counts, hints.
 	 *
-	 * The three display roles carry their weight and tracking, so a heading needs only
-	 * the size and the face. */
+	 * The display roles carry their weight and tracking, so a heading needs only the size
+	 * and the face. */
+	--text-figure: 6.5rem;
+	--text-figure--line-height: 0.9;
+	--text-figure--letter-spacing: -0.05em;
+	--text-figure--font-weight: 650;
+	--text-display: clamp(2.5rem, 1rem + 3.9vw, 4.125rem);
+	--text-display--line-height: 1.02;
+	--text-display--letter-spacing: -0.03em;
+	--text-display--font-weight: 640;
 	--text-hero: 3.75rem;
 	--text-hero--line-height: 3.875rem;
 	--text-hero--letter-spacing: -0.012em;
 	--text-hero--font-weight: 600;
-	--text-page-title: 2.125rem;
-	--text-page-title--line-height: 2.5rem;
-	--text-page-title--letter-spacing: -0.012em;
-	--text-page-title--font-weight: 600;
-	--text-head: 1.375rem;
-	--text-head--line-height: 1.75rem;
-	--text-head--letter-spacing: -0.012em;
-	--text-head--font-weight: 600;
+	--text-page-title: clamp(2rem, 1.25rem + 2.2vw, 3.25rem);
+	--text-page-title--line-height: 1.08;
+	--text-page-title--letter-spacing: -0.025em;
+	--text-page-title--font-weight: 640;
+	--text-head: 1.5rem;
+	--text-head--line-height: 1.875rem;
+	--text-head--letter-spacing: -0.02em;
+	--text-head--font-weight: 640;
 	--text-title: 1.0625rem;
 	--text-title--line-height: 1.5rem;
 	--text-prose: 1.0625rem;
@@ -241,21 +256,26 @@
 	--text-meta: 0.8125rem;
 	--text-meta--line-height: 1.1875rem;
 
-	/* Radii: 7px on a control, 10px on a panel or a floating surface, pills are
-	 * rounded-full. */
-	--radius: 0.4375rem;
-	--radius-sm: 0.3125rem;
+	/* Radii (LV1): 14px on a control, 20px on a floating surface or a block inside a
+	 * surface, 30px on a surface of the page (rounded-surface), 6px on a box too small to
+	 * take more (a checkbox, a keycap). Pills are rounded-full. */
+	--radius: 0.875rem;
+	--radius-xs: 0.375rem;
+	--radius-sm: 0.625rem;
 	--radius-md: var(--radius);
-	--radius-lg: 0.625rem;
-	--radius-xl: 0.625rem;
+	--radius-lg: 1.25rem;
+	--radius-xl: 1.25rem;
+	--radius-surface: 1.875rem;
 
 	/* The manuscript, light. Named by role rather than by hue: a token called
 	 * --color-paper survives a repaint, a token called --color-cream does not.
 	 *
-	 * paper is the ground, frame and frame-2 the surround (rail, bars, a pressed item of
-	 * it), panel a surface on the ground, panel-2 a sunk one, field a form control's
-	 * fill. selected and selected-strong are "you are here". The lore set belongs to the
-	 * Loremaster and to nothing else; primary is the ink of an action; focus is the ring.
+	 * paper is the ground, panel a surface on it, panel-2 a sunk part of a surface, frame
+	 * a quiet fill on the ground and frame-2 a fill under the pointer, field a form
+	 * control's fill and edge its edge, control the fill of a button or a chip on whatever
+	 * it stands on. selected and selected-strong are "you are here". The lore set belongs
+	 * to the Loremaster and to nothing else (lore-fill is its solid amber, a surface);
+	 * primary is the ink of an action; focus is the ring.
 	 * Status comes in pairs, ink and fill, and is never told by colour alone.
 	 *
 	 * Text on a tinted fill (selected, lore-bg, the four status fills, frame-2) is ink or
@@ -268,6 +288,8 @@
 	--color-panel: var(--light-panel);
 	--color-panel-2: var(--light-panel-2);
 	--color-field: var(--color-panel);
+	--color-control: var(--color-panel);
+	--color-edge: var(--light-edge);
 	--color-selected: var(--light-selected);
 	--color-selected-strong: var(--light-selected-strong);
 	--color-ink: var(--light-ink);
@@ -279,6 +301,8 @@
 	--color-lore-bg: var(--light-lore-bg);
 	--color-lore-line: var(--light-lore-line);
 	--color-on-lore: var(--light-on-lore);
+	--color-lore-fill: var(--light-lore-fill);
+	--color-on-lore-fill: var(--light-on-lore-fill);
 	--color-primary: var(--light-primary);
 	--color-primary-hover: var(--light-primary-hover);
 	--color-primary-foreground: var(--light-primary-foreground);
@@ -370,26 +394,29 @@
 		/* The light literals, here rather than inline in @theme so that @theme and
 		 * [data-theme='light'] below can both read them without restating a hex - the
 		 * same reason the dark values sit here (#137). */
-		--light-paper: #fffdf8;
-		--light-frame: #f5eddf;
-		--light-frame-2: #e9dcc6;
-		--light-panel: #fffdf8;
-		--light-panel-2: #fbf5ea;
-		--light-selected: #f3e6cd;
+		--light-paper: #f0e9dd;
+		--light-frame: #f6f0e6;
+		--light-frame-2: #e2d6c3;
+		--light-panel: #ffffff;
+		--light-panel-2: #f6f0e6;
+		--light-selected: #efdfbd;
 		--light-selected-strong: #d9bd93;
-		--light-ink: #2a1f16;
-		--light-ink-2: #54463a;
-		--light-muted: #6f5f50;
-		--light-line: #e8dcc9;
+		--light-ink: #211812;
+		--light-ink-2: #4a3d31;
+		--light-muted: #675a4d;
+		--light-line: #e6dccb;
 		--light-line-2: #b09a7c;
 		--light-lore: #8a5200;
 		--light-lore-bg: #fdeabf;
 		--light-lore-line: #d2952e;
 		--light-on-lore: #ffffff;
-		--light-primary: #2a1f16;
-		--light-primary-hover: #4a392b;
+		--light-lore-fill: #ffb22e;
+		--light-on-lore-fill: #211812;
+		--light-edge: #8c7760;
+		--light-primary: #211812;
+		--light-primary-hover: #3d2e22;
 		--light-primary-foreground: #fffdf8;
-		--light-focus: #2f5a73;
+		--light-focus: #211812;
 		--light-ok: #2d6636;
 		--light-ok-bg: #e4f0dc;
 		--light-warn: #963c05;
@@ -406,26 +433,29 @@
 		--light-kind-item: #0c8ea3;
 		--light-on-kind: #ffffff;
 
-		--dark-paper: #1d1712;
-		--dark-frame: #15100c;
-		--dark-frame-2: #33281f;
-		--dark-panel: #251d17;
-		--dark-panel-2: #18120e;
+		--dark-paper: #14100d;
+		--dark-frame: #1b1612;
+		--dark-frame-2: #3d3228;
+		--dark-panel: #231c17;
+		--dark-panel-2: #30271f;
 		--dark-selected: #4a3520;
 		--dark-selected-strong: #855c2c;
-		--dark-ink: #f6ecdc;
-		--dark-ink-2: #d3c3ae;
-		--dark-muted: #b8a68f;
-		--dark-line: #382c22;
+		--dark-ink: #faf2e6;
+		--dark-ink-2: #ddcfbb;
+		--dark-muted: #bbac99;
+		--dark-line: #3b3027;
 		--dark-line-2: #6f5b47;
 		--dark-lore: #ffc85c;
 		--dark-lore-bg: #3f2d0b;
 		--dark-lore-line: #a87a2a;
 		--dark-on-lore: #2a1f16;
-		--dark-primary: #f6ecdc;
+		--dark-lore-fill: #ffb22e;
+		--dark-on-lore-fill: #211812;
+		--dark-edge: #8f7a64;
+		--dark-primary: #faf2e6;
 		--dark-primary-hover: #ffffff;
-		--dark-primary-foreground: #2a1f16;
-		--dark-focus: #9cc8de;
+		--dark-primary-foreground: #14100d;
+		--dark-focus: #faf2e6;
 		--dark-ok: #9bd08f;
 		--dark-ok-bg: #22351c;
 		--dark-warn: #ffab7c;
@@ -465,6 +495,8 @@
 		--color-panel: var(--dark-panel);
 		--color-panel-2: var(--dark-panel-2);
 		--color-field: var(--color-panel);
+		--color-control: var(--color-panel);
+		--color-edge: var(--dark-edge);
 		--color-selected: var(--dark-selected);
 		--color-selected-strong: var(--dark-selected-strong);
 		--color-ink: var(--dark-ink);
@@ -476,6 +508,8 @@
 		--color-lore-bg: var(--dark-lore-bg);
 		--color-lore-line: var(--dark-lore-line);
 		--color-on-lore: var(--dark-on-lore);
+		--color-lore-fill: var(--dark-lore-fill);
+		--color-on-lore-fill: var(--dark-on-lore-fill);
 		--color-primary: var(--dark-primary);
 		--color-primary-hover: var(--dark-primary-hover);
 		--color-primary-foreground: var(--dark-primary-foreground);
@@ -541,6 +575,8 @@
 		--color-panel: var(--light-panel);
 		--color-panel-2: var(--light-panel-2);
 		--color-field: var(--color-panel);
+		--color-control: var(--color-panel);
+		--color-edge: var(--light-edge);
 		--color-selected: var(--light-selected);
 		--color-selected-strong: var(--light-selected-strong);
 		--color-ink: var(--light-ink);
@@ -552,6 +588,8 @@
 		--color-lore-bg: var(--light-lore-bg);
 		--color-lore-line: var(--light-lore-line);
 		--color-on-lore: var(--light-on-lore);
+		--color-lore-fill: var(--light-lore-fill);
+		--color-on-lore-fill: var(--light-on-lore-fill);
 		--color-primary: var(--light-primary);
 		--color-primary-hover: var(--light-primary-hover);
 		--color-primary-foreground: var(--light-primary-foreground);
@@ -608,6 +646,8 @@
 			--color-panel: var(--dark-panel);
 			--color-panel-2: var(--dark-panel-2);
 			--color-field: var(--color-panel);
+			--color-control: var(--color-panel);
+			--color-edge: var(--dark-edge);
 			--color-selected: var(--dark-selected);
 			--color-selected-strong: var(--dark-selected-strong);
 			--color-ink: var(--dark-ink);
@@ -619,6 +659,8 @@
 			--color-lore-bg: var(--dark-lore-bg);
 			--color-lore-line: var(--dark-lore-line);
 			--color-on-lore: var(--dark-on-lore);
+			--color-lore-fill: var(--dark-lore-fill);
+			--color-on-lore-fill: var(--dark-on-lore-fill);
 			--color-primary: var(--dark-primary);
 			--color-primary-hover: var(--dark-primary-hover);
 			--color-primary-foreground: var(--dark-primary-foreground);
@@ -661,10 +703,9 @@
 	/* A phone has no room for the desktop's display sizes: the same roles, smaller, once. */
 	@media (max-width: 45rem) {
 		:root {
+			--text-figure: 4.5rem;
 			--text-hero: 2.375rem;
 			--text-hero--line-height: 2.5625rem;
-			--text-page-title: 1.75rem;
-			--text-page-title--line-height: 2.0625rem;
 			--text-prose: 1rem;
 			--text-prose--line-height: 1.6875rem;
 		}
@@ -740,6 +781,19 @@
 		-webkit-text-size-adjust: 100%;
 	}
 
+	/* LV1: a control takes its fill from what it stands on, so one that sits on a surface
+	 * is told from it by the sunk fill and one on a sunk block by the surface's. */
+	.bg-panel,
+	.bg-card,
+	.bg-popover {
+		--color-control: var(--color-panel-2);
+	}
+
+	.bg-panel-2,
+	.bg-secondary {
+		--color-control: var(--color-panel);
+	}
+
 	body {
 		background-color: var(--color-paper);
 		color: var(--color-ink);
@@ -780,9 +834,9 @@
 			width: 1.25rem;
 			height: 1.25rem;
 			margin: 0;
-			border: 1.5px solid var(--color-line-2);
-			border-radius: var(--radius-sm);
-			background: var(--color-panel);
+			border: 1.5px solid var(--color-edge);
+			border-radius: var(--radius-xs);
+			background: var(--color-field);
 			vertical-align: middle;
 			cursor: pointer;
 		}
@@ -823,7 +877,7 @@
 	}
 
 	:focus-visible {
-		outline: 2px solid var(--color-focus);
+		outline: 3px solid var(--color-focus);
 		outline-offset: 2px;
 	}
 }
@@ -886,11 +940,29 @@
 	box-decoration-break: clone;
 }
 
-/* A surface that floats over the page (popover, dialog, sheet, menu, dock): an ink
- * border and no shadow. */
+/* A surface that floats over the page (popover, menu, the Loremaster's bar): a rim of the
+ * ground around it, which parts it from a surface under it without a line or a shadow.
+ * Forced colours draw the rim in the text colour. */
 @utility float-edge {
-	border: 1.5px solid var(--color-ink);
+	border: 4px solid var(--color-paper);
 	box-shadow: none;
+}
+
+/* Forced colours paint every fill alike, so a surface told apart by its fill draws an edge
+ * there. An outline, so nothing moves; no specificity, and never over the focus ring.
+ * Unlayered, or a component's `outline-none` would take the edge away again. */
+@media (forced-colors: active) {
+	:where(
+			.bg-panel,
+			.bg-panel-2,
+			.bg-popover,
+			.bg-lore-fill,
+			[data-slot='toast'],
+			[data-slot='tooltip-content']
+		):not(:focus-visible) {
+		outline: 1px solid CanvasText;
+		outline-offset: -1px;
+	}
 }
 
 /* iOS zooms the page when a field under 16px takes focus, so on a phone every field

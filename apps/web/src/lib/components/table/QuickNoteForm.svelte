@@ -71,7 +71,7 @@
 
 <form
 	onsubmit={submit}
-	class="flex flex-col gap-2.5 rounded-lg border-[1.5px] border-line-2 bg-panel p-3"
+	class="flex flex-col gap-2.5 rounded-surface bg-panel p-4"
 	aria-label={t.formLabel}
 >
 	<p class="text-meta text-muted">

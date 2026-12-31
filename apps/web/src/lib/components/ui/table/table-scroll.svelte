@@ -34,11 +34,11 @@
 	import { cn } from '#lib/utils/cn.js';
 	import { keyboardScrollable } from '#lib/utils/keyboard-scrollable.js';
 
-	/* A ledger: every column ruled, the head on a sunk ground under an ink rule, figures
-	 * in tabular numerals. Written as descendant variants so it outranks the classes a
+	/* A ledger on a surface: rows parted by a hair, the head in quiet words, figures in
+	 * tabular numerals. Written as descendant variants so it outranks the classes a
 	 * cell spells for itself and no table has to repeat any of it. */
 	const LEDGER =
-		'[&_table]:tabular-nums [&_tr>*]:border-line [&_tr>*:not(:last-child)]:border-r [&_tbody_tr:not(:last-child)>*]:border-b [&_tbody_tr:hover]:bg-panel-2 [&_th]:text-meta [&_th]:font-semibold [&_th]:text-ink-2 [&_thead_th]:border-b-2 [&_thead_th]:border-b-ink [&_thead_th]:bg-panel-2';
+		'[&_table]:tabular-nums [&_tr>*]:border-line [&_tr>*:first-child]:pl-5 [&_tr>*:last-child]:pr-5 [&_tbody_tr:not(:last-child)>*]:border-b [&_tbody_tr:hover]:bg-panel-2 [&_th]:text-meta [&_th]:font-semibold [&_th]:text-muted [&_thead_th]:border-b [&_thead_th]:pt-4';
 </script>
 
 <script lang="ts">
@@ -64,7 +64,7 @@
 <div
 	use:keyboardScrollable={label}
 	data-slot="table-scroll"
-	class={cn('relative overflow-x-auto rounded-lg border border-line', LEDGER, className)}
+	class={cn('relative overflow-x-auto rounded-surface bg-panel pb-2', LEDGER, className)}
 >
 	{@render children()}
 </div>

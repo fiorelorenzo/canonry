@@ -222,7 +222,7 @@
 <!-- U5 (round sixteen, #453): no scroll of its own, the page keeps the only scrollbar. -->
 <div
 	bind:this={container}
-	class="relative w-full overflow-hidden rounded-lg border border-line bg-panel-2"
+	class="relative w-full overflow-hidden rounded-surface bg-panel"
 	aria-label={t.entry.sections.ariaLabel}
 	role="group"
 >
@@ -299,7 +299,7 @@
 		<MediaGallery bind:open={coverGalleryOpen} data={coverGalleryData} {locale} />
 	{:else}
 		<div class="border-b border-line p-4 max-lg:hidden">
-			<EntryCoverPlaceholder {universeSlug} {...media} {locale} variant="aside" />
+			<EntryCoverPlaceholder {universeSlug} {...media} {locale} />
 		</div>
 	{/if}
 
@@ -342,7 +342,7 @@
 			bind:open={open[section.id]}
 		>
 			<summary
-				class="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-meta font-medium text-ink hover:bg-panel focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [&::-webkit-details-marker]:hidden"
+				class="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-meta font-medium text-ink hover:bg-panel-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [&::-webkit-details-marker]:hidden"
 			>
 				<span
 					class="text-meta text-muted transition-transform"
