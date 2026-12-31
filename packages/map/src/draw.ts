@@ -37,6 +37,11 @@ export interface Palette {
 	onKind: string;
 	kinds: Record<MapKind, string>;
 	font: string;
+	/** The islands of places: one deeper than the other, and the one of entries placed nowhere. */
+	island: string;
+	islandInner: string;
+	nowhere: string;
+	serif: string;
 }
 
 /** The token layer's colours as they resolve on `element`, so a theme change carries. */
@@ -56,7 +61,11 @@ export function readPalette(element: Element, ground: 'frame' | 'paper' | 'panel
 			MapKind,
 			string
 		>,
-		font: style.fontFamily
+		font: style.fontFamily,
+		island: colour('panel'),
+		islandInner: colour('frame'),
+		nowhere: colour('frame-2'),
+		serif: style.getPropertyValue('--font-serif').trim() || style.fontFamily
 	};
 }
 

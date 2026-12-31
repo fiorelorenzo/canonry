@@ -536,6 +536,16 @@ export class MapEngine {
 		}
 	}
 
+	/** The lines draw again from nothing, as they do when the tokens have just landed. */
+	redraw(): void {
+		if (this.quiet) return;
+		for (const line of this.lines) {
+			if (!line.shown) continue;
+			line.on = 0;
+			this.changing.add(line);
+		}
+	}
+
 	/** What holds at the session shown: links and entries appear and go. */
 	show(linkHolds: (link: number) => boolean, nodeShown: (node: number) => boolean): void {
 		// The entrance brings in what is shown by itself.
@@ -554,7 +564,7 @@ export class MapEngine {
 		}
 		for (const line of this.lines) {
 			const was = line.shown;
-			const style = [line.written, line.derived, line.proposed];
+			const style = [line.written, line.derived, line.proposed] as const;
 			this.resolve(line, linkHolds);
 			if (!line.shown && !was) line.on = 0;
 			if (was === line.shown) continue;
@@ -750,7 +760,8 @@ export class MapEngine {
 	}
 
 	/** Everything where it is going, at once. */
-	private land(): void {
+	/** Everything where it is going, at once. */
+	land(): void {
 		if (this.entering !== null) this.stepEntrance(ENTRANCE_SECONDS);
 		this.calm = this.hovered === null ? 0 : 1;
 		for (const index of this.lifting) this.tokens[index]!.lift = index === this.hovered ? 1 : 0;

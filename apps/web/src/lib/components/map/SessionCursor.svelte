@@ -7,7 +7,7 @@
 	import PauseIcon from '@lucide/svelte/icons/pause';
 	import PlayIcon from '@lucide/svelte/icons/play';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
-	import type { MapData } from '#lib/map/types.ts';
+	import type { MapData } from '@canonry/map';
 
 	let {
 		sessions,

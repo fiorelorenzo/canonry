@@ -1,0 +1,14 @@
+{
+	"extends": "../../tsconfig.base.json",
+	"compilerOptions": {
+		"noEmit": true,
+		"module": "ESNext",
+		"moduleResolution": "Bundler",
+		"allowImportingTsExtensions": true,
+		"lib": ["ES2024", "DOM", "DOM.Iterable"],
+		"types": ["node"],
+		// The strictness the engine was written under, as an app of the workspace.
+		"exactOptionalPropertyTypes": false
+	},
+	"include": ["src/**/*.ts", "vitest.config.ts"]
+}

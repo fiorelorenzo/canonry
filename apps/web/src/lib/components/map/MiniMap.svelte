@@ -2,8 +2,13 @@
 	/** LOR-2234: a few entries as a small living map. A press on an entry is its one control,
 	 * where the caller gives it something to do. */
 	import { onMount } from 'svelte';
-	import type { EngineLink, EngineNode, WaveOptions } from '#lib/map/engine.ts';
-	import { createMiniMap, type LiveMap } from '#lib/map/live-map.ts';
+	import {
+		type EngineLink,
+		type EngineNode,
+		type WaveOptions,
+		createMiniMap,
+		type LiveMap
+	} from '@canonry/map';
 
 	let {
 		entries,

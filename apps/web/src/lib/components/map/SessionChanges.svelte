@@ -1,7 +1,7 @@
 <script lang="ts">
 	/** LOR-1274, RD14: what changed when the GM moved to the session shown. */
 	import { mapChanges } from '#lib/map/changes.ts';
-	import type { DatedLink, MapData } from '#lib/map/types.ts';
+	import type { DatedLink, MapData } from '@canonry/map';
 	import { relationWord } from '#lib/components/relations/types.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import LineMark from './LineMark.svelte';

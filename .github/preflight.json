@@ -77,6 +77,7 @@
 				"packages/indexing/**",
 				"packages/lang/**",
 				"packages/canon/**",
+				"packages/map/**",
 				"packages/tokens/**",
 				"packages/media/**",
 				"packages/vector/**",
@@ -94,7 +95,7 @@
 		{
 			"id": "landing-docker-boot",
 			"run": "apps/landing/scripts/ci-image-boot.sh",
-			"when": ["apps/landing/**", "packages/tokens/**", "pnpm-lock.yaml"],
+			"when": ["apps/landing/**", "packages/map/**", "packages/tokens/**", "pnpm-lock.yaml"],
 			"serial": true,
 			"why": "LOR-1333: builds the landing image from the monorepo root, migrates an empty Postgres with the image's own migrate (all applied, then none), boots it and runs the waitlist flow; starts its own Postgres on 25432 so it needs no setup, serial because it binds the landing's 5195 and builds an image"
 		},
@@ -112,7 +113,7 @@
 		{
 			"id": "landing-test",
 			"run": "pnpm --filter landing test",
-			"when": ["apps/landing/**", "packages/tokens/**"],
+			"when": ["apps/landing/**", "packages/map/**", "packages/tokens/**"],
 			"why": "LOR-1325: the landing's unit tests; its waitlist test uses a fake postgres.Sql, so no Postgres setup is needed"
 		},
 		{

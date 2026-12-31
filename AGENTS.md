@@ -52,7 +52,10 @@ Replicate (images) and ElevenLabs (sound) called directly, because the gateway r
 neither. pnpm monorepo, Node 26.
 
 Packages, as `SPEC.md` §11 lays them out: `apps/web`, `packages/db`,
-`packages/vector`, `packages/indexing`, `packages/ai`, `packages/import`. `packages/canon` is the rule
+`packages/vector`, `packages/indexing`, `packages/ai`, `packages/import`. `packages/map` (`@canonry/map`,
+MIT, shared with `apps/landing`) is the living map: the canvas engine, the layouts of the links and
+places views and the shapes of the kinds. It imports nothing AGPL, so entries, links, kinds and words
+come in as data, and which claims say where something is stays in `apps/web`. `packages/canon` is the rule
 library (LOR-1236, decisions B70 to B82): pure TypeScript with no dependency, which derives inverse,
 symmetric and transitive claims over a universe's active claims and says what each stands on, and
 which `@canonry/db` depends on (`refreshDerivedClaims` is its one writer; every writer of claims calls
@@ -1082,7 +1085,7 @@ is live. Details in `SPEC.md` §12.
 
 `apps/landing` is the public page at `canonry.io`: SvelteKit with `adapter-node`, in English and Italian, with the routes `/`, `/pricing`, `/docs/export`, `/privacy`, `/confirm/[token]` and `/newsletter/[token]`, and an `/it` equivalent of each except `/confirm`, plus a waitlist form. Its package name is `landing`, so `pnpm --filter landing <script>` works. It is imported from the old `canonry-landing` repository as a squash (the full history stays in that archived repo) and its releases will be tagged `landing-vX.Y.Z`, the first being `landing-v0.5.0`.
 
-It stays MIT, with its own `LICENSE` inside the directory, while the rest of the repository is AGPL-3.0. Keep it that way: it is a marketing site meant to be reusable, and code from here must not flow into it or the other way round without a licence check. Its one workspace dependency is `@canonry/tokens`, which is MIT as well and exists so the two properties share a palette; do not add a dependency on any other workspace package, and keep `@canonry/tokens` free of AGPL code.
+It stays MIT, with its own `LICENSE` inside the directory, while the rest of the repository is AGPL-3.0. Keep it that way: it is a marketing site meant to be reusable, and code from here must not flow into it or the other way round without a licence check. The workspace packages it may depend on are `@canonry/tokens`, which exists so the two properties share a palette, and `@canonry/map`, so the site can open with the same map. Both are MIT as well; do not add a dependency on any other workspace package, and keep both free of AGPL code.
 
 It has its own Postgres, separate from the product's, holding the real waitlist signups. That is personal data: never reset, drop or migrate it away, and never point a test at it. `pnpm test` never touches Postgres (the waitlist tests pass a fake client). Migrations are plain SQL in `apps/landing/migrations` and are applied with `pnpm --filter landing migrate` (`scripts/migrate.mjs`, against `DATABASE_URL`) and, on every deploy, by the compose file's one-shot `migrate` service before `landing` starts (LOR-1333), so a new migration reaches a stack by shipping it; each file is recorded in `schema_migrations` and runs once. Run the local stack with `docker compose -f apps/landing/docker/compose.yml up -d --build`: its project name (`canonry-landing-dev`) and its ports (55195 for Postgres, 5195 for the app) are hardcoded, so two worktrees running it at once reattach to the same containers. Run it in one worktree at a time.
 
@@ -1096,8 +1099,8 @@ holding in mind:
 - Apache-2.0 code (Spole) can be consumed here; **code from here cannot flow back
   into MIT repositories** such as loombox. Anything meant to be shared between
   projects belongs in Spole, not in Canonry.
-- `apps/landing` and `packages/tokens` are MIT, each with its own `LICENSE`. Nothing AGPL
-  may flow into either.
+- `apps/landing`, `packages/tokens` and `packages/map` are MIT, each with its own `LICENSE`.
+  Nothing AGPL may flow into any of them.
 - Do not add a dependency whose licence is incompatible with AGPL-3.0
   distribution.
 

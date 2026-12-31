@@ -8,7 +8,7 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import MiniMap from '#lib/components/map/MiniMap.svelte';
-	import type { EngineLink } from '#lib/map/engine.ts';
+	import type { EngineLink } from '@canonry/map';
 	import { getKindCatalogue } from '#lib/kinds-context.ts';
 
 	let {

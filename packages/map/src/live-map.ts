@@ -3,6 +3,9 @@
  * loop and the hand (pointer, pinch, wheel, keys). Plain DOM and no framework: the app wraps it
  * in `MapCanvas.svelte`, and another page can call it as it is.
  *
+ * LOR-2235: it has two views of the same tokens, the links and the places, each with a camera
+ * of its own, and the flight from one to the other.
+ *
  * The canvas may run under things that float over it: `insets` say how much of each edge they
  * take, so the world is laid out in and fitted to what is left, and `setObstacles` says where
  * they are, so no name goes under one.
@@ -29,10 +32,25 @@ import {
 	type Palette,
 	type Sprites
 } from './draw.ts';
+import { FLIGHT_SECONDS, drawFlight, flyerAt, staggered, type Flyer, type Seen } from './flight.ts';
+import { UNPLACED } from './islands.ts';
 import type { Box } from './labels.ts';
 import { createLoop } from './loop.ts';
+import type { Places } from './places.ts';
+import { createPlacesView } from './places-view.ts';
 import type { Area } from './settle.ts';
 import { drawnRadius } from './shapes.ts';
+
+export type MapViewName = 'links' | 'places';
+
+/** How many entries the islands draw between them all, at most, and the most one island does. */
+const ISLAND_TOKENS = 900;
+const PER_ISLAND = 18;
+const PER_ISLAND_NARROW = 8;
+/** Narrower than this, the islands are stacked. */
+const STACKED = 700;
+/** Which kind an island that cannot show everyone draws first. */
+const KIND_RANK = ['character', 'faction', 'event', 'item', 'place', 'session'];
 
 /** A drawing kept to be moved about, and the camera it was made with. */
 interface Picture {
@@ -80,6 +98,12 @@ export interface LiveMapOptions {
 	onblank?: () => void;
 	/** The camera has moved past what is here. */
 	onbeyond?: () => void;
+}
+
+/** Where the places are, as worked out for the session shown, and the word for nowhere. */
+export interface PlacesShown {
+	places: Places;
+	nowhere: string;
 }
 
 const MIN_ZOOM = 0.04;
@@ -134,6 +158,11 @@ export function createMiniMap(
 
 export interface LiveMap {
 	readonly engine: MapEngine;
+	/** Which view is on screen. A change flies the tokens from one to the other, unless `cut`
+	 * or nothing may move. */
+	setView(view: MapViewName, options?: { cut?: boolean }): void;
+	/** What the places view draws; who moved since the last one walks there. */
+	setPlaces(next: PlacesShown): void;
 	/** The world, or a part of it: what is already on screen stays where it is. `enter` plays
 	 * the entrance, the first time only. */
 	setData(next: LiveMapData, options?: { enter?: boolean }): void;
@@ -204,8 +233,37 @@ export function createLiveMap(canvas: HTMLCanvasElement, options: LiveMapOptions
 	/** Set once taken apart, so nothing that answers late starts it again. */
 	let destroyed = false;
 
+	let view: MapViewName = 'links';
+	const places = createPlacesView();
+	let shownPlaces: PlacesShown | null = null;
+	/** The links camera, kept while the places are on screen. */
+	let linksCamera: Camera | null = null;
+	/** Whether the islands are laid out for the canvas as it is, and for how it is shaped. */
+	let arranged: { column: boolean; aspect: number } | null = null;
+	let flight: { flyers: Array<Flyer & { node: number }>; t: number } | null = null;
+	/** Seconds the islands have been moving. */
+	let time = 0;
+
 	const loop = createLoop((seconds) => {
 		const easing = ease(seconds);
+		if (flight) {
+			flight.t += seconds;
+			if (flight.t >= FLIGHT_SECONDS) {
+				flight = null;
+				// The lines draw again once the tokens have landed.
+				if (view === 'links') engine.redraw();
+			}
+			paint();
+			return true;
+		}
+		if (view === 'places') {
+			time += seconds;
+			const walking = places.step(seconds);
+			paint();
+			if (easing || walking) return true;
+			slow = seconds > SLOW_SECONDS ? slow + 1 : Math.max(0, slow - 1);
+			return engine.ambient && slow < SLOW_FRAMES;
+		}
 		engine.step(seconds);
 		paint();
 		if (easing || engine.busy) return true;
@@ -246,6 +304,32 @@ export function createLiveMap(canvas: HTMLCanvasElement, options: LiveMapOptions
 
 	function paint() {
 		if (width === 0) return;
+		if (flight) {
+			return drawFlight(context, flight.flyers, flight.t, {
+				width,
+				height,
+				ratio,
+				palette,
+				sprites: pictures
+			});
+		}
+		if (view === 'places') {
+			return places.draw(context, {
+				width,
+				height,
+				ratio,
+				camera,
+				palette,
+				sprites: pictures,
+				selected,
+				chosen: engine.focused,
+				open: places.open,
+				obstacles,
+				nowhere: shownPlaces?.nowhere ?? '',
+				ambient: engine.ambient && !engine.still,
+				time
+			});
+		}
 		if (steering !== undefined && picture && !engine.busy) return carry(picture);
 		engine.setView(
 			camera.x - width / 2 / camera.zoom,
@@ -292,6 +376,243 @@ export function createLiveMap(canvas: HTMLCanvasElement, options: LiveMapOptions
 	}
 
 	const clampZoom = (zoom: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom));
+
+	// ---- the places ----
+
+	/** Lays the islands out for the canvas as it is now. */
+	function arrange(still = engine.still) {
+		if (!data || !shownPlaces || width === 0) return;
+		const free = room();
+		const column = width < STACKED;
+		const aspect = Math.min(2.2, Math.max(0.55, free.width / free.height));
+		const { places: model, nowhere } = shownPlaces;
+		const nodes = data.nodes;
+		const degree = new Map<number, number>();
+		for (const { a, b } of data.links) {
+			degree.set(a, (degree.get(a) ?? 0) + 1);
+			degree.set(b, (degree.get(b) ?? 0) + 1);
+		}
+		const size = column ? 0.85 : 1;
+		const cap = Math.min(
+			column ? PER_ISLAND_NARROW : PER_ISLAND,
+			Math.max(3, Math.floor(ISLAND_TOKENS / (model.places.length + 1)))
+		);
+		places.setModel(
+			nodes,
+			model,
+			{
+				radius: (node) => ((degree.get(node) ?? 0) > 6 ? 24 : 21) * size,
+				name: (node) =>
+					textWidth(context, kept.widths, palette.font, nodes[node]?.name ?? nowhere, 600, 12) + 6,
+				rank: (node) => KIND_RANK.indexOf(nodes[node]!.kind) * 1e6 - (degree.get(node) ?? 0),
+				aspect,
+				column,
+				// A card is as wide as the room there is, at the size it is drawn.
+				width: free.width - 12,
+				cap
+			},
+			still
+		);
+		arranged = { column, aspect };
+	}
+
+	/** The box of all the islands, in view: whole on a wide canvas, as wide as it is on a narrow
+	 * one, from the top. */
+	function fitPlaces(now = false) {
+		if (width === 0) return;
+		const { x0, y0, x1, y1 } = places.layout.bounds;
+		if (x1 <= x0) return;
+		const free = room();
+		const column = arranged?.column ?? false;
+		// Room at the sides for the names that stand out past a shore.
+		const across = (free.width - (arranged?.column ? 12 : 96)) / (x1 - x0);
+		const zoom = clampZoom(
+			column ? Math.min(across, 1) : Math.min(across, (free.height - 8) / (y1 - y0), FIT_ZOOM)
+		);
+		const tall = (y1 - y0) * zoom > free.height;
+		aim((x0 + x1) / 2, column && tall ? y0 + free.height / 2 / zoom : (y0 + y1) / 2, zoom, now);
+	}
+
+	/** The camera where it cannot lose the islands: what fits stays in the middle, what does not
+	 * can be moved along, never past its edge. */
+	function held() {
+		const { x0, y0, x1, y1 } = places.layout.bounds;
+		const free = room();
+		const keep = (value: number, low: number, high: number, span: number, lead: number) => {
+			// `value + lead` is the middle of the free part, in world units.
+			const [from, to] = [low + span / 2, high - span / 2];
+			const middle = from > to ? (low + high) / 2 : Math.min(to, Math.max(from, value + lead));
+			return middle - lead;
+		};
+		goal.x = keep(
+			goal.x,
+			x0,
+			x1,
+			free.width / goal.zoom,
+			(insets.left - insets.right) / 2 / goal.zoom
+		);
+		goal.y = keep(
+			goal.y,
+			y0,
+			y1,
+			free.height / goal.zoom,
+			(insets.top - insets.bottom) / 2 / goal.zoom
+		);
+	}
+
+	/** Brings an island, opened, or whoever is on one, to the middle, and leaves the camera
+	 * there. */
+	function visit(index: number, now = false) {
+		moved = true;
+		const island = places.layout.islands.find((each) => each.key === index);
+		if (island) {
+			if (island.more > 0 && !places.open.has(index)) {
+				places.toggle(index, now || engine.still);
+			}
+			const at = places.layout.islands.find((each) => each.key === index)!;
+			const free = room();
+			if (at.card) {
+				// A card is read from its top, as wide as it is.
+				const zoom = Math.min(1, free.width / (at.w + 12));
+				const down = Math.min(at.h, free.height / zoom);
+				return aim(at.x, at.y - at.h / 2 + down / 2, zoom, now);
+			}
+			const zoom = Math.min(FIT_ZOOM, free.width / (at.r * 2.2), free.height / (at.r * 2.2));
+			return aim(at.x, at.y, zoom, now);
+		}
+		const spot = places.reveal(index, now || engine.still);
+		if (!spot) return;
+		aim(spot.x, spot.y, Math.max(goal.zoom, Math.min(1, width / 500)), now);
+		held();
+		if (now) Object.assign(camera, goal);
+	}
+
+	/** Everything on screen now, by node, in screen pixels: an island stands for its place. */
+	function seen(): Array<{ node: number; what: Flyer['what']; at: Seen }> {
+		if (flight) {
+			const { t } = flight;
+			return flight.flyers.map((flyer) => ({
+				node: flyer.node,
+				what: flyer.what,
+				at: flyerAt(flyer, t)
+			}));
+		}
+		const screen = (x: number, y: number, r: number, a: number, w = 2 * r, h = 2 * r): Seen => ({
+			x: (x - camera.x) * camera.zoom + width / 2,
+			y: (y - camera.y) * camera.zoom + height / 2,
+			r: r * camera.zoom,
+			w: w * camera.zoom,
+			h: h * camera.zoom,
+			a
+		});
+		const nodes = data?.nodes ?? [];
+		if (view === 'places') {
+			const cards = places.layout.islands.some((island) => island.card);
+			return places.items().map((item) => ({
+				node: item.node,
+				what: item.island
+					? { island: item.level, nowhere: item.node === UNPLACED, card: cards }
+					: nodes[item.node]!.kind,
+				at: screen(item.x, item.y, item.r, item.s, item.w, item.h)
+			}));
+		}
+		return engine.tokens.flatMap((token, node) =>
+			token.s > 0.02
+				? [
+						{
+							node,
+							what: nodes[node]!.kind,
+							at: screen(token.rx, token.ry, drawnRadius(token.r, camera.zoom), 1)
+						}
+					]
+				: []
+		);
+	}
+
+	/** From where each thing was to where it will be: a token on two islands splits in two, two
+	 * become one, what has no place in the other view fades. */
+	function fly(from: ReturnType<typeof seen>, to: ReturnType<typeof seen>) {
+		const byNode = new Map<number, (typeof from)[number]>();
+		for (const each of from) if (!byNode.has(each.node)) byNode.set(each.node, each);
+		const flyers: Array<Omit<Flyer, 'delay'> & { node: number }> = [];
+		const arriving = new Map<number, Seen>();
+		for (const each of to) {
+			if (!arriving.has(each.node)) arriving.set(each.node, each.at);
+			const was = byNode.get(each.node);
+			const start = was?.at ?? { ...each.at, r: 0, w: 0, h: 0, a: 0 };
+			const island = typeof each.what !== 'string';
+			// A place's token and its island are one thing: as the island grows the token goes into
+			// it, and as the island shrinks the token comes out, each at a token's size.
+			const turned = was && (typeof was.what !== 'string') !== island;
+			const small = (at: Seen, r: number): Seen => ({
+				x: at.x,
+				y: at.y,
+				r,
+				w: 2 * r,
+				h: 2 * r,
+				a: 0
+			});
+			flyers.push({
+				node: each.node,
+				what: each.what,
+				from: turned && !island ? small(start, each.at.r) : start,
+				to: each.at
+			});
+			if (turned) {
+				flyers.push({
+					node: each.node,
+					what: was.what,
+					from: was.at,
+					to: small(each.at, island ? was.at.r : 0)
+				});
+			}
+		}
+		// A second of the same, as from an entry on two islands, joins the first; what the other
+		// view has no place for fades where it is.
+		for (const was of from) {
+			const goal = arriving.get(was.node);
+			if (goal && byNode.get(was.node) === was) continue;
+			flyers.push({
+				node: was.node,
+				what: was.what,
+				from: was.at,
+				to: { ...(goal ?? was.at), a: 0 }
+			});
+		}
+		const delays = staggered(flyers);
+		return flyers.map((flyer, i) => ({ ...flyer, delay: delays[i]!.delay }));
+	}
+
+	/** Puts the camera of the view just chosen where it was left, or where it fits. */
+	function show(next: MapViewName, cut: boolean) {
+		const from = placed && width > 0 ? seen() : null;
+		// A camera the hand never moved is worked out again, for the canvas as it then is.
+		if (next === 'places') linksCamera = moved ? { ...goal } : null;
+		view = next;
+		moved = false;
+		flight = null;
+		picture = null;
+		clearTimeout(steering);
+		steering = undefined;
+		if (next === 'places') {
+			arrange(true);
+			fitPlaces(true);
+			// The entry in hand is kept in sight: its island opens if it was behind a number.
+			if (engine.focused !== null) visit(engine.focused, true);
+		} else {
+			places.closeAll(true);
+			// Unseen, the links did not move: whatever was on its way has arrived.
+			engine.land();
+			if (linksCamera) {
+				Object.assign(goal, linksCamera);
+				Object.assign(camera, goal);
+				moved = true;
+			} else if (engine.focused === null) recentre(true);
+			else gatherCamera(true);
+		}
+		if (from && !cut && !engine.still) flight = { flyers: fly(from, seen()), t: 0 };
+		invalidate();
+	}
 
 	/** Points the camera so (x, y) is in the middle of what is not covered. */
 	function aim(x: number, y: number, zoom = goal.zoom, now = false) {
@@ -395,6 +716,7 @@ export function createLiveMap(canvas: HTMLCanvasElement, options: LiveMapOptions
 		goal.x = x;
 		goal.y = y;
 		goal.zoom = clampZoom(zoom);
+		if (view === 'places') held();
 		if (!glide) Object.assign(camera, goal);
 		moved = true;
 		clearTimeout(steering);
@@ -408,7 +730,7 @@ export function createLiveMap(canvas: HTMLCanvasElement, options: LiveMapOptions
 
 	/** Past the last entry that is here, so there is something not shown. */
 	function beyond() {
-		if (!data || data.whole || width === 0) return;
+		if (!data || data.whole || width === 0 || view !== 'links') return;
 		let reach = 0;
 		for (const token of engine.tokens) reach = Math.max(reach, Math.hypot(token.hx, token.hy));
 		const corner = Math.hypot(goal.x, goal.y) + Math.min(width, height) / 2 / goal.zoom;
@@ -463,7 +785,8 @@ export function createLiveMap(canvas: HTMLCanvasElement, options: LiveMapOptions
 			return;
 		}
 		const spot = world(at);
-		pressed = hit(spot, event.pointerType !== 'mouse');
+		// Nobody is picked up on an island: the hand moves the map.
+		pressed = view === 'links' ? hit(spot, event.pointerType !== 'mouse') : null;
 		if (pressed !== null) {
 			const token = engine.tokens[pressed]!;
 			offset = { x: token.rx - spot.x, y: token.ry - spot.y };
@@ -508,6 +831,12 @@ export function createLiveMap(canvas: HTMLCanvasElement, options: LiveMapOptions
 	function hover(at: { x: number; y: number }, mouse: boolean) {
 		if (!mouse) return;
 		const spot = world(at);
+		if (view === 'places') {
+			const under = places.hit(spot.x, spot.y, 15 / camera.zoom);
+			canvas.style.cursor = under ? 'pointer' : 'grab';
+			if (places.hover(under && 'node' in under ? under.node : null)) invalidate();
+			return;
+		}
 		const next = hit(spot, false);
 		canvas.style.cursor =
 			next !== null || engine.lineAt(spot.x, spot.y, 6 / camera.zoom) ? 'pointer' : 'grab';
@@ -549,6 +878,7 @@ export function createLiveMap(canvas: HTMLCanvasElement, options: LiveMapOptions
 		}
 		const spot = world(at);
 		const coarse = event.pointerType !== 'mouse';
+		if (view === 'places') return pressPlaces(spot, at, coarse, event.timeStamp);
 		const node = hit(spot, coarse);
 		lastPress = node === null ? null : { node, x: at.x, y: at.y, at: event.timeStamp };
 		if (node !== null) return options.onnode?.(node);
@@ -557,11 +887,36 @@ export function createLiveMap(canvas: HTMLCanvasElement, options: LiveMapOptions
 		options.onblank?.();
 	}
 
+	/** A press on the places: a token, an island or its number, or the sea. */
+	function pressPlaces(
+		spot: { x: number; y: number },
+		at: { x: number; y: number },
+		coarse: boolean,
+		time: number
+	) {
+		const under = places.hit(spot.x, spot.y, (coarse ? 24 : 15) / camera.zoom);
+		if (!under) return options.onblank?.();
+		const node = 'node' in under ? under.node : under.island;
+		// An island pressed again, and the one of nowhere, open and close; a new one is chosen,
+		// which opens it (`visit`).
+		if ('island' in under && (node === UNPLACED || node === engine.focused)) {
+			const island = places.layout.islands.find((each) => each.key === node)!;
+			if (island.more > 0 || places.open.has(node)) {
+				places.toggle(node, engine.still);
+				invalidate();
+			}
+			if (node === UNPLACED) return;
+		}
+		lastPress = { node, x: at.x, y: at.y, at: time };
+		options.onnode?.(node);
+	}
+
 	function leave() {
 		trail = null;
 		if (pointers.size > 0) return;
 		heavyHover = null;
 		engine.hover(null);
+		places.hover(null);
 		invalidate();
 	}
 
@@ -619,9 +974,14 @@ export function createLiveMap(canvas: HTMLCanvasElement, options: LiveMapOptions
 		canvas.width = Math.round(width * ratio);
 		canvas.height = Math.round(height * ratio);
 		picture = null;
+		flight = null;
 		// A small map always shows all of itself; a large one keeps where the hand left it.
 		if (!interactive) fitAll(true);
-		else if (!placed || !moved) {
+		else if (view === 'places') {
+			arrange(true);
+			if (!moved) fitPlaces(true);
+			else held();
+		} else if (!placed || !moved) {
 			if (engine.focused === null) recentre(true);
 			else gatherCamera(true);
 		}
@@ -645,6 +1005,7 @@ export function createLiveMap(canvas: HTMLCanvasElement, options: LiveMapOptions
 	document.addEventListener('visibilitychange', visibility);
 
 	const motion = () => {
+		flight = null;
 		engine.still = reduced.matches;
 		loop.set({ still: reduced.matches });
 		invalidate();
@@ -663,6 +1024,7 @@ export function createLiveMap(canvas: HTMLCanvasElement, options: LiveMapOptions
 	scheme.addEventListener('change', repaint);
 	void document.fonts.ready.then(() => {
 		kept.widths.clear();
+		places.forget();
 		invalidate();
 	});
 
@@ -681,6 +1043,19 @@ export function createLiveMap(canvas: HTMLCanvasElement, options: LiveMapOptions
 
 	return {
 		engine,
+
+		setView(next, { cut = false } = {}) {
+			if (next !== view) show(next, cut);
+		},
+
+		setPlaces(next) {
+			shownPlaces = next;
+			if (view !== 'places' || width === 0) return;
+			const first = places.layout.islands.length === 0;
+			arrange(first || engine.still);
+			if (!moved) fitPlaces(first);
+			invalidate();
+		},
 
 		setData(next, { enter = false } = {}) {
 			const at = (index: number | null) => (index === null ? null : engine.tokens[index]?.id);
@@ -704,13 +1079,16 @@ export function createLiveMap(canvas: HTMLCanvasElement, options: LiveMapOptions
 			selected = found === -1 ? null : found;
 			heavyHover = null;
 			picture = null;
+			flight = null;
+			// The islands keep their own numbering until the places of the new data arrive.
 			rank(engine, kept);
 			if (first && width > 0) {
 				if (interactive) recentre(true);
 				else fitAll(true);
 				placed = true;
 			}
-			invalidate();
+			// The places view draws once its places arrive, which follows at once.
+			if (view === 'links') invalidate();
 		},
 
 		show(linkHolds, nodeShown) {
@@ -740,6 +1118,15 @@ export function createLiveMap(canvas: HTMLCanvasElement, options: LiveMapOptions
 				moved = false;
 			}
 			engine.focus(index);
+			if (view === 'places') {
+				if (index !== null) visit(index);
+				else {
+					places.closeAll(engine.still);
+					moved = false;
+					fitPlaces();
+				}
+				return invalidate();
+			}
 			if (index !== null) return gatherCamera(!placed);
 			if (!moved) {
 				if (before) Object.assign(goal, before);
@@ -756,7 +1143,14 @@ export function createLiveMap(canvas: HTMLCanvasElement, options: LiveMapOptions
 			Object.assign(insets, next);
 			// The world moves over to make room, unless the hand has put it somewhere.
 			if (!placed) return;
-			if (engine.focused !== null) gatherCamera();
+			if (view === 'places') {
+				const free = room();
+				const aspect = Math.min(2.2, Math.max(0.55, free.width / free.height));
+				// The islands are packed again only when the room changes shape.
+				if (!arranged || Math.abs(aspect / arranged.aspect - 1) > 0.15) arrange();
+				if (!moved) fitPlaces();
+				else invalidate();
+			} else if (engine.focused !== null) gatherCamera();
 			else if (!moved) recentre();
 			else invalidate();
 		},
@@ -771,12 +1165,14 @@ export function createLiveMap(canvas: HTMLCanvasElement, options: LiveMapOptions
 		zoomOut: () => zoomBy(1 / 1.4, width / 2, height / 2, true),
 		recentre: () => {
 			moved = false;
-			if (engine.focused === null) recentre();
+			if (view === 'places') fitPlaces();
+			else if (engine.focused === null) recentre();
 			else gatherCamera();
 		},
 		fitAll: () => {
 			moved = false;
-			fitAll();
+			if (view === 'places') fitPlaces();
+			else fitAll();
 		},
 
 		key(event) {
@@ -791,7 +1187,8 @@ export function createLiveMap(canvas: HTMLCanvasElement, options: LiveMapOptions
 			else if (event.key === '-') zoomBy(1 / 1.4, width / 2, height / 2, true);
 			else if (event.key === '0') {
 				moved = false;
-				recentre();
+				if (view === 'places') fitPlaces();
+				else recentre();
 			} else if (event.key === 'Escape' && engine.focused !== null) options.onblank?.();
 			else return false;
 			return true;
