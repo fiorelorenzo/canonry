@@ -23,6 +23,14 @@ import {
 	stripSecretsForPlayers,
 	type MentionTarget
 } from '@canonry/lang';
+import {
+	GLYPH_SIZE,
+	GLYPH_STROKE,
+	KIND_GLYPH,
+	KIND_SHAPE,
+	glyphDrop,
+	type MapKind
+} from '@canonry/map';
 import { messages, type Locale } from '#lib/i18n/index.ts';
 
 /** Re-exported from `@canonry/lang` (#545): `packages/copilot`'s Ask needed the same
@@ -30,6 +38,16 @@ import { messages, type Locale } from '#lib/i18n/index.ts';
  * moved there and this file keeps its own many existing `stripMentionSyntax` imports
  * working unchanged. See that module's own doc for the full reasoning. */
 export { resolveMentionName, stripMentionSyntax, type MentionTarget };
+
+/** A target that also says which kind it is: a mention of it then carries the kind's token
+ * (LOR-2237, LV2). */
+export type KindedTarget = MentionTarget & { kind?: MapKind };
+
+/** The token beside a name: the same shape, colour and glyph as `KindSymbol` and the map. */
+function kindToken(kind: MapKind): string {
+	const at = -GLYPH_SIZE / 2;
+	return `<svg class="mention-token" style="color:var(--color-kind-${kind})" viewBox="-24 -24 48 48" aria-hidden="true"><path d="${KIND_SHAPE[kind]}" fill="currentColor"/><path d="${KIND_GLYPH[kind]}" transform="translate(${at} ${at + glyphDrop(kind)}) scale(${GLYPH_SIZE / 24})" fill="none" stroke="var(--color-on-kind)" stroke-width="${GLYPH_STROKE}" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+}
 
 /** Which route tree a render call is for. `'gm'` is `/w/**`, session and universe
  * membership required; `'public'` is `/p/**`, open to anyone with the link. A mention's
@@ -82,7 +100,7 @@ md.inline.ruler.before('link', 'mention', (state, silent) => {
 });
 
 interface MentionTokenMeta {
-	target?: MentionTarget;
+	target?: KindedTarget;
 }
 
 md.renderer.rules.mention = (tokens: Token[], idx: number, _options, env) => {
@@ -113,7 +131,14 @@ md.renderer.rules.mention = (tokens: Token[], idx: number, _options, env) => {
 		// the same attribute by hand since they never pass through this renderer at all. The
 		// class stays too, styling only: `EntryProse.svelte`'s `a.mention` rule reads it,
 		// this attribute is the only thing any script reads.
-		return `<a href="${href}" class="mention line-name" data-entry-slug="${slug}">${label}</a>`;
+		if (!target.kind) {
+			return `<a href="${href}" class="mention line-name" data-entry-slug="${slug}">${label}</a>`;
+		}
+		// A short name stays on one line; a long one breaks, and its token never ends a line
+		// without the first word.
+		const space = token.content.length > 24 ? label.indexOf(' ') : -1;
+		const first = space === -1 ? label : label.slice(0, space);
+		return `<a href="${href}" class="mention line-name" data-entry-slug="${slug}" data-kind="${target.kind}"><span class="whitespace-nowrap">${kindToken(target.kind)}${first}</span>${space === -1 ? '' : label.slice(space)}</a>`;
 	}
 	// A player gets the words alone. A target left out of `targets` (GM-only, or not discovered)
 	// resolves here exactly like a name nobody has written up, and a mark would say there may be

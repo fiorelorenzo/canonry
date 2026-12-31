@@ -221,7 +221,8 @@
 	 * - page-title (32-52): the one h1 of a page.
 	 * - head (24/30): a section heading.
 	 * - title (17/24): an entry name on a row or a card, a card heading.
-	 * - prose (17/29): the text of an entry.
+	 * - entry (20/34): the text of an entry on its own page, where it is what the page is for.
+	 * - prose (17/29): running text to read, the players' wiki and a document.
 	 * - body (15/23): controls and running text of the interface.
 	 * - meta (13/19): detail, labels, chips, counts, hints.
 	 *
@@ -249,6 +250,8 @@
 	--text-head--font-weight: 640;
 	--text-title: 1.0625rem;
 	--text-title--line-height: 1.5rem;
+	--text-entry: 1.25rem;
+	--text-entry--line-height: 2.125rem;
 	--text-prose: 1.0625rem;
 	--text-prose--line-height: 1.8125rem;
 	--text-body: 0.9375rem;
@@ -332,6 +335,8 @@
 	/* Prose measure. Long enough to read, short enough to scan back to the start of
 	 * the next line. */
 	--container-measure: 34rem;
+	/* The entry's own page, at its larger text (`text-entry`). */
+	--container-entry: 38rem;
 
 	/* V1 (#494, round seventeen): the three widths a route's outer layout picks from.
 	 * `wide` needs no token, it is full bleed with no max-width. */
@@ -696,6 +701,8 @@
 			--text-figure: 4.5rem;
 			--text-hero: 2.375rem;
 			--text-hero--line-height: 2.5625rem;
+			--text-entry: 1.125rem;
+			--text-entry--line-height: 1.875rem;
 			--text-prose: 1rem;
 			--text-prose--line-height: 1.6875rem;
 		}
@@ -957,13 +964,13 @@
 
 /* iOS zooms the page when a field under 16px takes focus, so on a phone every field
  * is 16px. Unlayered on purpose: it has to beat the `text-*` utility a field sets its
- * desktop size with. A textarea already set in `text-prose` is 16px on a phone and
- * 17px above it, and the entry editor lays a highlighted copy of its text behind it,
+ * desktop size with. A textarea already set in `text-prose` or `text-entry` is at least
+ * 16px on a phone, and the entry editor lays a highlighted copy of its text behind it,
  * so it keeps its own size. */
 @media (max-width: 45rem), (pointer: coarse) {
 	input:not([type='checkbox'], [type='radio'], [type='range']),
 	select,
-	textarea:not(.text-prose) {
+	textarea:not(.text-prose, .text-entry) {
 		font-size: 1rem;
 	}
 }

@@ -71,7 +71,7 @@ describe('the scrim', () => {
 describe('fields on a phone', () => {
 	it('sets them to 16px outside any layer, so no size utility can shrink them', () => {
 		const rule = TOKENS.match(
-			/^@media \(max-width: 45rem\), \(pointer: coarse\) \{\n\tinput:not\([^)]*\),\n\tselect,\n\ttextarea:not\(\.text-prose\) \{\n\t\tfont-size: 1rem;/m
+			/^@media \(max-width: 45rem\), \(pointer: coarse\) \{\n\tinput:not\([^)]*\),\n\tselect,\n\ttextarea:not\(\.text-prose, \.text-entry\) \{\n\t\tfont-size: 1rem;/m
 		);
 		expect(rule).not.toBeNull();
 	});

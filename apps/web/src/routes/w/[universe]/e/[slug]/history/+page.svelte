@@ -66,8 +66,12 @@
 
 			{#if data.compare}
 				{@const compare = data.compare}
-				<section aria-labelledby="compare-heading" id="compare" class="flex flex-col gap-3">
-					<h2 id="compare-heading" class="font-display text-title text-ink">{t.compareHeading}</h2>
+				<section
+					aria-labelledby="compare-heading"
+					id="compare"
+					class="flex flex-col gap-3 rounded-surface bg-panel p-5 md:p-7"
+				>
+					<h2 id="compare-heading" class="font-display text-head text-ink">{t.compareHeading}</h2>
 					<form method="GET" action="{historyHref}#compare" class="flex flex-wrap items-end gap-3">
 						{#each [{ name: 'from', label: t.from, value: compare.from }, { name: 'to', label: t.to, value: compare.to }] as side (side.name)}
 							{@const picked = picks[side.name] ?? String(side.value)}
@@ -117,8 +121,11 @@
 			{/if}
 		</div>
 
-		<section aria-labelledby="versions-heading" class="lg:w-80 lg:flex-none">
-			<h2 id="versions-heading" class="mb-2 font-display text-title text-ink">
+		<section
+			aria-labelledby="versions-heading"
+			class="rounded-surface bg-panel p-5 md:p-7 lg:w-96 lg:flex-none"
+		>
+			<h2 id="versions-heading" class="mb-2 font-display text-head text-ink">
 				{t.versionsHeading}
 			</h2>
 			{#if data.versions.length === 0}

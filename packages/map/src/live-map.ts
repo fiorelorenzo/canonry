@@ -14,6 +14,7 @@
  * camera to move, everything it was given in view.
  */
 import {
+	HUB_FEW,
 	MapEngine,
 	NAMED_LIMIT,
 	type EngineLink,
@@ -67,6 +68,8 @@ export interface LiveMapData {
 	whole: boolean;
 	/** Entries in the world, here or not. */
 	total: number;
+	/** The one entry the map is about, laid out in the middle with the words on its lines. */
+	hub?: number | null;
 }
 
 /** Up to this many entries the force layout shapes the world; past it they rest on the
@@ -123,36 +126,51 @@ const HEAVY = 1200;
 const SLOW_SECONDS = 0.024;
 const SLOW_FRAMES = 45;
 
+type MiniEntry = Pick<EngineNode, 'id' | 'name' | 'kind'>;
+
+/** The world of a small map: the entries started on a spiral, which the layout then settles,
+ * or, with a `hub`, in the middle of which that one stands. */
+export function miniData(
+	entries: ReadonlyArray<MiniEntry>,
+	links: EngineLink[],
+	hub: number | null = null
+): LiveMapData {
+	return {
+		nodes: entries.map((entry, i) => ({
+			...entry,
+			x: Math.cos(i * 2.4) * 70 * Math.sqrt(i),
+			y: Math.sin(i * 2.4) * 70 * Math.sqrt(i)
+		})),
+		links,
+		center: null,
+		whole: true,
+		total: entries.length,
+		hub
+	};
+}
+
 /** A few entries in a small box, names and all: the map that goes inside another page. It takes
  * a press on an entry and nothing else, so the page still scrolls under a finger. The entries
- * need no positions. */
+ * need no positions. `hub` makes it the map of that entry. */
 export function createMiniMap(
 	canvas: HTMLCanvasElement,
-	entries: ReadonlyArray<Pick<EngineNode, 'id' | 'name' | 'kind'>>,
+	entries: ReadonlyArray<MiniEntry>,
 	links: EngineLink[],
-	{ ground = 'paper', onopen }: Pick<LiveMapOptions, 'ground' | 'onopen'> = {}
+	{
+		ground = 'paper',
+		onopen,
+		hub = null,
+		insets = { top: 8, right: 8, bottom: 8, left: 8 }
+	}: Pick<LiveMapOptions, 'ground' | 'onopen' | 'insets'> & { hub?: number | null } = {}
 ): LiveMap {
 	const map = createLiveMap(canvas, {
 		interactive: false,
 		ground,
 		onopen,
-		insets: { top: 8, right: 8, bottom: 8, left: 8 }
+		insets
 	});
-	map.setData(
-		{
-			// Started on a spiral, which the layout then settles.
-			nodes: entries.map((entry, i) => ({
-				...entry,
-				x: Math.cos(i * 2.4) * 70 * Math.sqrt(i),
-				y: Math.sin(i * 2.4) * 70 * Math.sqrt(i)
-			})),
-			links,
-			center: null,
-			whole: true,
-			total: entries.length
-		},
-		{ enter: true }
-	);
+	map.setData(miniData(entries, links, hub), { enter: true });
+	map.select(hub);
 	return map;
 }
 
@@ -637,8 +655,9 @@ export function createLiveMap(canvas: HTMLCanvasElement, options: LiveMapOptions
 		let y1 = -Infinity;
 		for (const i of indices) {
 			const token = engine.tokens[i]!;
-			x0 = Math.min(x0, token.hx - token.r - 34);
-			x1 = Math.max(x1, token.hx + token.r + 34);
+			const side = token.r + (engine.hub === null ? 34 : 56);
+			x0 = Math.min(x0, token.hx - side);
+			x1 = Math.max(x1, token.hx + side);
 			y0 = Math.min(y0, token.hy - token.r - 8);
 			y1 = Math.max(y1, token.hy + token.r + 28);
 		}
@@ -651,7 +670,7 @@ export function createLiveMap(canvas: HTMLCanvasElement, options: LiveMapOptions
 		};
 	}
 
-	/** Everything here in view. */
+	/** Everything here in view. A map about one entry keeps room for the names at its sides. */
 	function fitAll(now = false) {
 		if (laid) {
 			const free = room();
@@ -678,11 +697,12 @@ export function createLiveMap(canvas: HTMLCanvasElement, options: LiveMapOptions
 	 * The area, in world units, a world of these entries is laid out in, and the size of a name
 	 * in it: the free part of the canvas, at the zoom that leaves it mostly air.
 	 */
-	function plan(nodes: EngineNode[]) {
+	function plan(nodes: EngineNode[], hub: number | null) {
 		const box = canvas.getBoundingClientRect();
 		// A phone holds more of a world with smaller tokens.
 		const size = box.width > 0 && box.width < 600 ? 0.76 : 1;
 		const free = box.width > 0 ? room(box.width, box.height) : { width: 1100, height: 700 };
+		if (hub !== null) return aboutOne(free, nodes.length - 1);
 		const named = nodes.length < NAMED_LIMIT;
 		const names = named
 			? nodes.map((node) => textWidth(context, kept.widths, palette.font, node.name, 600, 13) + 6)
@@ -960,6 +980,20 @@ export function createLiveMap(canvas: HTMLCanvasElement, options: LiveMapOptions
 		canvas.addEventListener('wheel', wheel, { passive: false });
 	}
 
+	/** A map about one entry is laid out at the size it is drawn, and a few links get all of it,
+	 * with larger tokens where there is room. */
+	function aboutOne(free: { width: number; height: number }, others: number) {
+		const roomy = others <= HUB_FEW && free.width >= 330 && free.height >= 360;
+		return {
+			size: roomy ? 1.3 : free.width < 330 || free.height < 200 ? 0.8 : 1,
+			area: free,
+			label: (name: string) => ({ w: name.length * 7 + 4, h: 16 })
+		};
+	}
+
+	/** The room a map about one entry was last shaped for. */
+	let shaped = { width: 0, height: 0 };
+
 	// ---- what is around it ----
 
 	const resize = new ResizeObserver(([entry]) => {
@@ -975,6 +1009,14 @@ export function createLiveMap(canvas: HTMLCanvasElement, options: LiveMapOptions
 		canvas.height = Math.round(height * ratio);
 		picture = null;
 		flight = null;
+		if (engine.hub !== null) {
+			const free = room();
+			if (Math.abs(free.width - shaped.width) > 24 || Math.abs(free.height - shaped.height) > 24) {
+				shaped = free;
+				const next = aboutOne(free, engine.tokens.length - 1);
+				engine.reshape(next.area, next.size);
+			}
+		}
 		// A small map always shows all of itself; a large one keeps where the hand left it.
 		if (!interactive) fitAll(true);
 		else if (view === 'places') {
@@ -1063,18 +1105,20 @@ export function createLiveMap(canvas: HTMLCanvasElement, options: LiveMapOptions
 			const first = data === null;
 			data = next;
 			const layout = next.total <= LAYOUT_LIMIT;
-			const { area, label, size } = plan(next.nodes);
+			const { area, label, size } = plan(next.nodes, next.hub ?? null);
+			if (next.hub != null) shaped = area;
 			engine.setData(next.nodes, next.links, {
 				layout,
 				area,
 				label,
 				size,
 				centre: next.center,
-				enter: enter && first
+				enter: enter && first,
+				hub: next.hub
 			});
 			// What was laid out first fills the area. What arrives after it goes round what is
 			// already there, so it is framed by where the entries are.
-			laid = layout && first ? area : null;
+			laid = layout && first && engine.hub === null ? area : null;
 			const found = next.nodes.findIndex((node) => node.id === wasSelected);
 			selected = found === -1 ? null : found;
 			heavyHover = null;
@@ -1082,6 +1126,8 @@ export function createLiveMap(canvas: HTMLCanvasElement, options: LiveMapOptions
 			flight = null;
 			// The islands keep their own numbering until the places of the new data arrive.
 			rank(engine, kept);
+			// A map about one entry is all in view, whatever arrives on it.
+			if (width > 0 && engine.hub !== null && !first) fitAll();
 			if (first && width > 0) {
 				if (interactive) recentre(true);
 				else fitAll(true);

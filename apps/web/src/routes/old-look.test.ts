@@ -17,7 +17,8 @@ const NOT_YET_MOVED = new Set<string>([]);
 /** A filled button with a border is a control, not a box. */
 const CONTROLS = new Set(['lib/components/ui/button/button.svelte']);
 
-const UPPERCASE = /(?<![\w-])uppercase(?![\w-])/;
+/** `first-letter:` writes sentence case, which is what RD2 asks for. */
+const UPPERCASE = /(?<![\w-])(?<!first-letter:)uppercase(?![\w-])/;
 const HAND_DRAWN_BOX =
 	/border-(?:warn|danger)\b[^"'`\n]*bg-(?:warn|danger)-bg|bg-(?:warn|danger)-bg[^"'`\n]*border-(?:warn|danger)\b/;
 

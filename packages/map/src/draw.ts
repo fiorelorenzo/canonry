@@ -190,6 +190,8 @@ const NAMED_LINES = 40;
 const DENSE = 600;
 /** Under this much room on screen only the session shown is named in the row of sessions. */
 const SHELF_NAMES = 74;
+/** As wide as a name on the map gets. */
+const LONGEST_NAME = 240;
 /** Above this many tokens in view a name's neighbours are too many to weigh. */
 const CROWD_CHECKED = 160;
 
@@ -607,14 +609,20 @@ export function draw(
 		context.fillText(value, x, y);
 	};
 
+	/** The low strip of a map about one entry. */
+	const strip = engine.hub !== null && height < 200;
 	const named = new Map<number, Side>();
 	const name = (i: number, must: boolean) => {
 		const token = tokens[i]!;
 		if (named.has(i) || token.s < 0.6 || !inView(token)) return;
 		const main = i === focus || i === scene.selected;
 		const weight = main ? 700 : 600;
-		const size = main ? 15 : 13;
-		let value = token.name;
+		// A map of a few links has the room for larger words.
+		const size = (main ? 15 : 13) + (engine.roomy ? 2 : 0);
+		// A very long name is cut, so that it stays on the canvas.
+		// In the strip round one entry a neighbour has only its side of the middle for its name.
+		const longest = strip && !main ? width / 2 - 90 : LONGEST_NAME;
+		let value = clipped(token.name, weight, size, Math.min(longest, width - 24));
 		if (token.shelf > 0) {
 			const step = token.shelf * zoom;
 			if (step < SHELF_NAMES) {
@@ -708,17 +716,19 @@ export function draw(
 	};
 
 	if (focus !== null && calm > 0.3) name(focus, true);
-	// While the map arrives there is no room yet to judge, so nothing is forced over another.
-	if (scene.selected !== null) name(scene.selected, !engine.arriving);
+	// While the map arrives there is no room yet to judge, so nothing is forced over another. In
+	// a strip the entry in the middle is named only where that covers nothing: the page's heading
+	// over it says who it is.
+	if (scene.selected !== null) name(scene.selected, !engine.arriving && !strip);
 	if (engine.hovered !== null) name(engine.hovered, true);
 	if (near && calm > 0.3) for (const i of near) name(i, false);
 
-	const worded = engine.focused;
-	if (worded !== null) {
+	const words = (worded: number) => {
+		const size = engine.roomy ? 14 : 12;
 		for (const line of engine.linesAt(worded).slice(0, NAMED_LINES)) {
 			if (line.on < 0.9) continue;
 			const link = (line.written ?? line.derived ?? line.proposed)!;
-			const half = measure(link.words, 600, 12) / 2 + 8;
+			const half = measure(link.words, 600, size) / 2 + 8;
 			const proposedOnly = !line.written && !line.derived;
 			// Nearer the neighbour than the entry in hand, where there is room.
 			for (const u of [0.56, 0.68, 0.44, 0.34]) {
@@ -727,13 +737,16 @@ export function draw(
 				const y = sy(wy);
 				if (!room.claim({ x0: x - half - 2, y0: y - 13, x1: x + half + 2, y1: y + 13 })) continue;
 				context.globalAlpha = 1;
-				context.font = `600 12px ${palette.font}`;
+				context.font = `600 ${size}px ${palette.font}`;
 				const ink = proposedOnly && link.byModel ? palette.lore : palette.ink2;
 				pill(context, link.words, x, y, half, palette.panel, ink);
 				break;
 			}
 		}
-	}
+	};
+	// Round the entry in hand the words come before the other names; on a map about one entry
+	// the names come first and the words take the room that is left.
+	if (engine.focused !== null) words(engine.focused);
 
 	for (const i of shown) if (tokens[i]!.marked) name(i, false);
 	if (!near || calm < 0.3) {
@@ -749,6 +762,7 @@ export function draw(
 			}
 		}
 	}
+	if (engine.focused === null && engine.hub !== null) words(engine.hub);
 	// The row of sessions says where the story is even when the rest has stepped back.
 	kept.named = named;
 	context.globalAlpha = 1;

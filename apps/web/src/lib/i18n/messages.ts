@@ -1056,9 +1056,22 @@ export interface Messages {
 			resume: string;
 			discard: string;
 			changedElsewhere: string;
-			allLinks: (count: number) => string;
+			/** The links the list has folded away. */
+			moreLinks: (count: number) => string;
 			/** The way to the map of links, centred on this entry. */
 			openInMap: string;
+			/** The small map of the entry's own links, to a screen reader. */
+			map: (name: string) => string;
+			/** When the map beside the entry cannot hold every linked entry. */
+			shownOnMap: (shown: number, total: number) => string;
+			fewerLinks: string;
+			/** Who can see the entry, said under its name (guardrail 6). */
+			onlyYou: string;
+			unrevealed: string;
+			known: string;
+			knownInPart: string;
+			/** Everything about the entry that is not its text or its links. */
+			about: string;
 			otherNames: string;
 			players: string;
 			seeAsPlayers: string;
