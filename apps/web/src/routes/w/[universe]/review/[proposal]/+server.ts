@@ -20,12 +20,10 @@ import {
 	RelationTypeInverseUnavailableError,
 	RelationTypeLabelConflictError,
 	RelationTypeNotAdmittedError,
-	RelationTypeNotOwnedError,
 	SameAsNotOfferedError,
 	openKeptPassages,
 	settlePlot,
 	universeAccessBySlug,
-	widenRelationType,
 	type Db
 } from '@canonry/db';
 import { leftOffNotice } from '@canonry/copilot';
@@ -144,10 +142,11 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 	const row = asUuid(proposalId) ? await getProposal(conn, universeId, proposalId) : null;
 	if (!row) error(404, t.proposals.errors.proposalNotFound);
 
-	const accept = async (removeSentences = false, sameAsId?: string) => {
+	const accept = async (
+		choice: { removeSentences?: boolean; sameAsId?: string; widen?: boolean } = {}
+	) => {
 		const accepted = await acceptAnyProposalForUniverse(conn, universeId, proposalId, userId, {
-			removeSentences,
-			...(sameAsId === undefined ? {} : { sameAsId }),
+			...choice,
 			// LOR-1895: the card's "Only you", for a proposal that writes a link or a fact.
 			onlyYou: body.onlyYou === true,
 			// LOR-2006: the card the GM was shown; one an import has changed since is not accepted.
@@ -170,26 +169,16 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 			case 'accept':
 				return await accept();
 			case 'removeSentences':
-				return await accept(true);
+				return await accept({ removeSentences: true });
 			case 'sameAs': {
 				const sameAsId = asUuid(body.sameAsId);
 				if (!sameAsId) error(400, t.proposals.errors.unknownAction);
-				return await accept(false, sameAsId);
+				return await accept({ sameAsId });
 			}
-			case 'widenAndAccept': {
-				// The widening comes from the admission check, never from the request: the plain
-				// accept is tried first and its refusal says what the GM was shown (guardrail 1).
-				try {
-					return await accept();
-				} catch (err) {
-					if (!(err instanceof RelationTypeNotAdmittedError) || err.shipped) throw err;
-					await widenRelationType(conn, universeId, err.relationTypeId, {
-						...(err.addFrom ? { addFrom: [err.addFrom] } : {}),
-						...(err.addTo ? { addTo: [err.addTo] } : {})
-					});
-					return await accept();
-				}
-			}
+			case 'widenAndAccept':
+				// The widening comes from the admission check, never from the request: it adds what
+				// the refusal of a plain accept showed the GM (guardrail 1).
+				return await accept({ widen: true });
 			case 'reject': {
 				const rejected = await rejectProposal(conn, {
 					universeId,
@@ -259,14 +248,20 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 			return notAdmittedRefusal(conn, universeId, locals.locale, err);
 		}
 		if (err instanceof ProposalNotFoundError) error(404, err.message);
-		if (err instanceof RelationTypeNotOwnedError) {
-			error(409, t.import.review.errors.relationTypeNotOwned);
-		}
 		if (err instanceof RelationEndpointNotAcceptedError) {
 			error(409, t.import.review.errors.relationEndpointNotAccepted);
 		}
 		if (err instanceof ReadingCorrectionError) {
 			error(409, t.entry.audit.readingCorrectionRefused);
+		}
+		if (err instanceof UndoNotPossibleError && err.reason === 'typeInUse') {
+			error(409, t.proposals.errors.undoTypeInUse);
+		}
+		if (err instanceof UndoNotPossibleError && err.reason === 'cannotUndo') {
+			error(409, t.proposals.errors.cannotUndo);
+		}
+		if (err instanceof UndoNotPossibleError && err.reason === 'busy') {
+			error(409, t.proposals.errors.undoBusy);
 		}
 		if (err instanceof RelationTypeInvalidError) error(409, t.proposals.errors.predicateInvalid);
 		if (err instanceof RelationTypeInverseUnavailableError) {

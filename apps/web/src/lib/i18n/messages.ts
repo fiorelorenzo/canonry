@@ -1966,6 +1966,10 @@ export interface Messages {
 			/** LOR-2006: an import changed the card while it was on screen. */
 			cardChanged: string;
 			undoChangedSince: string;
+			/** LOR-2249: an undo refused because a link type it would put back is in use. */
+			undoTypeInUse: string;
+			cannotUndo: string;
+			undoBusy: string;
 			/** The label was taken between the proposal and its accept. */
 			predicateLabelTaken: string;
 		};
@@ -2007,11 +2011,6 @@ export interface Messages {
 				 * notice uses (`proposals.diffCard.entityTypeLabel`), so the toast and the
 				 * card agree on what they are describing. */
 				notAdmitted: (typeLabel: string, fromLabel: string, toLabel: string) => string;
-				/** `widenAndAccept`'s own `RelationTypeNotOwnedError` - a widen posted
-				 * against a type that is the shipped catalogue or another universe's own,
-				 * which the card never offers a button for on a shipped type, so this is
-				 * only reachable through a stale page or a hand-built request. */
-				relationTypeNotOwned: string;
 			};
 		};
 		/** issue #263: `import_job.outcome_note` renders as a stable machine-readable

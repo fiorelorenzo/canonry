@@ -1806,6 +1806,10 @@ export const it: Messages = {
 			entryMovedOn: 'La voce è cambiata dopo la bozza. Non è stato scritto nulla.',
 			undoChangedSince:
 				'Non annullato: la voce è cambiata dopo l’accettazione e annullando perderesti la modifica.',
+			undoTypeInUse:
+				'Non annullato: dopo l’accettazione il tipo di legame è stato usato o modificato.',
+			cannotUndo: 'Non annullato: questa accettazione non si può annullare.',
+			undoBusy: 'Non annullato: un legame in coda è in scrittura. Riprova.',
 			predicateInvalid:
 				'Il tipo di legame non è più compatibile con il catalogo. Non è stato aggiunto nulla: riscrivilo.',
 			predicateLabelTaken:
@@ -1854,8 +1858,7 @@ export const it: Messages = {
 			errors: {
 				relationEndpointNotAccepted: 'Il legame nomina una voce ancora proposta. Accettala prima.',
 				notAdmitted: (typeLabel, fromLabel, toLabel) =>
-					`"${typeLabel}" non ammette ${fromLabel} verso ${toLabel}.`,
-				relationTypeNotOwned: 'Puoi ampliare solo un tipo creato in questo mondo.'
+					`"${typeLabel}" non ammette ${fromLabel} verso ${toLabel}.`
 			}
 		},
 

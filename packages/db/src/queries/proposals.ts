@@ -34,6 +34,7 @@ import {
 } from './taken-names.js';
 import { bareKeyOf, entriesGoingBy } from './entry-names.js';
 import { keepPatch } from './kept.js';
+import { sightingsOf, type RelationTypeWaitingRelation } from './import.js';
 import { entity } from '../schema/entity.js';
 import { importJob } from '../schema/source.js';
 import { entityKind, entityKindAdmitted } from '../schema/entity-kind.js';
@@ -72,6 +73,13 @@ import {
 	type EntityUpdatePatchShape
 } from './draft-base.js';
 import { withdrawHiddenText } from './revealed.js';
+import {
+	revertTypeChanges,
+	snapshotTypes,
+	typeChanges,
+	type AcceptedWrite
+} from './type-writes.js';
+import { widenWithPartner } from './relation-types.js';
 import { releaseKeptCopies, syncKeptCopies } from './link-marks.js';
 
 export type ProposalRow = typeof proposal.$inferSelect;
@@ -1167,6 +1175,9 @@ export interface AcceptProposalInput {
 	onlyYou?: boolean;
 	/** LOR-2002: for a new entry, the entry the GM says it is: its names and text land there. */
 	onto?: string;
+	/** Issue #628: for a link whose ends its type does not admit, the GM's consent to widen the
+	 * universe's own type as part of this accept. */
+	widen?: boolean;
 }
 
 /** What a proposed claim says about when, as its patch carries it (LOR-1313; `{}` for every
@@ -1697,7 +1708,31 @@ async function acceptProposalTx(db: Db, input: AcceptProposalInput): Promise<Pro
 			}
 			const fromAdmitted = entityKindAdmitted(effective.allowedFrom, fromEntity.type, kinds);
 			const toAdmitted = entityKindAdmitted(effective.allowedTo, toEntity.type, kinds);
-			if (!fromAdmitted || !toAdmitted) {
+			if ((!fromAdmitted || !toAdmitted) && input.widen && effective.universeId !== null) {
+				const [current] = await tx
+					.select()
+					.from(relationType)
+					.where(eq(relationType.id, writeTypeId))
+					.for('update')
+					.limit(1);
+				const before = await snapshotTypes(tx, [current!.id, current!.inverseOf]);
+				await widenWithPartner(
+					tx,
+					current!,
+					fromAdmitted ? [] : [fromEntity.type],
+					toAdmitted ? [] : [toEntity.type]
+				);
+				// The undo of this accept takes the widening back with the link.
+				await tx
+					.update(proposal)
+					.set({
+						patch: {
+							...(existing.patch as object),
+							applied: { types: await typeChanges(tx, before) }
+						}
+					})
+					.where(eq(proposal.id, existing.id));
+			} else if (!fromAdmitted || !toAdmitted) {
 				throw new RelationTypeNotAdmittedError(
 					existing.id,
 					effective.id,
@@ -2177,13 +2212,24 @@ export class UndoNotPossibleError extends Error {
 	constructor(
 		proposalId: string,
 		/** `changedSince`: the entry has been edited after the accept, and undoing would take those
-		 * edits with it (LOR-1689). */
-		readonly reason: 'noEarlierRevision' | 'changedSince' = 'noEarlierRevision'
+		 * edits with it (LOR-1689). `typeInUse`: a link type the accept changed has been changed or
+		 * used since. `cannotUndo`: there is nothing recorded to take back. `busy`: a row the undo
+		 * needs is being written, so it can be asked again. */
+		readonly reason:
+			| 'noEarlierRevision'
+			| 'changedSince'
+			| 'typeInUse'
+			| 'cannotUndo'
+			| 'busy' = 'noEarlierRevision'
 	) {
 		super(
-			reason === 'changedSince'
-				? `the entry proposal "${proposalId}" wrote has changed since, so undo would take that change with it`
-				: `proposal "${proposalId}" has no revision recorded before its accept, so undo has nothing to restore to`
+			{
+				noEarlierRevision: `proposal "${proposalId}" has no revision recorded before its accept, so undo has nothing to restore to`,
+				changedSince: `the entry proposal "${proposalId}" wrote has changed since, so undo would take that change with it`,
+				typeInUse: `a link type proposal "${proposalId}" changed has been changed or used since`,
+				cannotUndo: `the accept of proposal "${proposalId}" cannot be undone`,
+				busy: `a row the undo of proposal "${proposalId}" needs is being written`
+			}[reason]
 		);
 		this.name = 'UndoNotPossibleError';
 	}
@@ -2226,7 +2272,9 @@ export interface UndoAcceptedProposalInput {
  * `create`/`draft_entity`, deletes the entity the accept created outright, cascading its
  * one revision, and one that landed on an entry already there (a fold, restored like an
  * `update`; a reading's draft that wrote nothing) never deletes it; for `relation`, deletes the
- * claim it wrote. Always flips the proposal back to `pending` with its decision cleared, so it
+ * claim it wrote and takes back the widening it came with; for a link type question, puts the
+ * type back and withdraws the links the accept put in the queue, unless something accepted since
+ * stands on it. Every kind has its branch, or this does not build. Always flips the proposal back to `pending` with its decision cleared, so it
  * re-enters the queue exactly where it left it. */
 export async function undoAcceptedProposal(
 	db: Db,
@@ -2243,10 +2291,40 @@ export async function undoAcceptedProposal(
 		if (existing.outcome !== 'accepted') {
 			throw new ProposalNotAcceptedError(input.proposalId, existing.outcome);
 		}
+		// Absent on a proposal whose accept changed no type, or that predates the record.
+		const { applied } = existing.patch as { applied?: AcceptedWrite };
 		// LOR-1236: an undo moves or deletes claims (the claim it wrote, an entry with its claims,
 		// the readings of the text it puts back), so it takes the derivation lock before the first
 		// write.
 		await lockDerivation(tx, existing.universeId);
+		// The links a type question put in the queue. Other writers reach these rows both before
+		// and after they take the derivation lock, so no order of waiting is safe: a row in use
+		// refuses the undo.
+		const queued = applied?.unblocked ?? [];
+		let unblocked: ProposalRow[] = [];
+		if (queued.length > 0) {
+			try {
+				unblocked = await tx
+					.select()
+					.from(proposal)
+					.where(
+						inArray(
+							proposal.id,
+							queued.map((row) => row.id)
+						)
+					)
+					.for('update', { noWait: true });
+			} catch (err) {
+				if ((err as { cause?: { code?: string } }).cause?.code !== '55P03') throw err;
+				throw new UndoNotPossibleError(existing.id, 'busy');
+			}
+		}
+		/** The patch as it was before the accept recorded on it what it did. */
+		let patchBefore: Record<string, unknown> | undefined;
+		if (applied) {
+			const { applied: _, ...rest } = existing.patch as Record<string, unknown>;
+			patchBefore = rest;
+		}
 
 		const isCreate = existing.kind === 'create' || existing.kind === 'draft_entity';
 		// An entry that was there before this accept: it is never deleted by undoing it.
@@ -2363,6 +2441,9 @@ export async function undoAcceptedProposal(
 						)
 					);
 			}
+			if (applied && !(await revertTypeChanges(tx, existing.universeId, applied.types, []))) {
+				throw new UndoNotPossibleError(existing.id, 'typeInUse');
+			}
 			// LOR-1895: a mark that came with the accept goes with it.
 			await releaseKeptCopies(tx, existing.universeId);
 			// LOR-1236: what stood on the claim went with it (a trigger); what is still derivable
@@ -2381,8 +2462,55 @@ export async function undoAcceptedProposal(
 					entityIds: [existing.targetEntityId]
 				});
 			}
+		} else if (
+			existing.kind === 'relation_type_reuse' ||
+			existing.kind === 'relation_type_widen' ||
+			existing.kind === 'relation_type_new'
+		) {
+			if (!applied) throw new UndoNotPossibleError(existing.id, 'cannotUndo');
+			const own = [existing.id, ...unblocked.map((row) => row.id)];
+			if (
+				unblocked.some(
+					(row) =>
+						row.outcome === 'accepted' ||
+						// Said again since: a second question or a later import leans on this row.
+						(row.outcome === 'pending' &&
+							sightingsOf(row.evidence) > queued.find((one) => one.id === row.id)!.seen)
+				) ||
+				!(await revertTypeChanges(tx, existing.universeId, applied.types, own))
+			) {
+				throw new UndoNotPossibleError(existing.id, 'typeInUse');
+			}
+			// A link the GM turned down stays turned down, and the question no longer holds it.
+			const rejected = unblocked.filter((row) => row.outcome === 'rejected');
+			const { relations } = patchBefore as { relations: RelationTypeWaitingRelation[] };
+			patchBefore = {
+				...patchBefore,
+				relations: relations.filter(
+					(relation) =>
+						!rejected.some(
+							(row) =>
+								(relation.fromProposalId
+									? row.targetEntityProposalId === relation.fromProposalId
+									: row.targetEntityId === relation.fromEntityId) &&
+								(relation.toProposalId
+									? row.relatedEntityProposalId === relation.toProposalId
+									: row.relatedEntityId === relation.toEntityId)
+						)
+				)
+			};
+			const withdrawn = own.slice(1).filter((id) => !rejected.some((row) => row.id === id));
+			if (withdrawn.length > 0) {
+				await tx.delete(proposal).where(inArray(proposal.id, withdrawn));
+			}
+		} else if (existing.kind === 'flag') {
+			// Never accepted, so never offered.
+			throw new UndoNotPossibleError(existing.id, 'cannotUndo');
 		} else {
-			throw new Error(`undoAcceptedProposal: unhandled proposal kind "${existing.kind}"`);
+			// A new kind fails the build here until it says what its undo does.
+			throw new Error(
+				`undoAcceptedProposal: unhandled proposal kind "${existing.kind satisfies never}"`
+			);
 		}
 
 		const [updated] = await tx
@@ -2392,6 +2520,7 @@ export async function undoAcceptedProposal(
 				decidedAt: null,
 				decidedBy: null,
 				appliedRevisionId: null,
+				...(patchBefore ? { patch: patchBefore } : {}),
 				...(isCreate ? { targetEntityId: null } : {})
 			})
 			.where(eq(proposal.id, existing.id))
