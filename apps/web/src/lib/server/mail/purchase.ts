@@ -8,7 +8,7 @@ import { eq, getSubscriptionPlan, type Db, type Withdrawal } from '@canonry/db';
 import { user } from '@canonry/db/schema';
 import { dateFormat, messages, numberFormat, type Locale } from '#lib/i18n/index.ts';
 import { TERMS_URL } from '#lib/terms.ts';
-import type { Purchase } from '../billing/subscription.js';
+import { canBuyAgainOn, type Purchase } from '../billing/subscription.js';
 import { escapeHtml, localeForUser } from './recipient.js';
 import type { MailMessage, MailTransport } from './transport.js';
 
@@ -87,7 +87,8 @@ export async function sendWithdrawalReceipt(
 					dateStyle: 'long',
 					timeStyle: 'long',
 					timeZone: TIME_ZONE
-				}).format(declared.declaredAt)
+				}).format(declared.declaredAt),
+				again: day(locale, canBuyAgainOn(declared.declaredAt))
 			})
 		),
 		idempotencyKey: `withdrawal-${declared.stripeSubscriptionId}`

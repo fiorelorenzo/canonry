@@ -4011,7 +4011,7 @@ The first walk through preview found a guild with two leaders left unflagged, a 
 
 ## Withdrawing from a purchase (LOR-2216, 2026-12-30)
 
-B1115 is Lorenzo's decision of 2026-12-30. B1116 to B1118 were decided by the agent that built them where he was silent, and are not yet confirmed by him.
+B1115 is Lorenzo's decision of 2026-12-30 and B1119 of 2026-12-31. B1116 to B1118 were decided by the agent that built them where he was silent, and are not yet confirmed by him.
 
 | ID | Question | Answer | Rule it creates |
 | --- | --- | --- | --- |
@@ -4019,4 +4019,4 @@ B1115 is Lorenzo's decision of 2026-12-30. B1116 to B1118 were decided by the ag
 | B1116 | What does it give back? (not yet confirmed) | **Everything paid, an upgrade included, at once, and the plan ends at once.** Credits already spent are not charged: the buyer never asked for the service to start before the 14 days, so nothing is owed for them. | The declaration is written before Stripe is asked for anything, and a sweep every 10 minutes finishes what a failure left. |
 | B1117 | Until when does it show? (not yet confirmed) | **20 days from the purchase**, which covers the 14 days, the day of the purchase that is not counted, and an end that falls on a holiday or a weekend. The page says 14. | Later, the control is gone and cancelling stays. |
 | B1118 | What does the buyer receive to keep? (not yet confirmed) | **An email after the purchase** with what was bought, its price, how to cancel and to withdraw, the form and a link to the terms, **and one after a withdrawal** with the date and time. | The first is sent by the webhook, and one that fails is delivered again. |
-
+| B1119 | Can somebody who withdrew buy again? | **Not for 12 months, from the same account** (LOR-2224), so a month's credits are not used and refunded over and over. The refund is untouched. | Billing says it before the withdrawal is confirmed, and from which day a plan can be bought again; the terms and both emails say it too. |

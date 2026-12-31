@@ -131,6 +131,24 @@ subscription when every retry fails to "cancel the subscription" (the app cancel
 one itself; one left `past_due` for ever stays on its paid plan's page). Link answers payment support and may refund if a question goes unanswered
 for 48 hours.
 
+### A withdrawal that did not come from the button (LOR-2224)
+
+A buyer may withdraw by writing to support@canonry.io or to Link's support. Both have to be
+written down here, or nothing stops the same account from buying again. Take the subscription's
+id, its start and its customer from Stripe, and use the moment the message arrived. The account
+has to be that customer's (`select user_id from user_billing where stripe_customer_id =
+'cus_...'`): with another one the plan ends and nothing is given back.
+
+```sql
+insert into withdrawal (user_id, stripe_subscription_id, plan, bought_at, declared_at)
+values ('<user id>', 'sub_...', 'plus', '<start>', '<message received>');
+```
+
+**This moves money.** Within ten minutes the sweep ends the subscription, gives back every
+payment that is not refunded yet and sends the buyer the confirmation. To let an account buy
+again before the 12 months, delete its row, only once `settled_at` and `receipt_sent_at` are
+both set: before that the row is the only record of what is owed.
+
 ## One-time setup on prodbox
 
 Everything below happens once per stack. Run as a user with docker access.

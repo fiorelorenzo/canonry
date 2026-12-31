@@ -874,6 +874,7 @@ export type { RulesPageOrigin } from './schema/rules-page.js';
 export { RULES_PAGE_URL_PREFIX } from '@canonry/lang';
 export {
 	declareWithdrawal,
+	lastWithdrawalAt,
 	markWithdrawal,
 	unfinishedWithdrawals,
 	withdrawalFrom,

@@ -359,6 +359,10 @@ export const it: Messages = {
 					`Io, ${name}, recedo dal contratto per Canonry ${planName}, acquistato il ${date}.`,
 				withdrawEffect: (email) =>
 					`Il piano finisce subito e l’account passa a Free. Niente di quello che hai scritto viene eliminato. I soldi tornano sul metodo di pagamento che hai usato, e la conferma arriva a ${email}.`,
+				withdrawNoRebuy:
+					'Dopo, per 12 mesi, questo account non può acquistare un piano a pagamento. Free resta tuo.',
+				buyAgainFrom: (date) =>
+					`Hai receduto da un acquisto, quindi questo account può acquistare di nuovo un piano a pagamento dal ${date}. Scrivi a support@canonry.io se pensi che sia un errore.`,
 				withdrawn: (email) =>
 					`Abbiamo ricevuto il tuo recesso dal contratto. Il piano finisce adesso e riavrai i tuoi soldi. La conferma è in una email a ${email}.`,
 				withdrawnNoMail:
@@ -379,6 +383,8 @@ export const it: Messages = {
 					stale: 'Questa pagina non era aggiornata, quindi non è cambiato niente. Guarda di nuovo.',
 					withdrawal_over:
 						'I giorni per recedere da questo acquisto sono finiti. Puoi ancora disdire il piano. Scrivi a support@canonry.io se pensi che sia un errore.',
+					withdrew_recently:
+						'Hai receduto da un acquisto meno di 12 mesi fa, quindi questo account non può ancora acquistare un piano a pagamento.',
 					notConfigured: 'Qui i pagamenti non sono configurati.',
 					stripeFailed: 'Stripe non ha risposto come previsto. Riprova tra un minuto.'
 				}
@@ -797,7 +803,7 @@ export const it: Messages = {
 				`Che cosa hai: ${credits} crediti al mese per usare l’AI in Canonry, più ${tablePrep} a parte per la preparazione al tavolo.`,
 				`Quanto costa: ${price} al mese, IVA inclusa. Si rinnova ogni mese finché non disdici. Puoi disdire quando vuoi da Fatturazione, nelle impostazioni, e il piano resta fino alla fine del mese che hai pagato.`,
 				'Chi lo fornisce: Rebase S.r.l., Via Podgora 11, 20122 Milano, P.IVA 14971460960, support@canonry.io. Link, di Stripe, incassa il pagamento e manda la ricevuta.',
-				'Se cambi idea: come consumatore puoi recedere entro 14 giorni dall’acquisto, senza dare un motivo, e riavere tutto quello che hai pagato con lo stesso metodo di pagamento, entro 14 giorni. Premi "Recedere dal contratto qui" in Fatturazione, oppure scrivi a support@canonry.io.',
+				'Se cambi idea: come consumatore puoi recedere entro 14 giorni dall’acquisto, senza dare un motivo, e riavere tutto quello che hai pagato con lo stesso metodo di pagamento, entro 14 giorni. Premi "Recedere dal contratto qui" in Fatturazione, oppure scrivi a support@canonry.io. Dopo un recesso lo stesso account non può acquistare un piano a pagamento per 12 mesi.',
 				`Puoi usare questo modulo, ma non sei obbligato: "A Rebase S.r.l., Via Podgora 11, 20122 Milano, support@canonry.io. Con la presente notifico il recesso dal mio contratto relativo al seguente servizio: Canonry ${plan}. Ordinato il: ${date}. Nome: ... Indirizzo: ... Data: ..."`,
 				'Che cosa serve per usarlo: un indirizzo email, una connessione a internet e un browser aggiornato. La garanzia legale di conformità dei servizi digitali vale per intero.',
 				'Se qualcosa non va, scrivi a support@canonry.io: ti risponde una persona. Se non lo risolviamo insieme, puoi rivolgerti a un organismo di risoluzione delle controversie dei consumatori o al giudice del luogo in cui vivi.',
@@ -806,11 +812,12 @@ export const it: Messages = {
 		},
 		withdrawal: {
 			subject: (planName) => `Hai receduto dal contratto per Canonry ${planName}`,
-			paragraphs: ({ plan, name, email, bought, at }) => [
+			paragraphs: ({ plan, name, email, bought, at, again }) => [
 				`Abbiamo ricevuto il tuo recesso il ${at}. Questa email lo conferma: conservala.`,
 				`Che cosa hai dichiarato: "Io, ${name} (${email}), recedo dal contratto per Canonry ${plan}, acquistato il ${bought}."`,
 				'Il piano finisce adesso e il tuo account passa a Free. Niente di quello che hai scritto viene eliminato.',
 				'Ti restituiamo tutto quello che hai pagato per questo acquisto, sul metodo di pagamento che hai usato. Arriva entro 14 giorni.',
+				`Questo account può acquistare di nuovo un piano a pagamento dal ${again}.`,
 				'Se qualcosa non torna, scrivi a support@canonry.io.'
 			]
 		}

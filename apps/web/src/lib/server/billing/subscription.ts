@@ -17,12 +17,14 @@ import {
 	getSubscriptionPlan,
 	grantPaidInvoice,
 	isLiveSubscriptionStatus,
+	lastWithdrawalAt,
 	markWithdrawal,
 	setStripeCustomerId,
 	setSubscriptionState,
 	SUBSCRIPTION_PLANS,
 	upgradeDifference,
 	userIdForStripeCustomer,
+	withdrawalFrom,
 	type Balance,
 	type BillingAccount,
 	type Db,
@@ -74,7 +76,9 @@ export type BillingProblem =
 	/** The press answered a page that no longer says what is true. */
 	| 'stale'
 	/** A withdrawal after its days. */
-	| 'withdrawal_over';
+	| 'withdrawal_over'
+	/** A purchase too soon after a withdrawal. */
+	| 'withdrew_recently';
 
 /** How long after the purchase the billing page takes a withdrawal (LOR-2216). The law gives 14
  * days, the day of the purchase not counted, and moves an end on a holiday or a weekend to the
@@ -84,6 +88,23 @@ const WITHDRAWAL_MS = 20 * 24 * 3600 * 1000;
 export function canWithdraw(account: BillingAccount): boolean {
 	const bought = account.subscription?.startedAt;
 	return Boolean(bought) && Date.now() < bought!.getTime() + WITHDRAWAL_MS;
+}
+
+/** The day an account that withdrew can buy again: 12 months later, so nobody spends the credits
+ * of a month, gets the money back and starts over (decision B1119). From its first hour in
+ * Italy, since the buyer reads a day and not a time. */
+export function canBuyAgainOn(withdrewAt: Date): Date {
+	const day = new Date(withdrewAt);
+	day.setUTCFullYear(day.getUTCFullYear() + 1);
+	day.setUTCHours(0, 0, 0, 0);
+	return day;
+}
+
+/** That day while it is still to come; undefined for an account that can buy now. */
+export async function buyAgainFrom(db: Db, userId: string): Promise<Date | undefined> {
+	const withdrewAt = await lastWithdrawalAt(db, userId);
+	const day = withdrewAt && canBuyAgainOn(withdrewAt);
+	return day && day.getTime() > Date.now() ? day : undefined;
 }
 
 /** A plan just bought, for the email with the terms of the purchase. */
@@ -222,8 +243,8 @@ export class Billing {
 		);
 	}
 
-	/** The Checkout page for a plan. Refused for an account that already has a subscription:
-	 * changing plan changes that one. */
+	/** The Checkout page for a plan. Refused for an account that already has a subscription,
+	 * since changing plan changes that one, and for one that withdrew in the last 12 months. */
 	startCheckout(input: {
 		userId: string;
 		email: string;
@@ -232,6 +253,7 @@ export class Billing {
 	}): Promise<string> {
 		const plan = this.#paidPlan(input.planId);
 		return serialized(input.userId, async () => {
+			if (await buyAgainFrom(this.#db, input.userId)) throw new BillingError('withdrew_recently');
 			const customer = await this.#customer(input.userId, input.email);
 			// Open pages expired first, subscriptions listed after: nothing open can complete in
 			// between, so a second one cannot be bought (decision B1053).
@@ -624,6 +646,8 @@ export class Billing {
 	async #live(userId: string): Promise<StripeSubscription> {
 		const live = await this.#sync(userId);
 		if (!live) throw new BillingError('no_subscription');
+		// Declared and not settled yet, Stripe still shows it active: an old page must not buy more.
+		if (await withdrawalFrom(this.#db, live.id)) throw new BillingError('stale');
 		return live;
 	}
 
