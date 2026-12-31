@@ -17,7 +17,8 @@
 	import { InlineLink } from '#lib/components/ui/link/index.ts';
 	import { claimHoldsAt } from '@canonry/db/schema';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
-	import type { LineStyle, LinkDetail, MapData, MapLink } from '#lib/map/types.ts';
+	import type { LineStyle, MapData, MapLink } from '@canonry/map';
+	import type { LinkDetail } from '#lib/map/link-detail.ts';
 	import LineMark from './LineMark.svelte';
 
 	let {

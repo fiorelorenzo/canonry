@@ -1,6 +1,6 @@
 <script lang="ts">
 	/** RD3's legend: the line a kind of link is drawn with, beside its name. */
-	import type { LineStyle } from '#lib/map/types.ts';
+	import type { LineStyle } from '@canonry/map';
 
 	let { style, byModel = false }: { style: LineStyle; byModel?: boolean } = $props();
 </script>

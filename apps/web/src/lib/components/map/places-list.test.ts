@@ -1,7 +1,6 @@
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
-import { placesAt } from '#lib/map/places.ts';
-import type { MapData, MapNode } from '#lib/map/types.ts';
+import { placesAt, type MapData, type MapNode } from '@canonry/map';
 import PlacesList from './PlacesList.svelte';
 
 const node = (name: string, kind: MapNode['kind']): MapNode => ({

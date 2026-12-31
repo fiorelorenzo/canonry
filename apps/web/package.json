@@ -27,6 +27,7 @@
 		"@canonry/import": "workspace:*",
 		"@canonry/indexing": "workspace:*",
 		"@canonry/lang": "workspace:*",
+		"@canonry/map": "workspace:*",
 		"@canonry/media": "workspace:*",
 		"@canonry/tools": "workspace:*",
 		"@canonry/vector": "workspace:*",

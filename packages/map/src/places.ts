@@ -2,7 +2,7 @@
  * LOR-2235, LV5: the world seen by where things are, worked out from the claims that say it and
  * from nothing else (guardrails 3 and 7).
  *
- * Two predicates say where something is, both shipped (`whereOf` in `where.ts`):
+ * Two predicates say where something is, both shipped (the host says which, on `MapData.predicates`):
  * - `located in` puts an entry at a place (and, legacy rows only, a place inside another);
  * - `part of` puts a place inside a place. Between anything else (a faction part of a faction,
  *   or of a city) it says nothing about where.

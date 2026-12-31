@@ -1,6 +1,6 @@
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
-import type { MapData } from '#lib/map/types.ts';
+import type { MapData } from '@canonry/map';
 import MapView from './MapView.svelte';
 
 const map: MapData = {

@@ -4053,3 +4053,8 @@ Decided by Lorenzo on 2026-12-31, after he found the texts read too much like an
 | TX1 | How does the product write? | **As few words as possible, simple and precise**: one text, one fact, and the exact verb on a button. A text that repeats what the page shows is removed. | A new text says what happens or what to do, and gives a reason only when the person would decide differently knowing it. |
 | TX2 | What is the container of a campaign called? | **"World" in English and "mondo" in Italian, never "universe" or "universo"**, in everything a person reads (over B295). Other tools and Italian game masters already say world ([World Anvil](https://www.worldanvil.com/learn/interface/create-world), [Glossario dei giochi di ruolo](https://it.wikipedia.org/wiki/Glossario_dei_giochi_di_ruolo)). | Routes, keys and tables keep their names. So does what only a model reads. |
 | TX3 | Are the partners behind the product named? | **No, where Canonry acts through them**: it says "we" ("We will try again"). A name stays where the person needs it to act or to recognise something, or where it is a duty: what the card statement shows and who sends the receipt, said once near the purchase; the page where a person saves their own key for a named provider; import formats; sign-in with another account; connected assistants; the legal texts, the purchase and withdrawal emails, the terms and the privacy page. Admin pages may name them. | The privacy page names who receives data (guardrail 5), and a page that sends content to a provider keeps the way to it. |
+
+## The map engine is MIT (LOR-2235, 2026-12-31)
+
+The map engine is MIT (Lorenzo, 2026-12-31): the site opens with the same map. It is the package
+`packages/map`, which imports nothing under the AGPL.

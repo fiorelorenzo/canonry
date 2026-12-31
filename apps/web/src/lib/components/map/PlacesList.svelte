@@ -7,9 +7,7 @@
 	import { SvelteSet } from 'svelte/reactivity';
 	import { KindSymbol } from '#lib/components/ui/kind-symbol/index.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
-	import { UNPLACED } from '#lib/map/islands.ts';
-	import type { Places, Said } from '#lib/map/places.ts';
-	import type { MapData } from '#lib/map/types.ts';
+	import { UNPLACED, type Places, type Said, type MapData } from '@canonry/map';
 
 	let {
 		map,

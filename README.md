@@ -11,7 +11,9 @@ touches and drafts each update for you to accept or throw away, one by one.
 One line: the coding copilot's plan-diff-accept loop, applied to a game world's
 canon.
 
-The public landing page lives in [`apps/landing`](apps/landing) under the MIT licence.
+The public landing page lives in [`apps/landing`](apps/landing) under the MIT licence, as do the
+map it can draw ([`packages/map`](packages/map)) and the design tokens
+([`packages/tokens`](packages/tokens)).
 
 ## Status
 
@@ -56,4 +58,5 @@ if its tests pass.
 
 ## Licence
 
-[AGPL-3.0](LICENSE). Contributions require the [CLA](CLA.md).
+[AGPL-3.0](LICENSE), except `apps/landing`, `packages/map` and `packages/tokens`, which are MIT,
+each with its own `LICENSE`. Contributions require the [CLA](CLA.md).

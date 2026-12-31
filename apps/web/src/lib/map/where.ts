@@ -1,7 +1,6 @@
 /** LOR-2235: what a predicate says about where something is (see `places.ts` for the rule). */
 import { CONTAINMENT_PREDICATE_KEY, LOCATION_PREDICATE_KEY } from '@canonry/canon';
-
-export type Where = 'at' | 'within';
+import type { Where } from '@canonry/map';
 
 /** Only the two shipped predicates: a GM's own "located in" is a label like any other. */
 export function whereOf(key: string, shipped: boolean): Where | undefined {

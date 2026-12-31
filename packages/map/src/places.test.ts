@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { placesAt } from './places.ts';
 import type { LineStyle, MapData } from './types.ts';
-import type { Where } from './where.ts';
+import type { Where } from './types.ts';
 
 const AT = 0;
 const WITHIN = 1;

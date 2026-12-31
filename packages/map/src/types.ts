@@ -1,8 +1,8 @@
 /** LOR-1273: what the map of links sends the browser. */
-import type { DerivationChain, ReadSentence } from '@canonry/db';
-import type { ClaimSourceKind, ShippedEntityKind } from '@canonry/db/schema';
-import type { NormalizedEvidence } from '#lib/components/proposals/evidence.ts';
-import type { Where } from './where.ts';
+import type { MapKind } from './shapes.ts';
+
+/** What a predicate says about where something is (see `places.ts` for the rule). */
+export type Where = 'at' | 'within';
 
 /** RD3's legend: solid is written, dashed is proposed, dotted is worked out by a rule. */
 export type LineStyle = 'written' | 'proposed' | 'derived';
@@ -11,7 +11,7 @@ export interface MapNode {
 	id: string;
 	slug: string;
 	name: string;
-	kind: ShippedEntityKind;
+	kind: MapKind;
 	x: number;
 	y: number;
 	/** Links away from the entry the map is centred on. */
@@ -61,23 +61,4 @@ export interface MapData {
 	total: number;
 	sessions: Array<{ ordinal: number; name: string }>;
 	dated: DatedLink[];
-}
-
-/** One link between two entries, as the line that stands for it opens it. */
-export interface LinkDetail {
-	id: string;
-	subject: { name: string; slug: string };
-	object: { name: string; slug: string };
-	key: string;
-	label: string;
-	style: LineStyle;
-	/** Null while it is only proposed. */
-	sourceKind: ClaimSourceKind | null;
-	byModel: boolean;
-	from: number | null;
-	to: number | null;
-	validLabel: string | null;
-	sentence: ReadSentence | null;
-	evidence: NormalizedEvidence | null;
-	chain: DerivationChain | null;
 }

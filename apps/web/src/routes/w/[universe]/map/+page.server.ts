@@ -1,6 +1,6 @@
 import { linkMap } from '#lib/server/link-map.ts';
 import { db } from '#lib/server/db.ts';
-import type { MapViewName } from '#lib/map/live-map.ts';
+import type { MapViewName } from '@canonry/map';
 import type { PageServerLoad } from './$types';
 
 // The universe layout has already refused anybody who is not a member.

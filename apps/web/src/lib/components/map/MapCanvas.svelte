@@ -6,11 +6,17 @@
 	 * where it opened and Escape lets go of the entry in hand.
 	 */
 	import { onMount, tick, untrack } from 'svelte';
-	import type { Box } from '#lib/map/labels.ts';
-	import { createLiveMap, type Insets, type LiveMap, type MapViewName } from '#lib/map/live-map.ts';
-	import type { Places } from '#lib/map/places.ts';
-	import { atSession } from '#lib/map/session.ts';
-	import type { MapData, MapLink } from '#lib/map/types.ts';
+	import {
+		type Box,
+		createLiveMap,
+		type Insets,
+		type LiveMap,
+		type MapViewName,
+		type Places,
+		atSession,
+		type MapData,
+		type MapLink
+	} from '@canonry/map';
 
 	let {
 		map,

@@ -564,7 +564,7 @@ export class MapEngine {
 		}
 		for (const line of this.lines) {
 			const was = line.shown;
-			const style = [line.written, line.derived, line.proposed];
+			const style = [line.written, line.derived, line.proposed] as const;
 			this.resolve(line, linkHolds);
 			if (!line.shown && !was) line.on = 0;
 			if (was === line.shown) continue;

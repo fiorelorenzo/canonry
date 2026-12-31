@@ -23,7 +23,7 @@ import {
 	universeMember,
 	user
 } from '@canonry/db/schema';
-import type { LinkDetail } from '#lib/map/types.ts';
+import type { LinkDetail } from '#lib/map/link-detail.ts';
 import { NEIGHBOURHOOD_ENTRIES, linkMap } from './link-map.ts';
 
 const DATABASE_URL =

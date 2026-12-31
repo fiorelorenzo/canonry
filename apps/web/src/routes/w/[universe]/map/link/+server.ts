@@ -5,7 +5,7 @@
 import { claimsBetween, eq, inArray, and, predicateWords, proposedLinks } from '@canonry/db';
 import { entity } from '@canonry/db/schema';
 import { normalizeEvidence } from '#lib/components/proposals/evidence.ts';
-import type { LinkDetail } from '#lib/map/types.ts';
+import type { LinkDetail } from '#lib/map/link-detail.ts';
 import { db } from '#lib/server/db.ts';
 import { memberUniverse } from '../_member.js';
 import type { RequestHandler } from './$types';

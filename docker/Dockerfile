@@ -28,7 +28,7 @@ COPY pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm fetch
 
 # ---- build: full workspace install (offline, from the fetched store), then
-# build apps/web. @canonry/db and @canonry/ai are source-exported TypeScript
+# build apps/web. @canonry/db, @canonry/ai and @canonry/map are source-exported TypeScript
 # workspace packages, so Vite inlines them directly; there is nothing to build
 # in them beforehand.
 FROM base AS build

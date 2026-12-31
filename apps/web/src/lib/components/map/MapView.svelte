@@ -24,11 +24,15 @@
 	import { claimHoldsAt } from '@canonry/db/schema';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import { mapChanges } from '#lib/map/changes.ts';
-	import type { Box } from '#lib/map/labels.ts';
-	import type { MapViewName } from '#lib/map/live-map.ts';
+	import {
+		type Box,
+		type MapViewName,
+		placesAt,
+		type LineStyle,
+		type MapData,
+		type MapLink
+	} from '@canonry/map';
 	import { WIDE_MAP, panelOpen, type PanelEvent } from '#lib/map/panel.ts';
-	import { placesAt } from '#lib/map/places.ts';
-	import type { LineStyle, MapData, MapLink } from '#lib/map/types.ts';
 	import MapCanvas from './MapCanvas.svelte';
 	import MapPanel from './MapPanel.svelte';
 	import SessionChanges from './SessionChanges.svelte';
