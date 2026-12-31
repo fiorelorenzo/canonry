@@ -11,12 +11,16 @@ happened. This is the part a component author needs.
 | `duration-change` | 200ms | a state change, a popover, a row arriving | kept           |
 | `duration-panel`  | 320ms | a drawer, sheet, dialog or pane           | 1ms            |
 | `duration-trace`  | 640ms | a line being drawn                        | 1ms            |
-| `duration-spring` | 460ms | the mascot and milestones only            | 1ms            |
+| `duration-spring` | 460ms | milestones only                           | 1ms            |
 
 Easings are `ease-arrive` (coming in), `ease-leave` (going away) and `ease-spring`. A numeric
 literal in a class or in a `transition` shorthand is the defect.
 
-The only loops are the mascot at work and the loader. Nothing moves on page load beyond one
+The only loops are the loader and the Loremaster, who moves by himself while he is on screen:
+he is drawn frame by frame and his one shared loop is code
+(`packages/tokens/src/loremaster-stage.ts`), not these tokens. A change of state leaves the old
+gesture within 600ms, the states that went by are never shown, and under reduced motion he is a
+still picture of the state. Nothing moves on page load beyond one
 entrance, nothing delays an action behind its own animation, and nothing else moves while a
 model is making the reader wait.
 

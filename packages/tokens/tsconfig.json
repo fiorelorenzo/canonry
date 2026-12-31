@@ -3,6 +3,8 @@
 	"compilerOptions": {
 		"noEmit": true,
 		"types": ["node"],
+		// The stage that moves the Loremaster runs in a browser.
+		"lib": ["ES2023", "DOM"],
 		// The CSS-reading tests index the one block they just asserted exists
 		// (`themeBlock[0].body`), which is the idiom apps/web's own tests were written in.
 		"noUncheckedIndexedAccess": false

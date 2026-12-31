@@ -132,12 +132,18 @@ export interface Messages {
 			slow: string;
 		};
 	};
-	/** LOR-1591, decision RD5: the sentence beside the Loremaster's face, one per state. The
-	 * face never appears without one. None says anything about the canon being right
+	/** LOR-1591, decision RD5: the sentence beside the Loremaster, one per state. He never
+	 * appears without one. None says anything about the canon being right
 	 * (guardrail 7). */
 	loremaster: {
 		idle: string;
+		/** Shown by the gallery: no screen of the product greets anybody yet. */
+		greeting: string;
 		listening: string;
+		/** Looking for the sources of an answer or of a search. */
+		searching: string;
+		/** A model has its sources and has not written a word. */
+		thinking: string;
 		/** Reading for an answer. */
 		reading: string;
 		/** A save's background plan is running. */

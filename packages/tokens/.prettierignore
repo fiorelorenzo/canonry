@@ -1,3 +1,5 @@
 node_modules/
 dist/
 coverage/
+# Written by scripts/sage/build.ts.
+art/

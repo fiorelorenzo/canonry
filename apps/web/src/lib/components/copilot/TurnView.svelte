@@ -5,9 +5,11 @@
 	 * width draw the same one.
 	 */
 	import { resolve } from '$app/paths';
+	import { untrack } from 'svelte';
 	import RotateCcwIcon from '@lucide/svelte/icons/rotate-ccw';
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import LoremasterFace from '#lib/components/loremaster/LoremasterFace.svelte';
+	import { askSignals, presenceOf } from '#lib/components/loremaster/face.ts';
 	import { paletteState } from '#lib/components/palette/palette-state.svelte.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Notice } from '#lib/components/ui/notice/index.ts';
@@ -48,6 +50,9 @@
 		onOpenEntry?: (slug: string) => void;
 	} = $props();
 
+	// A turn drawn while it was still asking fails in front of the reader; one from the
+	// history failed long ago.
+	const live = untrack(() => turn.asking);
 	const t = $derived(messages(locale).universe.ask);
 	const face = $derived(messages(locale).loremaster);
 	const sources = $derived(turn.record ?? turn.sources.map(liveSource));
@@ -62,7 +67,7 @@
 	</h2>
 
 	{#if turn.asking && turn.answer.length === 0}
-		<LoremasterFace face="reading" sentence={face.reading} size={28} />
+		<LoremasterFace {...presenceOf(askSignals(turn), face)} size={48} />
 	{/if}
 
 	{#if turn.generated === false && aiEnabled}
@@ -82,7 +87,7 @@
 
 	{#if turn.failure?.reason === 'credits'}
 		<div class="grid gap-3 rounded-lg bg-panel-2 p-4">
-			<LoremasterFace face="sorry" sentence={turn.failure.message} size={32} />
+			<LoremasterFace face="sorry" sentence={turn.failure.message} size={48} fresh={live} />
 			<p class="text-body text-ink-2">{t.noCredits.body(resumes)}</p>
 			<div class="flex flex-wrap gap-2">
 				<Button href={resolve('settings/billing')} size="sm">{t.noCredits.plans}</Button>
@@ -98,7 +103,7 @@
 		</div>
 	{:else if turn.failure}
 		<div class="grid gap-3 rounded-lg bg-panel-2 p-4">
-			<LoremasterFace face="sorry" sentence={turn.failure.message} size={32} />
+			<LoremasterFace face="sorry" sentence={turn.failure.message} size={48} fresh={live} />
 			<p class="text-body text-ink-2">
 				{turn.proposals.length > 0
 					? t.failedWithDraftBody

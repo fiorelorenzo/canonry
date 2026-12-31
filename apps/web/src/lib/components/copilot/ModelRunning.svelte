@@ -51,7 +51,7 @@
 </script>
 
 <div class="flex flex-wrap items-center gap-2 text-meta text-ink-2">
-	<LoremasterFace face="drafting" sentence={label} size={28} announce />
+	<LoremasterFace face="drafting" sentence={label} size={40} announce />
 	<span class="font-mono text-muted" aria-hidden="true">
 		{t.elapsed(Math.floor(elapsedMs / 1000))}
 	</span>

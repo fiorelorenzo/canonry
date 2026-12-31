@@ -387,7 +387,7 @@
 								{ ...pageSignals(data, null), table: true },
 								messages(data.locale).loremaster
 							)}
-							size={36}
+							size={48}
 						/>
 					{/if}
 				{/snippet}

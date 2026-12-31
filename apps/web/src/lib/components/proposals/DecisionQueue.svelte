@@ -466,7 +466,7 @@
 
 {#if decisions.rows.length === 0 && data.jobs.length === 0}
 	<div class="mx-auto flex max-w-measure flex-col items-center gap-4 py-10 text-center">
-		<LoremasterPresence {locale} size={96} layout="stack" />
+		<LoremasterPresence {locale} size={120} layout="stack" />
 		<p class="text-title text-ink">{tq.empty}</p>
 		<Button href={resolve(`w/${universeSlug}/entries/new`)}>{tq.emptyAction}</Button>
 	</div>
@@ -560,7 +560,7 @@
 			{/if}
 			{#if left === 0 && !running}
 				<div class="mb-4 flex flex-col items-start gap-3" data-done>
-					<LoremasterPresence {locale} size={96} layout="stack" />
+					<LoremasterPresence {locale} size={120} layout="stack" />
 					<p class="font-serif text-title font-semibold text-ink">{tq.done}</p>
 					<Button href={resolve(`w/${universeSlug}`)} variant="secondary">{tq.home}</Button>
 				</div>

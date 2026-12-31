@@ -149,7 +149,7 @@
 			{:else if running && data.byParser}
 				<p class="text-body text-ink-2" role="status">{t.job.reading}</p>
 			{:else if running}
-				<LoremasterFace face="reading" size={40} sentence={t.job.reading} announce />
+				<LoremasterFace face="reading" size={56} sentence={t.job.reading} announce />
 			{/if}
 			<div
 				class="h-2 overflow-hidden rounded-full bg-frame-2"

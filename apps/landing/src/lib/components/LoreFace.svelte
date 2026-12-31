@@ -1,45 +1,34 @@
 <script lang="ts">
 	/**
-	 * The Loremaster's face (RD5), from the geometry both apps share. Decorative here: what
-	 * it is doing is written beside it.
+	 * The Loremaster (RD5), the figure both apps share. Decorative here: what he is doing is
+	 * written beside him.
 	 */
-	import {
-		drawFace,
-		facePaint,
-		type FaceShape,
-		type FaceState
-	} from '@canonry/tokens/loremaster-face';
+	import { sageBox, sageSvg, type FaceState } from '@canonry/tokens/loremaster-face';
+	import { mountSage, type SageHandle } from '@canonry/tokens/loremaster-stage';
+	import { untrack } from 'svelte';
 
-	let { state, size = 36 }: { state: FaceState; size?: number } = $props();
+	let { state: face, size = 56 }: { state: FaceState; size?: number } = $props();
 
-	let drawing = $derived(drawFace(state, size));
-	let shapes: (FaceShape & { dash?: string })[] = $derived([
-		...drawing.under,
-		...drawing.eyes.flatMap((eye) => eye.shapes),
-		{ ...drawing.chain, dash: drawing.dash?.join(' ') },
-		...drawing.over
-	]);
+	// Written once: from here on the stage changes the picture, not Svelte.
+	const picture = untrack(() => sageSvg(face, size));
+	const box = $derived(sageBox(size));
+
+	let stage = $state.raw<SageHandle>();
+
+	function figure(node: HTMLElement) {
+		stage = untrack(() => mountSage(node.firstElementChild!, face, size));
+		return () => stage?.destroy();
+	}
+
+	$effect(() => stage?.turn(face, size));
 </script>
 
-<svg
-	viewBox={drawing.viewBox}
-	width={drawing.width}
-	height={drawing.height}
-	class="shrink-0 overflow-visible"
-	aria-hidden="true"
+<span
+	class="block shrink-0"
+	style:width="{box.width}px"
+	style:height="{box.height}px"
+	{@attach figure}
 >
-	<g transform={drawing.lean}>
-		{#each shapes as shape, i (i)}
-			<path
-				d={shape.d}
-				fill={facePaint(shape.fill, state)}
-				stroke={facePaint(shape.stroke, state)}
-				stroke-width={shape.width}
-				stroke-linecap="round"
-				stroke-linejoin="round"
-				stroke-dasharray={shape.dash}
-				transform={shape.turn}
-			/>
-		{/each}
-	</g>
-</svg>
+	<!-- eslint-disable-next-line svelte/no-at-html-tags -- drawn here, from a state and a size -->
+	{@html picture}
+</span>

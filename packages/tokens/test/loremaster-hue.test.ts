@@ -4,8 +4,7 @@
  * Loremaster token are listed here, each with what of the Loremaster's it draws.
  *
  * Read off the source of both apps: the `*-lore*` utilities, `var(--color-lore*)`, the
- * proposed line (`line-proposed`, which is amber), the `lore` badge variant and the paints
- * of the Loremaster's own face (`facePaint`). A new
+ * proposed line (`line-proposed`, which is amber) and the `lore` badge variant. A new
  * file fails until it is listed, and a listed file that stops using them fails too.
  */
 import { readdirSync, readFileSync } from 'node:fs';
@@ -17,7 +16,6 @@ const APPS = fileURLToPath(new URL('../../../apps/', import.meta.url));
 const ALLOWED: Record<string, string> = {
 	'landing/src/lib/components/DemoChart.svelte': 'the links the demo proposes (RD3)',
 	'landing/src/lib/components/LineSample.svelte': 'the proposed line in the legend (RD3)',
-	'landing/src/lib/components/LoreFace.svelte': "the Loremaster's face (RD5)",
 	'landing/src/lib/components/Mark.svelte': "the mark's dots, what is proposed (RD4)",
 	'landing/src/lib/components/PropagationDemo.svelte': "the demo's proposal diff",
 	'web/src/lib/components/ai/AiMarkedParagraph.svelte': 'the marker on AI wording (C1)',
@@ -28,7 +26,8 @@ const ALLOWED: Record<string, string> = {
 	'web/src/lib/components/entries/EntryPreview.svelte': 'how many proposals wait on an entry',
 	'web/src/lib/components/entries/EntryTable.svelte': 'the badge of an entry a proposal waits on',
 	'web/src/lib/components/entry/EntryReview.svelte': 'the button that asks it to draft',
-	'web/src/lib/components/loremaster/LoremasterFace.svelte': "the Loremaster's face (RD5)",
+	'web/src/lib/components/loremaster/LoremasterGallery.svelte':
+		'the gallery of his face, on its own ground (RD5)',
 	'web/src/lib/components/map/LineMark.svelte': 'the line of a proposed link (RD3)',
 	'web/src/lib/components/players/EntryProseWithSecrets.svelte': 'a proposal waiting on a block',
 	'web/src/lib/components/proposals/DecisionCard.svelte': 'the button that asks it to draft',
@@ -53,9 +52,8 @@ const ALLOWED: Record<string, string> = {
 };
 
 const UTILITY =
-	/(?<![\w-])(?:bg|text|border(?:-[trblxy])?|ring|outline|fill|stroke|decoration|accent|caret|from|via|to|divide)-(?:on-lore(?:-fill)?|lore(?:-strong|-bg|-line|-fill)?)(?![\w-])/;
-const OTHER =
-	/var\(--color-(?:on-)?lore|facePaint\(|--sage-|(?<![\w-])line-proposed(?![\w-])|variant="lore"/;
+	/(?<![\w-])(?:bg|text|border(?:-[trblxy])?|ring|outline|fill|stroke|decoration|accent|caret|from|via|to|divide)-(?:on-lore(?:-fill)?|lore(?:-strong|-bg|-line|-fill|-shade)?)(?![\w-])/;
+const OTHER = /var\(--color-(?:on-)?lore|(?<![\w-])line-proposed(?![\w-])|variant="lore"/;
 
 function sources(dir: string, out: string[] = []): string[] {
 	for (const entry of readdirSync(`${APPS}${dir}`, { withFileTypes: true })) {
@@ -79,12 +77,7 @@ describe("the Loremaster's amber is the Loremaster's alone", () => {
 		expect(ALL.length).toBeGreaterThan(250);
 		for (const use of ['class="hover:bg-lore-bg"', 'border-l-lore', 'text-on-lore'])
 			expect(UTILITY.test(use), use).toBe(true);
-		for (const use of [
-			'var(--color-lore-line)',
-			'line-proposed text-ink',
-			'variant="lore"',
-			'text-(--sage-amber)'
-		])
+		for (const use of ['var(--color-lore-line)', 'line-proposed text-ink', 'variant="lore"'])
 			expect(OTHER.test(use), use).toBe(true);
 		expect(UTILITY.test('lore-master bg-selected')).toBe(false);
 	});

@@ -58,7 +58,7 @@
 <div class="grid gap-7">
 	{#if !aiEnabled}
 		<div class="grid gap-3 rounded-lg bg-panel-2 p-4">
-			<LoremasterFace face="asleep" sentence={t.off.title(universeName)} size={40} />
+			<LoremasterFace face="asleep" sentence={t.off.title(universeName)} size={56} />
 			<p class="text-body text-ink-2">{t.off.body}</p>
 			<div>
 				<Button href={resolve(`w/${universeSlug}/settings`)} variant="secondary" size="sm">

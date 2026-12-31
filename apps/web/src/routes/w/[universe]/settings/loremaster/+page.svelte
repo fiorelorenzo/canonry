@@ -276,7 +276,7 @@
 				<LoremasterFace
 					face="asleep"
 					sentence={t.aiToggle.offNotice(data.current.name)}
-					size={36}
+					size={48}
 				/>
 			</p>
 		{/if}

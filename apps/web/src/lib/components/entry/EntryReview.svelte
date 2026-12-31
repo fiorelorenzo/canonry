@@ -139,7 +139,7 @@
 				<LoremasterFace
 					face="reading"
 					sentence={gaveUp ? t.entry.review.stillReading : t.entry.review.reading}
-					size={32}
+					size={44}
 					announce
 				/>
 			</div>
@@ -160,7 +160,7 @@
 				</div>
 
 				{#if !aiEnabled}
-					<LoremasterFace face="asleep" sentence={t.entry.complete.aiOff} size={22} />
+					<LoremasterFace face="asleep" sentence={t.entry.complete.aiOff} size={32} />
 				{:else}
 					<form
 						method="POST"

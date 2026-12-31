@@ -52,9 +52,12 @@ export const it: Messages = {
 	},
 	loremaster: {
 		idle: 'Pronto.',
+		greeting: 'Ciao.',
 		listening: 'Ascolto.',
 		reading: 'Leggo il tuo canone.',
 		readingSave: 'Leggo cosa tocca il salvataggio.',
+		searching: 'Cerco nel tuo canone.',
+		thinking: 'Ci penso.',
 		drafting: 'Scrivo.',
 		waiting: (count) => (count === 1 ? 'Una proposta in attesa.' : 'Proposte in attesa.'),
 		done: 'Proposta accettata.',
