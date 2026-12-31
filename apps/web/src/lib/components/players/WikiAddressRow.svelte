@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Card } from '#lib/components/ui/card/index.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
 	import CopyIcon from '@lucide/svelte/icons/copy';
@@ -16,7 +17,8 @@
 
 	async function copyAddress() {
 		try {
-			await navigator.clipboard.writeText(wikiPath);
+			// The whole address: it is what gets sent to the players.
+			await navigator.clipboard.writeText(new URL(wikiPath, location.href).href);
 		} catch {
 			// Clipboard access can fail (permissions, a non-secure context) - the address
 			// is still right there in the pill, selectable by hand, so a silent failure
@@ -32,41 +34,31 @@
 </script>
 
 <!--
-	Issue #791: the players page used to open on a boxed card - a heading repeating
-	"the players' wiki", the address on its own line, a button, a share sentence, all
-	inside a bordered panel with 20px of padding on every side. That much chrome for
-	one address and one link read as a form, not a page. This row says the same three
-	things (the address, the one action, the one sentence of context) at the weight
-	they actually carry: the address is copyable chrome, not prose, so it is a pill
-	with a copy affordance rather than a paragraph in `font-mono`; the action is a
-	button beside it, not below it; the share sentence is a single quiet line, not a
-	second paragraph in the same box.
-
-	Guardrail 6 stays untouched by construction - this row still only reads the
-	address and opens it in a new tab. No invitation exists anywhere in the product
-	(the doc comment on `+page.server.ts` says so), so `invitationsNotice` still says
-	that in one sentence rather than the row growing a button that writes nothing.
+	The way into the players' wiki, the first and largest thing on the page. The address is
+	copyable chrome, so it is a pill with a copy affordance. Guardrail 6 holds by
+	construction: this only reads the address and opens it in a new tab, and no invitation
+	exists anywhere in the product, which `invitationsNotice` says in one sentence.
 -->
 
-<div class="flex flex-col gap-1.5 pb-4" role="group" aria-label={t.wikiLinkLabel}>
-	<div class="flex flex-wrap items-center gap-2.5">
+<Card class="flex flex-col items-start gap-4 p-6 md:p-8" role="group" aria-label={t.wikiLinkLabel}>
+	<p class="font-serif text-head text-balance text-ink">{t.invitationsNotice}</p>
+	<div class="flex w-full flex-wrap items-center gap-3">
+		<Button href={wikiPath} target="_blank" rel="noopener" class="min-h-13 px-7 max-sm:w-full">
+			{t.openWikiLink}
+			<ExternalLinkIcon aria-hidden="true" />
+		</Button>
 		<button
 			type="button"
 			onclick={copyAddress}
-			class="inline-flex items-center gap-2 rounded-full bg-panel px-4 py-2 font-mono text-meta text-ink-2 transition-colors hover:bg-panel-2 hover:text-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+			class="inline-flex min-h-13 items-center gap-2 rounded-md bg-control px-4 font-mono text-body break-all text-ink transition-all hover:bg-frame-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none active:scale-[0.96] max-sm:w-full max-sm:justify-center"
 			aria-label={copied ? t.addressCopiedLabel : t.copyAddressLabel(wikiPath)}
 		>
 			<span>{wikiPath}</span>
 			{#if copied}
-				<CheckIcon aria-hidden="true" class="size-3.5 text-ok" />
+				<CheckIcon aria-hidden="true" class="size-4 shrink-0 text-ok" />
 			{:else}
-				<CopyIcon aria-hidden="true" class="size-3.5" />
+				<CopyIcon aria-hidden="true" class="size-4 shrink-0" />
 			{/if}
 		</button>
-		<Button href={wikiPath} target="_blank" rel="noopener" size="sm">
-			{t.openWikiLink}
-			<ExternalLinkIcon aria-hidden="true" class="size-3.5" />
-		</Button>
 	</div>
-	<p class="text-meta text-muted">{t.invitationsNotice}</p>
-</div>
+</Card>

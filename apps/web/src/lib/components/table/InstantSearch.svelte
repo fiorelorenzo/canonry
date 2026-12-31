@@ -135,7 +135,7 @@
 			bind:value={query}
 			oninput={onInput}
 			placeholder={t.placeholder}
-			class="h-14 scroll-mt-4 pl-11 text-title"
+			class="h-16 scroll-mt-4 pl-11 text-title"
 			autocomplete="off"
 			maxlength={MAX_SEARCH_CHARS}
 		/>

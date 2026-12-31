@@ -69,21 +69,23 @@
 	{/if}
 
 	{#if turns.length === 0}
-		<div>
-			<ul class="divide-y divide-line border-y border-line">
-				{#each suggestions as suggestion (suggestion)}
-					<li>
-						<!-- #413: a suggestion names the question it asks, so pressing it asks it. -->
-						<button
-							type="button"
-							class="w-full px-1 py-3 text-left text-body text-ink hover:bg-panel-2"
-							onclick={() => onSuggestion(suggestion)}
-						>
-							{suggestion}
-						</button>
-					</li>
-				{/each}
-			</ul>
+		<div class="empty:hidden">
+			{#if suggestions.length > 0}
+				<ul class="divide-y divide-line border-y border-line">
+					{#each suggestions as suggestion (suggestion)}
+						<li>
+							<!-- #413: a suggestion names the question it asks, so pressing it asks it. -->
+							<button
+								type="button"
+								class="w-full px-1 py-3 text-left text-body text-ink hover:bg-panel-2"
+								onclick={() => onSuggestion(suggestion)}
+							>
+								{suggestion}
+							</button>
+						</li>
+					{/each}
+				</ul>
+			{/if}
 		</div>
 	{:else}
 		{#each turns as turn (turn.id)}

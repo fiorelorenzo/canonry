@@ -3690,7 +3690,6 @@ export const it: Messages = {
 		players: {
 			headTitle: (universeName) => `Giocatori · ${universeName}`,
 			heading: 'Giocatori',
-			description: 'Cosa ha scoperto il gruppo e cosa è ancora nascosto.',
 			olderHeading: 'Versioni vecchie nella wiki dei giocatori',
 			wikiLinkLabel: 'La wiki dei giocatori',
 			openWikiLink: 'Apri la wiki dei giocatori',
@@ -3706,7 +3705,8 @@ export const it: Messages = {
 			kindLabel: { entity: 'Voce', fact: 'Fatto', relation: 'Legame' },
 			sessionUnknown: 'una sessione non tracciata',
 			hiddenHeading: 'Ancora nascosto',
-			hiddenEmpty: 'Niente più da scoprire.',
+			hiddenEmpty: 'Ogni voce ha la sua pagina sulla wiki.',
+			noEntries: 'Ancora nessuna voce da rivelare.',
 			hiddenConnectedBadge: 'Collegato',
 			hiddenConnectedHint: 'Legato a qualcosa che il gruppo già conosce.',
 			entityTypeLabel: (type) => {

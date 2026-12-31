@@ -7,6 +7,7 @@
 	import { resolve } from '$app/paths';
 	import PenLineIcon from '@lucide/svelte/icons/pen-line';
 	import Trash2Icon from '@lucide/svelte/icons/trash-2';
+	import { Card } from '#lib/components/ui/card/index.ts';
 	import RulesText from '#lib/components/rules/RulesText.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
@@ -42,7 +43,9 @@
 	{#if form?.message}
 		<Notice tone="warn" class="mb-4" role="alert">{form.message}</Notice>
 	{/if}
-	<RulesText body={data.page.body} locale={data.locale} />
+	<Card as="article" class="mb-4 p-6 md:p-10 [&_.rules-text>:first-child]:mt-0">
+		<RulesText body={data.page.body} locale={data.locale} />
+	</Card>
 </Page>
 
 <Dialog.Root bind:open={asking}>

@@ -42,7 +42,6 @@
 		filters,
 		titleAdornment,
 		bodyClass,
-		sticky,
 		quiet,
 		bare = false,
 		children
@@ -56,8 +55,6 @@
 		titleAdornment?: Snippet;
 		/** Layout classes the body wrapper needs (a height or flex chain), never a width. */
 		bodyClass?: string;
-		/** See `PageBand`. */
-		sticky?: boolean;
 		/** See `PageBand`. */
 		quiet?: boolean;
 		/** No band: the body draws the page's `h1`, and `title` is not drawn. */
@@ -80,7 +77,6 @@
 		{actions}
 		{filters}
 		{titleAdornment}
-		{sticky}
 		{quiet}
 		bind:height={bandHeight}
 	/>

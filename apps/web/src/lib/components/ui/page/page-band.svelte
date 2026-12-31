@@ -53,7 +53,6 @@
 		filters,
 		titleAdornment,
 		headingLevel = 1,
-		sticky = true,
 		quiet = false,
 		height = $bindable(0)
 	}: {
@@ -65,9 +64,6 @@
 		filters?: Snippet;
 		titleAdornment?: Snippet;
 		headingLevel?: 1 | 2 | 3 | 4 | 5 | 6;
-		/** `false` lets the band scroll away with the page: the table, where the height of
-		 * a phone belongs to what is being played. */
-		sticky?: boolean;
 		/** Nothing stays put: the pages a player or a stranger reads (LOR-1602). */
 		quiet?: boolean;
 		/** #789: the band's own rendered height, measured. `Page` republishes it as a
@@ -121,8 +117,7 @@
 		'pt-4 md:pt-7',
 		!quiet && 'pb-4 md:pb-5',
 		quiet ? 'mb-6 md:mb-8' : 'mb-2 md:mb-3',
-		sticky &&
-			!quiet &&
+		!quiet &&
 			'sticky top-0 z-10 after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-3 after:bg-linear-to-b after:from-paper after:to-transparent'
 	]}
 >

@@ -83,7 +83,7 @@
 {#if places.length === 0}
 	<p class="text-body text-muted">{t.noPlaces}</p>
 {:else}
-	<div class="flex flex-col gap-2">
+	<div class="flex w-full flex-col gap-3">
 		<div class="flex flex-wrap gap-3">
 			<div class="flex min-w-0 flex-1 basis-56 flex-col gap-1">
 				<label for="{uid}-place" class="text-body font-semibold text-ink">{t.where}</label>
@@ -110,7 +110,13 @@
 				/>
 			</div>
 		</div>
-		<Button type="button" class="h-11 w-fit" disabled={!placeId} busy={bringing} onclick={bring}>
+		<Button
+			type="button"
+			class="min-h-13 w-fit px-7 max-sm:w-full"
+			disabled={!placeId}
+			busy={bringing}
+			onclick={bring}
+		>
 			<DicesIcon aria-hidden="true" />
 			{t.bring}
 		</Button>

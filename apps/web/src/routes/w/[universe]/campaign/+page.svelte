@@ -14,6 +14,8 @@
 	import NodeForm from '#lib/components/works/NodeForm.svelte';
 	import WorkTree from '#lib/components/works/WorkTree.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
+	import { Card } from '#lib/components/ui/card/index.ts';
+	import { KindSymbol } from '#lib/components/ui/kind-symbol/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { Page } from '#lib/components/ui/page/index.ts';
@@ -50,23 +52,16 @@
 <svelte:head><title>{t.title} &middot; {data.current.name} &middot; Canonry</title></svelte:head>
 
 <Page width="wide" title={t.title}>
-	<!-- The sessions come first in the page and on a phone; from `lg` the works sit at their
-	     left. -->
-	<div class="flex flex-col gap-8 lg:flex-row-reverse lg:items-start">
-		<div class="flex min-w-0 flex-1 flex-col gap-8">
-			{#snippet session(one: PageData['sessions'][number], last: boolean)}
-				<li class="grid grid-cols-[1.25rem_minmax(0,1fr)] gap-x-3">
-					<div class="flex flex-col items-center pt-4" aria-hidden="true">
-						<span
-							class={['size-3.5 shrink-0 rounded-full border-2 border-ink', one.played && 'bg-ink']}
-						></span>
-						{#if !last}
-							<span class="w-0.5 flex-1 bg-line-2"></span>
-						{/if}
-					</div>
-					<div class="flex min-w-0 flex-col gap-1 pb-6">
+	<!-- The sessions come first in the page and on a phone; from `xl` the works sit at their
+	     right. -->
+	<div class="flex flex-col gap-3.5 pb-4 xl:flex-row xl:items-start">
+		<div class="flex min-w-0 flex-1 flex-col gap-3.5">
+			{#snippet session(one: PageData['sessions'][number])}
+				<li class="flex gap-4 rounded-surface bg-panel p-5 md:p-6">
+					<KindSymbol kind="session" here={one.id === data.running?.sessionId} />
+					<div class="flex min-w-0 flex-1 flex-col gap-2">
 						<div class="flex flex-wrap items-center justify-between gap-x-3">
-							<h3 class="font-serif text-title font-semibold text-ink">
+							<h3 class="font-serif text-head text-ink">
 								<a
 									href={resolve(`w/${slug}/e/${one.slug}`)}
 									class="inline-flex min-h-11 items-center underline-offset-4 hover:underline"
@@ -121,12 +116,16 @@
 				</li>
 			{/snippet}
 
-			<section
-				class="flex flex-col gap-3 rounded-surface bg-panel p-5 md:p-6"
+			<Card
+				as="section"
+				class="flex flex-col items-start gap-4 p-6 md:p-9"
 				aria-labelledby="campaign-next-heading"
 			>
-				<div class="flex flex-wrap items-center justify-between gap-2">
-					<h2 id="campaign-next-heading" class="font-display text-head text-ink">
+				<div class="flex w-full flex-wrap items-start justify-between gap-3">
+					<h2
+						id="campaign-next-heading"
+						class="font-display text-page-title text-balance break-words text-ink"
+					>
 						{#if runningSession}
 							{t.running(runningSession.name)}
 						{:else if data.next}
@@ -144,10 +143,13 @@
 					{/if}
 				</div>
 				{#if data.sessions.length === 0}
-					<p class="text-body text-ink-2">{t.noSessions}</p>
+					<p class="font-serif text-head text-muted">{t.noSessions}</p>
 				{/if}
 				{#if data.lastPlace && !data.running}
-					<p class="text-body text-ink-2">{t.lastPlace(data.lastPlace.name)}</p>
+					<p class="flex items-center gap-3 text-title text-ink-2">
+						<KindSymbol kind="place" />
+						{t.lastPlace(data.lastPlace.name)}
+					</p>
 				{/if}
 				{#if data.restart && !data.running}
 					<p class="flex flex-wrap items-center gap-x-1.5 text-body text-ink-2">
@@ -161,7 +163,7 @@
 					</p>
 				{/if}
 				{#if data.running}
-					<Button href={resolve(`w/${slug}/table`)} class="h-11 w-fit">
+					<Button href={resolve(`w/${slug}/table`)} class="min-h-13 px-7 max-sm:w-full">
 						<DicesIcon aria-hidden="true" />
 						{t.backToTable}
 					</Button>
@@ -183,8 +185,8 @@
 					<!-- A session is an entry: the new-entry page makes it, named by the number
 					     the database is about to give it. -->
 					<Button
-						variant="secondary"
-						class="h-11 w-fit"
+						variant={data.sessions.length === 0 ? 'default' : 'secondary'}
+						class="min-h-13 px-7 max-sm:w-full"
 						href="{resolve(`w/${slug}/entries/new`)}?kind=session&name={encodeURIComponent(
 							t.sessionName((data.sessions[0]?.ordinal ?? 0) + 1)
 						)}"
@@ -193,26 +195,26 @@
 						{t.newSession}
 					</Button>
 				{/if}
-			</section>
+			</Card>
 
 			{#if data.sessions.length > 0}
 				<section aria-labelledby="campaign-sessions-heading">
-					<h2 id="campaign-sessions-heading" class="mb-2 font-display text-title text-ink">
+					<h2 id="campaign-sessions-heading" class="mt-4 mb-3 font-display text-head text-ink">
 						{t.sessions}
 					</h2>
-					<ol>
-						{#each data.sessions.slice(0, SHOWN) as one, index (one.id)}
-							{@render session(one, index === data.sessions.length - 1)}
+					<ol class="flex flex-col gap-3.5">
+						{#each data.sessions.slice(0, SHOWN) as one (one.id)}
+							{@render session(one)}
 						{/each}
 					</ol>
 					{#if data.sessions.length > SHOWN}
-						<details>
+						<details class="mt-3.5">
 							<summary class="flex min-h-11 cursor-pointer items-center text-body text-ink">
 								{t.earlier(data.sessions.length - SHOWN)}
 							</summary>
-							<ol>
-								{#each data.sessions.slice(SHOWN) as one, index (one.id)}
-									{@render session(one, index === data.sessions.length - SHOWN - 1)}
+							<ol class="flex flex-col gap-3.5">
+								{#each data.sessions.slice(SHOWN) as one (one.id)}
+									{@render session(one)}
 								{/each}
 							</ol>
 						</details>
@@ -221,8 +223,11 @@
 			{/if}
 		</div>
 
-		<aside class="flex flex-col gap-4 lg:w-72 lg:flex-none" aria-label={t.worksLabel}>
-			<h2 class="font-display text-title text-ink">{t.worksLabel}</h2>
+		<aside
+			class="flex flex-col gap-4 rounded-surface bg-panel p-5 md:p-6 xl:w-80 xl:flex-none"
+			aria-label={t.worksLabel}
+		>
+			<h2 class="font-display text-head text-ink">{t.worksLabel}</h2>
 			{#if data.works.length > 1}
 				<ul class="flex flex-col">
 					{#each data.works as work (work.id)}
@@ -232,7 +237,7 @@
 								href="{resolve(`w/${slug}/campaign`)}?work={work.slug}"
 								class={[
 									'flex min-h-11 items-center rounded-md px-2 text-body',
-									chosen ? 'bg-selected font-semibold text-ink' : 'text-ink-2 hover:bg-frame'
+									chosen ? 'bg-selected font-semibold text-ink' : 'text-ink-2 hover:bg-panel-2'
 								]}
 								aria-current={chosen ? 'true' : undefined}
 							>
@@ -244,7 +249,7 @@
 			{/if}
 
 			{#if data.selected}
-				<div class="flex flex-col gap-2 border-t border-line pt-3">
+				<div class="flex flex-col gap-2">
 					<h3 class="text-body font-semibold text-ink">{data.selected.name}</h3>
 					<p class="text-meta text-muted">
 						{tWorks.types[data.selected.type]} &middot; {tWorks.statuses[data.selected.status]}

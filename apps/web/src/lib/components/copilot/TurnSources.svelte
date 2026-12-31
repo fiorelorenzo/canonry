@@ -31,15 +31,15 @@
 {#if sources.length > 0}
 	<div>
 		<p class="text-meta text-ink-2">{t.sourcesNote}</p>
-		<ol class="mt-2 border-t border-line">
+		<ol class="mt-2 grid gap-2">
 			{#each sources as source, index (source.key)}
-				<li class="grid grid-cols-[1.25rem_minmax(0,1fr)] gap-2.5 border-b border-line py-2.5">
-					<span class="text-meta leading-6 font-bold text-muted" aria-hidden="true">
+				<li class="grid grid-cols-[1.25rem_minmax(0,1fr)] gap-2.5 rounded-lg bg-control px-4 py-3">
+					<span class="text-meta leading-6 font-bold text-ink-2" aria-hidden="true">
 						{index + 1}
 					</span>
 					<div>
 						<q class="block text-body text-ink">{source.statement}</q>
-						<p class="flex flex-wrap items-baseline gap-x-2.5 text-meta text-muted">
+						<p class="flex flex-wrap items-baseline gap-x-2.5 text-meta text-ink-2">
 							{#if source.name === null}
 								{t.deletedEntry}
 							{:else if source.slug}

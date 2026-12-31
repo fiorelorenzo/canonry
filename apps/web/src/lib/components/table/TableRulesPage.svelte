@@ -63,7 +63,7 @@
 		<span class="font-semibold text-ink-2">{t.label}</span>
 		<OnlyYou {locale} />
 	</div>
-	<div class="mb-6 flex flex-wrap items-center gap-x-3 gap-y-2 border-y border-line py-2">
+	<div class="mb-6 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg bg-panel px-4 py-3">
 		<p class="text-body text-ink-2" role="status">{body === null ? t.closed : t.open}</p>
 		{#if body === null}
 			<Button type="button" variant="secondary" class="h-11" busy={loading} onclick={show}>
@@ -84,7 +84,7 @@
 		<RulesText {body} {locale} />
 	{/if}
 
-	<p class="mt-8 border-t border-line pt-3">
+	<p class="mt-8">
 		<Button
 			href={resolve(`w/${universeSlug}/rules/${rulesPage.id}/edit`)}
 			variant="ghost"

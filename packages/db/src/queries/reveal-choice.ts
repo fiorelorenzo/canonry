@@ -25,6 +25,7 @@ import {
 	type ClaimVersion
 } from './revealed.js';
 import { latestRevealedSession, runningTableSession, sessionsForUniverse } from './sessions.js';
+import { entityKind } from '../schema/entity-kind.js';
 import { entityKindIsUnder } from './entity-kinds.js';
 import { entityRevealedExists, isPubliclyVisible, publiclyVisible } from './visibility.js';
 
@@ -385,6 +386,8 @@ export interface KnownEntry {
 	id: string;
 	slug: string;
 	name: string;
+	/** The key of its kind. */
+	type: string;
 	/** Some of its sentences were left out. */
 	partial: boolean;
 	/** What the entry holds that players have not been told. */
@@ -398,12 +401,14 @@ export async function knownEntries(db: Db, universeId: string): Promise<KnownEnt
 			id: entity.id,
 			slug: entity.slug,
 			name: entity.name,
+			type: entityKind.key,
 			body: entity.body,
 			read: revealedEntry.body,
 			told: revealedEntry.told
 		})
 		.from(revealedEntry)
 		.innerJoin(entity, eq(entity.id, revealedEntry.entityId))
+		.innerJoin(entityKind, eq(entityKind.id, entity.kindId))
 		.where(
 			and(
 				eq(revealedEntry.universeId, universeId),

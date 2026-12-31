@@ -7,18 +7,20 @@
 	 * owns the fetch and the open/loading state: one panel shared by every source on the
 	 * page.
 	 *
-	 * A ruled column beside the conversation, no shadow, wearing the theme's own paper.
+	 * A surface beside the conversation (LV1).
 	 */
 	import Loader from '#lib/components/brand/Loader.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 
 	let {
+		element = $bindable(),
 		loading,
 		entry,
 		closeLabel,
 		loadingLabel,
 		onClose
 	}: {
+		element?: HTMLElement | undefined;
 		loading: boolean;
 		entry: { name: string; type: string; body: string } | null;
 		closeLabel: string;
@@ -27,7 +29,7 @@
 	} = $props();
 </script>
 
-<aside class="w-full flex-none self-start rounded-lg border border-line bg-panel p-4 md:w-72">
+<aside bind:this={element} class="w-full flex-none self-start rounded-surface bg-panel p-5 lg:w-72">
 	{#if loading}
 		<Loader label={loadingLabel} size={28} />
 	{:else if entry}
