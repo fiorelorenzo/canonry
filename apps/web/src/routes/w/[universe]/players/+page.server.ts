@@ -174,6 +174,8 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 	return {
 		universe: { slug: access.universe.slug, name: access.universe.name },
 		log: groupBySession(mappedLog),
+		/** How many there are to reveal at all, so an empty list is told from none. */
+		entries: entities.length,
 		hidden,
 		older,
 		known

@@ -15,12 +15,7 @@
 	<title>{t.headTitle(data.offer.entity.name)} &middot; {data.universe.name}</title>
 </svelte:head>
 
-<Page
-	width="working"
-	eyebrow={data.universe.name}
-	title={t.title(data.offer.entity.name)}
-	description={t.intro}
->
+<Page width="working" title={t.title(data.offer.entity.name)} description={t.intro}>
 	{#snippet actions()}
 		<Button variant="ghost" size="sm" href={resolve(`w/${data.universe.slug}/players`)}>
 			{t.back}

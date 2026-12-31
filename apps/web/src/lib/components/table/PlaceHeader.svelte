@@ -1,12 +1,13 @@
 <script lang="ts">
 	/**
-	 * Where the party is, and the two ways out of it: another place, or the end of the
-	 * evening. Ending closes the running session for every client at the table, so it asks
+	 * Where the party is, the page's title, and the two ways out of it: another place, or the
+	 * end of the evening. Ending closes the running session for every client at the table, so it asks
 	 * first (LOR-1600).
 	 */
 	import { resolve } from '$app/paths';
 	import DoorOpenIcon from '@lucide/svelte/icons/door-open';
 	import MapPinnedIcon from '@lucide/svelte/icons/map-pinned';
+	import type { Snippet } from 'svelte';
 	import OnlyYou from '#lib/components/table/OnlyYou.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { KindSymbol } from '#lib/components/ui/kind-symbol/index.ts';
@@ -23,7 +24,8 @@
 		sessionOnlyYou,
 		locale,
 		onChangePlace,
-		onEnd
+		onEnd,
+		tools
 	}: {
 		universeSlug: string;
 		placeName: string;
@@ -34,6 +36,8 @@
 		locale: Locale;
 		onChangePlace: () => void;
 		onEnd: () => Promise<void>;
+		/** Beside the name: the screen's own controls. */
+		tools: Snippet;
 	} = $props();
 
 	const t = $derived(messages(locale).table.header);
@@ -52,10 +56,12 @@
 	}
 </script>
 
-<div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+<div
+	class="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-3 lg:grid-cols-[auto_minmax(0,1fr)_auto_auto] lg:gap-x-4"
+>
 	<KindSymbol kind="place" size="lg" here />
-	<div class="min-w-0 flex-1">
-		<h2 class="font-display text-head break-words text-ink">
+	<div class="min-w-0">
+		<h1 class="font-display text-page-title break-words text-ink">
 			{#if placeSlug}
 				<a
 					href={resolve(tableEntryPath(universeSlug, placeSlug))}
@@ -69,7 +75,7 @@
 			{#if placeOnlyYou}
 				<OnlyYou {locale} class="ml-1.5 align-middle font-sans" />
 			{/if}
-		</h2>
+		</h1>
 		<p class="text-body text-muted">
 			{sessionName ? t.session(sessionName) : t.noSession}
 			{#if sessionOnlyYou}
@@ -77,15 +83,18 @@
 			{/if}
 		</p>
 	</div>
-	<div class="flex flex-wrap items-center gap-2">
-		<Button type="button" variant="secondary" class="h-11" onclick={onChangePlace}>
+	<div class="col-start-3 row-start-1">{@render tools()}</div>
+	<div
+		class="col-span-full grid grid-cols-2 gap-2 lg:col-span-1 lg:col-start-4 lg:row-start-1 lg:flex"
+	>
+		<Button type="button" variant="secondary" class="h-12" onclick={onChangePlace}>
 			<MapPinnedIcon aria-hidden="true" />
 			{t.changePlace}
 		</Button>
 		<Button
 			type="button"
-			variant="ghost"
-			class="h-11"
+			variant="secondary"
+			class="h-12"
 			aria-expanded={confirming}
 			onclick={() => (confirming = !confirming)}
 		>

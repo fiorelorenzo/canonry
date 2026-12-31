@@ -66,7 +66,7 @@
 	<title>{t.headTitle(data.current.name)}</title>
 </svelte:head>
 
-<Page width="working" title={t.title} description={t.description}>
+<Page width="working" title={t.title} description={t.description} bodyClass="@container">
 	{#snippet actions()}
 		{#if !data.empty}
 			<Button href={newHref}>{t.newPage}</Button>
@@ -85,9 +85,10 @@
 			{/snippet}
 		</EmptyState>
 	{:else}
-		<form method="GET" role="search" class="mb-4 max-w-measure" onsubmit={onSubmit}>
-			<InputGroup.Root class="w-full">
+		<form method="GET" role="search" class="mb-4" onsubmit={onSubmit}>
+			<InputGroup.Root class="h-16! w-full">
 				<InputGroup.Input
+					class="text-title"
 					type="text"
 					name="q"
 					placeholder={t.searchPlaceholder}
@@ -108,21 +109,19 @@
 		{#if data.pages.length === 0}
 			<EmptyState kind="settled" message={t.noMatch(data.query)} />
 		{:else}
-			<ul class="divide-y divide-line rounded-surface bg-panel px-5">
+			<ul class="grid gap-3 @2xl:grid-cols-2">
 				{#each data.pages as page (page.id)}
 					<li
-						class="relative -mx-5 flex flex-wrap items-baseline gap-x-4 px-5 py-4 first:rounded-t-surface last:rounded-b-surface hover:bg-panel-2"
+						class="relative flex min-w-0 flex-col gap-2 rounded-surface bg-panel p-6 transition-colors hover:bg-frame-2"
 					>
 						<a
 							href={resolve(`w/${data.current.slug}/rules/${page.id}`)}
-							class="min-w-0 flex-1 font-serif text-title font-semibold break-words text-ink after:absolute after:inset-0"
+							class="font-serif text-head break-words text-ink after:absolute after:inset-0"
 						>
 							{page.title}
 						</a>
-						<span class="text-meta break-all text-muted max-md:order-last max-md:w-full">
-							{page.from}
-						</span>
-						<p class="line-clamp-2 w-full text-body text-ink-2 md:line-clamp-1">{page.line}</p>
+						<p class="line-clamp-2 text-body text-ink-2">{page.line}</p>
+						<span class="mt-auto text-meta break-all text-ink-2">{page.from}</span>
 					</li>
 				{/each}
 			</ul>

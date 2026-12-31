@@ -3760,7 +3760,6 @@ export interface Messages {
 		players: {
 			headTitle: (universeName: string) => string;
 			heading: string;
-			description: string;
 			/** LOR-1583: heading of the entries whose players read an older version. */
 			olderHeading: string;
 			wikiLinkLabel: string;
@@ -3781,6 +3780,7 @@ export interface Messages {
 			sessionUnknown: string;
 			hiddenHeading: string;
 			hiddenEmpty: string;
+			noEntries: string;
 			/** Issue #530 (round eighteen, GM half): the badge on a "still behind the
 			 * screen" row that `pinnedNeighbors` (one hop from anything revealed) says is
 			 * connected to what the party already knows - why the list is no longer

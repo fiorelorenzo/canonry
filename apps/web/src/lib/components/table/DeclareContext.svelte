@@ -109,7 +109,7 @@
 		{/if}
 	{:else}
 		<div class="flex flex-col gap-1">
-			<label for="table-place-query" class="text-body font-semibold text-ink">
+			<label for="table-place-query" class="font-display text-head text-ink">
 				{t.whereArePlayers}
 			</label>
 			<Input
@@ -117,11 +117,11 @@
 				type="text"
 				bind:value={placeQuery}
 				placeholder={t.placePlaceholder}
-				class="h-11"
+				class="h-14 text-title"
 				autocomplete="off"
 			/>
 			<ul
-				class="flex max-h-56 flex-col gap-0.5 overflow-y-auto"
+				class="grid max-h-[36dvh] gap-2 overflow-y-auto p-0.5 sm:grid-cols-2 md:max-h-[44dvh]"
 				role="listbox"
 				aria-label={t.placeCandidatesLabel}
 			>
@@ -134,11 +134,12 @@
 							role="option"
 							aria-selected={selectedPlaceId === place.id}
 							onclick={() => (selectedPlaceId = place.id)}
-							class={selectedPlaceId === place.id
-								? 'h-auto min-h-11 w-full justify-start gap-2 bg-selected px-2 text-left font-normal whitespace-normal hover:bg-selected'
-								: 'h-auto min-h-11 w-full justify-start gap-2 px-2 text-left font-normal whitespace-normal'}
+							class={[
+								'h-auto min-h-14 w-full justify-start gap-3 rounded-lg px-3 text-left font-serif text-title whitespace-normal',
+								selectedPlaceId === place.id ? 'bg-selected hover:bg-selected' : 'bg-control'
+							].join(' ')}
 						>
-							<KindSymbol kind="place" size="sm" />
+							<KindSymbol kind="place" />
 							{place.name}
 							{#if place.onlyYou}
 								<OnlyYou {locale} />
@@ -146,7 +147,7 @@
 						</Button>
 					</li>
 				{:else}
-					<li class="px-2 py-1 text-meta text-muted">{t.noPlaceMatch(placeQuery)}</li>
+					<li class="col-span-full px-2 py-1 text-meta text-muted">{t.noPlaceMatch(placeQuery)}</li>
 				{/each}
 			</ul>
 		</div>
@@ -173,7 +174,7 @@
 			{/if}
 			<Button
 				type="submit"
-				class={onCancel ? 'h-11' : 'min-h-13 flex-1'}
+				class={onCancel ? 'h-12' : 'min-h-14 flex-1'}
 				disabled={!selectedPlaceId}
 				busy={pending}
 				busyLabel={t.declaring}

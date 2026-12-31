@@ -92,21 +92,21 @@
 {#if pins.length === 0}
 	<p class="text-body text-muted">{t.empty}</p>
 {:else}
-	<ul class="flex flex-col">
+	<ul class="grid items-start gap-3 2xl:grid-cols-2">
 		{#each pins as pin (pin.entityId)}
 			{@const says = saysOf(pin)}
-			<li class="flex gap-3 border-b border-line py-4 first:pt-0 last:border-b-0">
+			<li class="flex min-w-0 gap-3 rounded-surface bg-panel p-4 md:p-5">
 				<KindSymbol
 					kind={kinds().root(pin.type)}
 					label={kinds().label(pin.type, kindWord)}
-					class="max-sm:hidden"
+					class="mt-1.5"
 				/>
 				<div class="min-w-0 flex-1">
 					<div class="flex flex-wrap items-start gap-x-2">
 						<div class="min-w-0 flex-1">
 							<a
 								href={resolve(tableEntryPath(universeSlug, pin.slug))}
-								class="inline-flex min-h-11 items-center font-serif text-title font-semibold text-ink line-name"
+								class="inline-flex min-h-11 items-center font-serif text-head text-ink line-name"
 							>
 								{pin.name}
 							</a>
@@ -130,7 +130,7 @@
 								type="button"
 								variant="secondary"
 								size="icon"
-								class="size-11"
+								class="size-12"
 								data-reveal
 								aria-label={t.reveal(pin.name)}
 								title={canReveal ? t.reveal(pin.name) : t.revealNeedsSession}
@@ -145,7 +145,7 @@
 								type="button"
 								variant="secondary"
 								size="icon"
-								class="size-11"
+								class="size-12"
 								aria-label={t.note(pin.name)}
 								title={t.note(pin.name)}
 								onclick={() => onNote(pin.entityId)}

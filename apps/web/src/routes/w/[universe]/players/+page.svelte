@@ -22,6 +22,9 @@
 	 * comment on `+page.server.ts`). Both links carry `data-entry-slug` (#442, T2), so
 	 * `MentionPreview` below previews either one for free.
 	 *
+	 * The wiki's address comes first, then what can still be revealed; the log is history and
+	 * stands beside it.
+	 *
 	 * Issue #530's second half: "still behind the screen" (`data.hidden`) is now ordered
 	 * connected-first (`+page.server.ts`'s `connected` flag, from `pinnedNeighbors`), and
 	 * says so with a small badge - reordering an alphabetical-looking list with no visible
@@ -32,6 +35,7 @@
 	import { getKindCatalogue } from '#lib/kinds-context.ts';
 	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
 	import { Button } from '#lib/components/ui/button/index.ts';
+	import { KindSymbol } from '#lib/components/ui/kind-symbol/index.ts';
 	import { Page } from '#lib/components/ui/page/index.ts';
 	import RevealedVersionNotice from '#lib/components/players/RevealedVersionNotice.svelte';
 	import WikiAddressRow from '#lib/components/players/WikiAddressRow.svelte';
@@ -68,7 +72,7 @@
 	<title>{t.headTitle(data.universe.name)}</title>
 </svelte:head>
 
-<Page width="working" eyebrow={data.universe.name} title={t.heading} description={t.description}>
+<Page width="wide" title={t.heading}>
 	<div class="flex flex-col gap-8 pb-8">
 		{#snippet choose(entry: { slug: string; name: string })}
 			<Button
@@ -85,7 +89,7 @@
 
 		{#if data.older.length > 0}
 			<section aria-labelledby="older-versions">
-				<h2 id="older-versions" class="mb-3 text-body font-semibold text-ink">
+				<h2 id="older-versions" class="mb-3 font-display text-head text-ink">
 					{t.olderHeading}
 				</h2>
 				<div class="flex flex-col gap-3">
@@ -101,149 +105,167 @@
 			</section>
 		{/if}
 
-		<div bind:this={revealedContainer} class="relative">
-			<h2 class="mb-3 text-body font-semibold text-ink">
-				{t.revealedHeading}
-			</h2>
-
-			{#snippet nameLink(ref: { slug: string; name: string; revealed: boolean }, text: string)}
-				<InlineLink
-					href={resolve(`w/${data.universe.slug}/e/${ref.slug}`)}
-					data-entry-slug={ref.slug}
-				>
-					{text}
-				</InlineLink>{#if ref.revealed}
-					<Button
-						href={resolve(`p/${data.universe.slug}/${ref.slug}`)}
-						data-entry-slug={ref.slug}
-						target="_blank"
-						rel="noopener"
-						variant="ghost"
-						size="icon"
-						class="ml-0.5 size-5 shrink-0 align-middle text-ink-2 hover:text-ink"
-						aria-label={t.openInWiki(ref.name)}
-					>
-						<ExternalLinkIcon aria-hidden="true" class="size-3" />
-					</Button>{/if}
-			{/snippet}
-
-			{#if data.log.length === 0}
-				<EmptyState kind="cold" message={t.revealedEmpty}>
-					{#snippet action()}
-						<Button href={resolve(`w/${data.universe.slug}/table`)}>{t.revealedEmptyAction}</Button>
-					{/snippet}
-				</EmptyState>
-			{:else}
-				<div class="flex flex-col gap-6">
-					{#each data.log as group (group.key)}
-						<section aria-labelledby="session-{group.key || 'untracked'}">
-							<h3
-								id="session-{group.key || 'untracked'}"
-								class="mb-2 flex items-baseline justify-between gap-3 text-title font-semibold text-ink"
-							>
-								<span>{group.sessionName ?? t.sessionUnknown}</span>
-								<span class="text-meta font-normal text-muted">
-									{formatSessionDate(group.latestAt)}
-								</span>
-							</h3>
-							<ul class="flex flex-col gap-2.5 rounded-surface bg-panel px-5 py-4">
-								{#each group.items as entry (entry.id)}
-									<li class="flex flex-col gap-0.5 text-body">
-										<span class="text-ink">
-											{#if entry.kind === 'relation'}
-												{@render nameLink(entry.from, entry.from.name)}
-												{relationWord(messages(data.locale).relationTypeLabel, {
-													key: entry.relationKey,
-													direction: 'from',
-													label: entry.relationLabel
-												})}
-												{@render nameLink(entry.to, entry.to.name)}
-											{:else}
-												{@render nameLink(entry.entity, entry.label)}
-											{/if}
-										</span>
-										<span class="text-meta text-muted">
-											{t.kindLabel[entry.kind]} &middot; {formatWhen(entry.confirmedAt)}
-										</span>
-									</li>
-								{/each}
-							</ul>
-						</section>
-					{/each}
-				</div>
-				<MentionPreview
-					container={revealedContainer}
-					universeSlug={data.universe.slug}
-					surface="gm"
-					locale={data.locale}
+		{#snippet entryRow(
+			entry: { slug: string; name: string },
+			type: string,
+			note: string,
+			connected: boolean,
+			/** The note does not say the kind, so the symbol does. */
+			named: boolean
+		)}
+			<li class="flex items-center gap-3 rounded-surface bg-panel p-4">
+				<KindSymbol
+					kind={kinds().root(type)}
+					label={named ? kinds().label(type, t.entityTypeLabel) : undefined}
 				/>
-			{/if}
-		</div>
+				<span class="min-w-0 flex-1">
+					<a
+						href={resolve(`w/${data.universe.slug}/e/${entry.slug}`)}
+						class="inline-flex min-h-11 items-center font-serif text-title font-semibold break-words text-ink underline-offset-4 hover:underline"
+					>
+						{entry.name}
+					</a>
+					<span class="flex flex-wrap items-center gap-x-2 text-meta text-muted">
+						{#if connected}
+							<span
+								class="rounded-full bg-selected px-2 py-0.5 text-ink"
+								title={t.hiddenConnectedHint}
+							>
+								{t.hiddenConnectedBadge}
+							</span>
+						{/if}
+						{note}
+					</span>
+				</span>
+				{@render choose(entry)}
+			</li>
+		{/snippet}
 
-		{#if data.known.length > 0}
-			<section aria-labelledby="known-entries">
-				<h2 id="known-entries" class="mb-1 text-body font-semibold text-ink">
-					{reveal.knownHeading}
-				</h2>
-				<ul class="flex flex-col divide-y divide-line rounded-surface bg-panel px-5 py-1">
-					{#each data.known as entry (entry.id)}
-						<li class="flex items-center justify-between gap-3 py-2">
-							<span class="min-w-0 flex-1">
-								<InlineLink href={resolve(`w/${data.universe.slug}/e/${entry.slug}`)}>
-									{entry.name}
-								</InlineLink>
-								<span class="block text-meta text-muted sm:ml-2 sm:inline">
-									{entry.partial ? reveal.part : reveal.whole} &middot;
-									{reveal.left(
+		<div class="flex flex-col gap-8 xl:flex-row xl:items-start">
+			<div class="@container flex min-w-0 flex-col gap-8 xl:flex-1">
+				<div>
+					<h2 class="mb-3 font-display text-head text-ink">{t.hiddenHeading}</h2>
+
+					{#if data.hidden.length === 0}
+						<EmptyState kind="settled" message={data.entries === 0 ? t.noEntries : t.hiddenEmpty} />
+					{:else}
+						<ul class="grid gap-3 @2xl:grid-cols-2">
+							{#each data.hidden as entity (entity.id)}
+								{@render entryRow(
+									entity,
+									entity.type,
+									kinds().label(entity.type, t.entityTypeLabel),
+									entity.connected,
+									false
+								)}
+							{/each}
+						</ul>
+					{/if}
+				</div>
+
+				{#if data.known.length > 0}
+					<section aria-labelledby="known-entries">
+						<h2 id="known-entries" class="mb-3 font-display text-head text-ink">
+							{reveal.knownHeading}
+						</h2>
+						<ul class="grid gap-3 @2xl:grid-cols-2">
+							{#each data.known as entry (entry.id)}
+								{@render entryRow(
+									entry,
+									entry.type,
+									`${entry.partial ? reveal.part : reveal.whole} \u00b7 ${reveal.left(
 										entry.left.sentences,
 										entry.left.relations,
 										entry.left.facts,
 										entry.left.headings
-									)}
-								</span>
-							</span>
-							{@render choose(entry)}
-						</li>
-					{/each}
-				</ul>
-			</section>
-		{/if}
+									)}`,
+									false,
+									true
+								)}
+							{/each}
+						</ul>
+					</section>
+				{/if}
+			</div>
 
-		<div>
-			<h2 class="mb-1 text-body font-semibold text-ink">
-				{t.hiddenHeading}
-			</h2>
+			<div bind:this={revealedContainer} class="relative xl:w-96 xl:flex-none">
+				<h2 class="mb-3 font-display text-head text-ink">{t.revealedHeading}</h2>
 
-			{#if data.hidden.length === 0}
-				<EmptyState kind="settled" message={t.hiddenEmpty} />
-			{:else}
-				<ul class="flex flex-col divide-y divide-line rounded-surface bg-panel px-5 py-1">
-					{#each data.hidden as entity (entity.id)}
-						<li class="flex items-center gap-3">
-							<a
-								href={resolve(`w/${data.universe.slug}/e/${entity.slug}`)}
-								class="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 py-2 text-body text-ink-2 transition-colors hover:text-ink"
-							>
-								<span class="flex items-center gap-2">
-									{#if entity.connected}
-										<span
-											class="rounded-full bg-selected px-2 py-0.5 text-meta text-ink"
-											title={t.hiddenConnectedHint}
-										>
-											{t.hiddenConnectedBadge}
-										</span>
-									{/if}
-									<span>{entity.name}</span>
-								</span>
-								<span class="text-meta text-muted">
-									{kinds().label(entity.type, t.entityTypeLabel)}
-								</span>
-							</a>
-							{@render choose(entity)}
-						</li>
-					{/each}
-				</ul>
-			{/if}
+				{#snippet nameLink(ref: { slug: string; name: string; revealed: boolean }, text: string)}
+					<InlineLink
+						href={resolve(`w/${data.universe.slug}/e/${ref.slug}`)}
+						data-entry-slug={ref.slug}
+					>
+						{text}
+					</InlineLink>{#if ref.revealed}
+						<Button
+							href={resolve(`p/${data.universe.slug}/${ref.slug}`)}
+							data-entry-slug={ref.slug}
+							target="_blank"
+							rel="noopener"
+							variant="ghost"
+							size="icon"
+							class="ml-0.5 size-5 shrink-0 align-middle text-ink-2 hover:text-ink"
+							aria-label={t.openInWiki(ref.name)}
+						>
+							<ExternalLinkIcon aria-hidden="true" class="size-3" />
+						</Button>{/if}
+				{/snippet}
+
+				{#if data.log.length === 0}
+					<EmptyState kind="cold" message={t.revealedEmpty}>
+						{#snippet action()}
+							<Button href={resolve(`w/${data.universe.slug}/table`)}>
+								{t.revealedEmptyAction}
+							</Button>
+						{/snippet}
+					</EmptyState>
+				{:else}
+					<div class="flex flex-col gap-6">
+						{#each data.log as group (group.key)}
+							<section aria-labelledby="session-{group.key || 'untracked'}">
+								<h3
+									id="session-{group.key || 'untracked'}"
+									class="mb-2 flex items-baseline justify-between gap-3 px-1 text-title font-semibold text-ink"
+								>
+									<span>{group.sessionName ?? t.sessionUnknown}</span>
+									<span class="text-meta font-normal text-muted">
+										{formatSessionDate(group.latestAt)}
+									</span>
+								</h3>
+								<ul class="flex flex-col gap-3 rounded-surface bg-panel px-5 py-4">
+									{#each group.items as entry (entry.id)}
+										<li class="flex flex-col gap-0.5 text-body">
+											<span class="text-ink">
+												{#if entry.kind === 'relation'}
+													{@render nameLink(entry.from, entry.from.name)}
+													{relationWord(messages(data.locale).relationTypeLabel, {
+														key: entry.relationKey,
+														direction: 'from',
+														label: entry.relationLabel
+													})}
+													{@render nameLink(entry.to, entry.to.name)}
+												{:else}
+													{@render nameLink(entry.entity, entry.label)}
+												{/if}
+											</span>
+											<span class="text-meta text-muted">
+												{t.kindLabel[entry.kind]} &middot; {formatWhen(entry.confirmedAt)}
+											</span>
+										</li>
+									{/each}
+								</ul>
+							</section>
+						{/each}
+					</div>
+					<MentionPreview
+						container={revealedContainer}
+						universeSlug={data.universe.slug}
+						surface="gm"
+						locale={data.locale}
+					/>
+				{/if}
+			</div>
 		</div>
 	</div>
 </Page>

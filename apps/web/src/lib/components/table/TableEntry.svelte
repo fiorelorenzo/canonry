@@ -82,7 +82,7 @@
 
 		<!-- The same line and button on every entry: what a screen in front of the players shows
 		     must not tell which entries keep something. -->
-		<div class="mb-6 flex flex-wrap items-center gap-x-3 gap-y-2 border-y border-line py-2">
+		<div class="mb-6 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg bg-panel px-4 py-3">
 			<p class="text-body text-ink-2" role="status">
 				{#if !secrets}
 					{t.closed}
@@ -130,7 +130,7 @@
 		{/if}
 
 		{#if entry.links.length > 0}
-			<ul class="mt-6 flex flex-col border-t border-line pt-3" aria-label={t.linksLabel}>
+			<ul class="mt-6 flex flex-col rounded-surface bg-panel px-5 py-3" aria-label={t.linksLabel}>
 				{#each entry.links as line, index (index)}
 					<KnowledgeLine {line} {universeSlug} {locale} />
 				{/each}
@@ -147,7 +147,7 @@
 			</section>
 		{/if}
 		<!-- Writing needs the whole text, so it leaves the table view, and says so. -->
-		<p class="mt-8 border-t border-line pt-3">
+		<p class="mt-8">
 			<Button
 				href={`${resolve(`w/${universeSlug}/e/${entry.slug}`)}?write`}
 				variant="ghost"

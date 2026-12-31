@@ -4,7 +4,8 @@
 	 * party is, who is there, what each one knows, sound, and the quick actions, each one tap
 	 * away. Everything on the instant lane answers at once; what calls a model (drafting an
 	 * NPC, searching by meaning) says so with the Loremaster's face and blocks nothing else.
-	 * One column on a phone with the actions under the thumb, two on a wide screen.
+	 * One column on a phone with the actions under the thumb, two on a wide screen: the people
+	 * first, the place, what arrived and the sound beside them. The place's name is the title.
 	 */
 	import { untrack } from 'svelte';
 	import { refreshAll } from '$app/navigation';
@@ -19,7 +20,6 @@
 	import { shellLayoutState } from '#lib/components/shell/shell-layout-state.svelte.ts';
 	import ActionDock from '#lib/components/table/ActionDock.svelte';
 	import DeclareContext from '#lib/components/table/DeclareContext.svelte';
-	import DicesIcon from '@lucide/svelte/icons/dices';
 	import InstantSearch from '#lib/components/table/InstantSearch.svelte';
 	import NpcDraft from '#lib/components/table/NpcDraft.svelte';
 	import PlaceHeader from '#lib/components/table/PlaceHeader.svelte';
@@ -33,6 +33,7 @@
 	import type { ProposalSummary } from '#lib/components/table/types.ts';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Card } from '#lib/components/ui/card/index.ts';
 	import { Notice } from '#lib/components/ui/notice/index.ts';
 	import { Page } from '#lib/components/ui/page/index.ts';
 	import { Toast } from '#lib/components/ui/toast/index.ts';
@@ -285,26 +286,26 @@
 	);
 </script>
 
-<Page width="wide" title={t.title} sticky={false}>
-	{#snippet actions()}
-		<Button
-			type="button"
-			variant="secondary"
-			size="icon"
-			class="size-11"
-			aria-label={theme === 'dark' ? t.theme.toLight : t.theme.toDark}
-			title={theme === 'dark' ? t.theme.toLight : t.theme.toDark}
-			onclick={toggleTheme}
-		>
-			{#if theme === 'dark'}
-				<SunIcon aria-hidden="true" />
-			{:else}
-				<MoonIcon aria-hidden="true" />
-			{/if}
-		</Button>
-	{/snippet}
+<Page width="wide" title={t.title} bare>
+	<div class="flex flex-col gap-4 md:pb-4">
+		{#snippet themeButton()}
+			<Button
+				type="button"
+				variant="secondary"
+				size="icon"
+				class="size-12"
+				aria-label={theme === 'dark' ? t.theme.toLight : t.theme.toDark}
+				title={theme === 'dark' ? t.theme.toLight : t.theme.toDark}
+				onclick={toggleTheme}
+			>
+				{#if theme === 'dark'}
+					<SunIcon aria-hidden="true" />
+				{:else}
+					<MoonIcon aria-hidden="true" />
+				{/if}
+			</Button>
+		{/snippet}
 
-	<div class="flex flex-col gap-4">
 		{#if sessionEndedBanner}
 			<Notice role="status">{sessionEndedBanner}</Notice>
 		{/if}
@@ -324,25 +325,19 @@
 		{/snippet}
 
 		{#if !context?.placeEntityId}
-			<!-- Nothing to play on yet: the one thing to do, in the middle of the page. -->
-			<div class="mx-auto flex w-full max-w-measure flex-col items-center gap-5 py-4 md:py-12">
-				<span class="grid size-16 place-items-center rounded-full bg-panel text-ink">
-					<DicesIcon class="size-7" aria-hidden="true" />
-				</span>
-				<p class="text-center font-serif text-head text-balance text-ink">
-					{t.home.noContextDeclared}
-				</p>
-				<div class="w-full">{@render declareForm()}</div>
+			<!-- Nothing to play on yet: where the players are is the one thing to say. -->
+			<div class="mx-auto flex w-full max-w-measure flex-col gap-4 md:pt-4">
+				<div class="flex items-center justify-between gap-3">
+					<h1 class="font-display text-page-title text-ink">{t.title}</h1>
+					{@render themeButton()}
+				</div>
+				{@render declareForm()}
+				<p class="text-center text-body text-balance text-muted">{t.home.noContextDeclared}</p>
 			</div>
 			{#if toast}
 				<Toast>{toast}</Toast>
 			{/if}
 		{:else}
-			{#if showDeclareForm}
-				<div class="animate-in duration-change ease-arrive fade-in-0 slide-in-from-top-1">
-					{@render declareForm(() => (showDeclareForm = false))}
-				</div>
-			{/if}
 			<PlaceHeader
 				universeSlug={data.universeSlug}
 				placeName={context.placeName ?? ''}
@@ -353,8 +348,14 @@
 				locale={data.locale}
 				onChangePlace={() => (showDeclareForm = !showDeclareForm)}
 				onEnd={exitTableMode}
+				tools={themeButton}
 			/>
 
+			{#if showDeclareForm}
+				<div class="animate-in duration-change ease-arrive fade-in-0 slide-in-from-top-1">
+					{@render declareForm(() => (showDeclareForm = false))}
+				</div>
+			{/if}
 			<InstantSearch universeSlug={data.universeSlug} locale={data.locale} {aiOff} />
 
 			<ActionDock
@@ -403,9 +404,32 @@
 				{/snippet}
 			</ActionDock>
 
-			<div class="flex flex-col gap-6 lg:flex-row lg:items-start">
-				<div class="flex flex-col gap-6 lg:min-w-0 lg:flex-1">
-					<section aria-labelledby="table-place-heading" class="border-b border-line pb-5">
+			<div class="flex flex-col gap-4 lg:flex-row lg:items-start">
+				<div class="min-w-0 lg:flex-1">
+					<section aria-labelledby="table-here-heading">
+						<div class="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+							<h2 id="table-here-heading" class="font-display text-head text-ink">
+								{t.who.heading}
+							</h2>
+							{#if pinnedElapsedMs !== null}
+								<p class="text-meta text-muted">{t.who.foundIn(pinnedElapsedMs)}</p>
+							{/if}
+						</div>
+						<WhoIsHere
+							{pins}
+							universeSlug={data.universeSlug}
+							locale={data.locale}
+							canReveal={context.sessionEntityId !== null}
+							sessionKept={context.sessionOnlyYou}
+							{revealing}
+							onReveal={(entityId, confirmed) => fireAction('reveal', { entityId, confirmed })}
+							onNote={noteAbout}
+						/>
+					</section>
+				</div>
+
+				<div class="flex flex-col gap-3.5 lg:w-80 lg:flex-none">
+					<Card as="section" aria-labelledby="table-place-heading" class="p-5">
 						<div class="flex flex-wrap items-center gap-2">
 							<h2 id="table-place-heading" class="font-display text-title text-ink">
 								{t.place.heading}
@@ -436,10 +460,10 @@
 								<p class="mt-1 text-meta text-muted">{t.brief.mayBeOutdated}</p>
 							{/if}
 						{/if}
-					</section>
+					</Card>
 
 					{#if data.scene}
-						<section aria-labelledby="table-scene-heading" class="border-b border-line pb-5">
+						<Card as="section" aria-labelledby="table-scene-heading" class="p-5">
 							<h2 id="table-scene-heading" class="font-display text-title text-ink">
 								{t.scene.heading}
 							</h2>
@@ -454,33 +478,10 @@
 							{#if data.scene.excerpt}
 								<p class="max-w-measure text-body text-ink-2">{data.scene.excerpt}</p>
 							{/if}
-						</section>
+						</Card>
 					{/if}
 
-					<section aria-labelledby="table-here-heading">
-						<div class="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-							<h2 id="table-here-heading" class="font-display text-title text-ink">
-								{t.who.heading}
-							</h2>
-							{#if pinnedElapsedMs !== null}
-								<p class="text-meta text-muted">{t.who.foundIn(pinnedElapsedMs)}</p>
-							{/if}
-						</div>
-						<WhoIsHere
-							{pins}
-							universeSlug={data.universeSlug}
-							locale={data.locale}
-							canReveal={context.sessionEntityId !== null}
-							sessionKept={context.sessionOnlyYou}
-							{revealing}
-							onReveal={(entityId, confirmed) => fireAction('reveal', { entityId, confirmed })}
-							onNote={noteAbout}
-						/>
-					</section>
-				</div>
-
-				<div class="flex flex-col gap-6 lg:w-80 lg:flex-none">
-					<section aria-labelledby="table-arrivals-heading">
+					<Card as="section" aria-labelledby="table-arrivals-heading" class="p-5">
 						<h2 id="table-arrivals-heading" class="mb-2 font-display text-title text-ink">
 							{t.arrivals.heading}
 						</h2>
@@ -509,13 +510,13 @@
 												locale={data.locale}
 											/>
 										{:else}
-											<p class="border-b border-line pb-2 text-body text-ink-2">{arrival.text}</p>
+											<p class="text-body text-ink-2">{arrival.text}</p>
 										{/if}
 									</li>
 								{/each}
 							</ul>
 						{/if}
-					</section>
+					</Card>
 
 					<!-- The mixer as it already ships (#69, SPEC 8): a master volume plus per-layer
 					     mute and volume, persisted per device and keyed by user id. -->

@@ -114,16 +114,16 @@
 			{query ? th.emptySearchMessage(query) : th.emptyColdMessage}
 		</p>
 	{:else}
-		<ul class="grid gap-0.5">
+		<ul class="grid gap-2">
 			{#each conversations as conversation (conversation.conversationId)}
 				{@const href = resolve(`w/${universeSlug}/ask/${conversation.conversationId}`)}
 				{@const current = page.url.pathname === href}
-				<li class={cn('rounded-md', current ? 'bg-selected' : 'hover:bg-panel-2')}>
+				<li class={cn('rounded-lg', current ? 'bg-selected' : 'bg-panel')}>
 					<div class="flex items-start gap-1">
 						<a
 							{href}
 							aria-current={current ? 'page' : undefined}
-							class="min-w-0 flex-1 px-2.5 py-2"
+							class="min-w-0 flex-1 px-3.5 py-3 underline-offset-4 hover:underline"
 							onclick={() => {
 								// Opening another conversation leaves the one in progress for the record.
 								if (quickAskState.conversationId !== conversation.conversationId) {
@@ -142,7 +142,7 @@
 						<!-- eslint-disable svelte/no-navigation-without-resolve -- this page's own path with a query -->
 						<a
 							href={here(query, conversation.conversationId)}
-							class="grid size-9 shrink-0 place-items-center rounded-md text-ink-2 hover:text-danger"
+							class="grid size-11 shrink-0 place-items-center rounded-md text-ink-2 hover:text-danger"
 							aria-label={th.delete}
 							title={th.delete}
 							data-sveltekit-noscroll
@@ -155,7 +155,7 @@
 						<form
 							method="POST"
 							action="?/deleteConversation"
-							class="grid gap-2 px-2.5 pb-2.5"
+							class="grid gap-2 px-3.5 pb-3.5"
 							use:enhance={() => {
 								return async ({ result, update }) => {
 									if (result.type === 'redirect') {

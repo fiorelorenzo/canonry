@@ -156,7 +156,7 @@
 		<input type="hidden" name="version" value={opened.version} />
 		<!-- svelte-ignore a11y_autofocus -->
 		<input
-			class="w-full border-0 border-b-2 border-line-2 bg-transparent pb-2 font-display text-page-title text-ink placeholder:text-muted focus:border-ink"
+			class="min-h-16 w-full rounded-lg border-[1.5px] border-edge bg-field px-4 font-display text-head text-ink placeholder:text-muted hover:border-ink-2 focus-visible:border-focus focus-visible:outline-offset-0"
 			name="title"
 			aria-label={t.titleLabel}
 			placeholder={t.titlePlaceholder}

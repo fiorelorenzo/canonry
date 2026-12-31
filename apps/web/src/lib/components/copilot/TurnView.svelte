@@ -55,6 +55,10 @@
 	const live = untrack(() => turn.asking);
 	const t = $derived(messages(locale).universe.ask);
 	const face = $derived(messages(locale).loremaster);
+	/** At full width the Loremaster stands beside the question he is answering (RD5): the
+	 * latest one, asked here. A failure draws him in its own block. */
+	const big = $derived(!compact && latest && !turn.record && !turn.failure);
+	const presence = $derived(presenceOf(askSignals(turn), face));
 	const sources = $derived(turn.record ?? turn.sources.map(liveSource));
 	const resumes = $derived(
 		periodEnd ? dateFormat(locale, { dateStyle: 'long', timeZone: 'UTC' }).format(periodEnd) : null
@@ -62,12 +66,31 @@
 </script>
 
 <article id="turn-{turn.id}" class="grid scroll-mt-(--page-band-h) gap-3">
-	<h2 class={compact ? 'text-title font-semibold text-ink' : 'font-display text-head text-ink'}>
-		{turn.question}
-	</h2>
+	<div class="flex items-end gap-4">
+		<h2
+			class={compact
+				? 'text-title font-semibold text-ink'
+				: 'min-w-0 flex-1 font-display text-head break-words text-ink'}
+		>
+			{turn.question}
+		</h2>
+		{#if big}
+			<LoremasterFace
+				{...presence}
+				size={128}
+				layout="stack"
+				figureClass="aspect-[940/910] max-sm:h-auto! max-sm:w-20! [&>svg]:size-full"
+				class="flex-none gap-0! [&>span:last-child]:sr-only"
+			/>
+		{/if}
+	</div>
 
 	{#if turn.asking && turn.answer.length === 0}
-		<LoremasterFace {...presenceOf(askSignals(turn), face)} size={48} />
+		{#if big}
+			<p class="text-body text-ink-2" aria-hidden="true">{presence.sentence}</p>
+		{:else}
+			<LoremasterFace {...presence} size={48} />
+		{/if}
 	{/if}
 
 	{#if turn.generated === false && aiEnabled}

@@ -106,7 +106,7 @@
 
 	// Icon over label on a phone, so five fit a thumb's reach; side by side from `md`.
 	const ACTION =
-		'h-auto min-h-14 w-full flex-col gap-1 px-1 py-1.5 text-meta leading-tight whitespace-normal md:min-h-11 md:flex-row md:gap-2 md:px-4 md:text-body';
+		'h-auto min-h-16 w-full flex-col gap-1 px-1 py-1.5 text-meta leading-tight whitespace-normal md:min-h-14 md:flex-row md:gap-2 md:px-4 md:text-body [&_svg]:size-5';
 </script>
 
 <div

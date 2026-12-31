@@ -3614,7 +3614,6 @@ export const en: Messages = {
 		players: {
 			headTitle: (universeName) => `Players · ${universeName}`,
 			heading: 'Players',
-			description: 'What the party has learned and what is still hidden.',
 			olderHeading: 'Older versions on the players’ wiki',
 			wikiLinkLabel: "The players' wiki",
 			openWikiLink: "Open the players' wiki",
@@ -3630,7 +3629,8 @@ export const en: Messages = {
 			kindLabel: { entity: 'Entry', fact: 'Fact', relation: 'Link' },
 			sessionUnknown: 'an untracked session',
 			hiddenHeading: 'Still hidden',
-			hiddenEmpty: 'Nothing left to discover.',
+			hiddenEmpty: 'Every entry has a page on the wiki.',
+			noEntries: 'No entries to reveal yet.',
 			hiddenConnectedBadge: 'Connected',
 			hiddenConnectedHint: 'Linked to something the party already knows.',
 			entityTypeLabel: (type) => {

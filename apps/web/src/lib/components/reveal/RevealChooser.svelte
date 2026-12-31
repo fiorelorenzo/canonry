@@ -239,13 +239,13 @@
 )}
 	<label
 		class={[
-			'flex items-start gap-3 border-b border-line px-2 py-3 has-checked:bg-selected',
+			'mt-2 flex items-start gap-3 rounded-lg bg-panel px-4 py-3 has-checked:bg-selected',
 			title && 'mt-4'
 		]}
 	>
 		<input
 			type="checkbox"
-			class="mt-1 size-4 shrink-0 accent-ink"
+			class="mt-0.5 size-5 shrink-0 accent-ink"
 			{name}
 			{value}
 			checked={known !== undefined || ticked}
@@ -341,7 +341,7 @@
 				{/if}
 
 				<section aria-labelledby="{viewId}-sentences">
-					<h2 id="{viewId}-sentences" class="text-title font-semibold text-ink">{t.sentences}</h2>
+					<h2 id="{viewId}-sentences" class="font-display text-head text-ink">{t.sentences}</h2>
 					{#if !hasSentences}
 						<p class="mt-2 text-body text-muted">{t.noSentences}</p>
 					{/if}
@@ -358,7 +358,7 @@
 								!canTitle(part.key)
 							)}
 						{:else if part.fence}
-							<div class="flex items-start gap-3 border-b border-line bg-panel-2 px-2 py-3">
+							<div class="mt-2 flex items-start gap-3 rounded-lg bg-panel-2 px-4 py-3">
 								<LockIcon aria-hidden="true" class="mt-1 size-4 shrink-0 text-muted" />
 								<span class="min-w-0 flex-1 text-body text-ink-2">
 									{said(part.text)}
@@ -387,7 +387,7 @@
 				{#each [{ id: 'links', title: t.links, list: links }, { id: 'facts', title: t.facts, list: facts }] as group (group.id)}
 					{#if group.list.length > 0}
 						<section aria-labelledby="{viewId}-{group.id}">
-							<h2 id="{viewId}-{group.id}" class="text-title font-semibold text-ink">
+							<h2 id="{viewId}-{group.id}" class="font-display text-head text-ink">
 								{group.title}
 							</h2>
 							{#each group.list as claim (claim.claimId)}
