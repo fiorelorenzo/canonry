@@ -69,7 +69,7 @@ export const it: Messages = {
 		signOut: 'Esci',
 		signingOut: 'Uscita in corso…',
 		tagline:
-			'Un wiki per il tuo mondo di gioco, dove un copilota IA lavora in ogni fase e non scrive mai nulla che tu non abbia accettato.',
+			'Una wiki per il tuo mondo di gioco, dove un copilota IA lavora in ogni fase e non scrive mai nulla che tu non abbia accettato.',
 		sidebar: {
 			accountNavAriaLabel: 'Navigazione account',
 			accountNav: {
@@ -912,7 +912,7 @@ export const it: Messages = {
 			sentences + links + facts + headings === 0
 				? 'Niente da rivelare.'
 				: `${sentences + links + facts + headings === 1 ? 'Diventa visibile' : 'Diventano visibili'}: ${revealedThings(sentences, links, facts, headings)}.`,
-		immediate: 'Vale subito per chiunque abbia l\u2019indirizzo del wiki.',
+		immediate: 'Vale subito per chiunque abbia l\u2019indirizzo della wiki.',
 		reveal: 'Rivela al gruppo',
 		revealWhole: 'Rivela tutta la voce',
 		done: 'Rivelato.',
@@ -1085,7 +1085,7 @@ export const it: Messages = {
 			revealed: 'I giocatori possono leggere quello che ne hai rivelato.',
 			kept: 'Questa voce la vedi solo tu. Non si può rivelare.',
 			keptRevealed:
-				'Questa voce la vedi solo tu: non è più nel wiki dei giocatori. Se la restituisci, rileggono subito ciò che leggevano prima, e nulla di più recente.',
+				'Questa voce la vedi solo tu: non è più nella wiki dei giocatori. Se la restituisci, rileggono subito ciò che leggevano prima, e nulla di più recente.',
 			keep: 'Tienila solo per me',
 			allow: 'Rendila rivelabile',
 			giveBack: 'Restituiscila ai giocatori',
@@ -1131,7 +1131,7 @@ export const it: Messages = {
 			playerPreviewActive: 'Anteprima giocatori: quello che vede il tavolo.',
 			noEntryNamed: (name) => `Nessuna voce si chiama ancora “${name}”`,
 			playersViewNothing:
-				'Il tavolo non vede nulla di questa voce: nel loro wiki non ha una pagina.',
+				'Il tavolo non vede nulla di questa voce: nella loro wiki non ha una pagina.',
 			changeBarLabel: 'Una proposta \u00e8 in attesa su questo passaggio. Aprila per la revisione.'
 		},
 
@@ -1374,7 +1374,7 @@ export const it: Messages = {
 				return form === 'one' ? `${n} credito` : `${n} crediti`;
 			},
 			privateHint:
-				'Un candidato generato non appartiene a nessuno finché non lo inserisci qui - non raggiunge mai da solo il wiki dei giocatori.',
+				'Un candidato generato non appartiene a nessuno finché non lo inserisci qui - non raggiunge mai da solo la wiki dei giocatori.',
 			generateAction: 'Genera',
 			generating: 'Generazione in corso\u2026',
 			upload: {
@@ -3829,17 +3829,17 @@ export const it: Messages = {
 			headTitle: (universeName) => `Giocatori · ${universeName}`,
 			heading: 'Giocatori',
 			description: 'Cosa ha scoperto il gruppo, e cosa è ancora dietro lo schermo.',
-			olderHeading: 'Versioni vecchie nel wiki dei giocatori',
-			wikiLinkLabel: 'Il wiki dei giocatori',
-			openWikiLink: 'Apri il wiki dei giocatori',
+			olderHeading: 'Versioni vecchie nella wiki dei giocatori',
+			wikiLinkLabel: 'La wiki dei giocatori',
+			openWikiLink: 'Apri la wiki dei giocatori',
 			// Issue #791: nome accessibile della pillola dell'indirizzo, dato che l'etichetta
 			// visibile è il testo dell'indirizzo stesso.
-			copyAddressLabel: (address) => `Copia l'indirizzo del wiki, ${address}`,
+			copyAddressLabel: (address) => `Copia l'indirizzo della wiki, ${address}`,
 			addressCopiedLabel: 'Copiato',
 			invitationsNotice:
-				"Non esiste ancora un invito da inviare: condividi l'indirizzo del wiki direttamente con i tuoi giocatori.",
+				"Non esiste ancora un invito da inviare: condividi l'indirizzo della wiki direttamente con i tuoi giocatori.",
 			revealedHeading: 'Rivelato',
-			openInWiki: (entityName) => `Apri ${entityName} nel wiki dei giocatori`,
+			openInWiki: (entityName) => `Apri ${entityName} nella wiki dei giocatori`,
 			revealedEmpty: 'Nulla è stato ancora rivelato al gruppo.',
 			revealedEmptyAction: 'Vai alla modalità Tavolo',
 			kindLabel: { entity: 'Voce', fact: 'Fatto', relation: 'Relazione' },

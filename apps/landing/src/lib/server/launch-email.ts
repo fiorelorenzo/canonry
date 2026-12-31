@@ -69,7 +69,7 @@ const COPY: Record<
 		subject: 'Canonry è online',
 		paragraphs: ({ optIn, pricing }) => [
 			`Avevi chiesto di essere avvisato quando Canonry fosse uscito. È uscito. app.canonry.io è aperto, e per iniziare un mondo basta un account gratuito: ${APP_SIGN_UP_URL}`,
-			`Questa email serve a dirti questo, quindi il resto è breve. Canonry è un wiki per il tuo mondo con un copilota che prepara le bozze e segnala quello che non torna, e non scrive mai niente nel tuo canone finché non lo accetti tu. Leggere è gratis: ricerca, voci e relazioni non costano nulla. La generazione si paga in crediti, con un tetto mensile: 100 nel piano gratuito, un numero fisso e non un limite morbido, e le prime 200 pagine che importi non ne costano. Su ${pricing} ci sono tutti i prezzi.`,
+			`Questa email serve a dirti questo, quindi il resto è breve. Canonry è una wiki per il tuo mondo con un copilota che prepara le bozze e segnala quello che non torna, e non scrive mai niente nel tuo canone finché non lo accetti tu. Leggere è gratis: ricerca, voci e relazioni non costano nulla. La generazione si paga in crediti, con un tetto mensile: 100 nel piano gratuito, un numero fisso e non un limite morbido, e le prime 200 pagine che importi non ne costano. Su ${pricing} ci sono tutti i prezzi.`,
 			`Sul tuo indirizzo. L'hai dato per essere avvisato del lancio e per niente di più, quindi questa è l'ultima email che ricevi da noi, a meno che tu non ci dica il contrario. Non è in nessun'altra lista.`,
 			`Se ti va di sentirci di tanto in tanto, basta un clic:`,
 			optIn,

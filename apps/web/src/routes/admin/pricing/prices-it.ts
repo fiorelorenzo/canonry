@@ -50,11 +50,11 @@ export const PRICES_IT: Record<string, { label: string; note: string }> = {
 		note: 'Leggere è gratis: senza indice non c’è ricerca, e farlo pagare sarebbe una tassa sul salvare.'
 	},
 	'index.wiki.embed': {
-		label: 'Indicizzazione di un wiki a blocchi',
+		label: 'Indicizzazione di una wiki a blocchi',
 		note: 'Leggere è gratis, per lo stesso motivo di una singola voce salvata.'
 	},
 	'index.wiki.extract': {
-		label: 'Metadati dei blocchi di un wiki',
+		label: 'Metadati dei blocchi di una wiki',
 		note: 'Leggere è gratis: una chiamata economica per blocco ne ricava riassunto, domande a cui risponde e parole chiave, registrata al costo reale.'
 	},
 	'media.similarity_check': {
