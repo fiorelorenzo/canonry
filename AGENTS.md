@@ -885,6 +885,10 @@ it blocks. `docs/ux/assets/ux.js`'s register, which used to drive the 59 artifac
 breadcrumb and prev/next, was deleted with them on 2026-08-23 (#633); nothing in the tree
 depends on it any more.
 
+**Round twenty-three (rows LV1 to LV6, 2026-12-31) puts Canonry in motion and wins over round
+twenty-two.** It is being built in the Linear project "Make the site and the product move": a
+surface not rebuilt yet still follows the RD rows, and a rebuilt one follows the LV rows.
+
 **Round twenty-two (rows RD1 to RD15, 2026-12-21) redesigns the whole product and wins over
 any earlier row it disagrees with.** It is being built card by card in the Linear project
 "Redesign every surface on one design system", so until that project closes the code still
