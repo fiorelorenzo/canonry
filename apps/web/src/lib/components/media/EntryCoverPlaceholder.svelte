@@ -11,15 +11,8 @@
 	 * GM's entry page mounts this, and the players' wiki (`/p/<universe>/<slug>`) imports
 	 * `EntryCover` alone, so a player is sent no slot, not a slot hidden with CSS.
 	 *
-	 * Three things it borrows from the real band, because the point of a placeholder is that
-	 * the page does not move when a cover arrives:
-	 * 1. **The same shape**, through the same `coverBandStyle`, so a character's empty slot
-	 *    is the shape a character's cover will be.
-	 * 2. **The same cap**, a fifth of the first screenful, which that helper also owns.
-	 * 3. **The same box**: rounded, one border, the same margin under it. What differs is
-	 *    that the ground is sunk and there is no `<img>` at all - no broken-image glyph, no
-	 *    `alt` text standing in for a picture that was never there, because nothing failed to
-	 *    load.
+	 * It is one row until there is a cover (LV1): an empty slot the size of the picture took a
+	 * third of the page to say three words.
 	 *
 	 * **It is an affordance, not a signpost.** Issue #385 (decision R10) retires the
 	 * cover-only `EntryCoverDialog`: pressing this now opens the same `MediaGallery` the
@@ -31,17 +24,10 @@
 	 * Colours are the theme's own furniture tokens. Not the copilot's family: round eleven
 	 * P2 is explicit that a hue marking chrome marks nothing, and an empty cover slot is
 	 * furniture, with no word a model wrote anywhere near it.
-	 *
-	 * Round fourteen S5 (#410) repeals round thirteen R1 (#376): there is no more
-	 * shape-driven placement, so this follows `EntryCover.svelte`'s own `variant` prop
-	 * instead of `coverPlacement` - `"aside"` at the top of `EntrySections.svelte`, `md`
-	 * and up, `"band"` (the default) above the title everywhere else. P6's own promise
-	 * ("the page does not move when a cover arrives") still holds, because both variants
-	 * borrow the real cover's own style helper for the shape it will actually be at.
 	 */
 	import type { ShippedEntityKind } from '@canonry/db/schema';
 	import { resolve } from '$app/paths';
-	import { coverAsideStyle, coverBandStyle } from './cover-crop';
+	import ImagePlusIcon from '@lucide/svelte/icons/image-plus';
 	import MediaGallery, { type MediaGalleryData } from './MediaGallery.svelte';
 	import { InlineLink } from '#lib/components/ui/link/index.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
@@ -61,8 +47,7 @@
 		variantsPrice,
 		portraitModel,
 		variantsModel,
-		locale,
-		variant = 'band'
+		locale
 
 		/** Issue #408, decision S3: threaded straight through into `galleryData` below -
 		 * the actual generate-control gating lives in `MediaGallery.svelte` itself, since
@@ -83,13 +68,9 @@
 		portraitModel: MediaGalleryData['portraitModel'];
 		variantsModel: MediaGalleryData['variantsModel'];
 		locale: Locale;
-		variant?: 'band' | 'aside';
 	} = $props();
 
 	let t = $derived(messages(locale).entry.cover);
-	let style = $derived(
-		variant === 'aside' ? coverAsideStyle(entityType) : coverBandStyle(entityType)
-	);
 	let galleryOpen = $state(false);
 
 	let galleryData = $derived<MediaGalleryData>({
@@ -113,25 +94,21 @@
 <button
 	type="button"
 	onclick={() => (galleryOpen = true)}
-	class="flex flex-col items-center justify-center gap-1 rounded-md border border-line-2 bg-panel-2 px-4 text-center text-muted hover:border-ink hover:bg-panel hover:text-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-	class:mb-6={variant === 'band' && hasImageStyle}
-	{style}
+	class="flex min-h-12 w-full items-center gap-3 rounded-lg bg-panel-2 px-4 text-left font-semibold text-ink transition-all hover:bg-frame-2 active:scale-[0.98]"
 >
-	<span class="text-body font-medium">{t.placeholderAction}</span>
-	<span class="text-meta">{hasImageStyle ? t.placeholderHint : t.placeholderHintNoStyle}</span>
+	<ImagePlusIcon class="size-5 shrink-0 text-muted" aria-hidden="true" />
+	{t.placeholderAction}
 </button>
 {#if !hasImageStyle}
 	<!-- Issue #473: this world has no image style, so every generate control in the
-	     dialog this opens (`MediaGallery`, decisions S3/T3) refuses. The box above says
-	     what is available (upload) and names what unlocks the rest; this is a real,
-	     separate link to the fix - it cannot nest inside the box's own `<button>` -
-	     the same settings anchor `media.noStyle.link` already uses once the dialog is
-	     open. -->
+	     dialog this opens (`MediaGallery`, decisions S3/T3) refuses. This is a real,
+	     separate link to the fix - it cannot nest inside the row's own `<button>` - the
+	     same settings anchor `media.noStyle.link` already uses once the dialog is open. -->
 	<!-- eslint-disable svelte/no-navigation-without-resolve -- settings anchor:
 	     resolve() plus a same-page fragment the rule cannot see through. -->
 	<InlineLink
 		href={`${resolve(`w/${universeSlug}/settings/media`)}#setup-image-style`}
-		class="-mt-1 block text-center text-meta font-medium {variant === 'band' ? 'mb-6' : ''}"
+		class="mt-1 block text-meta font-medium"
 	>
 		{t.placeholderNoStyleLink}
 	</InlineLink>

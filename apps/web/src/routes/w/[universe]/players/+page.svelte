@@ -69,7 +69,7 @@
 </svelte:head>
 
 <Page width="working" eyebrow={data.universe.name} title={t.heading} description={t.description}>
-	<div class="flex flex-col gap-8 px-6 py-8">
+	<div class="flex flex-col gap-8 pb-8">
 		{#snippet choose(entry: { slug: string; name: string })}
 			<Button
 				variant="secondary"
@@ -139,14 +139,14 @@
 						<section aria-labelledby="session-{group.key || 'untracked'}">
 							<h3
 								id="session-{group.key || 'untracked'}"
-								class="mb-2 flex items-baseline justify-between gap-3 border-b border-line pb-1 text-title font-semibold text-ink"
+								class="mb-2 flex items-baseline justify-between gap-3 text-title font-semibold text-ink"
 							>
 								<span>{group.sessionName ?? t.sessionUnknown}</span>
 								<span class="text-meta font-normal text-muted">
 									{formatSessionDate(group.latestAt)}
 								</span>
 							</h3>
-							<ul class="flex flex-col gap-2.5">
+							<ul class="flex flex-col gap-2.5 rounded-surface bg-panel px-5 py-4">
 								{#each group.items as entry (entry.id)}
 									<li class="flex flex-col gap-0.5 text-body">
 										<span class="text-ink">
@@ -185,7 +185,7 @@
 				<h2 id="known-entries" class="mb-1 text-body font-semibold text-ink">
 					{reveal.knownHeading}
 				</h2>
-				<ul class="flex flex-col divide-y divide-line">
+				<ul class="flex flex-col divide-y divide-line rounded-surface bg-panel px-5 py-1">
 					{#each data.known as entry (entry.id)}
 						<li class="flex items-center justify-between gap-3 py-2">
 							<span class="min-w-0 flex-1">
@@ -217,7 +217,7 @@
 			{#if data.hidden.length === 0}
 				<EmptyState kind="settled" message={t.hiddenEmpty} />
 			{:else}
-				<ul class="flex flex-col divide-y divide-line">
+				<ul class="flex flex-col divide-y divide-line rounded-surface bg-panel px-5 py-1">
 					{#each data.hidden as entity (entity.id)}
 						<li class="flex items-center gap-3">
 							<a

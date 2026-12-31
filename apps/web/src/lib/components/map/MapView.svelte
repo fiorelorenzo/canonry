@@ -227,7 +227,8 @@
 	const CRAMPED = 1040;
 	/** Narrower than this, what stands in the bottom corners would run under the Loremaster. */
 	const BESIDE_DOCK = 1040;
-	const dock = $derived(shellLayoutState.dockHeight);
+	// The band is measured from the foot of the window, and the map ends above the phone's bar.
+	const dock = $derived(Math.max(0, shellLayoutState.dockHeight - shellLayoutState.phoneNavHeight));
 	const taken = $derived(wide && open ? PANEL : 0);
 	/** Wide, but with the list open the session goes to the bottom, as on a narrow map. */
 	const crowded = $derived(taken > 0 && across > 0 && across < CRAMPED);

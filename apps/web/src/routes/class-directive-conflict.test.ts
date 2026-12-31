@@ -470,9 +470,9 @@ describe('a class: directive never competes with a bare utility (#717)', () => {
 		const carriers = ALL.filter((file) =>
 			PROPERTIES.some((property) => directive(property).test(markup(file)))
 		);
-		// A dozen or so wear one today; the floor is a tripwire on the regex, not a census.
-		expect(carriers.length).toBeGreaterThanOrEqual(8);
-		expect(carriers).toContain('routes/w/[universe]/settings/loremaster/+page.svelte');
+		// A handful wear one today; the floor is a tripwire on the regex, not a census.
+		expect(carriers.length).toBeGreaterThanOrEqual(4);
+		expect(carriers).toContain('lib/components/proposals/InlineProposalReview.svelte');
 	});
 
 	it('reads the tie in every spelling the attribute can take', () => {

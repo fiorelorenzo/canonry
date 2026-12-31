@@ -955,14 +955,17 @@ Follows the shared UI pipeline (`ui-brief-first`, `ui-design-tokens`, `ui-visual
 - The design is round twenty-two's (RD1 to RD15). Literata (`font-serif`, `font-display`)
   is for what a person reads: entry names, page and section titles, entry prose, quoted
   sentences, diffs. Inter (`--font-sans`, the body face) is for what is pressed, filled in
-  or scanned. The type roles are `text-hero`, `page-title`, `head`, `title`, `prose`, `body`
-  and `meta`; a size outside them is a violated rule. A primary action is ink
+  or scanned. The type roles are `text-figure`, `display`, `hero`, `page-title`, `head`, `title`,
+  `prose`, `body` and `meta`; a size outside them is a violated rule. A primary action is ink
   (`bg-primary`), "you are here" is leather (`bg-selected`), and amber (`*-lore*`,
   `line-proposed`, the `lore` badge) is the Loremaster's alone:
   `packages/tokens/test/loremaster-hue.test.ts` lists the files that may use it. The line
   grammar is shared utilities: `line-name` (canon), `line-proposed` (dashed), `line-derived`
-  (dotted), `highlight-selected`. Nothing casts a shadow; a floating surface takes
-  `float-edge` (`flat.test.ts`), and `contrast.test.ts` measures the palette's pairs.
+  (dotted), `highlight-selected`. LV1: surfaces are told apart by fill, never by a border or a
+  shadow (`bg-panel rounded-surface` on the `bg-paper` ground, `ui/card`); a floating one takes
+  `float-edge`, a rim of the ground; a control takes `bg-control`, the fill that differs from
+  what it stands on; a field keeps `border-edge` (3:1). `flat.test.ts` and `contrast.test.ts`
+  hold the shadows and the pairs.
 - `/dev/ui` (issue #147) is the `/design` gallery: a fresh repo without one should add
   exactly this, a dev-only route enumerating every component and state, not a product
   surface.

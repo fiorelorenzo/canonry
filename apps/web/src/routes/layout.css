@@ -59,3 +59,113 @@
 		quotes: '\201C' '\201D';
 	}
 }
+
+/* Moving between pages (LV1, `components/shell/page-transition.ts`). Names exist only while
+   `<html data-nav>` says a transition is running: at rest they would give each of these a
+   stacking context of its own. The page comes from where it is (up, down, deeper, back); the
+   rail and the bars stay; the ink under the current item travels from the old one to the new
+   one, under the words. Under reduced motion no transition starts. */
+html[data-nav] #main {
+	view-transition-name: page;
+}
+
+html[data-nav] #app-rail {
+	view-transition-name: rail;
+}
+
+html[data-nav] [data-nav-bar] {
+	view-transition-name: phone-bar;
+}
+
+html[data-nav] [data-ask-bar] {
+	view-transition-name: ask-bar;
+}
+
+html[data-nav] [data-ask-pane] {
+	view-transition-name: ask-pane;
+}
+
+html[data-nav] [data-nav-current] {
+	view-transition-name: nav-current;
+}
+
+html[data-nav] [data-nav-item] {
+	view-transition-name: var(--vtn);
+	view-transition-class: nav-item;
+}
+
+html[data-nav='down'] {
+	--page-from-x: 0px;
+	--page-from-y: 1rem;
+}
+
+html[data-nav='up'] {
+	--page-from-x: 0px;
+	--page-from-y: -1rem;
+}
+
+html[data-nav='deeper'] {
+	--page-from-x: 1.5rem;
+	--page-from-y: 0px;
+}
+
+html[data-nav='back'] {
+	--page-from-x: -1.5rem;
+	--page-from-y: 0px;
+}
+
+/* A press during the transition reaches the page, not its picture. */
+::view-transition {
+	pointer-events: none;
+}
+
+::view-transition-group(*) {
+	animation-duration: var(--transition-duration-panel);
+	animation-timing-function: var(--ease-arrive);
+}
+
+::view-transition-old(*),
+::view-transition-new(*) {
+	animation-duration: var(--transition-duration-change);
+}
+
+/* Back to front: the page; the bars, which the page scrolls under; the ink under the current
+   item; what each item says. The rail stands beside the page and needs no place in this. */
+::view-transition-group(phone-bar),
+::view-transition-group(ask-bar),
+::view-transition-group(ask-pane) {
+	z-index: 1;
+}
+
+::view-transition-group(nav-current) {
+	z-index: 2;
+}
+
+::view-transition-group(*.nav-item) {
+	z-index: 3;
+}
+
+::view-transition-old(page) {
+	mix-blend-mode: normal;
+	animation: page-out var(--transition-duration-press) var(--ease-leave) both;
+}
+
+::view-transition-new(page) {
+	mix-blend-mode: normal;
+	animation: page-in var(--transition-duration-panel) var(--ease-arrive) both;
+	/* The old page is mostly gone before the new one shows, so the two are not read at once. */
+	animation-delay: calc(var(--transition-duration-press) / 2);
+}
+
+@keyframes page-out {
+	to {
+		opacity: 0;
+	}
+}
+
+@keyframes page-in {
+	from {
+		opacity: 0;
+		translate: var(--page-from-x) var(--page-from-y);
+	}
+}

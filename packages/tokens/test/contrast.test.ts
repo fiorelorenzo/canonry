@@ -5,9 +5,9 @@
  * meaning on their own (the focus ring, the proposed line).
  *
  * What is deliberately not asserted. `lore-line` (the dashed border of a proposal card)
- * and `line-2` (a control's border) measure under 3:1 on the light ground: neither is
- * the only carrier of what it says, which the dashed amber line under the words and the
- * control's own label are. `selected-strong` is an edge, so only full ink is measured
+ * and `line-2` (a quiet edge) measure under 3:1 on the light ground: neither is the only
+ * carrier of what it says, which the dashed amber line under the words and the control's
+ * own label are. A field's edge is `edge`, asserted below. `selected-strong` is an edge, so only full ink is measured
  * on it.
  */
 import { readFileSync } from 'node:fs';
@@ -54,6 +54,8 @@ const TEXT: [string[], string[]][] = [
 	[['info'], ['paper', 'panel', 'info-bg']],
 	[['primary-foreground'], ['primary', 'primary-hover']],
 	[['on-lore'], ['lore']],
+	// LV1: the Loremaster's solid surface, and the button on it, which swaps the two.
+	[['on-lore-fill'], ['lore-fill']],
 	// The destructive button fill and the toast.
 	[['panel'], ['danger']],
 	[['paper'], ['ink']]
@@ -86,8 +88,8 @@ function under(table: [string[], string[]][], floor: number): string[] {
 
 describe('the palette clears AA in both themes', () => {
 	it('reads the literals of both palettes', () => {
-		expect(literals.get('light-paper')).toBe('#fffdf8');
-		expect(literals.get('dark-paper')).toBe('#1d1712');
+		expect(literals.get('light-paper')).toBe('#f0e9dd');
+		expect(literals.get('dark-paper')).toBe('#14100d');
 		expect(literals.size % 2).toBe(0);
 	});
 
@@ -97,5 +99,12 @@ describe('the palette clears AA in both themes', () => {
 
 	it('keeps the marks that speak alone at 3:1 or more', () => {
 		expect(under(MARKS, 3)).toEqual([]);
+	});
+});
+
+/** WCAG 1.4.11: a field's edge is what says where it is, on every ground it stands on. */
+describe("a field's edge", () => {
+	it('clears 3:1 against the surfaces and its own fill in both themes', () => {
+		expect(under([[['edge'], ['paper', 'panel', 'panel-2', 'frame']]], 3)).toEqual([]);
 	});
 });

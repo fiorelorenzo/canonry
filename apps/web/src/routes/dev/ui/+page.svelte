@@ -14,6 +14,7 @@
 	import { Label } from '#lib/components/ui/label/index.ts';
 	import { Textarea } from '#lib/components/ui/textarea/index.ts';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
+	import { Card } from '#lib/components/ui/card/index.ts';
 	import { InlineLink } from '#lib/components/ui/link/index.ts';
 	import * as Select from '#lib/components/ui/select/index.ts';
 	import { Segmented } from '#lib/components/ui/segmented/index.ts';
@@ -259,7 +260,14 @@
 
 					<h3 class="mb-2 text-title font-semibold text-ink">Floating surface</h3>
 					<div class="mb-6 w-fit rounded-lg bg-panel px-4 py-3 text-body text-ink float-edge">
-						An ink border, no shadow.
+						A rim of the ground, no shadow.
+					</div>
+
+					<h3 class="mb-2 text-title font-semibold text-ink">Card (LV1)</h3>
+					<div class="mb-6 grid gap-2">
+						<Card class="p-5">A surface, told apart by its fill.</Card>
+						<Card tone="sunk" class="p-4">A block inside a surface.</Card>
+						<Card tone="lore" class="p-5">What waits because of the Loremaster.</Card>
 					</div>
 
 					<h3 class="mb-2 text-title font-semibold text-ink">Button</h3>
@@ -533,7 +541,7 @@
 						</Tabs>
 					</div>
 
-					<h3 class="mb-2 text-title font-semibold text-ink">Table: a ruled ledger</h3>
+					<h3 class="mb-2 text-title font-semibold text-ink">Table: a ledger on a surface</h3>
 					<TableScroll class="mb-6" label="Sessions, {pane.label}">
 						<table class="w-full border-collapse text-body">
 							<thead>
@@ -743,7 +751,7 @@
 					</div>
 
 					<h3 class="mb-2 text-title font-semibold text-ink">Empty state, three kinds (I8)</h3>
-					<div class="flex flex-col gap-3 rounded border border-line bg-panel p-4">
+					<div class="flex flex-col gap-3">
 						<EmptyState kind="cold" message="No entries yet.">
 							{#snippet action()}
 								<Button>Create the first entry</Button>

@@ -104,7 +104,7 @@
 		<form
 			method="POST"
 			action="?/setAliases"
-			class="max-w-measure space-y-2 rounded-md border border-line p-3 text-ink"
+			class="max-w-measure space-y-2 rounded-lg bg-panel-2 p-3 text-ink"
 			aria-label={a.formLabel}
 			use:enhance={() => {
 				submitting = true;

@@ -7,6 +7,9 @@
 	/**
 	 * One page: the V1 band and the V1 body, with one `width` between them.
 	 *
+	 * `bare` is for the one page whose title is part of its drawing (a world's overview, LV1):
+	 * no band, and the body brings the `h1` itself.
+	 *
 	 * Round seventeen V1 = B (#494) shipped these as two components a route rendered as
 	 * siblings, `PageHeader` and `PageBody`, on the rule that "a page's width choice is a
 	 * decision about its body; it was never allowed to move the band". Round twenty
@@ -41,6 +44,7 @@
 		bodyClass,
 		sticky,
 		quiet,
+		bare = false,
 		children
 	}: {
 		width: PageWidth;
@@ -56,6 +60,8 @@
 		sticky?: boolean;
 		/** See `PageBand`. */
 		quiet?: boolean;
+		/** No band: the body draws the page's `h1`, and `title` is not drawn. */
+		bare?: boolean;
 		children: Snippet;
 	} = $props();
 
@@ -65,22 +71,24 @@
 	let bandHeight = $state(0);
 </script>
 
-<PageBand
-	{width}
-	{title}
-	{eyebrow}
-	{description}
-	{actions}
-	{filters}
-	{titleAdornment}
-	{sticky}
-	{quiet}
-	bind:height={bandHeight}
-/>
+{#if !bare}
+	<PageBand
+		{width}
+		{title}
+		{eyebrow}
+		{description}
+		{actions}
+		{filters}
+		{titleAdornment}
+		{sticky}
+		{quiet}
+		bind:height={bandHeight}
+	/>
+{/if}
 
 <div
 	data-page-body
-	class={cn(PAGE_WIDTH_CLASS[width], bodyClass)}
+	class={cn(PAGE_WIDTH_CLASS[width], bare && 'pt-4 md:pt-5', bodyClass)}
 	style:--page-band-h="{bandHeight}px"
 >
 	{@render children()}

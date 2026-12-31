@@ -163,8 +163,8 @@
 			<label
 				for="import-file"
 				class={[
-					'flex cursor-pointer flex-col items-center gap-2 rounded-lg border-[1.5px] px-6 py-10 text-center transition-colors focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus',
-					dragging ? 'border-ink bg-selected' : 'border-line-2 bg-panel'
+					'flex cursor-pointer flex-col items-center gap-2 rounded-surface border-[1.5px] px-6 py-10 text-center transition-colors focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus',
+					dragging ? 'border-ink bg-selected' : 'border-transparent bg-panel'
 				]}
 				ondragover={(event) => {
 					event.preventDefault();
@@ -212,7 +212,7 @@
 			<p class="text-meta text-muted">{t.upload.noLiveModelNotice}</p>
 		{/if}
 	{:else}
-		<div class="grid gap-4 rounded-lg border-[1.5px] border-line-2 bg-panel p-5">
+		<div class="grid gap-4 rounded-surface bg-panel p-6">
 			<div class="flex flex-wrap items-center justify-between gap-2">
 				<p class="min-w-0 text-body font-semibold break-words text-ink">
 					{t.upload.confirm.uploadedSummary(

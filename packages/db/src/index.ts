@@ -20,6 +20,8 @@ export {
 	predicateWords,
 	proposedLinks,
 	storedLinks,
+	strongestEntries,
+	type StrongEntry,
 	type LinkClaim,
 	type PredicateWords,
 	type ProposedLink,

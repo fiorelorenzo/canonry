@@ -507,7 +507,7 @@
 	<div
 		class={inPlace
 			? 'mb-6 flex h-10 items-center justify-between gap-2'
-			: 'flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-t-lg border border-b-0 border-line-2 bg-panel-2 p-1.5'}
+			: 'flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-t-lg border-[1.5px] border-b-0 border-edge bg-panel-2 p-1.5'}
 	>
 		<div class={inPlace ? 'relative min-w-0 overflow-x-auto' : undefined}>
 			<FormattingToolbar
@@ -549,7 +549,7 @@
 	<div
 		class={[
 			'relative',
-			!inPlace && 'overflow-hidden rounded-b-lg border border-line-2 bg-panel',
+			!inPlace && 'overflow-hidden rounded-b-lg border-[1.5px] border-edge bg-field',
 			showPreview && 'hidden'
 		]}
 	>
@@ -662,7 +662,7 @@
 			bind:this={previewEl}
 			class={[
 				'relative min-h-96 [&_img]:max-h-64 [&_img]:object-contain',
-				!inPlace && 'rounded-b-lg border border-line-2 bg-panel px-4 py-3'
+				!inPlace && 'rounded-b-lg border-[1.5px] border-edge bg-field px-4 py-3'
 			]}
 			role="region"
 			aria-label={t.entry.editor.view.previewAriaLabel}

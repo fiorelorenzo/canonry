@@ -36,7 +36,7 @@
 			bind:value={query}
 			autocomplete="off"
 			placeholder={t.whoPlaceholder}
-			class="min-h-11 rounded-md border-[1.5px] border-line-2 bg-panel px-3 text-body transition-colors placeholder:text-muted hover:border-ink-2 focus-visible:border-focus focus-visible:outline-offset-0"
+			class="min-h-11 rounded-md border-[1.5px] border-edge bg-field px-3 text-body transition-colors placeholder:text-muted hover:border-ink-2 focus-visible:border-focus focus-visible:outline-offset-0"
 		/>
 	</label>
 	<!-- The count is what is announced: the list itself would be read out on every keystroke. -->

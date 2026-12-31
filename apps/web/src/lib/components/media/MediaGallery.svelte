@@ -467,7 +467,7 @@
 	     Measured after the change: 768px at 1440. -->
 	<DialogContent
 		closeLabel={t.entry.media.gallery.closeLabel}
-		class="flex max-h-[85vh] w-[min(56rem,calc(100vw-2rem))] flex-col overflow-y-auto rounded-lg border border-line bg-panel p-0 text-ink sm:max-w-3xl"
+		class="flex max-h-[85vh] w-[min(56rem,calc(100vw-2rem))] flex-col overflow-y-auto rounded-surface bg-panel p-0 text-ink sm:max-w-3xl"
 	>
 		<div class="p-5">
 			<DialogTitle class="text-title font-semibold text-ink">
@@ -477,7 +477,7 @@
 			</DialogTitle>
 
 			{#if !data.aiEnabled}
-				<p class="mt-3 rounded-md border border-line bg-panel-2 px-3 py-2 text-body text-ink-2">
+				<p class="mt-3 rounded-lg bg-panel-2 px-3 py-2 text-body text-ink-2">
 					{t.entry.media.aiOffBanner}
 				</p>
 			{/if}
@@ -535,7 +535,7 @@
 						</Button>
 					</div>
 				{:else}
-					<div class="mt-3 rounded-md border border-line bg-panel-2 p-3">
+					<div class="mt-3 rounded-lg bg-panel-2 p-3">
 						<p class="text-meta text-ink-2">
 							{t.entry.media.candidatesSummary(reusedFromCache, candidates.length > 1)}
 						</p>
@@ -604,7 +604,7 @@
 						{#each data.assets as asset (asset.id)}
 							<button
 								type="button"
-								class="relative overflow-hidden rounded-md border border-line hover:border-ink"
+								class="relative overflow-hidden rounded-lg border-2 border-transparent hover:border-ink"
 								aria-label={t.entry.media.inBody.insertThisImage}
 								onclick={() => pickExisting(asset.id)}
 							>
@@ -629,7 +629,7 @@
 			{:else if data.assets.length > 0}
 				<div class="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
 					{#each data.assets as asset (asset.id)}
-						<div class="overflow-hidden rounded-md border border-line">
+						<div class="overflow-hidden rounded-lg bg-panel-2">
 							<div class="relative">
 								<img src={imageUrl(asset.id)} alt={data.entityName} class="block h-auto w-full" />
 								{#if asset.generated}
@@ -652,7 +652,7 @@
 									</Badge>
 								{/if}
 							</div>
-							<div class="flex flex-col gap-1.5 border-t border-line bg-panel-2 px-2 py-1.5">
+							<div class="flex flex-col gap-1.5 bg-panel-2 px-2 py-1.5">
 								<div class="flex items-center gap-1.5">
 									<Switch
 										id={`gallery-gm-only-${instanceUid}-${asset.id}`}
@@ -730,7 +730,7 @@
 				<p class="mt-1 text-meta text-muted">{t.entry.media.cover.explanation}</p>
 			{/if}
 
-			<div class="mt-4 border-t border-line pt-4">
+			<div class="mt-4 pt-2">
 				<input
 					bind:this={uploadInput}
 					type="file"
@@ -797,7 +797,7 @@
 				{/if}
 
 				{#if !pickMode && styleEditorOpen}
-					<div class="mt-3 rounded-md border border-line bg-panel-2 p-3">
+					<div class="mt-3 rounded-lg bg-panel-2 p-3">
 						<label
 							class="block text-meta font-medium text-ink-2"
 							for={`gallery-style-override-${instanceUid}`}

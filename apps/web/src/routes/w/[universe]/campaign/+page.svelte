@@ -122,7 +122,7 @@
 			{/snippet}
 
 			<section
-				class="flex flex-col gap-3 rounded-lg border-[1.5px] border-ink bg-panel p-4 md:p-5"
+				class="flex flex-col gap-3 rounded-surface bg-panel p-5 md:p-6"
 				aria-labelledby="campaign-next-heading"
 			>
 				<div class="flex flex-wrap items-center justify-between gap-2">
@@ -280,11 +280,13 @@
 				<p class="text-body text-muted">{tWorks.index.empty}</p>
 			{/if}
 
+			<!-- Beside sessions the form stays closed: it weighed as much as they do. -->
 			<details
-				class="border-t border-line pt-1"
-				open={data.works.length === 0 || form?.form === 'work'}
+				open={(data.works.length === 0 && data.sessions.length === 0) || form?.form === 'work'}
 			>
-				<summary class="flex min-h-11 cursor-pointer items-center gap-2 text-body text-ink">
+				<summary
+					class="flex min-h-11 w-fit cursor-pointer list-none items-center gap-2 rounded-md bg-control px-4 text-body font-semibold text-ink transition-all hover:bg-frame-2 active:scale-[0.96] [&::-webkit-details-marker]:hidden"
+				>
 					<PlusIcon aria-hidden="true" class="size-4" />
 					{t.newWork}
 				</summary>

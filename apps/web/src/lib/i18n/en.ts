@@ -109,7 +109,6 @@ export const en: Messages = {
 			openNavDescription: 'Other pages, worlds and account.',
 			closeNavLabel: 'Close',
 			paletteTriggerLabel: 'Open the command palette',
-			askLabel: 'Ask the Loremaster',
 			tabsAriaLabel: 'Primary sections',
 			decide: 'Decide',
 			write: 'Write an entry',
@@ -1091,8 +1090,6 @@ export const en: Messages = {
 
 		cover: {
 			placeholderAction: 'Add a cover',
-			placeholderHint: 'Upload an image, or generate one.',
-			placeholderHintNoStyle: 'Upload an image. To generate one, set an image style.',
 			placeholderNoStyleLink: 'Set an image style in settings'
 		},
 
@@ -2282,6 +2279,8 @@ export const en: Messages = {
 			whereArePlayers: 'Where are the players?',
 			placePlaceholder: 'Type a place name...',
 			placeCandidatesLabel: 'Place candidates',
+			noPlaces: 'No place in this world yet.',
+			writePlace: 'Write a place',
 			noPlaceMatch: (query) => `No place matches "${query}".`,
 			sessionLabel: 'Session (needed to reveal)',
 			noSessionOption: 'No session declared',
@@ -2455,7 +2454,6 @@ export const en: Messages = {
 		home: {
 			noContextDeclared:
 				'Shows who is at the place without waiting for the AI. Nothing enters canon until you decide.',
-			beginTableMode: 'Declare where the players are',
 			draftingNpc: 'Drafting an NPC…',
 			actionFailed: {
 				npc: (reason) => `Could not draft an NPC here: ${reason}`,
@@ -2730,8 +2728,6 @@ export const en: Messages = {
 		},
 
 		index: {
-			homebrewEyebrow: 'Homebrew world',
-			derivedEyebrow: 'Derived world',
 			derivedNoticeBefore: 'Derived: also reads, read-only, the canon of ',
 			derivedNoticeAfter: '. Your canon always wins.',
 			newEntryAction: 'New entry',
@@ -2767,6 +2763,8 @@ export const en: Messages = {
 				pulseAxisStart: (weeks) => `${weeks} weeks ago`,
 				pulseAxisEnd: 'last seven days',
 				waitingCount: (pending) => `${pending} to decide`,
+				waitingLabel: 'to decide',
+				openMap: 'Open the map',
 				waitingFromEntry: (pending, entryName) => `${pending} from ${entryName}`,
 				waitingFromImport: (pending) => `${pending} from an import`,
 				waitingFromOther: (pending) => `${pending} from elsewhere`,

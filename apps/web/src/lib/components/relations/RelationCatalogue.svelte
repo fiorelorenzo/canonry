@@ -103,20 +103,14 @@
 		<!-- Issue #648: a GM who arrived from a refused accept has to be told that the fork
 		     alone changed nothing in canon, and where to go back to. Guardrail 1: the
 		     relation is still a proposal waiting for its own accept. -->
-		<p
-			role="status"
-			class="rounded-md border border-line-2 bg-panel-2 px-3 py-2 text-body text-ink-2"
-		>
+		<p role="status" class="rounded-lg bg-panel px-4 py-3 text-body text-ink-2">
 			{t.fork.createdNotice(forkNotice)}
 		</p>
 	{/if}
 	{#if proposeForm?.proposedLabel}
 		<!-- LOR-1231: a predicate a GM wrote is a proposal until it is accepted, so the page says
 		     nothing is in the catalogue yet and where it is waiting. -->
-		<p
-			role="status"
-			class="rounded-md border border-line-2 bg-panel-2 px-3 py-2 text-body text-ink-2"
-		>
+		<p role="status" class="rounded-lg bg-panel px-4 py-3 text-body text-ink-2">
 			{t.predicate.proposedNotice(proposeForm.proposedLabel)}
 			<InlineLink href={resolve(`w/${universeSlug}/proposals`)}>{t.predicate.openInbox}</InlineLink>
 		</p>

@@ -137,7 +137,7 @@
 			</ul>
 		{/if}
 		{#if secrets && secrets.links.length > 0}
-			<section class="mt-6 rounded-lg border-[1.5px] border-line-2 bg-panel p-3">
+			<section class="mt-6 rounded-surface bg-panel p-5">
 				<h2 class="text-body font-semibold text-ink">{t.hiddenLinks}</h2>
 				<ul class="flex flex-col">
 					{#each secrets.links as line, index (index)}

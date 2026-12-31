@@ -48,7 +48,7 @@
 <!-- F3 = C's contextual sentence, in its B home (`docs/design/DECISIONS.md`: "C for
      the sentence itself... every one-liner links to B, the settings panel"). Says plainly
      what turning a key on changes and what it does not (SPEC.md §15, decision F3). -->
-<div class="mt-4 max-w-xl rounded-lg border border-line-2 bg-panel-2 p-4 text-body text-ink-2">
+<div class="mt-4 max-w-xl rounded-surface bg-panel p-5 text-body text-ink-2">
 	<p class="mt-0">
 		{t.infoPara1Before}<strong class="text-ink">{t.infoPara1Bold}</strong>{t.infoPara1After}
 	</p>
@@ -84,7 +84,7 @@
 			{@const checkHere = forThisProvider
 				? (fieldOf(forThisProvider, 'check') as OwnKeyCheck | null | undefined)
 				: undefined}
-			<section class="rounded-lg border border-line bg-panel p-4">
+			<section class="rounded-surface bg-panel p-5">
 				<div class="flex flex-wrap items-center justify-between gap-2">
 					<h2 class="font-display text-head text-ink">{providerLabel(provider)}</h2>
 					{#if key}
@@ -99,10 +99,7 @@
 
 				{#if key}
 					<div class="mt-2 flex flex-wrap items-center gap-2 font-mono text-meta text-ink-2">
-						<span
-							class="rounded border border-line-2 bg-panel-2 px-2 py-1"
-							aria-label={t.keyEndingIn(key.lastFour)}
-						>
+						<span class="rounded-sm bg-panel-2 px-2 py-1" aria-label={t.keyEndingIn(key.lastFour)}>
 							&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;{key.lastFour}
 						</span>
 						<span class="text-muted">

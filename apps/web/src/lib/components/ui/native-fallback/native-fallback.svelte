@@ -67,7 +67,7 @@
 			{required}
 			{disabled}
 			aria-label={label}
-			class="h-11 w-full rounded-md border-[1.5px] border-line-2 bg-panel px-3 py-1 text-body text-ink"
+			class="h-11 w-full rounded-md border-[1.5px] border-edge bg-field px-3.5 py-1 text-body text-ink"
 		>
 			{#each options as option (option.value)}
 				<option value={option.value} selected={option.value === value}>{option.label}</option>

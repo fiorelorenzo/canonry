@@ -135,7 +135,7 @@
 		onkeydown={swallowHeldDecision}
 	>
 		{#if waiting}
-			<div class="rounded-lg border border-line bg-panel-2 p-3">
+			<div class="rounded-lg bg-panel p-3">
 				<LoremasterFace
 					face="reading"
 					sentence={gaveUp ? t.entry.review.stillReading : t.entry.review.reading}
@@ -212,7 +212,7 @@
 					<Notice tone="danger">{failure}</Notice>
 				{/if}
 
-				<ul class="divide-y divide-line rounded-lg border border-line bg-panel">
+				<ul class="divide-y divide-line rounded-surface bg-panel px-1">
 					{#each review.undrafted as candidate (candidate.id)}
 						<li class="flex items-start gap-2 p-3" data-touch-row={candidate.name}>
 							<div class="min-w-0 flex-1 space-y-1.5">

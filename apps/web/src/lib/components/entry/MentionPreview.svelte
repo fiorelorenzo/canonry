@@ -243,7 +243,7 @@
 			     so the box is reserved before the image request even starts - the card never
 			     resizes once the picture has loaded in. -->
 			<span
-				class="block shrink-0 overflow-hidden rounded border border-line bg-panel-2"
+				class="block shrink-0 overflow-hidden rounded-sm bg-panel-2"
 				style="width: 3rem; aspect-ratio: {COVER_RATIO[data.coverKind]}"
 			>
 				<img

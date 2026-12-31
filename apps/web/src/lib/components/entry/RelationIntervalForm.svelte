@@ -72,7 +72,7 @@
 	<form
 		method="POST"
 		action="?/setInterval"
-		class="mt-2 space-y-2 rounded-md border border-line p-2.5"
+		class="mt-2 space-y-2 rounded-lg bg-panel-2 p-2.5"
 		aria-label={t.intervalFormLabel}
 		use:enhance={() => {
 			submitting = true;

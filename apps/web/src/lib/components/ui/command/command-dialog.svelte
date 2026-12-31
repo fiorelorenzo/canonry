@@ -48,7 +48,7 @@
      never broken - only where the text nodes themselves lived in the tree. -->
 <Dialog.Root bind:open {...restProps}>
 	<Dialog.Content
-		class={cn('top-1/3 translate-y-0 overflow-hidden rounded-xl! p-0', className)}
+		class={cn('top-1/3 translate-y-0 overflow-hidden rounded-surface! p-0', className)}
 		{showCloseButton}
 		{closeLabel}
 		{portalProps}

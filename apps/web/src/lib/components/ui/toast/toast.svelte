@@ -22,7 +22,7 @@
 	data-slot="toast"
 	role="status"
 	class={cn(
-		'flex animate-in items-center justify-between gap-3 rounded-lg border-[1.5px] border-ink bg-primary px-3.5 py-2.5 text-body font-medium text-primary-foreground duration-change ease-arrive fade-in-0 slide-in-from-bottom-1',
+		'flex animate-in items-center justify-between gap-3 rounded-lg bg-primary px-4 py-3 text-body font-medium text-primary-foreground duration-change ease-arrive fade-in-0 slide-in-from-bottom-1',
 		className
 	)}
 >

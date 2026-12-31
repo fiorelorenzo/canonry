@@ -21,6 +21,7 @@
 	 * event and the table page declares the context over `fetch`. No `<noscript>`
 	 * fallback, because there is no server action for one to post to.
 	 */
+	import { resolve } from '$app/paths';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { Combobox } from '#lib/components/ui/combobox/index.ts';
@@ -30,6 +31,7 @@
 	import type { EntityRef, SessionRef } from './types';
 
 	let {
+		universeSlug,
 		places,
 		sessions,
 		initialPlaceId,
@@ -39,6 +41,7 @@
 		onDeclare,
 		onCancel
 	}: {
+		universeSlug: string;
 		places: EntityRef[];
 		sessions: SessionRef[];
 		initialPlaceId: string | null;
@@ -49,7 +52,8 @@
 		 * made by the page, not by this form. */
 		pending?: boolean;
 		onDeclare: (input: { placeEntityId: string | null; sessionEntityId: string | null }) => void;
-		onCancel: () => void;
+		/** Absent where the form is the page's one thing to do: there is nothing to go back to. */
+		onCancel?: () => void;
 	} = $props();
 
 	const t = $derived(messages(locale).table.declareContext);
@@ -87,78 +91,95 @@
 
 <form
 	onsubmit={submit}
-	class="flex flex-col gap-3 rounded-lg border-[1.5px] border-line-2 bg-panel p-3"
+	class="flex flex-col gap-3 rounded-surface bg-panel p-5"
 	aria-label={t.formLabel}
 >
-	<div class="flex flex-col gap-1">
-		<label for="table-place-query" class="text-body font-semibold text-ink">
-			{t.whereArePlayers}
-		</label>
-		<Input
-			id="table-place-query"
-			type="text"
-			bind:value={placeQuery}
-			placeholder={t.placePlaceholder}
-			class="h-11"
-			autocomplete="off"
-		/>
-		<ul
-			class="flex max-h-56 flex-col gap-0.5 overflow-y-auto"
-			role="listbox"
-			aria-label={t.placeCandidatesLabel}
-		>
-			{#each filteredPlaces as place (place.id)}
-				<!-- A list box owns its options: the item between them is layout. -->
-				<li role="presentation">
-					<Button
-						type="button"
-						variant="ghost"
-						role="option"
-						aria-selected={selectedPlaceId === place.id}
-						onclick={() => (selectedPlaceId = place.id)}
-						class={selectedPlaceId === place.id
-							? 'h-auto min-h-11 w-full justify-start gap-2 bg-selected px-2 text-left font-normal whitespace-normal hover:bg-selected'
-							: 'h-auto min-h-11 w-full justify-start gap-2 px-2 text-left font-normal whitespace-normal'}
-					>
-						<KindSymbol kind="place" size="sm" />
-						{place.name}
-						{#if place.onlyYou}
-							<OnlyYou {locale} />
-						{/if}
-					</Button>
-				</li>
-			{:else}
-				<li class="px-2 py-1 text-meta text-muted">{t.noPlaceMatch(placeQuery)}</li>
-			{/each}
-		</ul>
-	</div>
-
-	<div class="flex flex-col gap-1">
-		<label for="table-session" class="text-body font-semibold text-ink">
-			{t.sessionLabel}
-		</label>
-		<Combobox
-			id="table-session"
-			bind:value={selectedSessionId}
-			options={sessionOptions}
-			placeholder={t.noSessionOption}
-			searchPlaceholder={tControls.search}
-			emptyText={tControls.noMatch}
-		/>
-	</div>
-
-	<div class="flex justify-end gap-2">
-		<Button type="button" variant="secondary" class="h-11" onclick={onCancel}>
-			{t.cancel}
+	{#if places.length === 0}
+		<!-- Nothing to declare yet: the way on is to write a place. -->
+		<p class="text-center text-body text-ink-2">{t.noPlaces}</p>
+		<!-- eslint-disable svelte/no-navigation-without-resolve -- the path is resolved -->
+		<Button href="{resolve(`w/${universeSlug}/entries/new`)}?kind=place" class="min-h-13">
+			{t.writePlace}
 		</Button>
-		<Button
-			type="submit"
-			class="h-11"
-			disabled={!selectedPlaceId}
-			busy={pending}
-			busyLabel={t.declaring}
-		>
-			{t.declare}
-		</Button>
-	</div>
+		<!-- eslint-enable svelte/no-navigation-without-resolve -->
+		{#if onCancel}
+			<Button type="button" variant="secondary" class="h-11" onclick={onCancel}>
+				{t.cancel}
+			</Button>
+		{/if}
+	{:else}
+		<div class="flex flex-col gap-1">
+			<label for="table-place-query" class="text-body font-semibold text-ink">
+				{t.whereArePlayers}
+			</label>
+			<Input
+				id="table-place-query"
+				type="text"
+				bind:value={placeQuery}
+				placeholder={t.placePlaceholder}
+				class="h-11"
+				autocomplete="off"
+			/>
+			<ul
+				class="flex max-h-56 flex-col gap-0.5 overflow-y-auto"
+				role="listbox"
+				aria-label={t.placeCandidatesLabel}
+			>
+				{#each filteredPlaces as place (place.id)}
+					<!-- A list box owns its options: the item between them is layout. -->
+					<li role="presentation">
+						<Button
+							type="button"
+							variant="ghost"
+							role="option"
+							aria-selected={selectedPlaceId === place.id}
+							onclick={() => (selectedPlaceId = place.id)}
+							class={selectedPlaceId === place.id
+								? 'h-auto min-h-11 w-full justify-start gap-2 bg-selected px-2 text-left font-normal whitespace-normal hover:bg-selected'
+								: 'h-auto min-h-11 w-full justify-start gap-2 px-2 text-left font-normal whitespace-normal'}
+						>
+							<KindSymbol kind="place" size="sm" />
+							{place.name}
+							{#if place.onlyYou}
+								<OnlyYou {locale} />
+							{/if}
+						</Button>
+					</li>
+				{:else}
+					<li class="px-2 py-1 text-meta text-muted">{t.noPlaceMatch(placeQuery)}</li>
+				{/each}
+			</ul>
+		</div>
+
+		<div class="flex flex-col gap-1">
+			<label for="table-session" class="text-body font-semibold text-ink">
+				{t.sessionLabel}
+			</label>
+			<Combobox
+				id="table-session"
+				bind:value={selectedSessionId}
+				options={sessionOptions}
+				placeholder={t.noSessionOption}
+				searchPlaceholder={tControls.search}
+				emptyText={tControls.noMatch}
+			/>
+		</div>
+
+		<div class="flex justify-end gap-2">
+			{#if onCancel}
+				<Button type="button" variant="secondary" class="h-11" onclick={onCancel}>
+					{t.cancel}
+				</Button>
+			{/if}
+			<Button
+				type="submit"
+				class={onCancel ? 'h-11' : 'min-h-13 flex-1'}
+				disabled={!selectedPlaceId}
+				busy={pending}
+				busyLabel={t.declaring}
+			>
+				{t.declare}
+			</Button>
+		</div>
+	{/if}
 </form>

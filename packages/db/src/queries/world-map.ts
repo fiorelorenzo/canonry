@@ -2,13 +2,16 @@
  * LOR-1273: what the map of links reads: the links the world has, those still waiting for the
  * GM, and what each line between two entries opens.
  */
-import { and, asc, eq, inArray, isNotNull, or, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, max, or, sql } from 'drizzle-orm';
 import type { Db } from '../client.js';
 import { claim } from '../schema/claim.js';
+import { entity } from '../schema/entity.js';
+import { entityKind } from '../schema/entity-kind.js';
 import { proposal } from '../schema/proposal.js';
 import { authoredOrigin } from '../schema/proposal-origin.js';
 import { relationType, relationTypeLabel } from '../schema/relation.js';
 import type { ClaimSourceKind, ProposalTrigger } from '../schema/enums.js';
+import { claimHoldsAtSql } from './claims.js';
 import { derivationChains, type DerivationChain } from './derived-claims.js';
 import { readClaimTiming } from './proposals.js';
 import { readSentences, type ReadSentence } from './relations.js';
@@ -228,4 +231,68 @@ export async function claimsBetween(
 			chain: chains.get(c.id) ?? null
 		};
 	});
+}
+
+/** An entry of a world's small picture, with its links to the others of the picture. */
+export interface StrongEntry {
+	id: string;
+	slug: string;
+	name: string;
+	/** The entry's kind key, the universe's own included. */
+	kind: string;
+	/** `read`: every claim that says it was read from a sentence. */
+	links: Array<{ to: string; style: 'written' | 'derived'; read: boolean }>;
+}
+
+/**
+ * The entries with the most links, at most `limit` of them, each with the links that join it to
+ * another of them (LV1, the overview's map). It draws what the map of links draws on opening:
+ * what holds at the latest session, one link however many claims say it. The counting and the
+ * sort are the database's, so a large world sends the overview a handful of rows. Members only,
+ * like the map of links: no revelation rule applies here.
+ */
+export async function strongestEntries(
+	db: Db,
+	universeId: string,
+	limit: number
+): Promise<StrongEntry[]> {
+	// Only a session has an ordinal, so the highest one is the latest session's.
+	const [latest] = await db
+		.select({ session: max(entity.sessionOrdinal) })
+		.from(entity)
+		.where(eq(entity.universeId, universeId));
+	const rows = await db.execute<StrongEntry & Record<string, unknown>>(sql`
+		with linked as (
+			select ${claim.subjectEntityId} as a, ${claim.objectEntityId} as b,
+				case when ${claim.sourceKind} = 'derived' then 'derived' else 'written' end as style,
+				bool_and(${claim.sourceKind} = 'reading') as read
+			from ${claim}
+			where ${claim.universeId} = ${universeId} and ${claim.status} = 'active'
+				and ${claim.objectEntityId} is not null
+				and ${claimHoldsAtSql(latest!.session)}
+			group by a, b, ${claim.predicateId}, style
+		), degree as (
+			select id, count(*) as links
+			from (select a as id from linked union all select b from linked) ends
+			group by id
+		), strongest as (
+			select ${entity.id} as id, ${entity.slug} as slug, ${entity.name} as name,
+				${entityKind.key} as kind, coalesce(degree.links, 0) as links,
+				${entity.updatedAt} as updated_at
+			from ${entity}
+			join ${entityKind} on ${entityKind.id} = ${entity.kindId}
+			left join degree on degree.id = ${entity.id}
+			where ${entity.universeId} = ${universeId}
+			order by links desc, updated_at desc, id
+			limit ${limit}
+		)
+		select s.id, s.slug, s.name, s.kind, coalesce((
+			select json_agg(json_build_object('to', linked.b, 'style', linked.style, 'read', linked.read))
+			from linked join strongest other on other.id = linked.b
+			where linked.a = s.id
+		), '[]') as links
+		from strongest s
+		order by s.links desc, s.updated_at desc, s.id
+	`);
+	return [...rows];
 }

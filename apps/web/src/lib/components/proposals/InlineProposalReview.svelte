@@ -163,7 +163,7 @@
 				<button
 					type="button"
 					class="flex min-h-9 min-w-9 items-center justify-center rounded-md border px-2.5 py-1.5 font-mono text-meta"
-					class:border-ink={item.id === decisions.currentId}
+					class:border-transparent={item.id === decisions.currentId}
 					class:bg-selected={item.id === decisions.currentId}
 					class:border-line={item.id !== decisions.currentId}
 					class:text-ok={item.outcome === 'accepted'}

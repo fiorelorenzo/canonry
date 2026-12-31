@@ -14,7 +14,7 @@
 <svelte:head><title>{t.title} &middot; {data.universe.name}</title></svelte:head>
 
 <Page width="working" title={t.title}>
-	<div class="px-4 py-6 md:px-6 md:py-8">
+	<div class="pb-6 md:pb-8">
 		<!-- A new address is a new queue: what an address opens is set once. -->
 		{#key data.address}
 			<DecisionQueue

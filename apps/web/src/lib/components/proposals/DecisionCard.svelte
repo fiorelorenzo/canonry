@@ -204,7 +204,7 @@
 	{/if}
 
 	{#if decisions.rejectChipsFor}
-		<div class="mt-2 rounded-md border border-line bg-panel px-3 py-2">
+		<div class="mt-2 rounded-lg bg-panel-2 px-3 py-2">
 			<RejectChips onPick={(reason) => void decisions.pickReason(reason)} {locale} />
 		</div>
 	{/if}

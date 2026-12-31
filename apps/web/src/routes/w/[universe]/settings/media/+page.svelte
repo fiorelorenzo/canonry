@@ -101,7 +101,7 @@
 				 casts one, and a settings
 				 card on hover is not that. -->
 				<label
-					class="flex cursor-pointer flex-col overflow-hidden rounded-lg border border-line text-left transition-all hover:-translate-y-0.5 has-checked:border-ink has-focus-visible:ring-3 has-focus-visible:ring-ring/50"
+					class="flex cursor-pointer flex-col overflow-hidden rounded-lg bg-panel text-left transition-all hover:-translate-y-0.5 has-checked:bg-selected has-focus-visible:ring-3 has-focus-visible:ring-ring/50 has-checked:forced-colors:outline-2"
 				>
 					<input
 						type="radio"
@@ -140,16 +140,17 @@
 		</form>
 
 		<details
-			class="flex flex-col overflow-hidden rounded-lg border text-left"
-			class:border-ink={isCustomActive}
-			class:border-line={!isCustomActive}
+			class={[
+				'flex flex-col overflow-hidden rounded-lg text-left',
+				isCustomActive ? 'bg-selected forced-colors:outline-2' : 'bg-panel'
+			]}
 			bind:open={customOpen}
 		>
 			<summary
 				class="flex cursor-pointer list-none items-center gap-1.5 px-3 py-2.5 text-body font-medium text-ink [&::-webkit-details-marker]:hidden"
 			>
 				<span
-					class="text-meta text-muted transition-transform"
+					class="text-meta text-ink-2 transition-transform"
 					class:rotate-90={customOpen}
 					aria-hidden="true"
 				>

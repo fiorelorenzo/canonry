@@ -269,7 +269,7 @@
 			<aside
 				bind:this={previewEl}
 				aria-label={entriesT.preview.label}
-				class="hidden self-start border-l border-line pl-6 xl:sticky xl:top-[calc(var(--page-band-h,0px)+1rem)] xl:block xl:max-h-[calc(100dvh-var(--page-band-h,0px)-3rem)] xl:overflow-y-auto"
+				class="hidden self-start rounded-surface bg-panel p-5 xl:sticky xl:top-[calc(var(--page-band-h,0px)+1rem)] xl:block xl:max-h-[calc(100dvh-var(--page-band-h,0px)-3rem)] xl:overflow-y-auto"
 			>
 				{#if selected}
 					<EntryPreview

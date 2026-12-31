@@ -9,9 +9,9 @@
 		$props();
 </script>
 
-<ul class="border-t border-line">
+<ul class="divide-y divide-line rounded-surface bg-panel px-5">
 	{#each links as link (link.href)}
-		<li class="border-b border-line">
+		<li>
 			<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- every caller passes a resolved path -->
 			<a href={link.href} class="group flex items-center gap-4 py-4 hover:bg-panel-2">
 				{#if link.icon}

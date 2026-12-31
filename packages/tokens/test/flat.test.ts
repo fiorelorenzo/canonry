@@ -18,7 +18,8 @@ const SHADOW =
 const CLASS_SHADOW = new RegExp(
 	String.raw`(?:class(?:Name)?=|['"\x60])[^'"\x60\n]*(?:${SHADOW.source})`
 );
-const DISPLAY = /(?<![\w-])(?:[\w\-[\]&:.]*:)?text-(?:hero|page-title|head)(?![\w-])/;
+const DISPLAY =
+	/(?<![\w-])(?:[\w\-[\]&:.]*:)?text-(?:figure|display|hero|page-title|head)(?![\w-])/;
 
 function sources(dir: string, out: string[] = []): string[] {
 	for (const entry of readdirSync(`${APPS}${dir}`, { withFileTypes: true })) {
