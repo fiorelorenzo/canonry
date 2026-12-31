@@ -17,7 +17,6 @@ import {
 	holdCredits,
 	releaseHold,
 	resumeImportJob,
-	runMigrations,
 	settleImportJob,
 	sql,
 	type Db,
@@ -25,7 +24,6 @@ import {
 } from '@canonry/db';
 import { universe, user, userBilling, importJob } from '@canonry/db/schema';
 import { ImportJobRunner, importPagesToPay, type RunImportJobParams } from '@canonry/import';
-import postgres from 'postgres';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { startImport } from './import-flow.ts';
 import {
@@ -36,7 +34,7 @@ import {
 	MAX_IMPORT_RESTARTS
 } from './import-queue.ts';
 import { cancelImportRun, resumePlan, runningImports, storeUpload } from './onboarding.ts';
-import { testDatabaseUrl } from '../../test-database-url.ts';
+import { createOwnDatabase } from '../../test-own-database.ts';
 
 const held = vi.hoisted(() => ({ db: undefined as unknown, root: '' }));
 
@@ -53,23 +51,9 @@ vi.mock('#lib/server/runtime-env.ts', () => ({
 	}
 }));
 
-const url = new URL(testDatabaseUrl());
-const name = `canonry_test_importqueue_${process.env.TEST_DB_SUFFIX ?? 'local'}`;
-url.pathname = `/${name}`;
-const admin = new URL(url);
-admin.pathname = '/postgres';
-
-async function recreateDatabase(create: boolean): Promise<void> {
-	const client = postgres(admin.toString(), { max: 1, onnotice: () => {} });
-	try {
-		await client.unsafe(`drop database if exists "${name}" with (force)`);
-		if (create) await client.unsafe(`create database "${name}"`);
-	} finally {
-		await client.end();
-	}
-}
-
 let db: Db;
+let dropDatabase: () => Promise<void>;
+let url: string;
 /** The runs the replaced runner holds, by job id: ending one settles its job as finished. */
 const runs = new Map<string, { params: RunImportJobParams; end: () => Promise<void> }>();
 /** The jobs run over one test. Two started together reach the runner in either order. */
@@ -77,15 +61,12 @@ let started: string[] = [];
 
 beforeAll(async () => {
 	held.root = await mkdtemp(path.join(tmpdir(), 'import-queue-'));
-	await recreateDatabase(true);
-	db = createDb(url.toString(), { max: 6 });
-	await runMigrations(db);
+	({ db, url, drop: dropDatabase } = await createOwnDatabase('importqueue'));
 	held.db = db;
 }, 120_000);
 
 afterAll(async () => {
-	await closeDb(db);
-	await recreateDatabase(false);
+	await dropDatabase();
 	await rm(held.root, { recursive: true, force: true });
 });
 
@@ -216,7 +197,7 @@ describe('the import queue', () => {
 	});
 
 	it('lets one of two processes take a job, and one job per account between them', async () => {
-		const other = createDb(url.toString(), { max: 1 });
+		const other = createDb(url, { max: 1 });
 		try {
 			// Both connected, so the two claims of a round overlap.
 			await Promise.all([db, other].map((client) => client.execute(sql`select 1`)));

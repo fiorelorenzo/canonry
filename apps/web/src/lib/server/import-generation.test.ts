@@ -5,7 +5,7 @@
  * would fail the run rather than pass unnoticed.
  */
 import { randomUUID } from 'node:crypto';
-import { closeDb, createDb, eq, getBalance, type Db } from '@canonry/db';
+import { eq, getBalance, type Db } from '@canonry/db';
 import {
 	authoredOrigin,
 	importJob,
@@ -22,6 +22,7 @@ import { stripSecretsForPlayers } from '@canonry/lang';
 import { load } from '../../routes/onboarding/import/[job]/+page.server.ts';
 import { proposalsForImportJob } from './onboarding.ts';
 import type * as RuntimeEnv from './runtime-env.ts';
+import { createOwnDatabase } from '../../test-own-database.ts';
 
 vi.mock('#lib/server/runtime-env.ts', async (actual) => {
 	const real = await actual<typeof RuntimeEnv>();
@@ -30,11 +31,8 @@ vi.mock('#lib/server/runtime-env.ts', async (actual) => {
 	};
 });
 
-const DATABASE_URL =
-	process.env.TEST_DATABASE_URL ??
-	process.env.DATABASE_URL ??
-	'postgres://canonry:canonry@127.0.0.1:55432/canonry';
-process.env.DATABASE_URL ??= DATABASE_URL;
+const held = vi.hoisted(() => ({ db: undefined as unknown }));
+vi.mock('#lib/server/db.ts', () => ({ db: () => held.db }));
 
 function form(fields: Record<string, string | File>) {
 	const data = new FormData();
@@ -44,12 +42,14 @@ function form(fields: Record<string, string | File>) {
 
 describe('an import into a world with generation off', () => {
 	let db: Db;
+	let dropDatabase: () => Promise<void>;
 	let userId: string;
 	let universeId: string;
 	const importer = () => ({ userId, locale: 'en' as const, generation: false });
 
 	beforeAll(async () => {
-		db = createDb(DATABASE_URL, { max: 3 });
+		({ db, drop: dropDatabase } = await createOwnDatabase('importgeneration'));
+		held.db = db;
 		userId = `off-${randomUUID().slice(0, 8)}`;
 		await db.insert(user).values({ id: userId, name: 'Off', email: `${userId}@example.test` });
 		const [row] = await db
@@ -63,12 +63,10 @@ describe('an import into a world with generation off', () => {
 			})
 			.returning();
 		universeId = row!.id;
-	});
+	}, 120_000);
 
 	afterAll(async () => {
-		await db.delete(universe).where(eq(universe.id, universeId));
-		await db.delete(user).where(eq(user.id, userId));
-		await closeDb(db);
+		await dropDatabase();
 	});
 
 	async function upload() {

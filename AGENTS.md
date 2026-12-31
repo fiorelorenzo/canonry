@@ -310,6 +310,14 @@ either file brought it back. A file whose rows live in a table that file's queue
 and a new test that adds a writer over a whole table is a reason to ask which other file keeps
 rows there.
 
+**The import queue takes any queued job of its database, so a file whose import has to run has a
+database of its own.** `startImport` and the continue action end in `startQueuedImports`, in
+whichever test process called them: a job claimed by a file that does not wait for it stays
+`running` when that process ends, until its three-minute lease does. That reddened `main` on a
+documentation-only commit (`first-screen.test.ts`, `running` after 20 s). A new test file that
+queues an import and waits for it takes `createOwnDatabase` from
+`apps/web/src/test-own-database.ts` and mocks `#lib/server/db.ts` to return it.
+
 **A test that forces a race has two failure modes of its own, and #767 hit both in one evening.**
 The technique this repo has settled on is to hold one actor at a seam, such as a row lock held
 by a second connection or a hook in a test double, and drive the other one past it from there.

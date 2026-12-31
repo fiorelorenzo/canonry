@@ -8,16 +8,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import {
-	closeDb,
-	createDb,
-	eq,
-	getBalance,
-	getImportJob,
-	recordEntitySourceRef,
-	runMigrations,
-	type Db
-} from '@canonry/db';
+import { eq, getBalance, getImportJob, recordEntitySourceRef, type Db } from '@canonry/db';
 import {
 	creditTransaction,
 	entity,
@@ -35,12 +26,11 @@ import {
 	type RunImportJobParams
 } from '@canonry/import';
 import { zipSync } from 'fflate';
-import postgres from 'postgres';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { actions, load } from '../../routes/onboarding/import/[job]/+page.server.ts';
 import { previewUpload, startImport, type ImportPreview } from './import-flow.ts';
 import { runningImports } from './onboarding.ts';
-import { testDatabaseUrl } from '../../test-database-url.ts';
+import { createOwnDatabase } from '../../test-own-database.ts';
 
 const held = vi.hoisted(() => ({ db: undefined as unknown, root: '' }));
 
@@ -55,23 +45,8 @@ vi.mock('#lib/server/runtime-env.ts', () => ({
 	}
 }));
 
-const url = new URL(testDatabaseUrl());
-const name = `canonry_test_importpartial_${process.env.TEST_DB_SUFFIX ?? 'local'}`;
-url.pathname = `/${name}`;
-const admin = new URL(url);
-admin.pathname = '/postgres';
-
-async function recreateDatabase(create: boolean): Promise<void> {
-	const client = postgres(admin.toString(), { max: 1, onnotice: () => {} });
-	try {
-		await client.unsafe(`drop database if exists "${name}" with (force)`);
-		if (create) await client.unsafe(`create database "${name}"`);
-	} finally {
-		await client.end();
-	}
-}
-
 let db: Db;
+let dropDatabase: () => Promise<void>;
 /** The files the model was given, by path, over one test. */
 let read: string[] = [];
 /** The model waits on this before its first document. */
@@ -118,9 +93,7 @@ const model: ImportDriver = {
 
 beforeAll(async () => {
 	held.root = await mkdtemp(path.join(tmpdir(), 'import-partial-'));
-	await recreateDatabase(true);
-	db = createDb(url.toString(), { max: 6 });
-	await runMigrations(db);
+	({ db, drop: dropDatabase } = await createOwnDatabase('importpartial'));
 	held.db = db;
 	const run = ImportJobRunner.prototype.run;
 	vi.spyOn(ImportJobRunner.prototype, 'run').mockImplementation(function (
@@ -133,8 +106,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
 	vi.restoreAllMocks();
-	await closeDb(db);
-	await recreateDatabase(false);
+	await dropDatabase();
 	await rm(held.root, { recursive: true, force: true });
 });
 

@@ -2,19 +2,11 @@
  * LOR-1598: the first screen and an import's progress against a real Postgres. A sentence
  * makes a world with its first entry, written as typed; nothing is made without what it
  * needs; a world for notes exists only once the job was admitted; a job stopped at its
- * ceiling goes on, and a cancelled one stays cancelled.
+ * ceiling goes on, and a cancelled one stays cancelled. Its jobs have to run here, so this
+ * file has a database of its own.
  */
 import { randomUUID } from 'node:crypto';
-import {
-	closeDb,
-	createDb,
-	createImportJob,
-	eq,
-	getBalance,
-	priceOf,
-	settleImportJob,
-	type Db
-} from '@canonry/db';
+import { createImportJob, eq, getBalance, priceOf, settleImportJob, type Db } from '@canonry/db';
 import {
 	entity,
 	importJob,
@@ -26,40 +18,41 @@ import {
 } from '@canonry/db/schema';
 import { isActionFailure, isHttpError, isRedirect } from '@sveltejs/kit';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { storeUpload, tempUploadPath } from '#lib/server/onboarding.ts';
+import { runningImports, storeUpload, tempUploadPath } from '#lib/server/onboarding.ts';
 import { actions } from './+page.server.js';
 import { actions as jobActions } from './import/[job]/+page.server.js';
+import { createOwnDatabase } from '../../test-own-database.ts';
 
-const DATABASE_URL =
-	process.env.TEST_DATABASE_URL ??
-	process.env.DATABASE_URL ??
-	'postgres://canonry:canonry@127.0.0.1:55432/canonry';
-process.env.DATABASE_URL ??= DATABASE_URL;
+const held = vi.hoisted(() => ({ db: undefined as unknown }));
+vi.mock('#lib/server/db.ts', () => ({ db: () => held.db }));
+// Its worker would go on polling the database after this file drops it.
+vi.mock('#lib/server/jobs/canon-save.ts', () => ({ scheduleCanonSaveJob: vi.fn() }));
 
 const NOTES = new TextEncoder().encode('# Mill Row\n\nA street of water mills by the river.\n');
 
 describe('the first screen and import progress', () => {
 	let db: Db;
-	const users: string[] = [];
+	let dropDatabase: () => Promise<void>;
 
 	async function account(name = 'Ada') {
 		const id = `first-${randomUUID().slice(0, 8)}`;
 		await db.insert(user).values({ id, name, email: `${id}@example.test` });
-		users.push(id);
 		return id;
 	}
 
-	beforeAll(() => {
-		db = createDb(DATABASE_URL, { max: 3 });
-	});
+	beforeAll(async () => {
+		({ db, drop: dropDatabase } = await createOwnDatabase('firstscreen'));
+		held.db = db;
+	}, 120_000);
 
 	afterAll(async () => {
-		for (const id of users) {
-			await db.delete(universe).where(eq(universe.ownerUserId, id));
-			await db.delete(user).where(eq(user.id, id));
+		// An import a test started may still be running.
+		try {
+			await vi.waitFor(() => expect(runningImports().jobIds).toEqual([]), { timeout: 20_000 });
+		} finally {
+			await dropDatabase();
 		}
-		await closeDb(db);
-	});
+	}, 30_000);
 
 	const worlds = (userId: string) =>
 		db.select().from(universe).where(eq(universe.ownerUserId, userId));
@@ -200,7 +193,7 @@ describe('the first screen and import progress', () => {
 			})
 			.returning();
 		const { tempId } = await storeUpload(NOTES, 'mill-row.md', userId);
-		// Never seen queued: another test file's queue would start it first.
+		// Never seen queued: an earlier test's run, ending, would start it first.
 		return db.transaction(async (tx) => {
 			const created = await createImportJob(tx as unknown as Db, {
 				universeId: world!.id,
