@@ -38,7 +38,13 @@ export async function linkMap(
 ): Promise<MapData> {
 	const [rows, claims, proposed, sessions, kinds] = await Promise.all([
 		db
-			.select({ id: entity.id, slug: entity.slug, name: entity.name, kind: entityKind.key })
+			.select({
+				id: entity.id,
+				slug: entity.slug,
+				name: entity.name,
+				kind: entityKind.key,
+				session: entity.sessionOrdinal
+			})
 			.from(entity)
 			.innerJoin(entityKind, eq(entityKind.id, entity.kindId))
 			.where(eq(entity.universeId, universeId))
@@ -129,6 +135,14 @@ export async function linkMap(
 	);
 	const predicateAt = new Map([...words.keys()].map((id, index) => [id, index]));
 
+	// Over every link, sent or not: a part of the world dates an entry as the whole does.
+	const starts = new Map<number, number>();
+	for (const [index, { from }] of edges.entries()) {
+		for (const end of pairs[index]!) {
+			starts.set(end, Math.min(starts.get(end) ?? Infinity, from ?? 0));
+		}
+	}
+
 	const links: MapLink[] = [];
 	const dated: DatedLink[] = [];
 	for (const [index, edge] of edges.entries()) {
@@ -160,6 +174,7 @@ export async function linkMap(
 			slug: rows[i]!.slug,
 			name: rows[i]!.name,
 			kind: kinds.root(rows[i]!.kind),
+			since: rows[i]!.session ?? (starts.get(i) || null),
 			...placed[i]!
 		})),
 		predicates: [...words.values()].map(({ key, label }) => ({ key, label })),

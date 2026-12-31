@@ -250,6 +250,25 @@ describe('the map of links (LOR-1273)', () => {
 		});
 	});
 
+	it('dates an entry from the first session anything says it', async () => {
+		const u = await world();
+		await u.add('Session 1', 'session');
+		await u.add('Session 2', 'session');
+		const inn = await u.add('Inn', 'place');
+		const harbour = await u.add('Harbour', 'place');
+		await u.add('Alone', 'item');
+		await u.say(inn.id, 'part_of', harbour.id, { validFrom: 2 });
+
+		const map = await linkMap(db, u.id, { center: 'inn', whole: false, locale: 'en' });
+		expect(Object.fromEntries(map.nodes.map((n) => [n.name, n.since]))).toEqual({
+			Alone: null,
+			Harbour: 2,
+			Inn: 2,
+			'Session 1': 1,
+			'Session 2': 2
+		});
+	});
+
 	it('does not list as new a link that was already there undated', async () => {
 		const u = await world();
 		await u.add('Session 1', 'session');

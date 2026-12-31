@@ -5,6 +5,7 @@
 	 * stands on (guardrail 3). Every name moves the map to that entry.
 	 */
 	import { resolve } from '$app/paths';
+	import WhyIcon from '@lucide/svelte/icons/circle-question-mark';
 	import { tick } from 'svelte';
 	import RelationChain from '#lib/components/entry/RelationChain.svelte';
 	import { intervalSummary } from '#lib/components/entry/interval-summary.ts';
@@ -43,6 +44,7 @@
 	} = $props();
 
 	const t = $derived(messages(locale).map);
+	const kindName = $derived(messages(locale).universe.kinds.entityTypeLabel);
 	const relations = $derived(messages(locale).entry.relations);
 	const relationLabels = $derived(messages(locale).relationTypeLabel);
 	const node = $derived(map.nodes[selected]!);
@@ -111,9 +113,10 @@
 </script>
 
 {#snippet entryName(index: number)}
+	<!-- Its press reaches past the line of text, without making the row taller. -->
 	<button
 		type="button"
-		class="min-h-11 cursor-pointer text-left font-semibold text-ink underline decoration-line-2 underline-offset-4 hover:decoration-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+		class="relative inline cursor-pointer text-left font-semibold text-ink underline decoration-line-2 underline-offset-4 after:absolute after:-inset-x-1 after:-inset-y-3 hover:decoration-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
 		onclick={() => void choose(index)}
 	>
 		{map.nodes[index]!.name}
@@ -199,7 +202,7 @@
 	{:else}
 		<section aria-labelledby="map-entry-title" class="flex flex-col gap-3">
 			<div class="flex items-center gap-3">
-				<KindSymbol kind={node.kind} here />
+				<KindSymbol kind={node.kind} label={kindName(node.kind)} here />
 				<h2
 					bind:this={entryTitle}
 					id="map-entry-title"
@@ -210,7 +213,11 @@
 				</h2>
 			</div>
 			<div class="flex flex-wrap gap-2">
-				<Button variant="secondary" class="h-11" href={resolve(`w/${universeSlug}/e/${node.slug}`)}>
+				<Button
+					variant="ghost"
+					class="h-11 rounded-xl bg-frame"
+					href={resolve(`w/${universeSlug}/e/${node.slug}`)}
+				>
 					{t.openEntry}
 				</Button>
 				{#if selected !== map.center}
@@ -230,27 +237,37 @@
 						</h3>
 						<ul class="flex flex-col">
 							{#each group as { link, other } (`${link.a} ${link.b} ${link.p} ${link.from} ${link.to}`)}
-								<li class="flex items-center justify-between gap-2 border-b border-line text-body">
-									<span class="flex min-w-0 flex-wrap items-center gap-x-1.5">
+								<li
+									class="group flex min-h-13 items-center gap-2 border-b border-line py-1 text-body"
+								>
+									<KindSymbol
+										kind={map.nodes[other]!.kind}
+										label={kindName(map.nodes[other]!.kind)}
+										size="sm"
+									/>
+									<p class="min-w-0 flex-1 text-ink-2">
 										{#if link.a === selected}
-											<span class="text-ink-2">{word(link)}</span>
+											{word(link)}
 											{@render entryName(other)}
 										{:else}
 											{@render entryName(other)}
-											<span class="text-ink-2">{word(link)} {node.name}</span>
+											{word(link)}
+											{node.name}
 										{/if}
 										{#if link.read}<span class="text-meta text-muted">({t.read})</span>{/if}
-									</span>
+									</p>
+									<!-- Quiet until the row is pointed at or reached; always there for a finger. -->
 									<button
 										type="button"
-										class="min-h-11 min-w-11 shrink-0 cursor-pointer text-meta text-muted underline underline-offset-4 hover:text-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+										class="relative -mr-2 grid size-8 shrink-0 cursor-pointer place-items-center rounded-xl text-ink-2 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 after:absolute after:-inset-1.5 hover:bg-frame focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none pointer-coarse:size-11 pointer-coarse:opacity-100"
 										aria-label={t.whyFor(
 											`${map.nodes[link.a]!.name} ${word(link)} ${map.nodes[link.b]!.name}`
 										)}
+										title={t.why}
 										data-why="{link.a} {link.b}"
 										onclick={() => void openLine([link.a, link.b])}
 									>
-										{t.why}
+										<WhyIcon aria-hidden="true" class="size-4" />
 									</button>
 								</li>
 							{/each}

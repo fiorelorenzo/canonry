@@ -1,114 +1,123 @@
 <script lang="ts">
 	/**
-	 * LOR-1274, RD14: the session the map is shown at, and what changed when the GM moved there.
-	 * A slider, so it works with a finger and with the arrow keys alike.
+	 * LOR-1274, RD14: the session the map is shown at. A slider, so it works with a finger and
+	 * with the arrow keys alike, a button that plays the sessions one after another, and how
+	 * many links changed, which opens the list of them.
 	 */
-	import { mapChanges } from '#lib/map/changes.ts';
-	import type { DatedLink, MapData } from '#lib/map/types.ts';
-	import { relationWord } from '#lib/components/relations/types.ts';
+	import PauseIcon from '@lucide/svelte/icons/pause';
+	import PlayIcon from '@lucide/svelte/icons/play';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
-	import LineMark from './LineMark.svelte';
+	import type { MapData } from '#lib/map/types.ts';
 
 	let {
-		map,
+		sessions,
 		index,
-		was,
 		locale,
-		onmove,
-		onentry
+		changes,
+		onplay,
+		onpick,
+		onsettle,
+		onchanges
 	}: {
-		map: MapData;
-		/** The session shown and the one shown before it, as places in `map.sessions`. */
+		sessions: MapData['sessions'];
+		/** The session shown, as a place in `sessions`. */
 		index: number;
-		was: number | null;
 		locale: Locale;
-		onmove: (index: number) => void;
-		onentry: (slug: string) => void;
+		/** What changed on the way here; null on the first session. */
+		changes: { appeared: number; disappeared: number; label: string } | null;
+		/** The next session, as the playing reaches it. */
+		onplay: (index: number) => void;
+		/** A session the GM chose. */
+		onpick: (index: number) => void;
+		/** The slider was let go on the session it chose. */
+		onsettle: () => void;
+		onchanges: () => void;
 	} = $props();
 
 	const t = $derived(messages(locale).map);
-	const relationLabels = $derived(messages(locale).relationTypeLabel);
 	const uid = $props.id();
-	const SHOWN = 5;
+	const now = $derived(sessions[index]!);
+	/** How long one session stays before the next. */
+	const DWELL = 1700;
 
-	const now = $derived(map.sessions[index]!);
-	const before = $derived(was === null ? null : map.sessions[was]!);
-	const changes = $derived(before ? mapChanges(map.dated, before.ordinal, now.ordinal) : null);
-	const count = $derived(changes ? changes.appeared.length + changes.disappeared.length : 0);
-	const word = (link: DatedLink) =>
-		relationWord(relationLabels, { ...map.predicates[link.p]!, direction: 'from' });
+	let playing = $state(false);
+	function play() {
+		playing = !playing;
+		// From the last one there is nowhere to go but the start.
+		if (playing && index === sessions.length - 1) onplay(0);
+	}
+	$effect(() => {
+		if (!playing) return;
+		const next = index + 1;
+		const timer = setTimeout(() => {
+			if (next < sessions.length) onplay(next);
+			else playing = false;
+		}, DWELL);
+		return () => clearTimeout(timer);
+	});
 </script>
 
-{#snippet name(entry: { name: string; slug: string })}
-	<button
-		type="button"
-		class="min-h-11 cursor-pointer font-semibold text-ink underline decoration-line-2 underline-offset-4 hover:decoration-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-		onclick={() => onentry(entry.slug)}
-	>
-		{entry.name}
-	</button>
-{/snippet}
-
-{#snippet row(link: DatedLink)}
-	<li class="flex flex-wrap items-center gap-x-1.5 text-body text-ink-2">
-		<LineMark style={link.style} byModel={link.byModel} />
-		{@render name(link.a)}
-		{word(link)}
-		{@render name(link.b)}
-	</li>
-{/snippet}
-
-{#snippet group(heading: string, links: DatedLink[])}
-	{#if links.length > 0}
-		<div class="min-w-0">
-			<h2 class="text-meta font-semibold text-muted">{heading}</h2>
-			<ul>
-				{#each links.slice(0, SHOWN) as link, i (i)}
-					{@render row(link)}
-				{/each}
-			</ul>
-			{#if links.length > SHOWN}
-				<details>
-					<summary class="flex min-h-11 cursor-pointer items-center text-meta text-muted">
-						{t.more(links.length - SHOWN)}
-					</summary>
-					<ul>
-						{#each links.slice(SHOWN) as link, i (i)}
-							{@render row(link)}
-						{/each}
-					</ul>
-				</details>
-			{/if}
-		</div>
+<div class="flex h-14 items-center gap-2 rounded-2xl bg-panel pr-1.5 pl-1.5">
+	{#if sessions.length > 1}
+		<button
+			type="button"
+			class="grid size-11 shrink-0 cursor-pointer place-items-center rounded-xl bg-primary text-primary-foreground transition-transform focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none active:scale-95 [&>svg]:size-5"
+			aria-label={playing ? t.pause : t.play}
+			onclick={play}
+		>
+			{#if playing}<PauseIcon aria-hidden="true" />{:else}<PlayIcon aria-hidden="true" />{/if}
+		</button>
 	{/if}
-{/snippet}
-
-<section class="flex flex-col gap-1" aria-labelledby="{uid}-label">
-	<div class="flex flex-wrap items-center gap-x-4">
-		<label id="{uid}-label" for="{uid}-range" class="text-body font-semibold text-ink">
+	<div class="min-w-0 flex-1 px-1">
+		<label
+			for="{uid}-range"
+			title={t.sessionAt(now.ordinal, now.name)}
+			class="block truncate font-serif text-body font-semibold text-ink"
+		>
 			{t.sessionAt(now.ordinal, now.name)}
 		</label>
-		{#if map.sessions.length > 1}
-			<input
-				id="{uid}-range"
-				type="range"
-				class="h-11 min-w-48 flex-1 cursor-pointer accent-ink md:max-w-md"
-				min="0"
-				max={map.sessions.length - 1}
-				step="1"
-				value={index}
-				aria-valuetext={t.sessionAt(now.ordinal, now.name)}
-				oninput={(event) => onmove(Number(event.currentTarget.value))}
-			/>
+		{#if sessions.length > 1}
+			<div
+				class="relative h-4 rounded-full has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring"
+			>
+				<div class="absolute inset-x-0 top-1/2 flex -translate-y-1/2 gap-0.5" aria-hidden="true">
+					{#each sessions as session, i (session.ordinal)}
+						<span
+							class={[
+								'h-1.5 flex-1 rounded-full transition-colors',
+								i <= index ? 'bg-ink' : 'bg-line'
+							]}
+						></span>
+					{/each}
+				</div>
+				<input
+					id="{uid}-range"
+					type="range"
+					class="absolute -inset-y-3 h-10 w-full cursor-pointer opacity-0"
+					min="0"
+					max={sessions.length - 1}
+					step="1"
+					value={index}
+					aria-valuetext={t.sessionAt(now.ordinal, now.name)}
+					oninput={(event) => {
+						playing = false;
+						onpick(Number(event.currentTarget.value));
+					}}
+					onchange={onsettle}
+				/>
+			</div>
 		{/if}
 	</div>
-	{#if changes && before}
-		<p class="text-meta text-muted" role="status">
-			{t.changed(before.ordinal, now.ordinal, count)}
-		</p>
-		<div class="grid gap-x-6 gap-y-2 md:grid-cols-2">
-			{@render group(t.appeared, changes.appeared)}
-			{@render group(t.disappeared, changes.disappeared)}
-		</div>
+	{#if changes}
+		<button
+			type="button"
+			class="flex h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl px-2.5 text-meta font-semibold text-ink-2 tabular-nums hover:bg-frame focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+			aria-label={changes.label}
+			title={changes.label}
+			onclick={onchanges}
+		>
+			<span aria-hidden="true">+{changes.appeared}</span>
+			<span aria-hidden="true" class="text-muted">−{changes.disappeared}</span>
+		</button>
 	{/if}
-</section>
+</div>

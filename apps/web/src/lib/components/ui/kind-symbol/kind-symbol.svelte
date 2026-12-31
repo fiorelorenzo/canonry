@@ -1,31 +1,29 @@
 <script lang="ts" module>
-	import type { ShippedEntityKind } from '@canonry/db/schema';
-	import DicesIcon from '@lucide/svelte/icons/dices';
-	import FlagIcon from '@lucide/svelte/icons/flag';
-	import FlameIcon from '@lucide/svelte/icons/flame';
-	import GemIcon from '@lucide/svelte/icons/gem';
-	import MapPinIcon from '@lucide/svelte/icons/map-pin';
-	import UserIcon from '@lucide/svelte/icons/user';
-
-	/* The shape says the kind, never a colour. A GM's own kind draws its shipped
-	 * ancestor's shape (`KindCatalogue.root`). */
-	const SHAPE = {
-		character: UserIcon,
-		place: MapPinIcon,
-		faction: FlagIcon,
-		event: FlameIcon,
-		item: GemIcon,
-		session: DicesIcon
-	} satisfies Record<ShippedEntityKind, unknown>;
-
-	const SIZE = {
-		sm: 'size-6 [&>svg]:size-3.5',
-		md: 'size-8.5 [&>svg]:size-4.5',
-		lg: 'size-12 [&>svg]:size-6'
+	/* LV2: a kind is told by a shape and a colour, the same ones the map draws
+	 * (`lib/map/shapes.ts`). A GM's own kind draws its shipped ancestor's
+	 * (`KindCatalogue.root`). */
+	const PAINT: Record<MapKind, string> = {
+		character: 'text-kind-character',
+		place: 'text-kind-place',
+		faction: 'text-kind-faction',
+		event: 'text-kind-event',
+		item: 'text-kind-item',
+		session: 'text-kind-session'
 	};
+
+	const SIZE = { sm: 'size-6', md: 'size-8.5', lg: 'size-12' };
 </script>
 
 <script lang="ts">
+	import type { ShippedEntityKind } from '@canonry/db/schema';
+	import {
+		GLYPH_SIZE,
+		GLYPH_STROKE,
+		KIND_GLYPH,
+		KIND_SHAPE,
+		glyphDrop,
+		type MapKind
+	} from '#lib/map/shapes.ts';
 	import { cn } from '#lib/utils/cn.js';
 
 	let {
@@ -48,23 +46,50 @@
 		class?: string;
 	} = $props();
 
-	const Icon = $derived(SHAPE[kind]);
+	const scale = GLYPH_SIZE / 24;
 </script>
 
 <span
 	data-slot="kind-symbol"
 	data-kind={kind}
+	data-here={here || undefined}
+	data-proposed={proposed || undefined}
 	role={label ? 'img' : undefined}
 	aria-label={label}
 	aria-hidden={label ? undefined : 'true'}
 	title={label}
-	class={cn(
-		'inline-grid shrink-0 place-items-center rounded-full border-[1.5px] border-ink bg-panel text-ink',
-		SIZE[size],
-		here && 'bg-selected-strong',
-		proposed && 'border-dashed border-lore-line text-lore',
-		className
-	)}
+	class={cn('inline-block shrink-0', PAINT[kind], SIZE[size], className)}
 >
-	<Icon aria-hidden="true" />
+	<!-- The rings stand outside the box, so a symbol takes the same room with or without. -->
+	<svg viewBox="-24 -24 48 48" class="size-full overflow-visible" aria-hidden="true">
+		{#if here}
+			<path
+				d={KIND_SHAPE[kind]}
+				transform="scale(1.34)"
+				fill="none"
+				stroke="var(--color-ink)"
+				stroke-width="3.2"
+				stroke-linejoin="round"
+			/>
+		{:else if proposed}
+			<path
+				d={KIND_SHAPE[kind]}
+				transform="scale(1.34)"
+				fill="none"
+				stroke="var(--color-lore-line)"
+				stroke-width="3.4"
+				stroke-dasharray="7 5"
+			/>
+		{/if}
+		<path d={KIND_SHAPE[kind]} fill="currentColor" />
+		<path
+			d={KIND_GLYPH[kind]}
+			transform="translate({-GLYPH_SIZE / 2} {-GLYPH_SIZE / 2 + glyphDrop(kind)}) scale({scale})"
+			fill="none"
+			stroke="var(--color-on-kind)"
+			stroke-width={GLYPH_STROKE}
+			stroke-linecap="round"
+			stroke-linejoin="round"
+		/>
+	</svg>
 </span>
