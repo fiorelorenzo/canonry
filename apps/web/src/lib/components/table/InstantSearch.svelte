@@ -151,7 +151,7 @@
 					{#if aiOff}
 						<p class="text-meta text-muted">{t.searchingByMeaning}</p>
 					{:else}
-						<LoremasterFace face="reading" sentence={t.searchingByMeaning} size={36} />
+						<LoremasterFace face="searching" sentence={t.searchingByMeaning} size={44} />
 					{/if}
 				{:else if lane}
 					<!-- How the entries were found: rules pages alone say nothing about that. -->

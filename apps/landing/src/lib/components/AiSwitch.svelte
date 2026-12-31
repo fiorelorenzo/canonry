@@ -5,7 +5,20 @@
 
 	let { t }: { t: HomeCopy['ai'] } = $props();
 
+	/** Waking him gets a wave, for as long as it takes to see it. */
+	const GREETING_MS = 4000;
+
 	let on = $state(true);
+	let greeting = $state(false);
+	let timer: ReturnType<typeof setTimeout> | undefined;
+
+	function toggled() {
+		clearTimeout(timer);
+		greeting = on;
+		if (on) timer = setTimeout(() => (greeting = false), GREETING_MS);
+	}
+
+	$effect(() => () => clearTimeout(timer));
 </script>
 
 <div class="grid gap-3.5 border-b border-line py-6 lg:grid-cols-[18rem_1fr_20rem] lg:gap-10">
@@ -15,11 +28,11 @@
 		<p class="text-muted" aria-live="polite">{on ? t.onNote : t.offNote}</p>
 	</div>
 	<div class="flex items-center gap-3 self-center">
-		<LoreFace state={on ? 'idle' : 'asleep'} size={44} />
+		<LoreFace state={!on ? 'asleep' : greeting ? 'greeting' : 'idle'} size={80} />
 		<!-- The switch is always called the same; what it is set to is said beside it. -->
 		<div>
 			<label class="flex cursor-pointer items-center gap-2.5">
-				<input type="checkbox" role="switch" bind:checked={on} />
+				<input type="checkbox" role="switch" bind:checked={on} onchange={toggled} />
 				<b>{t.switchLabel}</b>
 			</label>
 			<p class="text-meta text-ink-2">{on ? t.onState : t.offState}</p>

@@ -172,7 +172,7 @@
 		{ name: '--transition-duration-trace', note: '640ms, a line being drawn; 1ms under reduce' },
 		{
 			name: '--transition-duration-spring',
-			note: '460ms, mascot and milestones; 1ms under reduce'
+			note: '460ms, milestones only; 1ms under reduce'
 		},
 		{ name: '--ease-arrive', note: 'cubic-bezier(0.16, 0.84, 0.44, 1)' },
 		{ name: '--ease-leave', note: 'cubic-bezier(0.4, 0, 1, 1)' },

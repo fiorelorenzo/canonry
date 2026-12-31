@@ -1,22 +1,21 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 import { messages } from '#lib/i18n/index.ts';
 import LoremasterFace from './LoremasterFace.svelte';
-import {
-	drawFace,
-	FACE_STATES,
-	type FaceDrawing,
-	type FaceState
-} from '@canonry/tokens/loremaster-face';
-import { askSignals, faceStateOf, holdFace, MIN_HOLD_MS, presenceOf } from './face.ts';
+import { FACE_STATES, type FaceState } from '@canonry/tokens/loremaster-face';
+import { INTRO_SPEED, LEAVE_MS } from '@canonry/tokens/loremaster-stage';
+import { ACCEPT_MS, askSignals, faceStateOf, holdFace, MIN_HOLD_MS, presenceOf } from './face.ts';
 import { pageSignals } from './page-signals.ts';
 
-const turn = { asking: false, answer: '', failure: null, proposalFailures: [] };
+const turn = { asking: false, sourcesSeen: false, answer: '', failure: null, proposalFailures: [] };
 
 describe('faceStateOf', () => {
-	it('follows one Ask turn: reading, drafting, then what waits', () => {
+	it('follows one Ask turn: searching, thinking, drafting, then what waits', () => {
 		const at = (t: typeof turn, pending = 0) => faceStateOf({ ...askSignals(t), pending });
-		expect(at({ ...turn, asking: true })).toBe('reading');
+		expect(at({ ...turn, asking: true })).toBe('searching');
+		expect(at({ ...turn, asking: true, sourcesSeen: true })).toBe('thinking');
 		expect(at({ ...turn, asking: true, answer: 'The Watch' })).toBe('drafting');
 		expect(at({ ...turn, answer: 'The Watch.' })).toBe('idle');
 		expect(at({ ...turn, answer: 'The Watch.' }, 2)).toBe('waiting');
@@ -125,65 +124,29 @@ describe('LoremasterFace', () => {
 	const draw = (face: FaceState, size: number) =>
 		render(LoremasterFace, { props: { face, size, sentence: `is ${face}` } }).body;
 
-	it('hides the drawing and says the state beside it, in both cuts', () => {
+	it('renders the figure on the server, hidden from readers, with the state said beside it', () => {
 		for (const face of FACE_STATES) {
-			for (const size of [28, 96]) {
-				const body = draw(face, size);
-				expect(body).toContain('aria-hidden="true"');
-				expect(body).toContain(`is ${face}`);
-			}
+			const body = draw(face, 40);
+			expect(body).toContain(`data-face="${face}"`);
+			expect(body).toContain('aria-hidden="true"');
+			expect(body).toContain(`is ${face}`);
 		}
 	});
 
-	it('takes the small cut under 40px: fewer parts and a heavier chain', () => {
-		const paths = (size: number) => draw('idle', size).match(/<path /g)!.length;
-		const chain = (size: number) =>
-			draw('idle', size).match(/k-chain[^>]*stroke-width="(\d+)"/)![1];
-		expect([chain(40), chain(39)]).toEqual(['5', '8']);
-		expect(paths(39)).toBeLessThan(paths(40));
+	// No layout shift on hydration: the box is there before the drawing moves.
+	it('keeps the figure in a box of its own size', () => {
+		expect(draw('idle', 40)).toContain('width: 40px; height: 46px;');
+		expect(draw('idle', 120)).toContain('width: 120px; height: 116px;');
 	});
+});
 
-	it('draws the chain by its legend: solid at rest, dashed proposing, dotted reading', () => {
-		expect(draw('idle', 96)).not.toContain('stroke-dasharray');
-		expect(draw('drafting', 96)).toContain('stroke-dasharray="5.5 11"');
-		expect(draw('reading', 96)).toContain('stroke-dasharray="0.1 9.5"');
-	});
-
-	it.each([22, 96])('draws every state differently at %ipx', (size) => {
-		const drawings = FACE_STATES.map((face) =>
-			draw(face, size).replace(/^[\s\S]*?<g class="k-bob[^>]*>|<\/svg>[\s\S]*$/g, '')
+describe('how long "accepted" shows', () => {
+	it('covers the way there and the whole of the accept as it is drawn', () => {
+		const art = fileURLToPath(
+			new URL('../../../../../../packages/tokens/art/small/done.json', import.meta.url)
 		);
-		expect(new Set(drawings).size).toBe(FACE_STATES.length);
-	});
-
-	it('tells the states with the same chain and eyes apart by a pixel or more at 22px', () => {
-		const px = 22 / 128;
-		const told = (a: FaceState, b: FaceState) => {
-			const [one, other] = [drawFace(a, 22), drawFace(b, 22)];
-			const lean = (d: FaceDrawing) => Number(d.lean?.match(/-?[\d.]+/)?.[0] ?? 0);
-			const low = (d: FaceDrawing) => Number(d.chain.d.match(/C\S+ (\S+)/)![1]);
-			// The brim is about 85 units above the point the head leans on.
-			const leaning = Math.abs(lean(one) - lean(other)) * (Math.PI / 180) * 85 * px;
-			const hanging = Math.abs(low(one) - low(other)) * 0.75 * px;
-			return Math.max(leaning, hanging);
-		};
-		const same = FACE_STATES.flatMap((a, i) =>
-			FACE_STATES.slice(i + 1)
-				.filter((b) => {
-					const kind = (state: FaceState) => {
-						const { dash, eyes } = drawFace(state, 22);
-						return JSON.stringify([dash, eyes.map((eye) => eye.open)]);
-					};
-					return kind(a) === kind(b);
-				})
-				.map((b): [FaceState, FaceState] => [a, b])
-		);
-		expect(same).toContainEqual(['drafting', 'waiting']);
-		for (const [a, b] of same) expect(told(a, b), `${a} and ${b}`).toBeGreaterThanOrEqual(1);
-	});
-
-	it('paints no amber while asleep', () => {
-		expect(draw('asleep', 96)).not.toMatch(/--sage-(amber|band)/);
-		expect(draw('idle', 96)).toContain('--sage-amber');
+		const { intro } = JSON.parse(readFileSync(art, 'utf8')) as { intro: [number, number][] };
+		const clip = intro.reduce((sum, [, ms]) => sum + ms, 0);
+		expect(ACCEPT_MS).toBeGreaterThan(LEAVE_MS + clip / INTRO_SPEED);
 	});
 });

@@ -361,7 +361,8 @@
 			<LoremasterFace
 				face={presence.face}
 				sentence={presence.sentence}
-				size={shrunk ? 32 : 48}
+				size={shrunk ? 32 : 88}
+				figureClass={shrunk ? '' : '-mt-14 -mb-2.5 self-end'}
 				sentenceId="quick-ask-launcher-state"
 				class={presence.face === 'idle' || shrunk
 					? 'flex-none [&>span:last-child]:sr-only'

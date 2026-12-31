@@ -374,7 +374,7 @@
 					{/if}
 					{#if !data.universe.aiEnabled}
 						<!-- Guardrail 4: the reason is a plain, always-visible sentence. -->
-						<LoremasterFace face="asleep" sentence={t.entry.complete.aiOff} size={22} />
+						<LoremasterFace face="asleep" sentence={t.entry.complete.aiOff} size={32} />
 					{/if}
 				</div>
 

@@ -1,6 +1,6 @@
 /**
- * The Loremaster's state (decision RD5): which of the nine expressions its face wears, and
- * the sentence that says the same thing beside it. Every signal is something the product
+ * The Loremaster's state (decision RD5): which gesture he makes, and the sentence that says
+ * the same thing beside it. Every signal is something the product
  * really has; nothing here reads a clock, so time comes in as an argument.
  */
 import type { FaceState } from '@canonry/tokens/loremaster-face';
@@ -10,15 +10,16 @@ import type { Messages } from '#lib/i18n/messages.ts';
 export const MIN_HOLD_MS = 600;
 
 /** How long "accepted" shows after an accept. */
-export const ACCEPT_MS = 2000;
+export const ACCEPT_MS = 3200;
 
 export interface LoremasterSignals {
 	/** Generation is switched off in this world. */
 	aiOff?: boolean;
 	/** At the table, while the Loremaster drafts for it. */
 	table?: boolean;
-	/** What a model call in flight is doing. */
-	work?: 'reading' | 'drafting' | null;
+	/** What a call in flight is doing: looking for sources, a model at work before its first
+	 * word, reading or writing. */
+	work?: 'searching' | 'thinking' | 'reading' | 'drafting' | null;
 	/** An accept landed within the last `ACCEPT_MS`. */
 	accepted?: boolean;
 	/** The GM is writing a question. */
@@ -60,14 +61,18 @@ export function presenceOf(signals: LoremasterSignals, t: Messages['loremaster']
 	return { face, sentence };
 }
 
-/** The phases of the latest Ask turn: reading until its first word, then drafting, and
- * failed once it settled with an error. A draft the turn lost is not a failed request: the
- * turn says which one itself. */
+/** The phases of the latest Ask turn: searching until its sources arrive, thinking until its
+ * first word, then drafting, and failed once it settled with an error. A draft the turn lost
+ * is not a failed request: the turn says which one itself. */
 export function askSignals(
-	turn: { asking: boolean; answer: string; failure: object | null } | undefined
+	turn:
+		{ asking: boolean; sourcesSeen: boolean; answer: string; failure: object | null } | undefined
 ): Pick<LoremasterSignals, 'work' | 'failed'> {
 	if (!turn) return {};
-	if (turn.asking) return { work: turn.answer.length > 0 ? 'drafting' : 'reading' };
+	if (turn.asking) {
+		if (turn.answer.length > 0) return { work: 'drafting' };
+		return { work: turn.sourcesSeen ? 'thinking' : 'searching' };
+	}
 	return { failed: turn.failure !== null };
 }
 

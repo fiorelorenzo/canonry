@@ -47,9 +47,12 @@ export const en: Messages = {
 	},
 	loremaster: {
 		idle: 'Ready.',
+		greeting: 'Hello.',
 		listening: 'Listening.',
 		reading: 'Reading your canon.',
 		readingSave: 'Reading what your save touches.',
+		searching: 'Looking through your canon.',
+		thinking: 'Thinking it over.',
 		drafting: 'Writing.',
 		waiting: (count) => (count === 1 ? 'A proposal waiting.' : 'Proposals waiting.'),
 		done: 'Accepted.',
