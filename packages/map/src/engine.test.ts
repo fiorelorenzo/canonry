@@ -223,6 +223,15 @@ describe('a wave', () => {
 		expect(engine.tokens.flatMap((t, i) => (t.marked ? [i] : []))).toEqual([2]);
 	});
 
+	it('runs one link and no other when it is given where to', () => {
+		const engine = world(8, edges);
+		const reached: number[] = [];
+		engine.wave(0, { to: 4, onReach: (i) => reached.push(i) });
+		run(engine);
+		expect(reached).toEqual([4]);
+		expect(engine.tokens.flatMap((t, i) => (t.marked ? [i] : []))).toEqual([4]);
+	});
+
 	it('says the same at once when nothing may move', () => {
 		const engine = world(8, edges, { still: true });
 		const reached: number[] = [];

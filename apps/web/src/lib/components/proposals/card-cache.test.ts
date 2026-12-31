@@ -63,4 +63,21 @@ describe('CardCache', () => {
 		await cache.load(row('x'));
 		expect(cache.get(row('x'))).toBeNull();
 	});
+
+	it('reads again a card that was on its way when the cards were reloaded', async () => {
+		const answers = [change('y', 'before the accept'), change('y', 'after the accept')];
+		const first = Promise.withResolvers<void>();
+		let reads = 0;
+		const cache = new CardCache(async (id) => {
+			if (id !== 'y') return change(id, id);
+			const answer = answers[reads++]!;
+			if (reads === 1) await first.promise;
+			return answer;
+		});
+		const loading = cache.load(row('y'));
+		await cache.reload(row('x'), null);
+		first.resolve();
+		await loading;
+		expect(rationaleOf(cache.get(row('y')))).toBe('after the accept');
+	});
 });

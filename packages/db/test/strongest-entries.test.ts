@@ -79,5 +79,9 @@ describe('the most linked entries of a world', () => {
 		expect([near, far]).toContain(second);
 		const among = two.flatMap((entry) => entry.links.map((l) => [entry.id, l.to]));
 		expect(among).toEqual(second === near ? [[hub, near]] : [[far, hub]]);
+
+		// Around one entry: it first, then only who it is linked to.
+		const around = await strongestEntries(db, u.id, 10, [near]);
+		expect(around.map((entry) => entry.id)).toEqual([near, hub]);
 	});
 });

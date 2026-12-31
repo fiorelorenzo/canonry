@@ -54,6 +54,8 @@ export interface ReviewSentence {
 	/** `changed`: a sentence of the edit. `mentions`: a sentence of the touched entry. */
 	from: 'changed' | 'mentions';
 	entryName: string;
+	/** The entry the sentence is in, to open it from a card. */
+	entryId?: string;
 }
 
 export interface UndraftedCandidate {
@@ -89,7 +91,8 @@ export interface EntryReview {
 function sentenceFor(
 	candidate: ProposalCandidate,
 	changes: FactChange[],
-	editedName: string
+	editedName: string,
+	editedId?: string
 ): ReviewSentence | null {
 	const evidence = Array.isArray(candidate.proposal.evidence)
 		? (candidate.proposal.evidence as CandidateEvidence[])
@@ -99,12 +102,18 @@ function sentenceFor(
 		return {
 			quote: stripMentionSyntax(mention.sourceSentence),
 			from: 'mentions',
-			entryName: candidate.targetEntity?.name ?? editedName
+			entryName: candidate.targetEntity?.name ?? editedName,
+			entryId: candidate.targetEntity?.id ?? editedId
 		};
 	}
 	const quote = mention?.kind === 'mention' ? mention.sourceSentence : changes[0]?.statement;
 	return quote
-		? { quote: stripMentionSyntax(quote), from: 'changed', entryName: editedName }
+		? {
+				quote: stripMentionSyntax(quote),
+				from: 'changed',
+				entryName: editedName,
+				entryId: editedId
+			}
 		: null;
 }
 
@@ -255,7 +264,8 @@ export async function entryReview(
 				sentenceFor(
 					candidate,
 					(triggerRevisionId ? changes.get(triggerRevisionId) : undefined) ?? [],
-					entry.name
+					entry.name,
+					entry.id
 				)
 			];
 		})
@@ -300,7 +310,8 @@ export async function sentenceForProposal(
 		.select({
 			row: proposal,
 			triggerRevisionId: proposalPlan.triggerRevisionId,
-			editedName: entity.name
+			editedName: entity.name,
+			editedId: entity.id
 		})
 		.from(proposal)
 		.innerJoin(proposalPlan, eq(proposal.planId, proposalPlan.id))
@@ -311,7 +322,8 @@ export async function sentenceForProposal(
 	return sentenceFor(
 		candidate!,
 		await savedChanges(db, [found.triggerRevisionId]),
-		found.editedName
+		found.editedName,
+		found.editedId
 	);
 }
 

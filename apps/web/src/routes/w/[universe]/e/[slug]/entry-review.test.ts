@@ -238,13 +238,19 @@ describe('the pane about change beside an entry (LOR-1594)', () => {
 			[
 				'Ledger',
 				'because ledger',
-				{ quote: 'Aldric was discharged.', from: 'changed', entryName: 'Aldric' }
+				{
+					quote: 'Aldric was discharged.',
+					from: 'changed',
+					entryId: expect.any(String),
+					entryName: 'Aldric'
+				}
 			]
 		]);
 		expect(review!.drafted.map((c) => c.id)).toEqual([proposals.watch]);
 		expect(review!.sentences[proposals.watch!]).toEqual({
 			quote: 'Aldric was discharged.',
 			from: 'changed',
+			entryId: expect.any(String),
 			entryName: 'Aldric'
 		});
 		expect(review!.newNames.map((n) => [n.name, n.quote])).toEqual([

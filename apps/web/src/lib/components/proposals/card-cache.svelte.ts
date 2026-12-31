@@ -31,6 +31,8 @@ function carried(old: ShownCard | undefined, fresh: ShownCard): ShownCard {
 export class CardCache {
 	#cards = new SvelteMap<string, ShownCard>();
 	#read: (id: string) => Promise<ShownCard>;
+	/** Cards being read, so one asked for twice is read once. */
+	#loading = new SvelteMap<string, Promise<void>>();
 	/** How often the cards were all dropped: a reading started before the last time is stale. */
 	#dropped = 0;
 
@@ -67,6 +69,16 @@ export class CardCache {
 
 	async load(row: CardRow): Promise<void> {
 		if (this.has(row)) return;
+		const key = keyOf(row);
+		let loading = this.#loading.get(key);
+		if (!loading) {
+			loading = this.#load(row).finally(() => this.#loading.delete(key));
+			this.#loading.set(key, loading);
+		}
+		return loading;
+	}
+
+	async #load(row: CardRow): Promise<void> {
 		let card: ShownCard;
 		let asked: number;
 		do {
@@ -89,6 +101,8 @@ export class CardCache {
 	 * goes away under them. `page` is the card the reload itself brought, whosever it is.
 	 */
 	async reload(current: CardRow | null, page: ShownCard | null): Promise<void> {
+		// A reading still on its way was asked before this: it is read again.
+		this.#dropped += 1;
 		const kept = current ? keyOf(current) : null;
 		for (const key of [...this.#cards.keys()]) if (key !== kept) this.#cards.delete(key);
 		if (!current) return;

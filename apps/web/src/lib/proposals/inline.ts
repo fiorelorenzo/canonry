@@ -78,9 +78,12 @@ function reviewUrl(universeSlug: string, proposalId: string): string {
  * serialised straight out of this app, so it is not validated a second time. */
 export async function fetchCard(
 	universeSlug: string,
-	proposalId: string
+	proposalId: string,
+	/** `around`: with the entries round it, for the map beside the queue's card. */
+	options: { around?: boolean } = {}
 ): Promise<DecisionCardData> {
-	const response = await fetch(reviewUrl(universeSlug, proposalId), {
+	const url = `${reviewUrl(universeSlug, proposalId)}${options.around ? '?around' : ''}`;
+	const response = await fetch(url, {
 		headers: { accept: 'application/json' }
 	});
 	if (!response.ok) throw await failure(response);

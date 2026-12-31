@@ -26,6 +26,7 @@
 	 */
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 	import { EvidenceQuote } from '#lib/components/ui/evidence-quote/index.ts';
+	import { InlineLink } from '#lib/components/ui/link/index.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import { isDismissKey } from '#lib/keys.ts';
 	import type { EvidenceCaveat, EvidenceReason, EvidenceView } from './evidence';
@@ -33,17 +34,24 @@
 	let {
 		views,
 		caveat,
-		locale
+		locale,
+		inline = false,
+		opens
 	}: {
 		views: EvidenceView[];
 		caveat: EvidenceCaveat | null;
 		locale: Locale;
+		/** In the open with no word to press, as the queue's card says why (LV6). */
+		inline?: boolean;
+		/** The way to the entry a source names, when there is one. */
+		opens?: (view: EvidenceView) => { href: string; label: string } | null;
 	} = $props();
 
 	let t = $derived(messages(locale).proposals.evidence);
 
-	let forceOpen = $derived(caveat !== null);
-	let open = $state(caveat !== null);
+	let forceOpen = $derived(inline || caveat !== null);
+	// svelte-ignore state_referenced_locally
+	let open = $state(inline || caveat !== null);
 	let triggerEl: HTMLButtonElement | undefined = $state();
 
 	/** Closes the hand-opened box and hands the keyboard back to the word that opened it,
@@ -103,17 +111,19 @@
 <svelte:window onkeydown={onWindowKeydown} />
 
 {#if views.length > 0}
-	<span class="evidence relative inline-block" class:forced={forceOpen}>
-		<button
-			bind:this={triggerEl}
-			type="button"
-			class="ev inline items-center gap-1 text-ink underline decoration-dotted underline-offset-2"
-			aria-expanded={open}
-			disabled={forceOpen}
-			onclick={() => (open = !open)}
-		>
-			{t.button}
-		</button>
+	<span class={['evidence relative', inline ? 'block' : 'inline-block']} class:forced={forceOpen}>
+		{#if !inline}
+			<button
+				bind:this={triggerEl}
+				type="button"
+				class="ev inline items-center gap-1 text-ink underline decoration-dotted underline-offset-2"
+				aria-expanded={open}
+				disabled={forceOpen}
+				onclick={() => (open = !open)}
+			>
+				{t.button}
+			</button>
+		{/if}
 		{#if open}
 			<!-- Issue #345 fixed this below `sm`; issue #472 makes it the only shape the
 			     forced-open box has, at every width, rather than only the phone's. A
@@ -123,7 +133,7 @@
 			     column, exactly the way this already worked below `sm`. The hand-opened
 			     box is unchanged: still a floating box below `sm` and up, anchored to
 			     whichever word on the line happened to hold it. -->
-			<span class={popClass}>
+			<span class={inline ? 'block text-meta' : popClass}>
 				{#if caveat !== null}
 					<span
 						class="mb-2 flex items-start gap-1.5 rounded-sm bg-warn-bg px-2 py-1 text-meta font-semibold text-ink"
@@ -139,6 +149,10 @@
 				{#each views as view, i (i)}
 					<span class="mb-2 block last:mb-0">
 						<EvidenceQuote quote={view.quote}>{reasonText(view.reason)}</EvidenceQuote>
+						{#if opens?.(view)}
+							{@const way = opens(view)!}
+							<InlineLink href={way.href}>{way.label}</InlineLink>
+						{/if}
 					</span>
 				{/each}
 				{#if !forceOpen}

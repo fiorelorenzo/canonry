@@ -82,13 +82,15 @@ async function requireUniverse(locals: App.Locals, universeSlug: string) {
 	return { conn, access, userId: locals.user.id, t };
 }
 
-export const GET: RequestHandler = async ({ params, request, locals }) => {
+export const GET: RequestHandler = async ({ params, request, locals, url }) => {
 	if (request.headers.get('accept')?.includes('text/html')) {
 		redirect(303, `/w/${params.universe}/proposals?item=${encodeURIComponent(params.proposal)}`);
 	}
 	const { conn, access, t } = await requireUniverse(locals, params.universe);
 	if (!asUuid(params.proposal)) error(404, t.proposals.errors.proposalNotFound);
-	const card = await decisionCard(conn, access.universe.id, params.proposal, locals.locale);
+	const card = await decisionCard(conn, access.universe.id, params.proposal, locals.locale, {
+		around: url?.searchParams.has('around') ?? false
+	});
 	if (!card) error(404, t.proposals.errors.proposalNotFound);
 	return Response.json(card);
 };
