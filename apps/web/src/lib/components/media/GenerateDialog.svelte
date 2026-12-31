@@ -99,7 +99,7 @@
 	     `fixed` + a transform, which preflight's margin reset cannot touch. -->
 	<DialogContent
 		closeLabel={t.entry.media.cancel}
-		class="max-w-md rounded-lg border border-line bg-panel p-0 text-ink"
+		class="max-w-md rounded-surface bg-panel p-0 text-ink"
 	>
 		<div class="p-5">
 			<DialogTitle class="text-title font-semibold text-ink">
@@ -114,7 +114,7 @@
 					<img
 						src={regenerateSource.imageUrl}
 						alt=""
-						class="h-20 w-20 shrink-0 rounded-md border border-line object-cover"
+						class="h-20 w-20 shrink-0 rounded-lg object-cover"
 					/>
 					<div class="flex-1">
 						<label class="block text-meta font-medium text-ink-2" for="regenerate-instruction">
@@ -158,14 +158,15 @@
 					aria-label={t.entry.media.howManyAriaLabel}
 				>
 					<label
-						class="flex cursor-pointer items-start gap-2 rounded-md border px-3 py-2"
-						class:border-ink={feature === 'variants'}
-						class:border-line={feature !== 'variants'}
+						class={[
+							'flex cursor-pointer items-start gap-2 rounded-lg px-3 py-2',
+							feature === 'variants' ? 'bg-selected forced-colors:outline-2' : 'bg-panel-2'
+						]}
 					>
 						<input type="radio" name="feature" value="variants" bind:group={feature} class="mt-1" />
 						<span class="flex-1">
 							<span class="block text-body text-ink">{t.entry.media.fourOptions}</span>
-							<span class="block text-meta text-muted">
+							<span class="block text-meta text-ink-2">
 								{[
 									variantsModel ? '' : t.entry.media.notConfigured,
 									entityType === 'character' ? t.entry.media.suggestedForCharacter : ''
@@ -182,15 +183,16 @@
 					</label>
 
 					<label
-						class="flex cursor-pointer items-start gap-2 rounded-md border px-3 py-2"
-						class:border-ink={feature === 'portrait'}
-						class:border-line={feature !== 'portrait'}
+						class={[
+							'flex cursor-pointer items-start gap-2 rounded-lg px-3 py-2',
+							feature === 'portrait' ? 'bg-selected forced-colors:outline-2' : 'bg-panel-2'
+						]}
 					>
 						<input type="radio" name="feature" value="portrait" bind:group={feature} class="mt-1" />
 						<span class="flex-1">
 							<span class="block text-body text-ink">{t.entry.media.oneImage}</span>
 							{#if !portraitModel}
-								<span class="block text-meta text-muted">{t.entry.media.notConfigured}</span>
+								<span class="block text-meta text-ink-2">{t.entry.media.notConfigured}</span>
 							{/if}
 						</span>
 						<span

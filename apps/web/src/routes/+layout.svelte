@@ -81,7 +81,7 @@
 </a>
 <AppShell>
 	{#if data.failedKeys.length > 0}
-		<p role="status" class="border-b border-line bg-panel-2 px-4 py-2 text-meta text-danger">
+		<p role="status" class="bg-panel px-4 py-2 text-meta text-danger">
 			{t.settings.keys.failureNotice(data.failedKeys.map(providerLabel).join(', '))}
 			<a class="underline" href={resolve('settings/keys')}>{t.settings.keys.failureNoticeLink}</a>
 		</p>

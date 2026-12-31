@@ -108,9 +108,11 @@
 		{#if data.pages.length === 0}
 			<EmptyState kind="settled" message={t.noMatch(data.query)} />
 		{:else}
-			<ul class="divide-y divide-line border-y border-line">
+			<ul class="divide-y divide-line rounded-surface bg-panel px-5">
 				{#each data.pages as page (page.id)}
-					<li class="relative flex flex-wrap items-baseline gap-x-4 py-3 hover:bg-panel-2">
+					<li
+						class="relative -mx-5 flex flex-wrap items-baseline gap-x-4 px-5 py-4 first:rounded-t-surface last:rounded-b-surface hover:bg-panel-2"
+					>
 						<a
 							href={resolve(`w/${data.current.slug}/rules/${page.id}`)}
 							class="min-w-0 flex-1 font-serif text-title font-semibold break-words text-ink after:absolute after:inset-0"

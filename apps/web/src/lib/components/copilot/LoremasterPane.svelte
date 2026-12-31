@@ -1,8 +1,12 @@
 <script lang="ts">
 	/**
-	 * The Loremaster beside every page of a world (RD5, RD7, LOR-1604): a launcher at the
-	 * bottom (R6) that opens a column next to what is being read, never over it from 1081px.
-	 * Below that it lies over the right edge, and on a phone over the page, above the bar.
+	 * The Loremaster beside every page of a world (RD5, RD7, LOR-1604, LV1): his bar at the
+	 * bottom (R6), where a question can be written, and a column next to what is being read,
+	 * never over it from 1081px. Below that it lies over the right edge, and on a phone over
+	 * the page, above the bar of places. The bar states the price once something is typed,
+	 * and sending it opens the column with the question asked; sending nothing just opens it.
+	 * On a phone it gets smaller while the page is read downwards, and whole again on the way
+	 * up or when it takes focus: the page's content never moves, only the room under it.
 	 * The conversation is `quickAskState`'s, the same one the Ask page draws at full width;
 	 * closing the pane starts a new one (R5), and every turn is already kept (#437).
 	 *
@@ -13,6 +17,7 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
 	import InfoIcon from '@lucide/svelte/icons/info';
 	import HistoryIcon from '@lucide/svelte/icons/history';
 	import MaximizeIcon from '@lucide/svelte/icons/maximize-2';
@@ -47,7 +52,8 @@
 		locale,
 		aiEnabled,
 		askCredits,
-		periodEnd
+		periodEnd,
+		barOnPhone = true
 	}: {
 		universeSlug: string;
 		universeName: string;
@@ -56,6 +62,8 @@
 		aiEnabled: boolean;
 		askCredits: number;
 		periodEnd: Date | null;
+		/** `false` on a page to write on: a phone keeps its height for the writing. */
+		barOnPhone?: boolean;
 	} = $props();
 
 	const t = $derived(messages(locale).shell.quickAsk);
@@ -63,10 +71,12 @@
 	const kinds = getKindCatalogue();
 	const askShortcut = SHORTCUTS.find((shortcut) => shortcut.id === 'ask')!;
 
-	let pillEl = $state<HTMLButtonElement | null>(null);
+	let sendEl = $state<HTMLButtonElement | null>(null);
 	let paneEl = $state<HTMLElement | null>(null);
 	let scrollEl = $state<HTMLDivElement | null>(null);
 	let question = $state('');
+	/** What the bar holds until it is sent. */
+	let draft = $state('');
 
 	/** The entry this page is about, when it is about one. */
 	const pageEntity = $derived.by((): { name: string; type: string } | null => {
@@ -106,7 +116,7 @@
 				work: loremasterSignals.running > 0 ? 'drafting' : null,
 				...askSignals(quickAskState.turns.at(-1)),
 				accepted: loremasterSignals.accepted,
-				listening: quickAskState.open && question.trim().length > 0
+				listening: (quickAskState.open ? question : draft).trim().length > 0
 			},
 			messages(locale).loremaster
 		)
@@ -130,14 +140,49 @@
 		quickAskState.open = true;
 	}
 
-	/** R5: closing starts a new conversation. Focus goes back to the launcher once it is
-	 * there again. */
+	/** The bar's small form, for a phone being read downwards. */
+	let shrunk = $state(false);
+	let barEl: HTMLDivElement | undefined = $state();
+
+	$effect(() => {
+		// Another page starts at its top, with the bar whole.
+		void page.url.pathname;
+		shrunk = false;
+		const main = document.getElementById('main');
+		if (!main || quickAskState.open) return;
+		const phone = matchMedia('(width < 48rem)');
+		let last = main.scrollTop;
+		const onScroll = () => {
+			const top = main.scrollTop;
+			const moved = top - last;
+			if (Math.abs(moved) < 8) return;
+			last = top;
+			if (moved < 0) shrunk = false;
+			// A question being written keeps the whole bar, and the price under it.
+			else if (draft.trim() || barEl?.contains(document.activeElement)) return;
+			// Near the end the room it gives back would be taken again as it grows.
+			else if (phone.matches && main.scrollHeight - main.clientHeight - top > 96) shrunk = true;
+		};
+		main.addEventListener('scroll', onScroll, { passive: true });
+		return () => main.removeEventListener('scroll', onScroll);
+	});
+
+	function askFromBar(event: SubmitEvent) {
+		event.preventDefault();
+		const asked = draft.trim();
+		draft = '';
+		open();
+		if (asked) send(asked);
+	}
+
+	/** R5: closing starts a new conversation. Focus goes back to the bar once it is there
+	 * again, on its button: its field would open a phone's keyboard. */
 	async function close() {
 		quickAskState.open = false;
 		startConversation();
 		question = '';
 		await tick();
-		pillEl?.focus();
+		sendEl?.focus();
 	}
 
 	/** The same conversation at full width: the pane folds, nothing is forgotten. */
@@ -181,12 +226,13 @@
 
 {#if quickAskState.open}
 	<aside
+		data-ask-pane
 		bind:this={paneEl}
 		aria-label={t.name}
-		class="fixed inset-x-0 top-14 z-30 flex min-h-0 animate-in flex-col border-t-2 border-ink bg-panel duration-panel ease-arrive fade-in-0 slide-in-from-right-4 min-[1081px]:static min-[1081px]:shrink-0 min-[1081px]:border-l min-[1081px]:border-line md:inset-x-auto md:top-0 md:right-0 md:w-90 md:border-t-0 md:border-l-2"
+		class="fixed inset-x-0 top-14 z-30 flex min-h-0 animate-in flex-col rounded-t-surface border-t-4 border-paper bg-panel duration-panel ease-arrive fade-in-0 slide-in-from-right-4 min-[1081px]:static min-[1081px]:my-3 min-[1081px]:mr-3 min-[1081px]:shrink-0 min-[1081px]:rounded-surface min-[1081px]:border-0 md:inset-x-auto md:top-0 md:right-0 md:w-90 md:rounded-none md:rounded-l-surface md:border-t-0 md:border-l-4"
 		style:bottom="{shellLayoutState.phoneNavHeight}px"
 	>
-		<div class="flex items-center gap-1 border-b border-line px-3 py-2">
+		<div class="flex items-center gap-1 px-4 pt-3 pb-1">
 			<LoremasterFace
 				face={presence.face}
 				sentence={presence.sentence}
@@ -276,7 +322,7 @@
 			/>
 		</div>
 
-		<div class="border-t border-line p-3">
+		<div class="p-3">
 			<Composer
 				{universeSlug}
 				{universes}
@@ -290,27 +336,70 @@
 		</div>
 	</aside>
 {:else}
-	<!-- Desktop only: below `md` the face in PhoneNav opens the pane. -->
-	<button
-		bind:this={pillEl}
-		type="button"
-		onclick={open}
-		aria-expanded={false}
-		aria-label={t.openLabel}
-		aria-describedby="quick-ask-launcher-state"
-		class="fixed bottom-6 left-[calc(50%+var(--rail-width,0px)/2)] z-30 hidden w-[min(var(--container-measure)+1.5rem,100%-var(--rail-width,0px)-2rem)] -translate-x-1/2 items-center gap-3 rounded-xl bg-panel px-4 py-2.5 text-left float-edge hover:bg-panel-2 focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none md:flex"
+	<div
+		data-ask-bar
+		bind:this={barEl}
+		class={[
+			'fixed bottom-[calc(var(--phone-nav,4rem)+0.5rem)] left-1/2 z-30 -translate-x-1/2 ease-arrive motion-safe:transition-[width] motion-safe:duration-change md:bottom-4 md:left-[calc(50%+var(--rail-width,0px)/2)] md:w-[min(40rem,100%-var(--rail-width,0px)-2rem)]',
+			shrunk ? 'w-[18rem]' : 'w-[min(40rem,100%-1rem)]',
+			!barOnPhone && 'max-md:hidden'
+		]}
+		style:--phone-nav={shellLayoutState.phoneNavHeight
+			? `${shellLayoutState.phoneNavHeight}px`
+			: undefined}
 		use:measureDockElement={(h) => (shellLayoutState.dockHeight = h)}
+		onfocusin={() => (shrunk = false)}
 	>
-		<LoremasterFace
-			face={presence.face}
-			sentence={presence.face === 'idle'
-				? `${presence.sentence} ${t.launcherHint}`
-				: presence.sentence}
-			name={t.name}
-			size={32}
-			sentenceId="quick-ask-launcher-state"
-			class="flex-1"
-		/>
-		<span class="self-start font-mono text-meta text-muted">{formatShortcut(askShortcut)}</span>
-	</button>
+		<form
+			class={[
+				'flex items-center gap-2 rounded-surface bg-panel pr-2 pl-3 float-edge has-[input:focus]:border-focus',
+				shrunk ? 'py-0 pr-0' : 'py-1.5'
+			]}
+			onsubmit={askFromBar}
+			aria-label={t.name}
+		>
+			<LoremasterFace
+				face={presence.face}
+				sentence={presence.sentence}
+				size={shrunk ? 32 : 48}
+				sentenceId="quick-ask-launcher-state"
+				class={presence.face === 'idle' || shrunk
+					? 'flex-none [&>span:last-child]:sr-only'
+					: 'max-w-[45%] flex-none max-sm:[&>span:last-child]:sr-only'}
+			/>
+			<div class="min-w-0 flex-1">
+				<input
+					bind:value={draft}
+					class="h-11 w-full min-w-0 rounded-md bg-transparent px-2 text-title text-ink placeholder:text-muted focus-visible:outline-hidden"
+					aria-label={t.launcherHint}
+					aria-describedby="quick-ask-launcher-state"
+					placeholder={t.launcherHint}
+					autocomplete="off"
+					enterkeyhint="send"
+				/>
+				{#if draft.trim()}
+					<p class="px-2 text-meta text-muted">
+						{aiEnabled ? `${askT.price(askCredits)} ${askT.priceWriting}` : askT.freeSearch}
+					</p>
+				{/if}
+			</div>
+			{#if !draft}
+				<kbd class="font-mono text-meta text-muted max-lg:hidden" aria-hidden="true">
+					{formatShortcut(askShortcut)}
+				</kbd>
+			{/if}
+			<button
+				bind:this={sendEl}
+				type="submit"
+				class={[
+					'grid shrink-0 place-items-center rounded-full transition-transform ease-arrive hover:scale-[1.04] active:scale-[0.92]',
+					shrunk ? 'size-11' : 'size-12',
+					aiEnabled ? 'bg-lore-fill text-on-lore-fill' : 'bg-primary text-primary-foreground'
+				]}
+				aria-label={draft.trim() ? askT.ask : t.openLabel}
+			>
+				<ArrowRightIcon class="size-5.5" aria-hidden="true" />
+			</button>
+		</form>
+	</div>
 {/if}

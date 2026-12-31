@@ -32,6 +32,9 @@
 	 * `titleAdornment` renders inline immediately after the title, same row, same
 	 * baseline, for the one caller that needs it (the entry page's audit-flag badge).
 	 *
+	 * LV1: the title is large Literata on the ground, with no rule under it; while the page
+	 * scrolls under a band that stays, the ground fades what passes into it.
+	 *
 	 * `headingLevel` exists for `dev/ui` and nothing else (#728). The band is an `<h1>`
 	 * on every real route, because a route has one title and this is it. Rendered inside
 	 * the gallery it was a second and third `<h1>` halfway down the page, and the `<h3>`
@@ -65,8 +68,7 @@
 		/** `false` lets the band scroll away with the page: the table, where the height of
 		 * a phone belongs to what is being played. */
 		sticky?: boolean;
-		/** No rule under the title and nothing that stays put: the pages a player or a
-		 * stranger reads (LOR-1602). */
+		/** Nothing stays put: the pages a player or a stranger reads (LOR-1602). */
 		quiet?: boolean;
 		/** #789: the band's own rendered height, measured. `Page` republishes it as a
 		 * CSS variable on the body wrapper so an element inside the body can stick
@@ -84,7 +86,10 @@
 				<p class="mb-1 text-meta text-muted">{eyebrow}</p>
 			{/if}
 			<div class="flex flex-wrap items-center gap-2">
-				<svelte:element this={`h${headingLevel}`} class="font-display text-page-title text-ink">
+				<svelte:element
+					this={`h${headingLevel}`}
+					class="font-display text-page-title text-balance text-ink"
+				>
 					{title}
 				</svelte:element>
 				{#if titleAdornment}
@@ -112,9 +117,13 @@
 	data-page-band
 	bind:offsetHeight={height}
 	class={[
-		'-mx-4 mb-6 bg-paper px-4 pt-4 md:-mx-8 md:mb-8 md:px-8 md:pt-8',
-		!quiet && 'border-b border-line pb-6 md:pb-8',
-		sticky && !quiet && 'sticky top-0 z-10'
+		'-mx-4 bg-paper px-4 md:-mx-8 md:px-8',
+		'pt-4 md:pt-7',
+		!quiet && 'pb-4 md:pb-5',
+		quiet ? 'mb-6 md:mb-8' : 'mb-2 md:mb-3',
+		sticky &&
+			!quiet &&
+			'sticky top-0 z-10 after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-3 after:bg-linear-to-b after:from-paper after:to-transparent'
 	]}
 >
 	<div class={PAGE_WIDTH_CLASS[width]}>{@render content()}</div>

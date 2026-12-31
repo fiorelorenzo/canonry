@@ -10,7 +10,7 @@
 
 <span
 	aria-hidden="true"
-	class="grid size-8.5 shrink-0 place-items-center rounded-md border-[1.5px] border-ink font-bold text-ink"
+	class="grid size-10 shrink-0 place-items-center rounded-md bg-selected font-serif font-bold text-ink"
 >
 	{Array.from(universe.name)[0]?.toLocaleUpperCase(locale)}
 </span>

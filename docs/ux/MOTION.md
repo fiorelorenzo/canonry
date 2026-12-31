@@ -72,3 +72,11 @@ the same ones re-fetched.
 media query (CDP `Emulation.setEmulatedMedia`, `prefers-reduced-motion: reduce`), and compare
 with the normal run: a screenshot with no reduced-motion pass is not evidence that nothing
 travels.
+
+## Moving between pages
+
+`components/shell/page-transition.ts` wraps a navigation to another path in a View Transition and
+says where it went on `<html data-nav>`: `up` or `down` along the rail, `deeper` or `back`.
+`routes/layout.css` draws it, on the duration tokens. The ink under the current rail item
+(`data-nav-current`) travels to the new one; what an item says (`data-nav-item`, with a unique
+`--vtn`) is a layer above it. Under reduced motion, or without the API, no transition starts.

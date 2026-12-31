@@ -125,7 +125,6 @@ export const it: Messages = {
 			openNavDescription: 'Altre pagine, mondi e account.',
 			closeNavLabel: 'Chiudi',
 			paletteTriggerLabel: 'Apri la palette dei comandi',
-			askLabel: 'Chiedi al Loremaster',
 			tabsAriaLabel: 'Sezioni principali',
 			decide: 'Decidi',
 			write: 'Scrivi una voce',
@@ -1100,8 +1099,6 @@ export const it: Messages = {
 
 		cover: {
 			placeholderAction: 'Aggiungi una copertina',
-			placeholderHint: 'Carica un\u2019immagine, oppure generane una.',
-			placeholderHintNoStyle: 'Carica un’immagine. Per generarne una serve uno stile.',
 			placeholderNoStyleLink: 'Imposta uno stile immagine nelle impostazioni'
 		},
 
@@ -2337,6 +2334,8 @@ export const it: Messages = {
 			whereArePlayers: 'Dove si trovano i giocatori?',
 			placePlaceholder: 'Scrivi il nome di un luogo...',
 			placeCandidatesLabel: 'Luoghi candidati',
+			noPlaces: 'Ancora nessun luogo in questo mondo.',
+			writePlace: 'Scrivi un luogo',
 			noPlaceMatch: (query) => `Nessun luogo corrisponde a "${query}".`,
 			sessionLabel: 'Sessione (serve per rivelare)',
 			noSessionOption: 'Nessuna sessione dichiarata',
@@ -2510,7 +2509,6 @@ export const it: Messages = {
 		home: {
 			noContextDeclared:
 				'Mostra chi è nel luogo senza attendere l’IA. Niente entra nel canone finché non decidi.',
-			beginTableMode: 'Dichiara dove si trovano i giocatori',
 			draftingNpc: 'Bozza del PNG in corso…',
 			actionFailed: {
 				npc: (reason) => `Non è stato possibile creare la bozza del PNG: ${reason}`,
@@ -2787,8 +2785,6 @@ export const it: Messages = {
 		},
 
 		index: {
-			homebrewEyebrow: 'Mondo originale',
-			derivedEyebrow: 'Mondo derivato',
 			derivedNoticeBefore: 'Derivato: legge anche, in sola lettura, il canone di ',
 			derivedNoticeAfter: '. Il tuo canone prevale.',
 			newEntryAction: 'Nuova voce',
@@ -2827,6 +2823,8 @@ export const it: Messages = {
 				pulseAxisStart: (weeks) => `${weeks} settimane fa`,
 				pulseAxisEnd: 'ultimi sette giorni',
 				waitingCount: (pending) => `${pending} da decidere`,
+				waitingLabel: 'da decidere',
+				openMap: 'Apri la mappa',
 				waitingFromEntry: (pending, entryName) => `${pending} ${withArticle('da', entryName)}`,
 				waitingFromImport: (pending) => `${pending} da un\u2019importazione`,
 				waitingFromOther: (pending) => `${pending} da altrove`,

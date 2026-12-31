@@ -136,7 +136,7 @@
 			</div>
 
 			{#if fromType && intoType}
-				<p class="rounded-md border border-line bg-panel-2 px-3 py-2 text-body text-ink-2">
+				<p class="rounded-lg bg-panel-2 px-3 py-2 text-body text-ink-2">
 					{fromType.usageCount === 0
 						? t.merge.countWarningZero(
 								relationTypeDisplayLabel(fromType, relationTypeLabel, locale),

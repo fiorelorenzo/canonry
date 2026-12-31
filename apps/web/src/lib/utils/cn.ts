@@ -21,10 +21,24 @@ import { createTV } from 'tailwind-variants/config';
  * colliding with each other and with `text-sm`, which is what a merge function is for.
  * `routes/type-scale.test.ts` keeps this list in step with `@theme`.
  */
-export const TYPE_SCALE = ['hero', 'page-title', 'head', 'title', 'prose', 'body', 'meta'] as const;
+export const TYPE_SCALE = [
+	'figure',
+	'display',
+	'hero',
+	'page-title',
+	'head',
+	'title',
+	'prose',
+	'body',
+	'meta'
+] as const;
 
 const twMergeConfig = {
-	extend: { classGroups: { 'font-size': [{ text: [...TYPE_SCALE] }] } }
+	extend: {
+		classGroups: { 'font-size': [{ text: [...TYPE_SCALE] }] },
+		// The page surface's corner (LV1), which tailwind-merge would not know is a radius.
+		theme: { radius: ['surface'] }
+	}
 };
 
 const twMerge = extendTailwindMerge(twMergeConfig);

@@ -56,7 +56,7 @@
 							<li>
 								<a
 									href={resolve(`onboarding/import/${job.id}`)}
-									class="flex items-center justify-between gap-3 rounded-md border border-line bg-panel px-4 py-3 transition-colors hover:border-line-2"
+									class="flex items-center justify-between gap-3 rounded-surface bg-panel px-5 py-4 transition-colors hover:bg-panel-2"
 								>
 									<div class="min-w-0">
 										<p class="font-medium text-ink">
@@ -70,9 +70,7 @@
 											)}
 										</p>
 									</div>
-									<span
-										class="flex-none rounded-md border border-line-2 px-2 py-1 text-meta text-ink-2"
-									>
+									<span class="flex-none rounded-full bg-control px-3 py-1 text-meta text-ink-2">
 										{t.existing.openLink}
 									</span>
 								</a>

@@ -33,7 +33,7 @@
 	bind:checked
 	data-slot="switch"
 	class={cn(
-		'peer inline-flex h-6.5 w-11 shrink-0 cursor-pointer items-center rounded-full border-[1.5px] transition-colors duration-change disabled:cursor-not-allowed disabled:opacity-45 data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=unchecked]:border-line-2 data-[state=unchecked]:bg-panel-2',
+		'peer inline-flex h-6.5 w-11 shrink-0 cursor-pointer items-center rounded-full border-[1.5px] transition-colors duration-change disabled:cursor-not-allowed disabled:opacity-45 data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=unchecked]:border-edge data-[state=unchecked]:bg-field',
 		className
 	)}
 	{...restProps}

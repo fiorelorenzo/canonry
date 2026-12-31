@@ -19,6 +19,7 @@
 	import { shellLayoutState } from '#lib/components/shell/shell-layout-state.svelte.ts';
 	import ActionDock from '#lib/components/table/ActionDock.svelte';
 	import DeclareContext from '#lib/components/table/DeclareContext.svelte';
+	import DicesIcon from '@lucide/svelte/icons/dices';
 	import InstantSearch from '#lib/components/table/InstantSearch.svelte';
 	import NpcDraft from '#lib/components/table/NpcDraft.svelte';
 	import PlaceHeader from '#lib/components/table/PlaceHeader.svelte';
@@ -32,7 +33,6 @@
 	import type { ProposalSummary } from '#lib/components/table/types.ts';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
-	import { EmptyState } from '#lib/components/ui/empty-state/index.ts';
 	import { Notice } from '#lib/components/ui/notice/index.ts';
 	import { Page } from '#lib/components/ui/page/index.ts';
 	import { Toast } from '#lib/components/ui/toast/index.ts';
@@ -309,35 +309,40 @@
 			<Notice role="status">{sessionEndedBanner}</Notice>
 		{/if}
 
-		{#if showDeclareForm}
-			<div class="animate-in duration-change ease-arrive fade-in-0 slide-in-from-top-1">
-				<DeclareContext
-					places={data.places}
-					sessions={data.sessions}
-					initialPlaceId={context?.placeEntityId ?? null}
-					initialSessionId={context?.sessionEntityId ?? null}
-					locale={data.locale}
-					pending={declaringContext}
-					onDeclare={declareContext}
-					onCancel={() => (showDeclareForm = false)}
-				/>
-			</div>
-		{/if}
+		{#snippet declareForm(onCancel?: () => void)}
+			<DeclareContext
+				universeSlug={data.universeSlug}
+				places={data.places}
+				sessions={data.sessions}
+				initialPlaceId={context?.placeEntityId ?? null}
+				initialSessionId={context?.sessionEntityId ?? null}
+				locale={data.locale}
+				pending={declaringContext}
+				onDeclare={declareContext}
+				{onCancel}
+			/>
+		{/snippet}
 
 		{#if !context?.placeEntityId}
-			{#if !showDeclareForm}
-				<EmptyState kind="cold" message={t.home.noContextDeclared}>
-					{#snippet action()}
-						<Button type="button" class="h-11" onclick={() => (showDeclareForm = true)}>
-							{t.home.beginTableMode}
-						</Button>
-					{/snippet}
-				</EmptyState>
-			{/if}
+			<!-- Nothing to play on yet: the one thing to do, in the middle of the page. -->
+			<div class="mx-auto flex w-full max-w-measure flex-col items-center gap-5 py-4 md:py-12">
+				<span class="grid size-16 place-items-center rounded-full bg-panel text-ink">
+					<DicesIcon class="size-7" aria-hidden="true" />
+				</span>
+				<p class="text-center font-serif text-head text-balance text-ink">
+					{t.home.noContextDeclared}
+				</p>
+				<div class="w-full">{@render declareForm()}</div>
+			</div>
 			{#if toast}
 				<Toast>{toast}</Toast>
 			{/if}
 		{:else}
+			{#if showDeclareForm}
+				<div class="animate-in duration-change ease-arrive fade-in-0 slide-in-from-top-1">
+					{@render declareForm(() => (showDeclareForm = false))}
+				</div>
+			{/if}
 			<PlaceHeader
 				universeSlug={data.universeSlug}
 				placeName={context.placeName ?? ''}

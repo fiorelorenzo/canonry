@@ -48,7 +48,7 @@
 		<h2 class="text-title font-semibold text-ink">{t.worldsHeading}</h2>
 		<ul class="mt-2">
 			{#each data.profile.worlds as world (world.slug)}
-				<li class="border-b border-line">
+				<li>
 					<a href={resolve(`p/${world.slug}`)} class="group flex items-center gap-4 py-5">
 						<KindSymbol kind="place" size="lg" />
 						<span class="min-w-0 flex-1">

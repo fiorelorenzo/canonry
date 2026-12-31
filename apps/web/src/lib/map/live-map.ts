@@ -72,7 +72,7 @@ export interface LiveMapOptions {
 	ground?: 'frame' | 'paper' | 'panel';
 	/** An entry was pressed. */
 	onnode?: (index: number) => void;
-	/** An entry was pressed twice. */
+	/** An entry was pressed twice; on the small map, once. */
 	onopen?: (index: number) => void;
 	/** A line was pressed, by the two entries it joins. */
 	online?: (a: number, b: number) => void;
@@ -99,17 +99,19 @@ const HEAVY = 1200;
 const SLOW_SECONDS = 0.024;
 const SLOW_FRAMES = 45;
 
-/** A few entries in a small box, names and all, with nothing to press: the map that goes inside
- * another page. The entries need no positions. */
+/** A few entries in a small box, names and all: the map that goes inside another page. It takes
+ * a press on an entry and nothing else, so the page still scrolls under a finger. The entries
+ * need no positions. */
 export function createMiniMap(
 	canvas: HTMLCanvasElement,
 	entries: ReadonlyArray<Pick<EngineNode, 'id' | 'name' | 'kind'>>,
 	links: EngineLink[],
-	{ ground = 'paper' }: Pick<LiveMapOptions, 'ground'> = {}
+	{ ground = 'paper', onopen }: Pick<LiveMapOptions, 'ground' | 'onopen'> = {}
 ): LiveMap {
 	const map = createLiveMap(canvas, {
 		interactive: false,
 		ground,
+		onopen,
 		insets: { top: 8, right: 8, bottom: 8, left: 8 }
 	});
 	map.setData(
@@ -569,6 +571,30 @@ export function createLiveMap(canvas: HTMLCanvasElement, options: LiveMapOptions
 		zoomBy(Math.exp(-event.deltaY * 0.0015), x, y);
 	}
 
+	/** The entry under a press of the small map. */
+	const under = (event: PointerEvent) => {
+		const spot = world(local(event));
+		return hit(spot, event.pointerType !== 'mouse');
+	};
+	function press(event: PointerEvent) {
+		const node = under(event);
+		if (node !== null) options.onopen!(node);
+	}
+	function point(event: PointerEvent) {
+		if (event.pointerType !== 'mouse') return;
+		const node = under(event);
+		canvas.style.cursor = node === null ? '' : 'pointer';
+		if (node === engine.hovered) return;
+		engine.hover(node);
+		invalidate();
+	}
+	const opens = !interactive && options.onopen;
+
+	if (opens) {
+		canvas.addEventListener('click', press);
+		canvas.addEventListener('pointermove', point);
+		canvas.addEventListener('pointerleave', leave);
+	}
 	if (interactive) {
 		canvas.style.cursor = 'grab';
 		canvas.addEventListener('pointerdown', down);
@@ -797,6 +823,8 @@ export function createLiveMap(canvas: HTMLCanvasElement, options: LiveMapOptions
 			canvas.removeEventListener('pointercancel', up);
 			canvas.removeEventListener('pointerleave', leave);
 			canvas.removeEventListener('wheel', wheel);
+			canvas.removeEventListener('click', press);
+			canvas.removeEventListener('pointermove', point);
 		}
 	};
 }

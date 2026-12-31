@@ -28,11 +28,12 @@
 
 	const classes = $derived(
 		cn(
-			'inline-flex items-center gap-1.5 rounded-full border-[1.5px] border-line-2 bg-panel px-3 py-1 text-meta font-semibold text-ink tabular-nums transition-colors',
-			(href || onclick) && 'cursor-pointer hover:border-ink',
+			'inline-flex items-center gap-1.5 rounded-full border-[1.5px] border-transparent bg-control px-3 py-1 text-meta font-semibold text-ink tabular-nums transition-all',
+			(href || onclick) &&
+				'cursor-pointer hover:bg-frame-2 active:scale-[0.96] pointer-coarse:min-h-11',
 			leading && 'pl-1',
-			selected && 'border-ink bg-primary text-primary-foreground',
-			proposed && 'border-dashed border-lore-line text-lore hover:border-lore-line',
+			selected && 'bg-primary text-primary-foreground hover:bg-primary-hover',
+			proposed && 'border-dashed border-lore-line text-lore',
 			className
 		)
 	);

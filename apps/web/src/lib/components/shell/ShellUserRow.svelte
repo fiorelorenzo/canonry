@@ -136,8 +136,8 @@
 			<DropdownMenu.Trigger
 				{...props}
 				class={cn(
-					'flex min-h-9 w-full items-center gap-3 rounded-md py-1.5 text-left text-body hover:bg-frame-2',
-					compact ? 'justify-center' : 'px-2.5'
+					'flex min-h-11 w-full items-center gap-3 rounded-md py-1.5 text-left text-body hover:bg-frame',
+					compact ? 'justify-center' : 'px-3'
 				)}
 			>
 				<span

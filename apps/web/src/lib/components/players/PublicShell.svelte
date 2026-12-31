@@ -12,7 +12,7 @@
 </script>
 
 <div class="min-h-screen bg-paper text-ink">
-	<header class="border-b border-line print:border-0">
+	<header>
 		<!-- The same column as `Page`'s reading width, so the bar's words sit on the text's. -->
 		<div class="px-4 py-3.5 md:px-8">
 			<div

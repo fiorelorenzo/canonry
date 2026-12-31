@@ -355,7 +355,7 @@
 		aria-label={t.closeLabel}
 	>
 		{t.close}
-		<kbd class="rounded-sm border border-line-2 px-1 font-mono text-meta text-ink-2">Esc</kbd>
+		<kbd class="rounded-xs bg-control px-1.5 font-mono text-meta text-ink-2">Esc</kbd>
 	</Button>
 {/snippet}
 

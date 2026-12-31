@@ -2,6 +2,7 @@
 import { resolve } from '$app/paths';
 import type { ImportNoteMatch } from '@canonry/import';
 import type { ProposalKind, ProposalTrigger } from '@canonry/db/schema';
+import type { Messages } from '#lib/i18n/index.ts';
 
 /** The queue's address with something open: one proposal, a plan or an import. */
 export function queueHref(
@@ -52,6 +53,19 @@ export interface QueueItem {
 	/** D4's type chip: a shipped kind, `relation` or `relation_type`. */
 	filterType: string;
 	outcome: string;
+}
+
+/** What one waiting thing is, in the queue's words: the list and the overview say it alike. */
+export function itemKind(
+	item: Pick<QueueItem, 'card' | 'kind' | 'endsTie' | 'manySides'>,
+	t: Messages['proposals']
+): string {
+	if (item.card === 'flag') return item.manySides ? t.queue.severalSentences : t.queue.twoSentences;
+	if (item.card === 'name') return t.queue.newName;
+	if (item.card === 'mention') return t.queue.mentions;
+	if (item.card === 'undrafted') return t.queue.toPrepare;
+	if (item.endsTie) return t.diffCard.endTie;
+	return t.diffCard.kindLabel(item.kind);
 }
 
 export interface QueueJob {

@@ -3,7 +3,8 @@
 	 * #348: the world home's masthead line, in place of the three figures that used to open
 	 * this page (entries, waiting review, credits spent), each of which the shell already
 	 * shows: the first two on the sidebar's own rows, the third in F2's quota meter. This
-	 * says the one thing none of those do, which is how the world has been moving.
+	 * says the one thing none of those do, which is how the world has been moving. A world with
+	 * changes in fewer than four weeks draws nothing here (LV1).
 	 *
 	 * A sentence and, when there is a shape to draw, twelve bars: one rolling week each,
 	 * oldest on the left, the newest week in ink so the eye lands on now rather than
@@ -53,8 +54,15 @@
 
 	const monthFormat = $derived(dateFormat(locale, { month: 'long', year: 'numeric' }));
 
+	/** A young world's strip is one lone bar beside a sentence that says little: until this many
+	 * weeks have changes, the list under it says it alone. */
+	const WEEKS_TO_DRAW = 4;
+
 	const sentence = $derived.by(() => {
-		if (pulse.kind === 'moving') return t.pulseMoving(pulse.total, pulse.latest, PULSE_WEEKS);
+		if (pulse.kind === 'moving') {
+			if (pulse.weeks.filter((count) => count > 0).length < WEEKS_TO_DRAW) return null;
+			return t.pulseMoving(pulse.total, pulse.latest, PULSE_WEEKS);
+		}
 		if (pulse.kind === 'quiet')
 			return t.pulseQuiet(
 				PULSE_WEEKS,
@@ -87,9 +95,7 @@
 </script>
 
 {#if sentence}
-	<div
-		class="mt-4 flex flex-wrap items-end justify-between gap-x-8 gap-y-3 border-b border-line pb-2"
-	>
+	<div class="mt-3 flex flex-wrap items-end justify-between gap-x-8 gap-y-3">
 		<p class="max-w-measure text-ink-2">{sentence}</p>
 		{#if pulse.kind === 'moving'}
 			<div class="flex shrink-0 flex-col items-end gap-1" aria-hidden="true">

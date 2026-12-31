@@ -296,7 +296,7 @@
 	{/if}
 {/snippet}
 
-<div class="rounded-lg border-[1.5px] border-line-2 bg-panel p-3" data-testid="ambient-player">
+<div class="rounded-surface bg-panel p-4" data-testid="ambient-player">
 	<div class="flex items-center justify-between gap-2">
 		<h3 class="text-title font-semibold text-ink">{t.heading}</h3>
 		{#if started}
@@ -336,7 +336,7 @@
 		</Button>
 	{:else}
 		{#if contextState === 'suspended'}
-			<p class="mt-2 rounded-md border border-line bg-panel-2 px-3 py-2 text-body text-ink-2">
+			<p class="mt-2 rounded-lg bg-panel-2 px-3 py-2 text-body text-ink-2">
 				{t.audioPausedByBrowser}
 				<Button
 					type="button"
@@ -401,7 +401,7 @@
 					min="1"
 					max="20"
 					step="0.5"
-					class="h-11 w-16 rounded-md border-[1.5px] border-line-2 bg-panel px-2 text-ink"
+					class="h-11 w-16 rounded-md border-[1.5px] border-edge bg-field px-2 text-ink"
 					value={crossfadeSeconds}
 					oninput={(e) => (crossfadeSeconds = Number(e.currentTarget.value))}
 				/>
@@ -450,7 +450,7 @@
 		{#if showDiagnostics && diagnostics}
 			<pre
 				use:keyboardScrollable={t.audioGraphAriaLabel}
-				class="relative mt-3 overflow-x-auto rounded-md border border-line bg-panel-2 p-2 text-meta text-ink-2">{JSON.stringify(
+				class="relative mt-3 overflow-x-auto rounded-lg bg-panel-2 p-2 text-meta text-ink-2">{JSON.stringify(
 					diagnostics,
 					null,
 					2

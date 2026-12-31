@@ -18,7 +18,7 @@
 	let t = $derived(messages(locale));
 </script>
 
-<div class="grid justify-items-start gap-4 rounded-lg border-[1.5px] border-line-2 p-6">
+<div class="grid justify-items-start gap-4 rounded-surface bg-panel p-7">
 	<p class="font-serif text-prose text-ink-2">
 		{t.players.gapNoticeBefore}
 		<b class="text-ink">{name}</b>

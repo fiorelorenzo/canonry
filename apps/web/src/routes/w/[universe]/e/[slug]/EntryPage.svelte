@@ -586,11 +586,11 @@
 
 			<div class="mt-8 min-w-0 space-y-5 lg:mt-0">
 				{#if completing}
-					<div class="rounded-lg border border-line bg-panel-2 p-3">
+					<div class="rounded-lg bg-panel p-3">
 						<ModelRunning label={t.entry.complete.running} locale={data.locale} />
 					</div>
 				{:else if completeMessage}
-					<p class="rounded-lg border border-line bg-panel-2 p-3 text-meta text-muted">
+					<p class="rounded-lg bg-panel p-3 text-meta text-muted">
 						{completeMessage}
 					</p>
 				{/if}

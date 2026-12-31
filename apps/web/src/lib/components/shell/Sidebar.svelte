@@ -1,10 +1,14 @@
 <script lang="ts">
 	/**
-	 * The rail (decisions RD7 and RD13): the world switcher and search on top, then the
+	 * The rail (decisions RD7, RD13 and LV1): the world switcher and search on top, then the
 	 * places of `nav.ts` under their captions, and at the foot the world's settings, the
-	 * account and the control that closes it. Closed it is 64px of icons, each named by a
-	 * tooltip on hover and on focus, and the width it gives up goes to the page; `open` is
-	 * decided by the shell (`rail.ts`).
+	 * account and the control that closes it. It stands on the ground with no line round it.
+	 * Closed it is 76px of icons, each named by a tooltip on hover and on focus, and the width
+	 * it gives up goes to the page; `open` is decided by the shell (`rail.ts`).
+	 *
+	 * The current item's ink is a layer of its own (`data-nav-current`), which the page
+	 * transition carries from the old item to the new one; what each item says is a layer
+	 * above it (`data-nav-item`), so the ink passes under the words.
 	 *
 	 * With no universe selected (issue #141, I3 = B) the switcher offers every universe and
 	 * the places are Universes, Settings and Docs.
@@ -81,13 +85,14 @@
 
 	const itemClass = $derived(
 		cn(
-			'relative flex min-h-9 w-full items-center gap-3 rounded-md px-2.5 py-1.5 text-body font-medium transition-colors',
+			'relative flex min-h-11 w-full items-center gap-3 rounded-md px-3 py-1.5 text-body font-semibold transition-colors',
 			!open && 'justify-center px-0'
 		)
 	);
 </script>
 
 {#snippet place(
+	id: string,
 	href: string,
 	Icon: (typeof NAV_ICONS)[NavId],
 	label: string,
@@ -103,40 +108,53 @@
 				{...props}
 				{href}
 				aria-current={active ? 'page' : undefined}
-				class={cn(
-					itemClass,
-					// Closed, a count sits under its icon: beside it, three digits cover the icon.
-					!open && urgent && count ? 'flex-col gap-0.5' : '',
-					active ? 'bg-primary text-primary-foreground' : 'text-ink hover:bg-frame-2'
-				)}
+				class={cn(itemClass, active ? 'text-primary-foreground' : 'text-ink hover:bg-frame')}
 			>
-				<Icon class="size-4.5 flex-none" aria-hidden="true" />
-				<span class={open ? 'min-w-0 flex-1 truncate' : 'sr-only'}>{label}</span>
-				{#if count !== undefined && (urgent ? count > 0 : open)}
-					{#key count}
+				{#if active}
+					<span
+						data-nav-current
+						class="absolute inset-0 rounded-md bg-primary forced-colors:border-2"
+						aria-hidden="true"
+					></span>
+				{/if}
+				<span
+					data-nav-item
+					style="--vtn: rail-{id}"
+					class={cn(
+						'relative flex w-full min-w-0 items-center gap-3',
+						// Closed, a count sits under its icon: beside it, three digits cover the icon.
+						!open && 'justify-center',
+						!open && urgent && count ? 'flex-col gap-0.5' : ''
+					)}
+				>
+					<Icon class="size-5 flex-none" aria-hidden="true" />
+					<span class={open ? 'min-w-0 flex-1 truncate' : 'sr-only'}>{label}</span>
+					{#if count !== undefined && (urgent ? count > 0 : open)}
+						{#key count}
+							<span
+								class={cn(
+									'animate-in text-meta tabular-nums duration-change ease-arrive fade-in-0',
+									urgent &&
+										'grid h-6 min-w-6 place-items-center rounded-full bg-lore-fill px-1.5 font-bold text-on-lore-fill',
+									!urgent && !active && 'text-muted'
+								)}
+							>
+								{count}
+							</span>
+						{/key}
+					{/if}
+					{#if warning}
 						<span
 							class={cn(
-								'animate-in text-meta tabular-nums duration-change ease-arrive fade-in-0',
-								urgent && 'rounded-full bg-lore px-1.5 font-semibold text-on-lore',
-								!urgent && !active && 'text-ink-2',
-								!open && 'min-w-4 px-1 text-center'
+								'rounded-full bg-warn-bg text-meta font-semibold text-warn',
+								open ? 'px-1.5' : 'absolute -top-0.5 -right-0.5 size-2.5'
 							)}
 						>
-							{count}
+							<span aria-hidden="true">{open ? unsetSetupCount : ''}</span>
+							<span class="sr-only">{warning}</span>
 						</span>
-					{/key}
-				{/if}
-				{#if warning}
-					<span
-						class={cn(
-							'rounded-full bg-warn-bg text-meta font-semibold text-warn',
-							open ? 'px-1.5' : 'absolute top-1 right-1 size-2.5 border border-warn'
-						)}
-					>
-						<span aria-hidden="true">{open ? unsetSetupCount : ''}</span>
-						<span class="sr-only">{warning}</span>
-					</span>
-				{/if}
+					{/if}
+				</span>
 			</a>
 			<!-- eslint-enable svelte/no-navigation-without-resolve -->
 		{/snippet}
@@ -147,8 +165,8 @@
 	<aside
 		id="app-rail"
 		class={cn(
-			'hidden h-screen flex-none flex-col gap-4 border-r border-line bg-frame py-4 duration-change ease-arrive motion-safe:transition-[width] md:flex',
-			open ? 'w-59 px-3' : 'w-16 px-2.5'
+			'hidden h-screen flex-none flex-col gap-4 pt-5 pb-4 duration-change ease-arrive motion-safe:transition-[width] md:flex',
+			open ? 'w-58 pr-1 pl-4' : 'w-19 pr-1 pl-3'
 		)}
 		aria-label={mode === 'universe' ? t.sidebar.navAriaLabel : shellT.sidebar.accountNavAriaLabel}
 	>
@@ -160,22 +178,19 @@
 					<button
 						{...props}
 						type="button"
+						aria-keyshortcuts="Control+K Meta+K"
+						title={open ? formatShortcut(paletteShortcut) : undefined}
 						onclick={() => (paletteState.open = true)}
 						class={cn(
 							itemClass,
-							'border border-line-2 text-ink-2 hover:bg-frame-2 hover:text-ink',
-							open && 'gap-2 px-2 text-meta'
+							'bg-panel text-ink-2 hover:bg-panel-2 hover:text-ink',
+							open && 'gap-2.5 text-meta'
 						)}
 					>
 						<SearchIcon class="size-4.5 flex-none" aria-hidden="true" />
 						<span class={open ? 'min-w-0 flex-1 truncate text-left' : 'sr-only'}>
 							{shellT.rail.search}
 						</span>
-						{#if open}
-							<kbd class="font-mono text-meta" aria-hidden="true">
-								{formatShortcut(paletteShortcut)}
-							</kbd>
-						{/if}
 					</button>
 				{/snippet}
 			</RailTip>
@@ -193,13 +208,10 @@
 						{#if caption}
 							<h2
 								id="rail-{group.id}"
-								class={open ? 'px-2.5 pb-1 text-meta font-semibold text-muted' : 'sr-only'}
+								class={open ? 'px-3 pb-1 text-meta font-semibold text-muted' : 'sr-only'}
 							>
 								{caption}
 							</h2>
-							{#if !open}
-								<div class="mx-2 mb-2 border-t border-line-2" aria-hidden="true"></div>
-							{/if}
 						{/if}
 						<ul
 							class="flex flex-col gap-0.5"
@@ -208,6 +220,7 @@
 							{#each group.items as item (item.id)}
 								<li>
 									{@render place(
+										item.id,
 										resolve(placeHref(item, universeSlug, page)),
 										NAV_ICONS[item.id],
 										t.nav[item.id],
@@ -225,6 +238,7 @@
 					{#each ACCOUNT_NAV_ITEMS as item (item.id)}
 						<li>
 							{@render place(
+								item.id,
 								resolve(item.href),
 								ACCOUNT_NAV_ICONS[item.id],
 								shellT.sidebar.accountNav[item.id],
@@ -246,6 +260,7 @@
 
 			{#if mode === 'universe' && universeSlug}
 				{@render place(
+					SETTINGS_ITEM.id,
 					resolve(SETTINGS_ITEM.href(universeSlug)),
 					NAV_ICONS.settings,
 					t.nav.settings,
@@ -264,7 +279,7 @@
 						type="button"
 						onclick={onToggle}
 						aria-expanded={open}
-						class={cn(itemClass, 'text-ink hover:bg-frame-2')}
+						class={cn(itemClass, 'text-ink hover:bg-frame')}
 					>
 						<PanelLeftIcon class="size-4.5 flex-none" aria-hidden="true" />
 						<span class={open ? 'min-w-0 flex-1 truncate text-left' : 'sr-only'}>

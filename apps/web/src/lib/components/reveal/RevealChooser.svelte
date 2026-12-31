@@ -417,13 +417,13 @@
 				<section
 					aria-labelledby="{viewId}-preview"
 					aria-busy={waiting}
-					class="overflow-hidden rounded-lg border-[1.5px] border-ink"
+					class="overflow-hidden rounded-surface bg-panel"
 				>
-					<header class="flex justify-between gap-3 border-b border-line px-4 py-2 text-meta">
+					<header class="flex justify-between gap-3 px-5 pt-4 text-meta">
 						<h2 id="{viewId}-preview" class="font-semibold text-ink">{t.preview}</h2>
 						<span class="text-muted">{t.previewWhere}</span>
 					</header>
-					<div class="overflow-y-auto p-4 lg:max-h-[40vh]" {@attach holdLinks}>
+					<div class="overflow-y-auto px-5 pt-3 pb-5 lg:max-h-[40vh]" {@attach holdLinks}>
 						{#if shown}
 							<p class="mb-2 font-display text-head text-ink">{shown.entity.name}</p>
 							<PublicEntryView {universe} view={shown} {locale} {mediaUrl} />
@@ -444,9 +444,7 @@
 				</section>
 				<!-- Sticks to the foot of a narrow screen. Beside the list it sits under the preview,
 				     clear of the Loremaster's pill, which floats over the foot of a wide one. -->
-				<div
-					class="sticky -bottom-4 z-10 flex flex-col gap-2 border-t-[1.5px] border-ink bg-paper py-3 md:-bottom-8 lg:static"
-				>
+				<div class="sticky -bottom-4 z-10 flex flex-col gap-2 bg-paper py-3 md:-bottom-8 lg:static">
 					{#if failure}
 						<Notice tone="danger" role="alert">{failure}</Notice>
 					{/if}

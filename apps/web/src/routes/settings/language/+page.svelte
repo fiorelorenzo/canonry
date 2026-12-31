@@ -48,7 +48,7 @@
 			<legend class="sr-only">{t.language.title}</legend>
 			{#each LOCALES as loc (loc)}
 				<label
-					class="flex items-center gap-3 rounded-md border border-line px-3 py-2 has-[:checked]:border-ink has-[:checked]:bg-selected"
+					class="flex min-h-12 items-center gap-3 rounded-lg bg-panel px-4 py-2 has-[:checked]:bg-selected"
 				>
 					<input
 						type="radio"

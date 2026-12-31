@@ -33,6 +33,7 @@
 	import { computeFilterBuckets } from './importFilter.js';
 	import { Decisions } from './decisions.svelte.ts';
 	import {
+		itemKind,
 		queueHref,
 		SOURCE_ORDER,
 		type QueueCategory,
@@ -371,15 +372,6 @@
 		}
 	}
 
-	function subtitle(row: Row): string {
-		if (row.card === 'flag') return row.manySides ? tq.severalSentences : tq.twoSentences;
-		if (row.card === 'name') return tq.newName;
-		if (row.card === 'mention') return tq.mentions;
-		if (row.card === 'undrafted') return tq.toPrepare;
-		if (row.endsTie) return t.diffCard.endTie;
-		return t.diffCard.kindLabel(row.kind);
-	}
-
 	const FILTER_LABEL = $derived({
 		all: tq.all,
 		edit: tq.edits,
@@ -405,8 +397,8 @@
 		<button
 			type="button"
 			class={[
-				'flex min-h-11 w-full items-center gap-2.5 rounded-md border px-2.5 py-1.5 text-left',
-				selected ? 'border-ink bg-selected' : 'border-transparent hover:bg-panel-2'
+				'flex min-h-11 w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left',
+				selected ? 'bg-selected forced-colors:outline-2' : 'hover:bg-panel-2'
 			]}
 			aria-current={selected ? 'true' : undefined}
 			data-row={row.id}
@@ -423,7 +415,7 @@
 				<span class="block truncate text-body font-semibold text-ink">
 					{row.title ?? t.diffCard.newEntry}
 				</span>
-				<span class="block text-meta text-ink-2">{subtitle(row)}</span>
+				<span class="block text-meta text-ink-2">{itemKind(row, t)}</span>
 			</span>
 			{#if row.outcome === 'accepted'}
 				<CheckIcon aria-hidden="true" class="size-4 shrink-0 text-ok" />

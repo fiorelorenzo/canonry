@@ -36,7 +36,7 @@
 		<h2 class="text-title font-semibold text-ink">{t.players.media.heading}</h2>
 		<div class="mt-2 grid grid-cols-2 gap-2">
 			{#each photos as image (image.id)}
-				<div class="overflow-hidden rounded-md border border-line">
+				<div class="overflow-hidden rounded-lg">
 					<img src={mediaUrl(image.id)} alt={entityName} class="block h-auto w-full" />
 				</div>
 			{/each}

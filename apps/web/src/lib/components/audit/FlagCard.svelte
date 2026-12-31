@@ -48,7 +48,7 @@
 <section
 	tabindex="-1"
 	aria-labelledby={titleId}
-	class="@container scroll-mt-40 rounded-lg border border-line p-4 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+	class="@container scroll-mt-40 rounded-surface bg-panel p-5 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
 	data-flag-id={flag.id}
 	data-flag-source={flag.source}
 >
@@ -66,7 +66,7 @@
 
 	<div class="mt-3 grid grid-cols-1 gap-2 @md:grid-cols-2">
 		{#each flag.sides as side (side.key)}
-			<div class="flex flex-col gap-1.5 rounded-md border border-line bg-panel p-3" data-flag-side>
+			<div class="flex flex-col gap-1.5 rounded-lg bg-panel-2 p-3" data-flag-side>
 				<p class="text-body font-semibold text-ink">{side.entityName}</p>
 				{#if side.line}
 					<p class="text-meta text-ink-2">{side.line}</p>

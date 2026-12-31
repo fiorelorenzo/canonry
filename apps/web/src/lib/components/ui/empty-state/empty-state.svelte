@@ -35,12 +35,9 @@
 {:else}
 	<div
 		data-slot="empty-state"
-		class={[
-			'grid justify-items-start gap-4 rounded-lg border-[1.5px] p-8',
-			kind === 'derived' ? 'border-line bg-panel-2' : 'border-line-2 bg-panel'
-		]}
+		class="grid justify-items-start gap-4 rounded-surface bg-panel p-8 md:p-10"
 	>
-		<p class="max-w-measure text-title text-ink">{message}</p>
+		<p class="max-w-measure font-serif text-head text-ink">{message}</p>
 		{#if kind === 'derived' && explanation}
 			<p class="max-w-measure text-body text-muted">{explanation}</p>
 		{/if}

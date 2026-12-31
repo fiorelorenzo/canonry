@@ -103,7 +103,7 @@
 			<p class="font-semibold">{t.conflict}</p>
 			<details class="mt-2">
 				<summary class="min-h-11 cursor-pointer py-2.5">{t.conflictShow}</summary>
-				<div class="rounded-lg border border-line bg-paper p-3">
+				<div class="rounded-lg bg-panel p-4">
 					<p class="mb-3 font-semibold text-ink">{form.conflict.title}</p>
 					<RulesText body={form.conflict.body} {locale} />
 				</div>

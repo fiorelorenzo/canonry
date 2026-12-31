@@ -17,7 +17,7 @@
 		base: 'gap-1 rounded-full border-[1.5px] border-transparent px-2.5 py-0.5 text-meta font-semibold [&>svg]:size-3.5 inline-flex w-fit shrink-0 items-center justify-center overflow-hidden whitespace-nowrap [&>svg]:pointer-events-none [&>svg]:shrink-0',
 		variants: {
 			variant: {
-				secondary: 'bg-panel-2 text-ink-2',
+				secondary: 'bg-control text-ink-2',
 				ok: 'bg-ok-bg text-ok',
 				warn: 'bg-warn-bg text-warn',
 				danger: 'bg-danger-bg text-danger',

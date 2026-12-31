@@ -77,21 +77,21 @@
 				</p>
 			{:else}
 				<div class="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-					<div class="rounded-lg border border-line bg-panel p-4">
+					<div class="rounded-surface bg-panel p-5">
 						<div class="font-sans text-head {rateColorClass(data.overallAcceptRate.acceptRate)}">
 							{formatPercent(data.overallAcceptRate.acceptRate)}
 						</div>
 						<div class="mt-1 text-meta text-muted">{t.metrics.accept.acceptRateLabel}</div>
 					</div>
-					<div class="rounded-lg border border-line bg-panel p-4">
+					<div class="rounded-surface bg-panel p-5">
 						<div class="font-sans text-head text-ink">{data.overallAcceptRate.produced}</div>
 						<div class="mt-1 text-meta text-muted">{t.metrics.table.produced}</div>
 					</div>
-					<div class="rounded-lg border border-line bg-panel p-4">
+					<div class="rounded-surface bg-panel p-5">
 						<div class="font-sans text-head text-ink">{data.overallAcceptRate.accepted}</div>
 						<div class="mt-1 text-meta text-muted">{t.metrics.table.accepted}</div>
 					</div>
-					<div class="rounded-lg border border-line bg-panel p-4">
+					<div class="rounded-surface bg-panel p-5">
 						<div class="font-sans text-head text-ink">{data.overallAcceptRate.rejected}</div>
 						<div class="mt-1 text-meta text-muted">{t.metrics.table.rejected}</div>
 					</div>

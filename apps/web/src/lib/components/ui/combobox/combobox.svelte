@@ -100,7 +100,7 @@
 		aria-label={ariaLabel}
 		data-slot="combobox-trigger"
 		class={cn(
-			'flex h-11 w-full items-center justify-between gap-1.5 rounded-md border-[1.5px] border-line-2 bg-panel px-3 py-1 text-left text-body transition-colors hover:border-ink-2 focus-visible:border-focus focus-visible:outline-offset-0 disabled:cursor-not-allowed disabled:opacity-45 aria-invalid:border-danger',
+			'flex h-11 w-full items-center justify-between gap-1.5 rounded-md border-[1.5px] border-edge bg-field px-3.5 py-1 text-left text-body transition-colors hover:border-ink-2 focus-visible:border-focus focus-visible:outline-offset-0 disabled:cursor-not-allowed disabled:opacity-45 aria-invalid:border-danger',
 			className
 		)}
 	>
