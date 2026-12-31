@@ -183,6 +183,11 @@ describe('the map of links (LOR-1273)', () => {
 			'written Inn part_of Harbour'
 		]);
 		expect(map.links.find((l) => l.style === 'proposed')!.byModel).toBe(true);
+		// Only a shipped predicate says where something is (LOR-2235).
+		expect(Object.fromEntries(map.predicates.map((p) => [p.key, p.where]))).toEqual({
+			part_of: 'within',
+			protects: undefined
+		});
 		expect(map.dated.every((d) => d.byModel === false)).toBe(true);
 		expect(map.dated.map((d) => [d.a.name, d.b.name, d.style, d.to]).sort()).toEqual([
 			['Cellar', 'Harbour', 'derived', 1],

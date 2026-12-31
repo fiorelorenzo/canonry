@@ -32,6 +32,7 @@
 			universeSlug={data.current.slug}
 			locale={data.locale}
 			asked={data.map.center !== null && data.map.nodes[data.map.center]!.slug === data.asked}
+			view={data.view}
 			enter={arrive()}
 			at={moved?.universe === data.current.slug ? moved : null}
 			onmove={(now, was) => (moved = { universe: data.current.slug, now, was })}

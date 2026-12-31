@@ -2,6 +2,7 @@
 import type { DerivationChain, ReadSentence } from '@canonry/db';
 import type { ClaimSourceKind, ShippedEntityKind } from '@canonry/db/schema';
 import type { NormalizedEvidence } from '#lib/components/proposals/evidence.ts';
+import type { Where } from './where.ts';
 
 /** RD3's legend: solid is written, dashed is proposed, dotted is worked out by a rule. */
 export type LineStyle = 'written' | 'proposed' | 'derived';
@@ -51,7 +52,8 @@ export interface MapData {
 	/** Index of the entry the map is centred on; null in a world with no entries. */
 	center: number | null;
 	nodes: MapNode[];
-	predicates: Array<{ key: string; label: string }>;
+	/** `where` is set on the predicates that say where something is (`places.ts`). */
+	predicates: Array<{ key: string; label: string; where?: Where }>;
 	links: MapLink[];
 	/** False while only the centre's neighbourhood has been sent. */
 	whole: boolean;

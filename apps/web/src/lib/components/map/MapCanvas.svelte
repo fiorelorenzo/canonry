@@ -1,18 +1,22 @@
 <script lang="ts">
 	/**
-	 * LOR-1273, LOR-2234: the living map (`lib/map`) in the page. It draws what it is given and
+	 * LOR-1273, LOR-2234, LOR-2235: the living map (`lib/map`) in the page, in either view. It draws what it is given and
 	 * says what was pressed; everything it shows is also in the list beside it, which is the way
 	 * in for a keyboard or a screen reader. Arrows move it, plus and minus zoom, 0 returns to
 	 * where it opened and Escape lets go of the entry in hand.
 	 */
 	import { onMount, tick, untrack } from 'svelte';
 	import type { Box } from '#lib/map/labels.ts';
-	import { createLiveMap, type Insets, type LiveMap } from '#lib/map/live-map.ts';
+	import { createLiveMap, type Insets, type LiveMap, type MapViewName } from '#lib/map/live-map.ts';
+	import type { Places } from '#lib/map/places.ts';
 	import { atSession } from '#lib/map/session.ts';
 	import type { MapData, MapLink } from '#lib/map/types.ts';
 
 	let {
 		map,
+		view,
+		places,
+		nowhere,
 		session,
 		selected,
 		gathered,
@@ -30,6 +34,11 @@
 		class: className = ''
 	}: {
 		map: MapData;
+		view: MapViewName;
+		/** Where everything is at the session shown; null while the links are on screen. */
+		places: Places | null;
+		/** The word for the island of those placed nowhere. */
+		nowhere: string;
 		/** The session shown; null in a world with none. */
 		session: number | null;
 		selected: number | null;
@@ -56,6 +65,8 @@
 	} = $props();
 
 	let canvas: HTMLCanvasElement | undefined = $state();
+	/** The view the map opens in is not flown to. */
+	let opened = false;
 	let live: LiveMap | undefined = $state.raw();
 
 	export const zoomIn = () => live?.zoomIn();
@@ -112,6 +123,17 @@
 			total: map.total
 		};
 		untrack(() => live!.setData(data, { enter }));
+	});
+	$effect(() => {
+		const next = places;
+		const word = nowhere;
+		if (live && next) untrack(() => live!.setPlaces({ places: next, nowhere: word }));
+	});
+	$effect(() => {
+		const next = view;
+		if (!live) return;
+		untrack(() => live!.setView(next, { cut: !opened }));
+		opened = true;
 	});
 	$effect(() => {
 		if (!live) return;

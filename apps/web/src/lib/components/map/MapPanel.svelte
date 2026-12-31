@@ -28,6 +28,7 @@
 		session,
 		universeSlug,
 		locale,
+		centrable,
 		onnode,
 		onpair
 	}: {
@@ -39,6 +40,8 @@
 		session: number | null;
 		universeSlug: string;
 		locale: Locale;
+		/** Whether the map can be drawn round this entry: among the places nothing is centred. */
+		centrable: boolean;
 		onnode: (index: number) => void;
 		onpair: (pair: [number, number] | null) => void;
 	} = $props();
@@ -220,7 +223,7 @@
 				>
 					{t.openEntry}
 				</Button>
-				{#if selected !== map.center}
+				{#if centrable && selected !== map.center}
 					<Button variant="ghost" class="h-11" href="?entry={encodeURIComponent(node.slug)}">
 						{t.centreHere}
 					</Button>
