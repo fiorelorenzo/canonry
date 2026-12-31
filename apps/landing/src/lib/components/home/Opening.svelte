@@ -244,7 +244,7 @@
 	<div class="try compose needs-script relative" style:--step="3">
 		<Sage
 			state={face}
-			class="absolute right-3 bottom-[calc(100%-0.5rem)] w-20 sm:w-28 lg:w-[clamp(8rem,22vh,12.5rem)]"
+			class="absolute right-(--radius-surface) bottom-[calc(100%-0.5rem)] w-20 sm:w-28 lg:w-[clamp(8rem,22vh,12.5rem)]"
 		/>
 		<div
 			bind:this={box}
