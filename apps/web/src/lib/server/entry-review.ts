@@ -66,6 +66,14 @@ export interface UndraftedCandidate {
 	sentence: ReviewSentence | null;
 }
 
+/** An entry a save's plan names (LOR-2237: the map's wave goes to these). */
+export interface TouchedEntry {
+	id: string;
+	slug: string;
+	name: string;
+	type: string;
+}
+
 /** A name a reading found in this entry that no entry goes by, waiting for the GM's click. */
 export interface NewName {
 	id: string;
@@ -84,6 +92,8 @@ export interface EntryReview {
 	sentences: Record<string, ReviewSentence>;
 	/** Proposals for this entry that another entry's plan has not drafted yet. */
 	awaitingElsewhere: { count: number; planId: string | null };
+	/** The other entries the plan of the latest save names and nobody has decided yet. */
+	touched: TouchedEntry[];
 	newNames: NewName[];
 	job: SaveJob | null;
 }
@@ -289,12 +299,23 @@ export async function entryReview(
 		};
 	});
 
+	const touched = new Map(
+		candidates.flatMap((candidate, index) => {
+			const target = candidate.targetEntity;
+			if (!target || target.id === entry.id || rows[index]!.triggerRevisionId !== job?.revisionId)
+				return [];
+			const { id, slug, name, type } = target;
+			return [[id, { id, slug, name, type }] as const];
+		})
+	);
+
 	return {
 		price,
 		undrafted,
 		drafted: [...enrichCandidates(drafted), ...incoming.reviewable],
 		sentences,
 		awaitingElsewhere: incoming.awaitingDiff,
+		touched: job?.revisionId ? [...touched.values()] : [],
 		newNames,
 		job
 	};

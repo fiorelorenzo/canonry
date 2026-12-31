@@ -354,6 +354,8 @@ describe('the pane about change beside an entry (LOR-1594)', () => {
 			state: 'done'
 		});
 		expect(review!.undrafted.map((c) => c.rationale)).toContain('because salt');
+		// The wave goes to what this save's plan names, not to what older saves left waiting.
+		expect(review!.touched.map((each) => each.name)).toEqual(['Salt']);
 	});
 
 	/** Undrafted candidates of this entry's saves, one per named entry, as a new save lists them. */

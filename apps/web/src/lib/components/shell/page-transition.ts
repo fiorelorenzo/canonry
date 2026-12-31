@@ -34,6 +34,9 @@ function position(path: string): number {
 
 export function navDirection(from: string, to: string, delta = 0): NavDirection {
 	if (delta < 0) return 'back';
+	// Following a name from one entry to another goes further in (LOR-2237).
+	const entry = /^\/w\/[^/]+\/e\/[^/]+$/;
+	if (entry.test(from) && entry.test(to)) return 'deeper';
 	const [a, b] = [position(from), position(to)];
 	// The overview holds every page of its world, so going to it or from it reads by the
 	// rail's order rather than by nesting.

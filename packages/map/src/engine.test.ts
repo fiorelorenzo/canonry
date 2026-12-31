@@ -232,12 +232,133 @@ describe('a wave', () => {
 		expect(engine.tokens.flatMap((t, i) => (t.marked ? [i] : []))).toEqual([4]);
 	});
 
+	it('runs to each entry of a set, and lights without travel the one no link leads to', () => {
+		const engine = world(8, edges);
+		const reached: number[] = [];
+		let ended: number[] | null = null;
+		const told = engine.wave(0, {
+			to: new Set([1, 6]),
+			onReach: (i) => reached.push(i),
+			onEnd: (marked) => (ended = marked)
+		});
+		expect(told.map(({ index }) => index)).toEqual([1, 6]);
+		expect(engine.particles).toHaveLength(1);
+		expect(reached).toEqual([]);
+		run(engine);
+		expect(engine.tokens.flatMap((t, i) => (t.marked ? [i] : []))).toEqual([1, 6]);
+		expect(ended).toEqual(reached);
+		expect(new Set(reached)).toEqual(new Set([1, 6]));
+	});
+
+	it('lights an unlinked entry of a set at once when no other is linked, or nothing may move', () => {
+		for (const still of [false, true]) {
+			const engine = world(8, edges, { still });
+			engine.wave(0, { to: new Set([6]) });
+			expect(engine.tokens.flatMap((t, i) => (t.marked ? [i] : []))).toEqual([6]);
+			expect(engine.particles).toHaveLength(0);
+		}
+	});
+
 	it('says the same at once when nothing may move', () => {
 		const engine = world(8, edges, { still: true });
 		const reached: number[] = [];
 		engine.wave(0, { hops: 2, onReach: (i) => reached.push(i) });
 		expect(reached).toEqual([1, 4, 2, 5]);
 		expect(engine.busy).toBe(false);
+	});
+});
+
+describe('a map about one entry', () => {
+	const star = (count: number, extra = 0, area = { width: 420, height: 700 }) => {
+		const engine = new MapEngine();
+		engine.setData(
+			Array.from({ length: count + 1 + extra }, (_, i) => node(i)),
+			Array.from({ length: count }, (_, i) => link(0, i + 1)),
+			{ hub: 0, area }
+		);
+		return engine;
+	};
+	const closest = (engine: MapEngine) => {
+		let least = Infinity;
+		for (const [i, a] of engine.tokens.entries()) {
+			for (const b of engine.tokens.slice(i + 1)) {
+				least = Math.min(least, Math.hypot(a.hx - b.hx, a.hy - b.hy) - a.r - b.r);
+			}
+		}
+		return least;
+	};
+	const away = (engine: MapEngine, i: number) => {
+		const [hub, token] = [engine.tokens[0]!, engine.tokens[i]!];
+		return Math.hypot(token.hx - hub.hx, token.hy - hub.hy);
+	};
+
+	it('puts the entry in the middle and nothing on top of anything, with few links or many', () => {
+		for (const count of [1, 2, 7, 24, 60]) {
+			const engine = star(count, 2);
+			expect([engine.tokens[0]!.hx, engine.tokens[0]!.hy]).toEqual([0, 0]);
+			expect(closest(engine)).toBeGreaterThan(10);
+		}
+	});
+
+	it('keeps what nothing links outside many that are linked', () => {
+		const engine = star(14, 2, { width: 700, height: 700 });
+		const linked = Math.max(...Array.from({ length: 14 }, (_, i) => away(engine, i + 1)));
+		for (const i of [15, 16]) expect(away(engine, i)).toBeGreaterThan(linked);
+	});
+
+	it('keeps a few apart in a low strip', () => {
+		for (const count of [2, 3, 4]) {
+			const engine = new MapEngine();
+			engine.setData(
+				Array.from({ length: count + 1 }, (_, i) => node(i)),
+				Array.from({ length: count }, (_, i) => link(0, i + 1)),
+				{ hub: 0, area: { width: 340, height: 120 }, size: 0.8 }
+			);
+			expect(closest(engine)).toBeGreaterThan(0);
+		}
+	});
+
+	it('spreads a few links over a tall panel', () => {
+		const engine = star(3, 0, { width: 440, height: 720 });
+		const rows = engine.tokens.map((t) => t.hy);
+		expect(Math.max(...rows) - Math.min(...rows)).toBeGreaterThan(360);
+		for (const t of engine.tokens) expect(Math.abs(t.hx)).toBeLessThan(440 / 2 - 60);
+	});
+
+	it('keeps the neighbours in their turn round the entry when more arrive', () => {
+		const engine = star(4);
+		const turn = () =>
+			[1, 2, 3, 4].sort(
+				(a, b) =>
+					Math.atan2(engine.tokens[a]!.hy, engine.tokens[a]!.hx) -
+					Math.atan2(engine.tokens[b]!.hy, engine.tokens[b]!.hx)
+			);
+		const before = turn().join();
+		engine.setData(
+			Array.from({ length: 8 }, (_, i) => node(i)),
+			Array.from({ length: 4 }, (_, i) => link(0, i + 1)),
+			{ hub: 0, area: { width: 420, height: 700 } }
+		);
+		expect([...before.split(','), ...before.split(',')].join()).toContain(turn().join());
+		expect(closest(engine)).toBeGreaterThan(10);
+	});
+
+	it('places everything anew when more arrive than one ring holds', () => {
+		const engine = star(4, 0, { width: 340, height: 120 });
+		engine.setData(
+			Array.from({ length: 11 }, (_, i) => node(i)),
+			Array.from({ length: 4 }, (_, i) => link(0, i + 1)),
+			{ hub: 0, area: { width: 340, height: 120 } }
+		);
+		expect(closest(engine)).toBeGreaterThan(10);
+	});
+
+	it('spreads them again when the panel changes shape', () => {
+		const engine = star(5, 0, { width: 440, height: 720 });
+		engine.still = true;
+		engine.reshape({ width: 440, height: 320 });
+		for (const t of engine.tokens) expect(Math.abs(t.y)).toBeLessThan(160);
+		expect(closest(engine)).toBeGreaterThan(10);
 	});
 });
 

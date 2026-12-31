@@ -4,8 +4,17 @@
  * it render as" of. One read per call, which a loader that needs both an answer and the
  * layout's own copy (`parent()`) can skip by rebuilding from `data.kinds` instead.
  */
-import { entityKindIndexForUniverse, listEntityKindsForUniverse, type Db } from '@canonry/db';
 import {
+	and,
+	entityKindIndexForUniverse,
+	eq,
+	inArray,
+	listEntityKindsForUniverse,
+	type Db
+} from '@canonry/db';
+import {
+	entity,
+	entityKind,
 	isShippedEntityKind,
 	type EntityKindKey,
 	type ShippedEntityKind
@@ -31,6 +40,25 @@ export async function rootKindOf(
 ): Promise<ShippedEntityKind> {
 	if (isShippedEntityKind(key)) return key;
 	return (await entityKindIndexForUniverse(db, universeId)).rootKey(key) ?? 'item';
+}
+
+/** The shipped kind each of these entries renders as, by slug: what the token beside a name in
+ * a text draws. */
+export async function rootKindsBySlug(
+	db: Db,
+	universeId: string,
+	slugs: readonly string[]
+): Promise<Map<string, ShippedEntityKind>> {
+	if (slugs.length === 0) return new Map();
+	const [rows, index] = await Promise.all([
+		db
+			.select({ slug: entity.slug, kind: entityKind.key })
+			.from(entity)
+			.innerJoin(entityKind, eq(entityKind.id, entity.kindId))
+			.where(and(eq(entity.universeId, universeId), inArray(entity.slug, [...slugs]))),
+		entityKindIndexForUniverse(db, universeId)
+	]);
+	return new Map(rows.map((row) => [row.slug, index.rootKey(row.kind) ?? 'item']));
 }
 
 /** What a surface with no catalogue in its page (the mention card, the players' wiki) needs

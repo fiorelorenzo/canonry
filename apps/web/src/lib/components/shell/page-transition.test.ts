@@ -16,6 +16,8 @@ describe('navDirection', () => {
 		expect(navDirection('/w/a/e/aldric', '/w/a/entries')).toBe('back');
 		expect(navDirection('/w/a/rules', '/w/a/rules/12')).toBe('deeper');
 		expect(navDirection('/w/a/rules/12', '/w/a/rules')).toBe('back');
+		// A name pressed in an entry, whichever of the two has the longer address.
+		expect(navDirection('/w/a/e/aldric-vane', '/w/a/e/rat')).toBe('deeper');
 	});
 
 	it('reads the browser going back as back, whatever the pages', () => {

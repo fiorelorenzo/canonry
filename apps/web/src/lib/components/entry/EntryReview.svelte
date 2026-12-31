@@ -35,7 +35,8 @@
 		aiEnabled,
 		saved,
 		locale,
-		onThisEntryChanged
+		onThisEntryChanged,
+		phase = $bindable('idle')
 	}: {
 		review: EntryReview;
 		universeSlug: string;
@@ -46,6 +47,9 @@
 		locale: Locale;
 		/** A decision changed this entry's own text. */
 		onThisEntryChanged: () => void;
+		/** What is really happening to the last save (LOR-2237: what the map's wave says):
+		 * being read, answered by a plan the page now holds, or neither. */
+		phase?: 'idle' | 'reading' | 'answered';
 	} = $props();
 
 	let t = $derived(messages(locale));
@@ -82,6 +86,14 @@
 			},
 			gaveUp: () => (gaveUp = true)
 		});
+	});
+
+	$effect(() => {
+		phase = waiting
+			? 'reading'
+			: aiEnabled && saved && !saved.nothingToRead && job?.state === 'done'
+				? 'answered'
+				: 'idle';
 	});
 
 	// Once there was something to decide, the view stays, so the settled cards and their undo

@@ -70,9 +70,7 @@ const SPANNED_BY_FOCUSABLE_CHILDREN: ReadonlyArray<{ file: string; tag: string }
 	// Below 1024px the settings sections are a row of links, one per section, all the way along.
 	{ file: 'lib/components/settings/SettingsRail.svelte', tag: 'nav' },
 	// A button per format, all the way along.
-	{ file: 'lib/components/entry/MarkdownEditor.svelte', tag: 'div' },
-	// An `<a>` per link of the entry, or a sentence with its buttons after it.
-	{ file: 'routes/w/[universe]/e/[slug]/EntryPage.svelte', tag: 'div' }
+	{ file: 'lib/components/entry/MarkdownEditor.svelte', tag: 'div' }
 ];
 
 /** Every `.svelte`/`.ts` file under `apps/web/src`, relative to it. */

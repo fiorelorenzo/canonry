@@ -73,6 +73,7 @@
 				{t.notSecret}
 			</Button>
 		{/if}
+		<!-- Words and no lock: a closed lock is what is already kept, never what can be. -->
 		<Button
 			type="submit"
 			name="onlyYou"
@@ -82,7 +83,6 @@
 			class="min-h-11 text-meta text-muted"
 			aria-label={t.keepFor(line)}
 		>
-			<LockIcon aria-hidden="true" />
 			{t.keep}
 		</Button>
 	{/if}

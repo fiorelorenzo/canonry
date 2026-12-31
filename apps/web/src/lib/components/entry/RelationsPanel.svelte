@@ -22,6 +22,8 @@
 	import LockIcon from '@lucide/svelte/icons/lock';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import LinkMark from './LinkMark.svelte';
+	import { KindSymbol } from '#lib/components/ui/kind-symbol/index.ts';
+	import { getKindCatalogue } from '#lib/kinds-context.ts';
 	import { relationWord } from '#lib/components/relations/types.ts';
 	import RelationChain from './RelationChain.svelte';
 	import RelationIntervalForm from './RelationIntervalForm.svelte';
@@ -52,6 +54,7 @@
 		sessions?: { ordinal: number; name: string }[];
 	} = $props();
 	let t = $derived(messages(locale));
+	const kinds = getKindCatalogue();
 	let editing = $state<string | null>(null);
 </script>
 
@@ -62,7 +65,7 @@
 		explanation={t.entry.relations.explanation}
 	/>
 {:else}
-	<ul class="space-y-2.5">
+	<ul class="divide-y divide-line">
 		{#each relations as relation (relation.claimIds.join('|'))}
 			{@const rowId = relation.claimIds.join('|')}
 			{@const when = intervalSummary(t.entry.relations, relation)}
@@ -72,19 +75,26 @@
 				data-relation-interval={when ? 'set' : 'open'}
 				data-relation-derived={relation.derived ? 'true' : 'false'}
 			>
-				<div class="flex items-start justify-between gap-2">
-					<div class="min-w-0">
+				<!-- One line a link: its kind's token, what it says, and the two things to do with it. -->
+				<div class="flex flex-wrap items-center gap-x-2">
+					<KindSymbol
+						kind={kinds().root(relation.other.type)}
+						label={kinds().label(relation.other.type, t.proposals.diffCard.entityTypeLabel)}
+						size="sm"
+						class="size-5"
+					/>
+					<div class="flex min-h-11 min-w-32 flex-1 flex-wrap items-center gap-x-1.5">
 						<span class="text-muted">{word}</span>
 						<InlineLink
 							href={resolve(`w/${universeSlug}/e/${relation.other.slug}`)}
 							data-entry-slug={relation.other.slug}
-							class="ml-1"
+							class="min-w-0 font-semibold break-words"
 						>
 							{relation.other.name}
 						</InlineLink>
 						{#if relation.derived}
 							<span
-								class="ml-1.5 inline-flex h-5 items-center rounded-full border border-dotted border-ink-2 px-2 text-meta text-ink-2"
+								class="inline-flex h-5 items-center rounded-full border border-dotted border-ink-2 px-2 text-meta text-ink-2"
 								data-derived-marker
 								title={t.entry.relations.derivedNote}
 							>
@@ -93,7 +103,7 @@
 						{/if}
 						{#if relation.read}
 							<span
-								class="ml-1.5 inline-flex h-5 items-center rounded-full border border-line-2 px-2 text-meta text-ink-2"
+								class="inline-flex h-5 items-center rounded-full border border-line-2 px-2 text-meta text-ink-2"
 								data-read-marker
 								title={t.entry.relations.readNote}
 							>
@@ -101,22 +111,35 @@
 							</span>
 						{/if}
 						{#if when}
-							<p class="mt-0.5 text-meta text-muted">{when}</p>
+							<p class="w-full text-meta text-muted">{when}</p>
 						{/if}
 					</div>
-					{#if !relation.derived}
-						<Button
-							type="button"
-							variant="ghost"
-							size="sm"
-							class="h-6 shrink-0 px-1.5 text-meta text-muted"
-							aria-label={t.entry.relations.intervalEditFor(`${word} ${relation.other.name}`)}
-							aria-expanded={editing === rowId}
-							onclick={() => (editing = editing === rowId ? null : rowId)}
-						>
-							{t.entry.relations.intervalEdit}
-						</Button>
-					{/if}
+					<div class="ml-auto flex flex-wrap items-center">
+						{#if relation.derived}
+							{#if relation.onlyYou}
+								<Badge icon={LockIcon}>{t.entry.mark.keep}</Badge>
+							{/if}
+						{:else}
+							<Button
+								type="button"
+								variant="ghost"
+								size="sm"
+								class="min-h-11 px-2 text-meta text-muted"
+								aria-label={t.entry.relations.intervalEditFor(`${word} ${relation.other.name}`)}
+								aria-expanded={editing === rowId}
+								onclick={() => (editing = editing === rowId ? null : rowId)}
+							>
+								{t.entry.relations.intervalEdit}
+							</Button>
+							<LinkMark
+								claimIds={relation.claimIds}
+								onlyYou={relation.onlyYou}
+								unanswered={relation.unanswered}
+								line={`${word} ${relation.other.name}`}
+								{locale}
+							/>
+						{/if}
+					</div>
 				</div>
 				{#if relation.derived && relation.chain}
 					<RelationChain
@@ -130,7 +153,7 @@
 					<details class="mt-1" data-read-sources>
 						<summary
 							class="w-fit cursor-pointer text-meta text-muted hover:text-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-							aria-label={t.entry.relations.readToggleFor(`${relationWord} ${relation.other.name}`)}
+							aria-label={t.entry.relations.readToggleFor(`${word} ${relation.other.name}`)}
 						>
 							{t.entry.relations.readToggle}
 						</summary>
@@ -145,19 +168,6 @@
 							{/each}
 						</ul>
 					</details>
-				{/if}
-				{#if relation.derived}
-					{#if relation.onlyYou}
-						<Badge icon={LockIcon}>{t.entry.mark.keep}</Badge>
-					{/if}
-				{:else}
-					<LinkMark
-						claimIds={relation.claimIds}
-						onlyYou={relation.onlyYou}
-						unanswered={relation.unanswered}
-						line={`${word} ${relation.other.name}`}
-						{locale}
-					/>
 				{/if}
 				{#if !relation.derived && editing === rowId}
 					<RelationIntervalForm

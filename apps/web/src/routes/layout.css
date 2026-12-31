@@ -39,6 +39,34 @@
 	text-underline-offset: 4px;
 }
 
+/* LOR-2237: a name in a text with the token of its kind (LV2). At rest it is the token and the
+ * name on the page's own fill, so a sentence full of names still reads as a sentence; the token
+ * says it is a link, so it carries no underline, and it takes no room of its own. The fill comes
+ * under the pointer and the keyboard, past the letters by a padding its margin gives back. */
+.mention[data-kind] {
+	border-radius: var(--radius-xs);
+	padding: 0.1em 0.15em;
+	margin-inline: -0.15em;
+	font-weight: 500;
+	text-decoration: none;
+	box-decoration-break: clone;
+	-webkit-box-decoration-break: clone;
+}
+
+.mention[data-kind]:hover,
+.mention[data-kind]:focus-visible {
+	background: var(--color-panel-2);
+}
+
+.mention-token {
+	display: inline-block;
+	width: 0.85em;
+	height: 0.85em;
+	margin-right: 0.25em;
+	vertical-align: -0.06em;
+	overflow: visible;
+}
+
 /* LOR-1254: names drawn under the editor's text. Underlines alone, so the glyphs stay where the
    textarea over them has its own, and none of them one of RD3's three lines: wavy as for a name
    no entry goes by, but in ink since this one is a guess, and double where two entries do. */

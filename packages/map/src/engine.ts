@@ -121,8 +121,10 @@ export interface WaveOptions {
 	gap?: number;
 	/** Only these entries (by id) are left lit; the wave still passes through the others. */
 	only?: ReadonlySet<string>;
-	/** Run the one link from the start to this entry, and no other. */
-	to?: number;
+	/** Run the one link from the start to this entry, or to each of these, and no other. An
+	 * entry of the set that no link joins to the start is lit all the same, with nothing
+	 * travelling to it. */
+	to?: number | ReadonlySet<number>;
 	onReach?: (index: number, hop: number) => void;
 	/** Once it has reached everything, with what was left lit in the order it was lit. */
 	onEnd?: (marked: number[]) => void;
@@ -156,6 +158,47 @@ const DRIFT = 2.6;
 /** How much of a dragged token's travel its neighbours, and theirs, take. */
 const FOLLOW = [0.55, 0.22];
 const RING_ROOM = 92;
+/** Round the entry a map is about: the arc one neighbour takes, how far the next ring is, and
+ * how short a line to its side may be and still carry its words. */
+const HUB_ROOM = 105;
+const HUB_GAP = 100;
+const HUB_ACROSS = 185;
+/** Up to this many round it share one ring that fills the area; in a strip, lower than `FLAT`,
+ * only up to `HUB_FLAT`, close to the middle so that their names have the sides. */
+export const HUB_FEW = 10;
+const HUB_FLAT = 4;
+const FLAT = 200;
+
+/** The half width and half height of the one ring that fills `area`, or null where there are
+ * too many round the middle for it. */
+function filledRing(count: number, area: Area): [number, number] | null {
+	if (area.height < FLAT) return count > HUB_FLAT ? null : [100, 30];
+	if (count > HUB_FEW) return null;
+	const wide = area.width >= area.height;
+	const a = Math.max(wide ? HUB_ACROSS : 140, area.width / 2 - (wide ? 100 : 80));
+	return [a, Math.min(2.2 * a, Math.max(120, area.height / 2 - 90))];
+}
+
+/** Where the first of a ring of `count` stands. Never straight below, where the name of the one
+ * in the middle goes: an odd ring starts at the top and an even one on the diagonals. One or two
+ * go to the sides of a wide area, above and below in a tall one. */
+const firstTurn = (count: number, wide: boolean) =>
+	count <= 2 && wide ? 0 : -Math.PI / 2 + (count % 2 || count === 2 ? 0 : Math.PI / count);
+
+/** Where in a ring, in order of angle, a new one goes: inside its widest gap. */
+function widestGap(round: ReadonlyArray<{ angle: number | null }>): number {
+	const placed = round.flatMap((each, at) => (each.angle === null ? [] : [[at, each.angle]]));
+	let best = round.length;
+	let widest = 0;
+	for (const [i, [at, angle]] of placed.entries()) {
+		const [beyond, next] = placed[(i + 1) % placed.length]!;
+		// What this gap already holds: the new ones between these two.
+		const between = (beyond! - at! - 1 + round.length) % round.length;
+		const gap = ((next! - angle! + 2 * Math.PI - 1e-9) % (2 * Math.PI)) / (between + 1);
+		if (gap > widest) [best, widest] = [at! + 1, gap];
+	}
+	return best;
+}
 
 /** A small seeded generator: the same seed bends the same lines and runs the same pulses. */
 export function random(seed: number): () => number {
@@ -178,6 +221,13 @@ export class MapEngine {
 	particles: Particle[] = [];
 	rings: Ring[] = [];
 	focused: number | null = null;
+	/** The entry the whole map is about, in the middle with the rest round it; null for a map
+	 * of a world. */
+	hub: number | null = null;
+	/** A map about one entry with few links and room to spare, drawn larger. */
+	roomy = false;
+	/** The one ring that fills the area of such a map, half across and half down. */
+	private ring: [number, number] | null = null;
 	grabbed: number | null = null;
 	hovered: number | null = null;
 	/** The entry the others step back from: the one hovered, or the last one while they return. */
@@ -254,7 +304,8 @@ export class MapEngine {
 			label = (name: string) => ({ w: name.length * 7 + 4, h: 16 }),
 			size = 1,
 			centre = null,
-			enter = false
+			enter = false,
+			hub = null
 		}: {
 			layout?: boolean;
 			area?: Area;
@@ -264,6 +315,8 @@ export class MapEngine {
 			/** The entry the map opens on, which wears a ring and is always named. */
 			centre?: number | null;
 			enter?: boolean;
+			/** Lays the entries out round this one, which gets its words on its lines. */
+			hub?: number | null;
 		} = {}
 	): void {
 		const before = new Map(this.tokens.map((token) => [token.id, token]));
@@ -348,7 +401,12 @@ export class MapEngine {
 			};
 		});
 
-		if (layout && held.size < this.tokens.length) this.lay(area, label, held, centre);
+		this.hub = hub;
+		this.roomy = hub !== null && size > 1;
+		if (layout && held.size < this.tokens.length) {
+			if (hub === null) this.lay(area, label, held, centre);
+			else this.layRound(hub, area, held);
+		}
 
 		this.awake.clear();
 		this.lifting.clear();
@@ -445,6 +503,145 @@ export class MapEngine {
 			token.x = token.rx = token.hx = bodies[at]!.x;
 			token.y = token.ry = token.hy = bodies[at]!.y - up;
 		}
+	}
+
+	/** The hub in the middle and the rest round it. A few share one ring that fills the area,
+	 * what it is linked to first; many go on rings in the order given, with what it is not
+	 * linked to outside. */
+	private layRound(hub: number, area: Area, held: ReadonlySet<number>): void {
+		const centre = this.tokens[hub]!;
+		if (!held.has(hub)) {
+			centre.x = centre.rx = centre.hx = 0;
+			centre.y = centre.ry = centre.hy = 0;
+		}
+		const linked = new Set(this.at[hub]!.map((line) => (line.a === hub ? line.b : line.a)));
+		const others = [...this.tokens.keys()].filter((i) => i !== hub);
+		const fresh = others
+			.filter((i) => !held.has(i))
+			.sort((a, b) => Number(linked.has(b)) - Number(linked.has(a)));
+		const filled = filledRing(others.length, area);
+		if (filled) {
+			// What was on the ring keeps its turn round the middle, and the new go between.
+			const round = this.roundOrder(
+				hub,
+				others.filter((i) => held.has(i))
+			);
+			for (const index of fresh) round.splice(widestGap(round), 0, { index, angle: null });
+			this.spread(
+				hub,
+				round.map((each) => each.index),
+				area,
+				filled,
+				held
+			);
+			return;
+		}
+
+		// Too many for the one ring they were on: everything is placed anew and travels there.
+		const again = this.ring !== null;
+		this.ring = null;
+		const placing = again
+			? others.sort((a, b) => Number(linked.has(b)) - Number(linked.has(a)))
+			: fresh;
+		const wide = Math.min(1.45, Math.max(0.7, Math.sqrt(this.aspect)));
+		let reach = 0;
+		for (const index of again ? [] : held) {
+			const token = this.tokens[index]!;
+			reach = Math.max(
+				reach,
+				Math.hypot((token.hx - centre.hx) / wide, (token.hy - centre.hy) * wide)
+			);
+		}
+		const put = (index: number, x: number, y: number) => {
+			const token = this.tokens[index]!;
+			token.hx = x;
+			token.hy = y;
+			if (held.has(index)) return;
+			token.x = token.rx = x;
+			token.y = token.ry = y;
+		};
+		let radius = reach ? reach + HUB_GAP : 0;
+		for (const group of [
+			placing.filter((i) => linked.has(i)),
+			placing.filter((i) => !linked.has(i))
+		]) {
+			if (group.length === 0) continue;
+			radius ||= Math.min(230, Math.max(150, group.length * 26));
+			for (let placed = 0; placed < group.length; radius += HUB_GAP) {
+				const a = Math.max(radius * wide, HUB_ACROSS);
+				const b = radius / wide;
+				// Ramanujan's perimeter of an ellipse.
+				const round = Math.PI * (3 * (a + b) - Math.sqrt((3 * a + b) * (a + 3 * b)));
+				const count = Math.min(Math.floor(round / HUB_ROOM), group.length - placed);
+				const turn = firstTurn(count, wide >= 1);
+				for (let i = 0; i < count; i++) {
+					const angle = turn + (i / count) * 2 * Math.PI;
+					put(group[placed + i]!, centre.hx + Math.cos(angle) * a, centre.hy + Math.sin(angle) * b);
+				}
+				placed += count;
+			}
+		}
+	}
+
+	/** Those on the one ring, by the angle they stand at. */
+	private roundOrder(hub: number, indices: number[]): { index: number; angle: number | null }[] {
+		const centre = this.tokens[hub]!;
+		const [a, b] = this.ring ?? [1, 1];
+		return indices
+			.map((index) => {
+				const token = this.tokens[index]!;
+				const angle = Math.atan2((token.hy - centre.hy) / b, (token.hx - centre.hx) / a);
+				// Measured from the top, where the first one is put.
+				return { index, angle: (angle + Math.PI / 2 + 2.001 * Math.PI) % (2 * Math.PI) };
+			})
+			.sort((left, right) => left.angle - right.angle);
+	}
+
+	/** Puts these round the hub at even turns on the ring `[a, b]`. A held one is only given
+	 * where to go; a new one starts there. */
+	private spread(
+		hub: number,
+		round: number[],
+		area: Area,
+		[a, b]: [number, number],
+		held: ReadonlySet<number>
+	): void {
+		const centre = this.tokens[hub]!;
+		this.ring = [a, b];
+		// In a strip nothing but the name stands straight over or under the middle.
+		const turn =
+			area.height < FLAT
+				? round.length === 4
+					? Math.PI / 4
+					: 0
+				: firstTurn(round.length, area.width >= area.height);
+		for (const [at, index] of round.entries()) {
+			const token = this.tokens[index]!;
+			const angle = turn + (at / round.length) * 2 * Math.PI;
+			token.hx = centre.hx + Math.cos(angle) * a;
+			token.hy = centre.hy + Math.sin(angle) * b;
+			if (held.has(index)) continue;
+			token.x = token.rx = token.hx;
+			token.y = token.ry = token.hy;
+		}
+	}
+
+	/** The area a map about one entry is in changed shape: a few links are spread to fill it
+	 * again, with tokens `size` as large, and everything travels to its new place. */
+	reshape(area: Area, size = 1): void {
+		const hub = this.hub;
+		if (hub === null) return;
+		const others = [...this.tokens.keys()].filter((i) => i !== hub);
+		const filled = filledRing(others.length, area);
+		if (!filled) return;
+		this.roomy = size > 1;
+		for (const [index, token] of this.tokens.entries()) {
+			token.r = radiusFor(token.kind, this.at[index]!.length) * size;
+		}
+		const round = this.roundOrder(hub, others).map((each) => each.index);
+		this.spread(hub, round, area, filled, new Set(others));
+		for (const index of others) this.awake.add(index);
+		if (this.quiet) this.land();
 	}
 
 	/** Everything sets off from the middle, the nearest first; the lines draw after. */
@@ -1026,13 +1223,14 @@ export class MapEngine {
 		const seen = new Set([from]);
 		const reached: Array<{ index: number; hop: number; from: number; line: Line }> = [];
 		let edge = [from];
-		const far = target === undefined ? hops : 1;
+		const targets = typeof target === 'number' ? new Set([target]) : target;
+		const far = targets ? 1 : hops;
 		for (let hop = 1; hop <= far && edge.length > 0; hop++) {
 			const next: number[] = [];
 			for (const start of edge) {
 				for (const line of this.linesAt(start)) {
 					const to = line.a === start ? line.b : line.a;
-					if (seen.has(to) || (target !== undefined && to !== target)) continue;
+					if (seen.has(to) || (targets && !targets.has(to))) continue;
 					seen.add(to);
 					next.push(to);
 					reached.push({ index: to, hop, from: start, line });
@@ -1041,35 +1239,55 @@ export class MapEngine {
 			edge = next;
 		}
 
+		// Told where to go and no link leads there: lit with the others, nothing travelling.
+		const apart = targets ? [...targets].filter((i) => !seen.has(i) && this.tokens[i]) : [];
 		const marked: number[] = [];
-		let left = reached.length;
-		const arrive = (at: (typeof reached)[number]) => {
-			const token = this.tokens[at.index]!;
+		let left = reached.length + apart.length;
+		const light = (index: number, hop: number) => {
+			const token = this.tokens[index]!;
 			if (!only || only.has(token.id)) {
 				token.marked = true;
-				marked.push(at.index);
+				marked.push(index);
 			}
 			if (!this.quiet) {
-				const source = this.tokens[at.from]!;
-				this.push(at.index, (token.x - source.x) * 0.9, (token.y - source.y) * 0.9);
-				this.swell(at.index, 0.55);
-				this.tremble(at.line, 16);
-				this.rings.push({ node: at.index, t: 0, wave: true });
+				this.swell(index, 0.55);
+				this.rings.push({ node: index, t: 0, wave: true });
 			}
-			onReach?.(at.index, at.hop);
+			onReach?.(index, hop);
 			if (--left === 0) onEnd?.(marked);
 		};
+		const arrive = (at: (typeof reached)[number]) => {
+			if (!this.quiet) {
+				const token = this.tokens[at.index]!;
+				const source = this.tokens[at.from]!;
+				this.push(at.index, (token.x - source.x) * 0.9, (token.y - source.y) * 0.9);
+				this.tremble(at.line, 16);
+			}
+			light(at.index, at.hop);
+		};
+		const lightApart = () => {
+			for (const index of apart) light(index, 1);
+		};
 
-		if (this.quiet) reached.forEach(arrive);
-		else {
+		if (this.quiet) {
+			reached.forEach(arrive);
+			lightApart();
+		} else {
 			this.swell(from, 1);
 			this.rings.push({ node: from, t: 0, wave: true });
-			for (const at of reached) {
-				this.run(at.line, at.from, (at.hop - 1) * gap, gap, true, () => arrive(at));
+			for (const [order, at] of reached.entries()) {
+				this.run(at.line, at.from, (at.hop - 1) * gap, gap, true, () => {
+					arrive(at);
+					if (order === 0) lightApart();
+				});
 			}
+			if (reached.length === 0) lightApart();
 		}
-		if (reached.length === 0) onEnd?.(marked);
-		return reached.map(({ index, hop }) => ({ index, hop }));
+		if (reached.length + apart.length === 0) onEnd?.(marked);
+		return [
+			...reached.map(({ index, hop }) => ({ index, hop })),
+			...apart.map((index) => ({ index, hop: 1 }))
+		];
 	}
 
 	private swell(index: number, amount: number): void {
