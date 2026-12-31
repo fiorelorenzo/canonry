@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { mapChanges } from './changes.ts';
-import type { DatedLink } from './types.ts';
+import type { DatedLink } from '@canonry/map';
 
 const link = (
 	a: string,

@@ -1,0 +1,24 @@
+{
+	"name": "@canonry/map",
+	"private": true,
+	"version": "0.0.0",
+	"license": "MIT",
+	"type": "module",
+	"description": "Canonry's living map: the canvas engine, the layouts of the links and places views, and the shapes of the kinds, shared by apps/web and apps/landing.",
+	"exports": {
+		".": "./src/index.ts"
+	},
+	"sideEffects": false,
+	"scripts": {
+		"check": "tsc -p tsconfig.json --noEmit",
+		"lint": "prettier --check .",
+		"format": "prettier --write .",
+		"test": "vitest run"
+	},
+	"devDependencies": {
+		"@types/node": "^26",
+		"prettier": "^3.10.2",
+		"typescript": "^7.0.2",
+		"vitest": "^5.1.2"
+	}
+}

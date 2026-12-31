@@ -20,17 +20,25 @@
 	import { EmptyState } from '#lib/components/ui/empty-state/index.ts';
 	import { relationWord } from '#lib/components/relations/types.ts';
 	import { shellLayoutState } from '#lib/components/shell/shell-layout-state.svelte.ts';
+	import { Segmented } from '#lib/components/ui/segmented/index.ts';
 	import { claimHoldsAt } from '@canonry/db/schema';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import { mapChanges } from '#lib/map/changes.ts';
-	import type { Box } from '#lib/map/labels.ts';
+	import {
+		type Box,
+		type MapViewName,
+		placesAt,
+		type LineStyle,
+		type MapData,
+		type MapLink
+	} from '@canonry/map';
 	import { WIDE_MAP, panelOpen, type PanelEvent } from '#lib/map/panel.ts';
-	import type { LineStyle, MapData, MapLink } from '#lib/map/types.ts';
 	import MapCanvas from './MapCanvas.svelte';
 	import MapPanel from './MapPanel.svelte';
 	import SessionChanges from './SessionChanges.svelte';
 	import SessionCursor from './SessionCursor.svelte';
 	import LineMark from './LineMark.svelte';
+	import PlacesList from './PlacesList.svelte';
 
 	let {
 		initial,
@@ -39,7 +47,8 @@
 		at,
 		onmove,
 		asked = false,
-		enter = false
+		enter = false,
+		view: named = null
 	}: {
 		initial: MapData;
 		universeSlug: string;
@@ -51,8 +60,24 @@
 		asked?: boolean;
 		/** Whether the entries arrive, which they do once a visit. */
 		enter?: boolean;
+		/** The view the address names; without one, the one this world was last seen in. */
+		view?: MapViewName | null;
 	} = $props();
 	const entrance = untrack(() => enter);
+	let view = $state<MapViewName>(untrack(() => named ?? 'links'));
+	const remembered = () => `canonry:map-view:${universeSlug}`;
+	/** Shows the other view, keeps it in the address and remembers it for this world. */
+	function chooseView(next: MapViewName) {
+		view = next;
+		pair = null;
+		localStorage.setItem(remembered(), next);
+		// Read and thrown away: nothing is drawn from it.
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity
+		const query = new URLSearchParams(location.search);
+		query.set('view', next);
+		// Shallow: the address changes and nothing is loaded again.
+		void goto(resolve(`w/${universeSlug}/map?${query}`), { replace: true, shallow: true });
+	}
 
 	const t = $derived(messages(locale).map);
 	const relationLabels = $derived(messages(locale).relationTypeLabel);
@@ -72,6 +97,7 @@
 	}
 	// Only once the width is known: on a narrow map the list would cover what was asked for.
 	onMount(() => {
+		if (!named && localStorage.getItem(remembered()) === 'places') chooseView('places');
 		if (!root) return;
 		across = root.clientWidth;
 		panelTo({ type: 'arrive', asked });
@@ -88,6 +114,22 @@
 		return place < 0 ? null : place;
 	});
 	const session = $derived(map.sessions[cursor]?.ordinal ?? null);
+	/** The entry in hand is on the map before the first session that says it; only then does
+	 * it change what is where, so a press lays nothing out again. */
+	const beforeSaid = $derived(
+		selected !== null && session !== null && (map.nodes[selected]!.since ?? 0) > session
+			? selected
+			: null
+	);
+	// Who is where needs every claim: from a part of the world people would be nowhere.
+	const places = $derived(
+		view === 'places' && map.whole ? placesAt(map, session, beforeSaid) : null
+	);
+	/** What the canvas draws: the links stay until the places can be said. */
+	const drawn = $derived<MapViewName>(places ? 'places' : 'links');
+	$effect(() => {
+		if (view === 'places' && !map.whole) void loadWhole();
+	});
 	const changes = $derived.by(() => {
 		if (was === null || session === null) return null;
 		const before = map.sessions[was]!.ordinal;
@@ -215,7 +257,7 @@
 	async function centreOn(slug: string) {
 		query = '';
 		hits = null;
-		await goto(resolve(`w/${universeSlug}/map?entry=${encodeURIComponent(slug)}`));
+		await goto(resolve(`w/${universeSlug}/map?entry=${encodeURIComponent(slug)}&view=${view}`));
 	}
 
 	// ---- the room the map has ----
@@ -235,9 +277,10 @@
 	const below = $derived((session === null ? 12 : 80) + (map.whole ? 0 : 52));
 	const insets = $derived(
 		!wide
-			? { top: 84, bottom: dock + below, left: 6, right: 52 }
+			? { top: 140, bottom: dock + below, left: 6, right: 6 }
 			: {
-					top: 76,
+					// With the list open the view switch has a row of its own.
+					top: open ? 132 : 76,
 					// The session, or the legend beside the dock or above it.
 					bottom: crowded
 						? dock + below
@@ -306,6 +349,20 @@
 	const ICON_BUTTON = 'size-11 rounded-xl p-0';
 </script>
 
+{#snippet views()}
+	<Segmented
+		name="map-view"
+		value={view}
+		ariaLabel={t.view}
+		options={[
+			{ value: 'links', label: t.viewLinks },
+			{ value: 'places', label: t.viewPlaces }
+		]}
+		onchange={(next) => chooseView(next as MapViewName)}
+		class="flex-nowrap rounded-xl border-0 bg-frame p-0 [&_label]:min-h-11 [&_label]:rounded-xl"
+	/>
+{/snippet}
+
 {#snippet legend()}
 	{#each STYLES as style (style)}
 		<li class="flex items-center gap-1.5">
@@ -313,14 +370,16 @@
 			{t.legend[style]}
 		</li>
 	{/each}
-	<li class="flex items-center gap-1.5">
-		<span aria-hidden="true" class="inline-flex w-7 items-center">
-			<span class="h-0.5 flex-1 bg-ink"></span>
-			<span class="size-2.5 rounded-full border-[1.5px] border-ink bg-panel"></span>
-			<span class="h-0.5 flex-1 bg-ink"></span>
-		</span>
-		{t.legend.read}
-	</li>
+	{#if view === 'links'}
+		<li class="flex items-center gap-1.5">
+			<span aria-hidden="true" class="inline-flex w-7 items-center">
+				<span class="h-0.5 flex-1 bg-ink"></span>
+				<span class="size-2.5 rounded-full border-[1.5px] border-ink bg-panel"></span>
+				<span class="h-0.5 flex-1 bg-ink"></span>
+			</span>
+			{t.legend.read}
+		</li>
+	{/if}
 {/snippet}
 
 {#if map.center === null || selected === null}
@@ -338,6 +397,9 @@
 			bind:this={canvas}
 			class="absolute inset-0"
 			{map}
+			view={drawn}
+			{places}
+			nowhere={t.notPlaced}
 			{session}
 			{selected}
 			{gathered}
@@ -346,7 +408,7 @@
 			{insets}
 			{obstacles}
 			enter={entrance}
-			label={t.canvasLabel}
+			label={drawn === 'places' ? t.placesLabel : t.canvasLabel}
 			onnode={pressNode}
 			onopen={openEntry}
 			online={(a, b) => selectLine([a, b])}
@@ -389,13 +451,9 @@
 					use:float
 					class={[FLOAT, 'pointer-events-auto flex h-14 w-full items-center gap-1 p-1.5']}
 				>
-					{#if !taken}
-						<span
-							aria-hidden="true"
-							class="hidden px-2 font-serif text-title font-semibold whitespace-nowrap @min-[1040px]:block"
-						>
-							{t.title}
-						</span>
+					<!-- With room to spare the switch is in the bar; otherwise under it. -->
+					{#if !open && wide}
+						{@render views()}
 					{/if}
 					<label class="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-xl bg-frame px-3">
 						<SearchIcon aria-hidden="true" class="size-4 shrink-0 text-ink-2" />
@@ -425,6 +483,28 @@
 						<ListIcon aria-hidden="true" class="size-5" />
 					</button>
 				</div>
+				{#if open || !wide}
+					<div use:float class={[FLOAT, 'pointer-events-auto p-0.5']}>
+						{@render views()}
+					</div>
+				{/if}
+				{#if view === 'places' && !map.whole && !failed}
+					<p use:float class={[FLOAT, 'px-3 py-2 text-body text-ink-2']} role="status">
+						{t.loading}
+					</p>
+				{/if}
+				{#if places && places.places.length === 0}
+					<div use:float class={[FLOAT, 'pointer-events-auto flex items-center gap-3 p-1.5 pl-3']}>
+						<p class="text-body text-ink">{t.noPlaces}</p>
+						<Button
+							variant="ghost"
+							class="h-11 rounded-xl bg-frame"
+							href={resolve(`w/${universeSlug}/entries/new?kind=place`)}
+						>
+							{t.addPlace}
+						</Button>
+					</div>
+				{/if}
 				{#if hits}
 					<ul use:float class={[FLOAT, 'pointer-events-auto w-full p-1']} aria-label={t.find}>
 						{#each hits as hit (hit.slug)}
@@ -432,7 +512,13 @@
 								<button
 									type="button"
 									class="flex min-h-11 w-full cursor-pointer items-center rounded-xl px-3 text-left text-body text-ink hover:bg-frame focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-									onclick={() => void centreOn(hit.slug)}
+									onclick={() => {
+										// Among the places nothing is centred: the one found is shown where it is.
+										if (view === 'links') return void centreOn(hit.slug);
+										query = '';
+										hits = null;
+										showEntry(hit.slug);
+									}}
 								>
 									{hit.name}
 								</button>
@@ -443,13 +529,16 @@
 					</ul>
 				{/if}
 				{#if failed}
-					<p
-						use:float
-						class={[FLOAT, 'pointer-events-auto px-3 py-2 text-body text-danger']}
-						role="alert"
-					>
-						{t.failed}
-					</p>
+					<div use:float class={[FLOAT, 'pointer-events-auto flex items-center gap-3 p-1.5 pl-3']}>
+						<p class="text-body text-danger" role="alert">{t.failed}</p>
+						<Button
+							variant="ghost"
+							class="h-11 rounded-xl bg-frame"
+							onclick={() => void loadWhole()}
+						>
+							{t.retry}
+						</Button>
+					</div>
 				{/if}
 				{#if gathered}
 					<div use:float class={[FLOAT, 'pointer-events-auto p-0.5']}>
@@ -466,7 +555,7 @@
 					class={[
 						'pointer-events-none mx-auto w-full max-w-xl',
 						!crowded &&
-							'@min-[900px]:mr-14 @min-[900px]:ml-0 @min-[900px]:flex @min-[900px]:w-auto @min-[900px]:max-w-none @min-[900px]:min-w-0 @min-[900px]:flex-1 @min-[900px]:justify-center'
+							'@min-[900px]:mr-14 @min-[900px]:ml-0 @min-[900px]:flex @min-[900px]:w-auto @min-[900px]:max-w-none @min-[900px]:min-w-0 @min-[900px]:flex-1 @min-[900px]:items-start @min-[900px]:justify-center'
 					]}
 				>
 					<div use:float class="pointer-events-auto w-full max-w-xl">
@@ -485,9 +574,10 @@
 			{/if}
 		</div>
 
+		<!-- A narrow map keeps its sides: the buttons lie in the row of the view switch. -->
 		<div
 			use:float
-			class={[FLOAT, 'absolute top-[4.75rem] flex flex-col p-0.5']}
+			class={[FLOAT, 'absolute top-[4.75rem] flex p-0.5', wide && 'flex-col']}
 			style:right="{taken + 12}px"
 		>
 			<Button
@@ -528,7 +618,7 @@
 			{@render legend()}
 		</ul>
 
-		{#if !map.whole && (wide || !gathered)}
+		{#if view === 'links' && !map.whole && (wide || !gathered)}
 			<div
 				use:float
 				class={[
@@ -630,17 +720,23 @@
 				{#if session !== null && was !== null}
 					<SessionChanges {map} index={cursor} {was} {locale} onentry={showEntry} />
 				{/if}
-				<MapPanel
-					{map}
-					{links}
-					{selected}
-					{pair}
-					{session}
-					{universeSlug}
-					{locale}
-					onnode={selectNode}
-					onpair={selectLine}
-				/>
+				{#if !places || gathered || pair}
+					<MapPanel
+						{map}
+						{links}
+						{selected}
+						{pair}
+						{session}
+						{universeSlug}
+						{locale}
+						centrable={view === 'links'}
+						onnode={selectNode}
+						onpair={selectLine}
+					/>
+				{/if}
+				{#if places && !pair}
+					<PlacesList {map} {places} {links} {words} {locale} onnode={selectNode} />
+				{/if}
 			</div>
 		</div>
 	</div>

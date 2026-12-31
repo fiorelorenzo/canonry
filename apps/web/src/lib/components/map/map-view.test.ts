@@ -1,6 +1,6 @@
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
-import type { MapData } from '#lib/map/types.ts';
+import type { MapData } from '@canonry/map';
 import MapView from './MapView.svelte';
 
 const map: MapData = {
@@ -79,5 +79,22 @@ describe('the list says what the canvas shows (LV5)', () => {
 
 	it('says in words that a change is only proposed', () => {
 		expect(body).toMatch(/class="sr-only">\(Proposed\)<\/span>/);
+	});
+});
+
+describe('the places of a world sent in part (LOR-2235)', () => {
+	it('are not said until the rest arrives: nobody is called unplaced meanwhile', () => {
+		const body = render(MapView, {
+			props: {
+				initial: { ...linked, whole: false, total: 400 },
+				universeSlug: 'w',
+				locale: 'en',
+				at: null,
+				view: 'places',
+				onmove: () => {}
+			}
+		}).body;
+		expect(body).toContain('Loading');
+		expect(body).not.toContain('Not placed');
 	});
 });

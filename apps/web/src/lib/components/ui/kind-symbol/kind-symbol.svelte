@@ -23,7 +23,7 @@
 		KIND_SHAPE,
 		glyphDrop,
 		type MapKind
-	} from '#lib/map/shapes.ts';
+	} from '@canonry/map';
 	import { cn } from '#lib/utils/cn.js';
 
 	let {

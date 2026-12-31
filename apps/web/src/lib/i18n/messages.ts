@@ -2689,6 +2689,17 @@ export interface Messages {
 		viewList: string;
 		find: string;
 		findPlaceholder: string;
+		view: string;
+		viewLinks: string;
+		viewPlaces: string;
+		placesLabel: string;
+		notPlaced: string;
+		/** Under the entries no claim puts anywhere; `predicate` is what places one. */
+		onlyPlaces: (predicate: string) => string;
+		alsoIn: (places: string) => string;
+		morePlaces: (count: number) => string;
+		noPlaces: string;
+		addPlace: string;
 		noResults: string;
 		openEntry: string;
 		centreHere: string;

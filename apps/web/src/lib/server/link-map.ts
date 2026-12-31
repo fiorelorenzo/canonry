@@ -12,8 +12,14 @@ import {
 } from '@canonry/db';
 import { entity, entityKind } from '@canonry/db/schema';
 import { kindCatalogueFor } from '#lib/server/kinds.ts';
-import { layoutMap } from '#lib/map/layout.ts';
-import type { DatedLink, LineStyle, MapData, MapLink } from '#lib/map/types.ts';
+import {
+	layoutMap,
+	type DatedLink,
+	type LineStyle,
+	type MapData,
+	type MapLink
+} from '@canonry/map';
+import { whereOf } from '#lib/map/where.ts';
 
 /** What is sent at first: this many links out from the centre, and no more than this many
  * entries. */
@@ -177,7 +183,11 @@ export async function linkMap(
 			since: rows[i]!.session ?? (starts.get(i) || null),
 			...placed[i]!
 		})),
-		predicates: [...words.values()].map(({ key, label }) => ({ key, label })),
+		predicates: [...words.values()].map(({ key, label, shipped }) => ({
+			key,
+			label,
+			where: whereOf(key, shipped)
+		})),
 		links,
 		whole: shown.length === rows.length,
 		total: rows.length,
