@@ -41,6 +41,8 @@ import {
 	proposal as proposalTable,
 	proposalPlan,
 	claim,
+	entity,
+	SHIPPED_ENTITY_KIND_ID,
 	relationType,
 	universe,
 	user
@@ -55,7 +57,7 @@ import {
 import { loadBuiltinPlaybook } from './playbook.js';
 import { InMemorySourceReader } from './sources.js';
 import { InMemoryImageStore } from './images.js';
-import { admitAndCreateImportJob, ImportJobRunner } from './job-runner.js';
+import { admitAndCreateImportJob, ImportJobRunner, importJobLeftPassages } from './job-runner.js';
 import { MATCH_THRESHOLDS, normalizeForMatching } from './matching.js';
 import { importRationaleOf } from '@canonry/copilot';
 import type { SimilarityFn } from './matching.js';
@@ -202,6 +204,112 @@ function stepsFor(scripts: Script[]) {
 	]);
 }
 
+async function fixture(db: Db) {
+	await db
+		.insert(operationPrice)
+		.values({
+			operation: 'import.document',
+			label: 'Import extraction per document',
+			credits: 1,
+			kind: 'import'
+		})
+		.onConflictDoNothing({ target: operationPrice.operation });
+	const userId = `w613-${randomUUID().slice(0, 8)}`;
+	await db.insert(user).values({
+		id: userId,
+		name: 'Notebook GM',
+		email: `${userId}@canonry.invalid`,
+		emailVerified: true
+	});
+	const [u] = await db
+		.insert(universe)
+		.values({
+			ownerUserId: userId,
+			name: 'Alba Grigia',
+			slug: `alba-grigia-${randomUUID().slice(0, 8)}`,
+			kind: 'homebrew'
+		})
+		.returning();
+	if (!u) throw new Error('fixture setup failed');
+	return { userId, universeId: u.id };
+}
+
+async function runImport(
+	db: Db,
+	scripts: Script[],
+	playbookId: 'onenote' | 'obsidian' = 'onenote',
+	offered: string[] = [],
+	seed?: (universeId: string) => Promise<unknown>
+) {
+	const { userId, universeId } = await fixture(db);
+	await seed?.(universeId);
+	const playbook = await loadBuiltinPlaybook(playbookId);
+	const documents = scripts.map((s) => ({ id: s.page.id, sourcePath: s.page.sourcePath }));
+	const admission = await admitAndCreateImportJob(db, {
+		universeId,
+		createdBy: userId,
+		sourceType: playbookId,
+		playbook: playbook.id,
+		playbookVersion: playbook.version,
+		artefactPath: 'notebook.onepkg',
+		artefactBytes: 2048,
+		artefactSha256: createHash('sha256').update(randomUUID()).digest('hex'),
+		documentCount: documents.length,
+		budgetCredits: 1000,
+		estimate: { documentCount: documents.length, estimatedMinutes: 1, estimatedCredits: 10 },
+		// issue #658: a budget no sibling file can spend. `TEST_CONCURRENCY_LIMIT` has why.
+		concurrencyLimit: TEST_CONCURRENCY_LIMIT
+	});
+	expect(admission.admitted).toBe(true);
+
+	const steps = stepsFor(scripts);
+	let step = 0;
+	const model = new MockLanguageModelV4({
+		doGenerate: async (options) => {
+			const tie = options.tools?.find((one) => one.name === 'relation_propose');
+			offered.push(tie?.type === 'function' ? (tie.description ?? '') : '');
+			const next = steps[step++];
+			if (!next) throw new Error('the mock model ran out of scripted steps');
+			return next;
+		}
+	});
+	const result = await new ImportJobRunner().run({
+		db,
+		driver: new GatewayDriver({
+			parallel: 1,
+			gateway: IDENTITY_GATEWAY,
+			models: fixedModelSelector(model as unknown as LanguageModel)
+		}),
+		dbJobId: admission.jobId,
+		universeId,
+		sourceSystem: playbookId,
+		userId,
+		playbook,
+		documents,
+		sources: new InMemorySourceReader({
+			files: Object.fromEntries(scripts.map((s) => [s.page.sourcePath, s.page.text]))
+		}),
+		images: new InMemoryImageStore(),
+		budget: { maxCredits: 1000 },
+		similarity: sameName,
+		thresholds: MATCH_THRESHOLDS,
+		embedRelationLabel: stubEmbedRelationLabel,
+		timeoutMs: 60_000
+	});
+
+	const rows = await db
+		.select()
+		.from(proposalTable)
+		.innerJoin(proposalPlan, eq(proposalTable.planId, proposalPlan.id))
+		.where(eq(proposalPlan.importJobId, admission.jobId));
+	return {
+		result,
+		universeId,
+		jobId: admission.jobId,
+		proposals: rows.map((r) => r.proposal)
+	};
+}
+
 describe('a first import of a page hierarchy: both ends of every relation are new (issue #613)', () => {
 	let db: Db;
 
@@ -212,111 +320,6 @@ describe('a first import of a page hierarchy: both ends of every relation are ne
 	afterAll(async () => {
 		await closeDb(db);
 	});
-
-	async function fixture() {
-		await db
-			.insert(operationPrice)
-			.values({
-				operation: 'import.document',
-				label: 'Import extraction per document',
-				credits: 1,
-				kind: 'import'
-			})
-			.onConflictDoNothing({ target: operationPrice.operation });
-		const userId = `w613-${randomUUID().slice(0, 8)}`;
-		await db.insert(user).values({
-			id: userId,
-			name: 'Notebook GM',
-			email: `${userId}@canonry.invalid`,
-			emailVerified: true
-		});
-		const [u] = await db
-			.insert(universe)
-			.values({
-				ownerUserId: userId,
-				name: 'Alba Grigia',
-				slug: `alba-grigia-${randomUUID().slice(0, 8)}`,
-				kind: 'homebrew'
-			})
-			.returning();
-		if (!u) throw new Error('fixture setup failed');
-		return { userId, universeId: u.id };
-	}
-
-	async function runImport(
-		scripts: Script[],
-		playbookId: 'onenote' | 'obsidian' = 'onenote',
-		offered: string[] = [],
-		seed?: (universeId: string) => Promise<unknown>
-	) {
-		const { userId, universeId } = await fixture();
-		await seed?.(universeId);
-		const playbook = await loadBuiltinPlaybook(playbookId);
-		const documents = scripts.map((s) => ({ id: s.page.id, sourcePath: s.page.sourcePath }));
-		const admission = await admitAndCreateImportJob(db, {
-			universeId,
-			createdBy: userId,
-			sourceType: playbookId,
-			playbook: playbook.id,
-			playbookVersion: playbook.version,
-			artefactPath: 'notebook.onepkg',
-			artefactBytes: 2048,
-			artefactSha256: createHash('sha256').update(randomUUID()).digest('hex'),
-			documentCount: documents.length,
-			budgetCredits: 1000,
-			estimate: { documentCount: documents.length, estimatedMinutes: 1, estimatedCredits: 10 },
-			// issue #658: a budget no sibling file can spend. `TEST_CONCURRENCY_LIMIT` has why.
-			concurrencyLimit: TEST_CONCURRENCY_LIMIT
-		});
-		expect(admission.admitted).toBe(true);
-
-		const steps = stepsFor(scripts);
-		let step = 0;
-		const model = new MockLanguageModelV4({
-			doGenerate: async (options) => {
-				const tie = options.tools?.find((one) => one.name === 'relation_propose');
-				offered.push(tie?.type === 'function' ? (tie.description ?? '') : '');
-				const next = steps[step++];
-				if (!next) throw new Error('the mock model ran out of scripted steps');
-				return next;
-			}
-		});
-		const result = await new ImportJobRunner().run({
-			db,
-			driver: new GatewayDriver({
-				parallel: 1,
-				gateway: IDENTITY_GATEWAY,
-				models: fixedModelSelector(model as unknown as LanguageModel)
-			}),
-			dbJobId: admission.jobId,
-			universeId,
-			sourceSystem: playbookId,
-			userId,
-			playbook,
-			documents,
-			sources: new InMemorySourceReader({
-				files: Object.fromEntries(scripts.map((s) => [s.page.sourcePath, s.page.text]))
-			}),
-			images: new InMemoryImageStore(),
-			budget: { maxCredits: 1000 },
-			similarity: sameName,
-			thresholds: MATCH_THRESHOLDS,
-			embedRelationLabel: stubEmbedRelationLabel,
-			timeoutMs: 60_000
-		});
-
-		const rows = await db
-			.select()
-			.from(proposalTable)
-			.innerJoin(proposalPlan, eq(proposalTable.planId, proposalPlan.id))
-			.where(eq(proposalPlan.importJobId, admission.jobId));
-		return {
-			result,
-			universeId,
-			jobId: admission.jobId,
-			proposals: rows.map((r) => r.proposal)
-		};
-	}
 
 	/** A page and its subpage, each proposed as a new `place`, and the link the folder tree
 	 * implies. This is the notebook's whole shape in one document. */
@@ -346,7 +349,7 @@ describe('a first import of a page hierarchy: both ends of every relation are ne
 	};
 
 	it('proposes the relation instead of dropping it, with both ends naming the creates', async () => {
-		const { result, proposals } = await runImport([HARBOUR]);
+		const { result, proposals } = await runImport(db, [HARBOUR]);
 
 		const relations = proposals.filter((p) => p.kind === 'relation');
 		expect(relations, 'the link the model was paid to find reaches the queue').toHaveLength(1);
@@ -366,12 +369,13 @@ describe('a first import of a page hierarchy: both ends of every relation are ne
 			oneEndProposed: 0,
 			noEndProposed: 0,
 			selfLoop: 0,
+			unworded: 0,
 			deferred: 1
 		});
 	});
 
 	it('carries its own evidence, which is what makes it reviewable at all (guardrail 3)', async () => {
-		const { proposals } = await runImport([HARBOUR]);
+		const { proposals } = await runImport(db, [HARBOUR]);
 		const link = proposals.find((p) => p.kind === 'relation');
 		expect(stringField(link?.evidence, 'documentId')).toBe('doc-1');
 		expect(stringField(objectField(link?.evidence, 'sourceRef'), 'path')).toBe(
@@ -382,7 +386,7 @@ describe('a first import of a page hierarchy: both ends of every relation are ne
 	});
 
 	it('is not acceptable until both entries are, and writes canon only on its own accept', async () => {
-		const { proposals, universeId } = await runImport([HARBOUR]);
+		const { proposals, universeId } = await runImport(db, [HARBOUR]);
 		const link = proposals.find((p) => p.kind === 'relation')!;
 		const creates = proposals.filter((p) => p.kind === 'create');
 
@@ -407,7 +411,7 @@ describe('a first import of a page hierarchy: both ends of every relation are ne
 	});
 
 	it('settles superseded when the GM rejects one of the entries it needs', async () => {
-		const { proposals, universeId } = await runImport([HARBOUR]);
+		const { proposals, universeId } = await runImport(db, [HARBOUR]);
 		const link = proposals.find((p) => p.kind === 'relation')!;
 		const creates = proposals.filter((p) => p.kind === 'create');
 
@@ -472,7 +476,7 @@ describe('a first import of a page hierarchy: both ends of every relation are ne
 			links: [{ fromLocalId: 'b1', toLocalId: 'b2', span: { start: 0, end: 40 } }]
 		};
 
-		const { proposals, universeId } = await runImport([first, second]);
+		const { proposals, universeId } = await runImport(db, [first, second]);
 		const creates = proposals.filter((p) => p.kind === 'create');
 		expect(
 			creates.map((c) => stringField(c.patch, 'name')).sort(),
@@ -527,7 +531,7 @@ describe('a first import of a page hierarchy: both ends of every relation are ne
 			links: [{ fromLocalId: 'e1', toLocalId: 'e2', span: { start: 0, end: 40 } }]
 		};
 
-		const { result, proposals } = await runImport([script], 'obsidian');
+		const { result, proposals } = await runImport(db, [script], 'obsidian');
 		expect(proposals.filter((p) => p.kind === 'relation')).toHaveLength(0);
 		const [outcome] = result.documents;
 		expect(outcome?.droppedRelations).toEqual({
@@ -536,6 +540,7 @@ describe('a first import of a page hierarchy: both ends of every relation are ne
 			oneEndProposed: 0,
 			noEndProposed: 1,
 			selfLoop: 0,
+			unworded: 0,
 			deferred: 0
 		});
 	});
@@ -551,7 +556,7 @@ describe('a first import of a page hierarchy: both ends of every relation are ne
 	const span = { start: 0, end: 40 };
 
 	it('files one card for a link three documents state (LOR-1965)', async () => {
-		const { proposals, universeId } = await runImport([
+		const { proposals, universeId } = await runImport(db, [
 			page('doc-1', [{ fromLocalId: 'e1', toLocalId: 'e2', span }]),
 			page('doc-2', [{ fromLocalId: 'e1', toLocalId: 'e2', span }]),
 			page('doc-3', [{ fromLocalId: 'e1', toLocalId: 'e2', span, label: 'is part of' }])
@@ -574,7 +579,7 @@ describe('a first import of a page hierarchy: both ends of every relation are ne
 
 	it('files one card for a symmetric link stated from both ends', async () => {
 		const allies = { label: 'ally of', inverseLabel: 'ally of' };
-		const { proposals } = await runImport([
+		const { proposals } = await runImport(db, [
 			page('doc-1', [{ fromLocalId: 'e1', toLocalId: 'e2', span, ...allies }], 'faction'),
 			page('doc-2', [{ fromLocalId: 'e2', toLocalId: 'e1', span, ...allies }], 'faction')
 		]);
@@ -582,7 +587,7 @@ describe('a first import of a page hierarchy: both ends of every relation are ne
 	});
 
 	it('asks one question for a new link told from both ends, and every card can be accepted', async () => {
-		const { proposals, universeId, jobId } = await runImport([
+		const { proposals, universeId, jobId } = await runImport(db, [
 			page('doc-1', [
 				{ fromLocalId: 'e1', toLocalId: 'e2', span, label: 'feeds', inverseLabel: 'fed by' }
 			]),
@@ -609,6 +614,7 @@ describe('a first import of a page hierarchy: both ends of every relation are ne
 	it('asks once for a tie named from either end, whatever its gender, and offers it on', async () => {
 		const offered: string[] = [];
 		const { proposals } = await runImport(
+			db,
 			[
 				page('doc-1', [
 					{
@@ -645,7 +651,7 @@ describe('a first import of a page hierarchy: both ends of every relation are ne
 	it('quotes a link whole where the span the model gave cuts into it', async () => {
 		const text = 'Il molo sta sotto [[Il Faro Cieco|Faro Cieco]]. Lo guarda il porto.';
 		const at = (words: string) => text.indexOf(words);
-		const { proposals } = await runImport([
+		const { proposals } = await runImport(db, [
 			{
 				page: { ...HARBOUR.page, text },
 				entities: HARBOUR.entities.map((entity) => ({ ...entity, span: { start: 0, end: 20 } })),
@@ -660,7 +666,7 @@ describe('a first import of a page hierarchy: both ends of every relation are ne
 	});
 
 	it('widens the type that already has the label, so that what waited on it can be accepted', async () => {
-		const { proposals, universeId } = await runImport([
+		const { proposals, universeId } = await runImport(db, [
 			page('doc-1', [{ fromLocalId: 'e1', toLocalId: 'e2', span }], 'character')
 		]);
 		const question = proposals.find((p) => p.kind === 'relation_type_new')!;
@@ -687,6 +693,7 @@ describe('a first import of a page hierarchy: both ends of every relation are ne
 		const offered: string[] = [];
 		const own = Array.from({ length: 40 }, (_, at) => `accepted tie ${at}`);
 		await runImport(
+			db,
 			[
 				page('doc-1', [{ fromLocalId: 'e1', toLocalId: 'e2', span, label: 'guardiana di' }]),
 				page('doc-2', [])
@@ -709,5 +716,116 @@ describe('a first import of a page hierarchy: both ends of every relation are ne
 		const last = offered.findLast((said) => said !== '')!;
 		expect(own.filter((label) => !last.includes(`- ${label} /`))).toEqual([]);
 		expect(last).not.toContain('guardiana di / contains');
+	});
+});
+
+describe('a place inside a place, and a tie of prepositions alone (LOR-2188)', () => {
+	let db: Db;
+
+	beforeAll(() => {
+		db = openTestDb();
+	});
+
+	afterAll(async () => {
+		await closeDb(db);
+	});
+
+	it('proposes `part of` cards and asks about no link type', async () => {
+		const text = 'The Gilded Rat is in the Docks, under the Harbour, where Mara is.';
+		const span = { start: 0, end: text.length };
+		const place = (localId: string, name: string) => ({
+			localId,
+			type: 'place',
+			name,
+			summary: text,
+			span
+		});
+		const { proposals } = await runImport(db, [
+			{
+				page: { id: 'doc-1', sourcePath: 'Alba Grigia/Rat.htm', text },
+				entities: [
+					place('e1', 'Gilded Rat'),
+					place('e2', 'Docks'),
+					place('e3', 'Harbour'),
+					{ ...place('e4', 'Mara'), type: 'character' }
+				],
+				links: [
+					{ fromLocalId: 'e1', toLocalId: 'e2', span, label: 'si trova in' },
+					{ fromLocalId: 'e3', toLocalId: 'e2', span, label: 'contains', inverseLabel: 'al' },
+					{ fromLocalId: 'e1', toLocalId: 'e3', span, label: 'sotto il', inverseLabel: 'sopra' },
+					{ fromLocalId: 'e4', toLocalId: 'e3', span, label: 'al', inverseLabel: 'ha' }
+				]
+			}
+		]);
+
+		expect(proposals.filter((p) => p.kind.startsWith('relation_type'))).toEqual([]);
+		const [partOf] = await db.select().from(relationType).where(eq(relationType.key, 'part_of'));
+		const ids = new Map(
+			proposals
+				.filter((p) => p.kind === 'create')
+				.map((p) => [stringField(p.patch, 'name'), p.id] as const)
+		);
+		const cards = proposals
+			.filter((p) => p.kind === 'relation')
+			.map((p) => [p.relationTypeId, p.targetEntityProposalId, p.relatedEntityProposalId]);
+		expect(cards).toHaveLength(3);
+		const [locatedIn] = await db
+			.select()
+			.from(relationType)
+			.where(eq(relationType.key, 'located_in'));
+		expect(cards).toContainEqual([locatedIn!.id, ids.get('Mara'), ids.get('Harbour')]);
+		expect(cards).toContainEqual([partOf!.id, ids.get('Gilded Rat'), ids.get('Docks')]);
+		// "Harbour contains Docks": the Docks are the part.
+		expect(cards).toContainEqual([partOf!.id, ids.get('Docks'), ids.get('Harbour')]);
+	});
+
+	it('keeps on the list of what was left out the words of a tie it dropped', async () => {
+		const known = 'The Docks are a district.';
+		const lost = 'Every midnight smugglers gather al the Lantern.';
+		const text = `${known} ${lost}`;
+		const span = { start: 0, end: known.length };
+		const place = (localId: string, name: string) => ({
+			localId,
+			type: 'place',
+			name,
+			summary: known,
+			span
+		});
+		const { result, jobId } = await runImport(
+			db,
+			[
+				{
+					page: { id: 'doc-1', sourcePath: 'Alba Grigia/Docks.htm', text },
+					entities: [place('e1', 'Docks'), place('e2', 'Lantern')],
+					links: [
+						{
+							fromLocalId: 'e1',
+							toLocalId: 'e2',
+							span: { start: known.length + 1, end: text.length },
+							label: 'al',
+							inverseLabel: 'ha'
+						}
+					]
+				}
+			],
+			'onenote',
+			[],
+			// The entry the second name folds onto is a character, whatever the page says.
+			(universeId) =>
+				db.insert(entity).values({
+					universeId,
+					kindId: SHIPPED_ENTITY_KIND_ID.character,
+					name: 'Lantern',
+					slug: 'lantern',
+					aliases: [],
+					body: 'A lamplighter.'
+				})
+		);
+
+		expect(result.documents[0]!.droppedRelations.unworded).toBe(1);
+		const job = await getImportJob(db, jobId);
+		expect(importJobLeftPassages(job.checkpoint).flatMap((page) => page.passages)).toContainEqual({
+			text: lost
+		});
 	});
 });

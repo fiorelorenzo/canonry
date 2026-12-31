@@ -60,6 +60,8 @@ export {
 	normalizeRelationLabel,
 	tieKey,
 	opposesRelationType,
+	isFunctionWordLabel,
+	isLocationLabel,
 	type RelationTypeCatalogueEntry,
 	type RelationTypeIdentity
 } from './relation-catalogue.js';

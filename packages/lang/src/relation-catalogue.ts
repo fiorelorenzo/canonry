@@ -22,7 +22,7 @@
  * root would drag that entire server graph into the client bundle - not a bundle-size
  * nitpick, it breaks hydration outright, since dev-mode ESM loads every module a barrel
  * re-exports regardless of which name a caller actually uses. This module itself only
- * imports `@canonry/lang`'s `Locale`/`LOCALES`, so it is safe as a standalone entry
+ * imports `@canonry/lang`'s locales and function words, so it is safe as a standalone entry
  * point; nothing else in this package should gain a dependency that changes that.
  *
  * Not injected through `ResolveRelationTypeDeps` the way `embed` is, on purpose: `embed`
@@ -38,6 +38,8 @@
  * universe's own type has no entry here, same rule `Messages.relationTypeLabel`'s own doc
  * comment states - #198 is where a GM's own type gets a per-locale label of its own.
  */
+import { isArticle } from './aliases.js';
+import { functionWords } from './function-words.js';
 import { LOCALES, type Locale } from './locale.js';
 
 export interface RelationTypeCatalogueEntry {
@@ -322,6 +324,16 @@ const FEMININE_PARTICIPLE_ENDINGS = ['ata', 'ita', 'uta', 'tta'];
  * appears as a relation label in either corpus. */
 const MIN_PARTICIPLE_LENGTH = 6;
 
+/** `raw` in lower case, without diacritics, its words parted by one space. */
+function plainWords(raw: string): string {
+	return raw
+		.normalize('NFKD')
+		.replace(/\p{Diacritic}/gu, '')
+		.toLowerCase()
+		.replace(/[^\p{L}\p{N}]+/gu, ' ')
+		.trim();
+}
+
 /**
  * Lowercases, strips diacritics and collapses anything that is not a letter or digit to
  * single spaces - the same first move `packages/import/src/matching.ts`'s
@@ -389,12 +401,7 @@ const MIN_PARTICIPLE_LENGTH = 6;
  * rather than asserted-in-prose (`relation-catalogue.test.ts`).
  */
 export function normalizeRelationLabel(raw: string): string {
-	const normalized = raw
-		.normalize('NFKD')
-		.replace(/\p{Diacritic}/gu, '')
-		.toLowerCase()
-		.replace(/[^\p{L}\p{N}]+/gu, ' ')
-		.trim();
+	const normalized = plainWords(raw);
 	if (normalized.length === 0) return normalized;
 	// Rule 1 first, so rules 2 and 3 see the bare preposition: `fondata dalla` has to read as
 	// `fondato da`, which needs `dalla` to already be `da` when the participle is examined, and
@@ -613,3 +620,53 @@ export const shippedRelationKey = (label: string): string | null =>
 	Object.keys(RELATION_TYPE_CATALOGUE.en).find(
 		(key) => RELATION_TYPE_CATALOGUE.en[key]!.label === label
 	) ?? null;
+
+/** Built on first use, from the lists of every locale: a label is in the document's language. */
+let anyFunctionWord: ReadonlySet<string> | undefined;
+
+/** Whether `label` is only prepositions, articles and the like ("al", "sotto il"): it names no
+ * tie, so no link type is made of it (LOR-2188). */
+export function isFunctionWordLabel(label: string): boolean {
+	if (!anyFunctionWord) {
+		const words = new Set(
+			LOCALES.flatMap((locale) => wordsAsWritten(functionWords(locale).join(' ')))
+		);
+		// The halves of "won't" and "haven't", and no function words by themselves.
+		words.delete('won');
+		words.delete('haven');
+		anyFunctionWord = words;
+	}
+	const words = wordsAsWritten(label);
+	return words.length > 0 && words.every((word) => anyFunctionWord!.has(word));
+}
+
+/** With its accents, unlike `plainWords`: "dà" is a verb and "da" a preposition. */
+function wordsAsWritten(raw: string): string[] {
+	return raw
+		.normalize('NFC')
+		.toLowerCase()
+		.split(/[^\p{L}\p{N}]+/u)
+		.filter(Boolean);
+}
+
+/** The words that say in or at, and nothing about over, under or from. */
+const LOCATION_WORDS: ReadonlySet<string> = new Set(
+	(
+		'in at inside within a ad al all allo alla ai agli alle ' +
+		'nel nell nello nella nei negli nelle dentro presso'
+	).split(' ')
+);
+
+/** What may stand before them: "is in", "it is at", "è nella", "sono in". */
+const BEFORE_LOCATION: ReadonlySet<string> = new Set(['it', 'is', 'are', 'e', 'sono']);
+
+/** Whether `label` says only that one thing is in or at another: "al", "nella", "is in the". */
+export function isLocationLabel(label: string): boolean {
+	const all = plainWords(label).split(' ');
+	const start = all.findIndex((word) => !BEFORE_LOCATION.has(word));
+	const words = start < 0 ? [] : all.slice(start);
+	return (
+		words.some((word) => LOCATION_WORDS.has(word)) &&
+		words.every((word) => LOCATION_WORDS.has(word) || isArticle(word))
+	);
+}

@@ -53,6 +53,7 @@ import { z } from 'zod';
 import { routeModel, type GatewayWrapper, type ModelFactory } from './models.js';
 import { AiDisabledError, requireAiEnabled } from './propagate.js';
 import { isNoNewName, isStateValue, placeWritten, withoutTitle } from './reading-refusals.js';
+import { placeInPlace } from './relation-types.js';
 import { READING_DRAFT_RATIONALE } from './speech.js';
 
 /** Sentences per model call: keeps the answer of a long entry inside one output. */
@@ -485,7 +486,7 @@ async function readSentences(
 
 		for (const read of answer.claims) {
 			const span = locateQuote(batch, read.quote, read.sentence);
-			const predicate = predicates.find((p) => p.key === read.predicate);
+			let predicate = predicates.find((p) => p.key === read.predicate);
 			if (!span || !predicate) continue;
 
 			let subject = endpoint(read.subject, span, self, names, target.language);
@@ -515,6 +516,18 @@ async function readSentences(
 			// A claim about a word that is no name waits for no entry.
 			if ([subject, object].some((end) => end?.type === 'new' && noNewName(end.name, span.text))) {
 				continue;
+			}
+
+			// A place inside a place, said as `located in` (LOR-2188). Its object is a place
+			// there, so a name with no entry yet is one too.
+			if (subject.type === 'entry' && object) {
+				predicate = placeInPlace(
+					predicate,
+					predicates,
+					subject.entry.kind,
+					object.type === 'entry' ? object.entry.kind : 'place',
+					kindIndex
+				);
 			}
 
 			// Ownership is sometimes written from the thing's end ("the key owns Ana" for "it

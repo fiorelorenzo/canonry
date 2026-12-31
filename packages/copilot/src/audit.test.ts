@@ -5,7 +5,7 @@
  * case, so this exercises the exact scenario the UX artifact and the acceptance criteria
  * both name.
  */
-import { closeDb, eq, priceOf, refreshDerivedClaims, type Db } from '@canonry/db';
+import { closeDb, eq, isNull, priceOf, refreshDerivedClaims, type Db } from '@canonry/db';
 import { claim, modelCall, relationType, revision } from '@canonry/db/schema';
 import { MockLanguageModelV4 } from 'ai/test';
 import type { LanguageModel } from 'ai';
@@ -550,7 +550,10 @@ describe('which pairs a save pays to have judged (LOR-1307)', () => {
 		const owner = await insertUser(db);
 		const universe = await insertHomebrewUniverse(db, { ownerUserId: owner.id });
 		const predicates = new Map(
-			(await db.select().from(relationType)).map((row) => [row.key, row.id])
+			(await db.select().from(relationType).where(isNull(relationType.universeId))).map((row) => [
+				row.key,
+				row.id
+			])
 		);
 		const entry = (type: Parameters<typeof insertEntity>[2]['type'], name: string, body = '') =>
 			insertEntity(db, universe.id, { type, name, body });

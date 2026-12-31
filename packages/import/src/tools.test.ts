@@ -466,3 +466,54 @@ describe('the evidence of a PDF proposal is words of the page it came from (LOR-
 		expect(pdf).toBeUndefined();
 	});
 });
+
+describe('a tie of prepositions alone (LOR-2188)', () => {
+	async function tie(label: string, toType: string, fromType = 'character') {
+		const ctx = createDocumentRunContext('job-1', 'doc-1', 'notes.md', 'it', 'Aldric e Bram.');
+		ctx.localIds.add('a').add('b');
+		ctx.proposed.set('a', { type: fromType, name: 'Aldric', aliases: [] } as never);
+		ctx.proposed.set('b', { type: toType, name: 'Bram', aliases: [] } as never);
+		const tools = createImportTools(
+			ctx,
+			{
+				sources: new InMemorySourceReader({ files: {} }),
+				images: new InMemoryImageStore(),
+				entityKinds: [{ key: 'tavern', label: 'Tavern', parentKey: 'place' }],
+				predicates: [
+					{
+						key: 'located_in',
+						label: 'located in',
+						inverseLabel: 'contains',
+						from: ['character', 'item'],
+						to: ['place'],
+						shipped: true
+					}
+				]
+			},
+			new Set(IMPORT_TOOL_NAMES)
+		);
+		return tools.relation_propose!.execute!(
+			{
+				fromLocalId: 'a',
+				toLocalId: 'b',
+				label,
+				inverseLabel: 'ha',
+				cardinality: 'one_to_one',
+				sourceRef: { documentId: 'doc-1' },
+				evidenceSpan: { start: 0, end: 14 }
+			},
+			{ toolCallId: 'call-1', messages: [], context: {} }
+		);
+	}
+
+	it('asks for the words, unless the tie says in or at a place', async () => {
+		const refused = { ok: false, error: expect.stringContaining('does not name a tie') };
+		expect(await tie('al', 'character')).toMatchObject(refused);
+		expect(await tie('sotto il', 'place')).toMatchObject(refused);
+		expect(await tie('al', 'place')).toMatchObject({ ok: true });
+		expect(await tie('nella', 'tavern')).toMatchObject({ ok: true });
+		expect(await tie('vive al', 'character')).toMatchObject({ ok: true });
+		expect(await tie('al', 'place', 'session')).toMatchObject(refused);
+		expect(await tie('al', 'place', 'tavern')).toMatchObject({ ok: true });
+	});
+});

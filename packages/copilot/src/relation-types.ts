@@ -22,6 +22,9 @@
  *      silent write, never a rejection. #173 used to widen the catalogue by hand with a
  *      migration; this is the product expressing that itself.
  *
+ * LOR-2188 adds two rules. A place `located in` a place is `part of` it (`placeInPlace`), and a
+ * label of function words alone is never embedded or proposed as a type (`resolveUnworded`).
+ *
  * Guardrail 1: only `kind: 'existing'` may be written without a human - creating or
  * widening a relation type is creating vocabulary for a whole world, a bigger act than
  * adding one edge. Guardrail 3: `why` is always a sentence a GM can read, never the
@@ -75,6 +78,8 @@ import {
 	type RelationCardinality
 } from '@canonry/db/schema';
 import {
+	isFunctionWordLabel,
+	isLocationLabel,
 	normalizeRelationLabel,
 	opposesRelationType,
 	relationTypeMatchCandidates,
@@ -114,6 +119,8 @@ export type RelationTypeResolution = {
 			from: EntityKindKey;
 			to: EntityKindKey;
 	  }
+	/** The label is function words alone and says no tie the catalogue has for these kinds. */
+	| { kind: 'unworded' }
 );
 
 /** Injected exactly like `@canonry/indexing`'s own embedding seam (the same idiom
@@ -210,7 +217,7 @@ interface AdmissionCheck {
  * direction, already swapped by the caller if the match was against an inverse label -
  * see the two call sites below. */
 function checkAdmission(
-	type: RelationTypeRow,
+	type: { allowedFrom: EntityKindKey[]; allowedTo: EntityKindKey[] },
 	fromType: EntityKindKey,
 	toType: EntityKindKey,
 	kinds: EntityKindIndex
@@ -228,6 +235,28 @@ function checkAdmission(
 	};
 }
 
+/** A place inside a place is `part of` it: the shipped `located in` takes no place as its
+ * subject, and containment is what the derived claims and the flags read in `part of`
+ * (LOR-2188). A `located in` of the world's own that admits the pair is kept. `type`, the pair
+ * and the answer are in the type's own direction, which the two share. */
+export function placeInPlace<
+	T extends { key: string; allowedFrom: EntityKindKey[]; allowedTo: EntityKindKey[] }
+>(type: T, types: T[], fromType: EntityKindKey, toType: EntityKindKey, kinds: EntityKindIndex): T {
+	if (
+		type.key !== 'located_in' ||
+		!entityKindAdmitted(['place'], fromType, kinds) ||
+		!entityKindAdmitted(['place'], toType, kinds) ||
+		checkAdmission(type, fromType, toType, kinds).admitted
+	) {
+		return type;
+	}
+	return (
+		types.find(
+			(other) => other.key === 'part_of' && checkAdmission(other, fromType, toType, kinds).admitted
+		) ?? type
+	);
+}
+
 /** The type a shipped one that does not admit the pair stands aside for: the world's own of the
  * same key, where it has one, as `acceptProposal` reads it (LOR-2181). A fork made to admit a
  * pair goes by the shipped type's English words only, so a document that says it in another
@@ -240,10 +269,34 @@ function standIn(
 	toType: EntityKindKey,
 	kinds: EntityKindIndex
 ): RelationTypeRow {
-	if (type.universeId !== null || checkAdmission(type, fromType, toType, kinds).admitted) {
-		return type;
+	const own =
+		type.universeId === null && !checkAdmission(type, fromType, toType, kinds).admitted
+			? (types.find((other) => other.universeId !== null && other.key === type.key) ?? type)
+			: type;
+	return placeInPlace(own, types, fromType, toType, kinds);
+}
+
+/** A label of function words alone (LOR-2188). Words for in or at, towards a place, are
+ * `located in`, or `part of` from a place. Anything else says no tie: making a type of it, or
+ * guessing one, would be vocabulary or canon the document does not have. */
+function resolveUnworded(
+	label: string,
+	types: RelationTypeRow[],
+	fromType: EntityKindKey,
+	toType: EntityKindKey,
+	kinds: EntityKindIndex
+): RelationTypeResolution {
+	if (isLocationLabel(label) && entityKindAdmitted(['place'], toType, kinds)) {
+		// The world's own come first, and one that does not admit the pair leaves the shipped one.
+		for (const candidate of types) {
+			if (candidate.key !== 'located_in') continue;
+			const type = placeInPlace(candidate, types, fromType, toType, kinds);
+			if (checkAdmission(type, fromType, toType, kinds).admitted) {
+				return { kind: 'existing', type, reversed: false };
+			}
+		}
 	}
-	return types.find((own) => own.universeId !== null && own.key === type.key) ?? type;
+	return { kind: 'unworded', reversed: false };
 }
 
 // ---------------------------------------------------------------------------
@@ -545,11 +598,23 @@ export async function resolveRelationType(
 	// with the ends reversed rather than creating a second one. `reversed: true` is what
 	// obliges the caller to swap the ends when it writes the row (issue #628); the
 	// admission check below already runs on the swapped pair.
-	for (const candidate of ordered) {
-		if (isInverseMatch(candidate, input.label)) {
-			const type = standIn(candidate, ordered, input.toType, input.fromType, kinds);
-			return resolveAgainstAdmission(type, input.toType, input.fromType, kinds, true);
-		}
+	// `located in` and `part of` are both read backwards as "contains": the one that admits the
+	// pair is taken, `located in` before `part of`, whatever order the rows came in (LOR-2188).
+	const inverses = ordered
+		.filter((candidate) => isInverseMatch(candidate, input.label))
+		.sort(
+			(a, b) =>
+				Number(a.universeId === null) - Number(b.universeId === null) ||
+				Number(a.key !== 'located_in') - Number(b.key !== 'located_in')
+		)
+		.map((candidate) => standIn(candidate, ordered, input.toType, input.fromType, kinds));
+	const inverse =
+		inverses.find((type) => checkAdmission(type, input.toType, input.fromType, kinds).admitted) ??
+		inverses[0];
+	if (inverse) return resolveAgainstAdmission(inverse, input.toType, input.fromType, kinds, true);
+
+	if (isFunctionWordLabel(input.label)) {
+		return resolveUnworded(input.label, ordered, input.fromType, input.toType, kinds);
 	}
 
 	// Rung 2: semantic match over the residue - every candidate rung 1 did not find, except one

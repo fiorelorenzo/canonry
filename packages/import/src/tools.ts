@@ -15,7 +15,13 @@
  *   is checked against the job's universe"). A document telling the model to read
  *   another universe has no path to hand these tools that resolves to anything.
  */
-import { LOCALES, RELATION_TYPE_CATALOGUE, tieKey } from '@canonry/lang';
+import {
+	isFunctionWordLabel,
+	isLocationLabel,
+	LOCALES,
+	RELATION_TYPE_CATALOGUE,
+	tieKey
+} from '@canonry/lang';
 import { withoutNumberedSiblings } from './matching.js';
 import type { ToolSet } from 'ai';
 import {
@@ -302,10 +308,41 @@ function documentHost(ctx: DocumentRunContext, deps: CreateImportToolsDeps): Imp
 						'could have; what happened stays in the entries.'
 				};
 	};
+	const proposedKind = (id: string) =>
+		ctx.proposed.get(ctx.hiddenIds.get(id) ?? ctx.addedIds.get(id) ?? id)?.type;
+	const admits = (kinds: readonly string[], kind: string | null): boolean =>
+		kind !== null &&
+		(kinds.includes(kind) ||
+			admits(kinds, deps.entityKinds?.find((k) => k.key === kind)?.parentKey ?? null));
+	/** A tie of prepositions and articles alone names nothing (LOR-2188), and the reading is
+	 * asked for its words. Those for in or at, towards a place, are `located in` already, or
+	 * `part of` from a place, where the kind at the other end can be either. */
+	const unwordedError = (input: ImportToolInput<'relation_propose'>) => {
+		const from = proposedKind(input.fromLocalId);
+		const to = proposedKind(input.toLocalId);
+		if (!from || !to || !isFunctionWordLabel(input.label) || listed.has(tieKey(input.label))) {
+			return null;
+		}
+		const located =
+			isLocationLabel(input.label) &&
+			admits(['place'], to) &&
+			(admits(['place'], from) ||
+				deps.predicates?.some(
+					(p) => p.key === 'located_in' && admits(p.from, from) && admits(p.to, to)
+				));
+		if (located) return null;
+		return {
+			ok: false as const,
+			error:
+				`"${input.label}" does not name a tie. Send it again with a label and an inverseLabel ` +
+				'that have a verb or a role in them.'
+		};
+	};
 	/** A tie in words of the job's own, for the documents read after this one. Never one of a
 	 * passage kept from players: its words would reach a reading whose cards they see. */
 	const noteNewTie = (input: ImportToolInput<'relation_propose'>) => {
 		if (!deps.minted || ctx.readingHidden || isWhollyHidden(ctx.sourceText)) return;
+		if (isFunctionWordLabel(input.label)) return;
 		const key = tieKey(input.label);
 		if (listed.has(key) || deps.minted.has(key) || deps.minted.has(tieKey(input.inverseLabel))) {
 			return;
@@ -402,8 +439,8 @@ function documentHost(ctx: DocumentRunContext, deps: CreateImportToolsDeps): Imp
 			});
 			const evidence = evidenceOf(ctx, input, names);
 			if ('error' in evidence) return evidence;
-			const sentence = sentenceError(input);
-			if (sentence) return sentence;
+			const worded = sentenceError(input) ?? unwordedError(input);
+			if (worded) return worded;
 			const answer = proposeRelation(ctx, { ...input, ...evidence });
 			if (answer.ok) noteNewTie(input);
 			return answer;

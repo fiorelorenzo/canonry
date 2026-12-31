@@ -17,6 +17,8 @@ import {
 	RELATION_TYPE_CATALOGUE,
 	wordPredicates,
 	relationTypeMatchCandidates,
+	isFunctionWordLabel,
+	isLocationLabel,
 	tieKey
 } from './relation-catalogue.js';
 import { LOCALES } from './locale.js';
@@ -570,5 +572,44 @@ describe('tieKey', () => {
 		expect(tieKey('unità a')).not.toBe(tieKey('unito a'));
 		expect(tieKey('amicizia di')).not.toBe(tieKey('amico di'));
 		expect(tieKey('custodia di')).not.toBe(tieKey('custode di'));
+	});
+});
+
+describe('isFunctionWordLabel and isLocationLabel (LOR-2188)', () => {
+	it('tells prepositions and articles alone from a label that names a tie', () => {
+		for (const label of ['al', 'nella', "sull'", 'sotto il', "dell'", 'in the', 'under', 'from']) {
+			expect(isFunctionWordLabel(label), label).toBe(true);
+		}
+		for (const label of ['vive al', 'lasciato da', 'lives in', 'parte di', 'member of', '']) {
+			expect(isFunctionWordLabel(label), label).toBe(false);
+		}
+	});
+
+	it('keeps a word that only looks like one once its accent or apostrophe is gone', () => {
+		for (const label of ['won', 'haven of', 'dà']) {
+			expect(isFunctionWordLabel(label), label).toBe(false);
+		}
+		expect(isFunctionWordLabel('da')).toBe(true);
+	});
+
+	it('reads a location with the verb to be before it', () => {
+		for (const label of ['is in', 'is at', 'it is in', 'è in', 'è al', 'è nella', 'sono in']) {
+			expect(isFunctionWordLabel(label) && isLocationLabel(label), label).toBe(true);
+		}
+		for (const label of ['is inside', 'is within']) {
+			expect(isLocationLabel(label), label).toBe(true);
+		}
+		for (const label of ['is', 'è', 'is under', 'è da']) {
+			expect(isLocationLabel(label), label).toBe(false);
+		}
+	});
+
+	it('reads only the words for in or at as a location', () => {
+		for (const label of ['al', 'nella', "nell'", 'presso', 'in the', 'at']) {
+			expect(isLocationLabel(label), label).toBe(true);
+		}
+		for (const label of ['sotto il', 'da', 'under', 'from', 'il', "sull'", 'vive al']) {
+			expect(isLocationLabel(label), label).toBe(false);
+		}
 	});
 });
