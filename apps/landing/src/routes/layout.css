@@ -1,19 +1,108 @@
 @import 'tailwindcss';
 @import '@canonry/tokens/tokens.css';
 
-/* Canonry's design system is `@canonry/tokens` (packages/tokens/src/tokens.css in the
- * canonry monorepo), the same stylesheet apps/web imports: the palette, the type, the
- * motion and the dark wiring, so the two properties read as one product and a token
- * changed there changes here. This file used to be a hand-kept copy of the product's and
- * it drifted; it carries nothing of its own now (LOR-1326).
+/* Canonry's design system is `@canonry/tokens` (packages/tokens/src/tokens.css), the same
+ * stylesheet apps/web imports: the palette, the type, the motion and the dark wiring, so the
+ * two properties read as one product and a token changed there changes here (LOR-1326).
  *
  * The tokens name `/fonts/*.woff2` (Literata and Inter), which this app serves from
- * `static/fonts`. */
+ * `static/fonts`. What is added here is what only a public page needs: two larger sizes of
+ * title (LV1) and the motion of a page that is scrolled. */
 
-/* The drawing quotes with curly double quotes in both languages, where the browser would
- * give Italian guillemets. */
-@layer base {
-	q {
-		quotes: '\201C' '\201D';
+@theme {
+	/* The one title of the home page, bounded by the height of the window too. */
+	--text-cover: clamp(2.75rem, min(5vw, 11vh), 5rem);
+	--text-cover--line-height: 0.96;
+	--text-cover--letter-spacing: -0.04em;
+	--text-cover--font-weight: 640;
+	/* A section of the home page, and the title of every other page. */
+	--text-chapter: clamp(2.375rem, 5.6vw, 5rem);
+	--text-chapter--line-height: 1;
+	--text-chapter--letter-spacing: -0.035em;
+	--text-chapter--font-weight: 640;
+}
+
+/* The page's column. */
+@utility shell {
+	width: min(75rem, 100% - 2.5rem);
+	margin-inline: auto;
+}
+
+/* A sentence under a title. */
+@utility lead {
+	max-width: 27em;
+	font-size: clamp(1.125rem, 1.6vw, 1.4375rem);
+	line-height: 1.45;
+	color: var(--color-ink-2);
+	text-wrap: balance;
+}
+
+/* A control that only a script answers is not offered without one. */
+@media (scripting: none) {
+	.needs-script {
+		display: none !important;
+	}
+}
+
+/* Motion. Nothing here hides anything without a script: `arrive-wait` is set by one
+ * (`#lib/arrive.ts`), and only on what is still below the window. */
+@media (prefers-reduced-motion: no-preference) {
+	.arrive {
+		transition:
+			opacity var(--transition-duration-trace) var(--ease-arrive),
+			translate var(--transition-duration-trace) var(--ease-arrive);
+	}
+
+	/* The first screen composes itself once. No fade: the words are there from the first
+	 * paint and only settle into place. */
+	.compose {
+		animation: compose var(--transition-duration-trace) var(--ease-arrive) both;
+		animation-delay: calc(var(--step, 0) * 80ms);
+	}
+
+	.pop {
+		animation: pop var(--transition-duration-spring) var(--ease-spring) both;
+	}
+
+	.card {
+		transition:
+			opacity var(--transition-duration-panel) var(--ease-leave),
+			translate var(--transition-duration-panel) var(--ease-leave),
+			rotate var(--transition-duration-panel) var(--ease-leave),
+			scale var(--transition-duration-panel) var(--ease-leave);
+	}
+
+	.card-accepted {
+		opacity: 0;
+		translate: 0 -4rem;
+		scale: 0.85;
+	}
+
+	.card-discarded {
+		opacity: 0;
+		translate: -5rem 0;
+		rotate: -6deg;
+	}
+}
+
+/* On paper everything has arrived. */
+@media screen and (prefers-reduced-motion: no-preference) {
+	.arrive-wait {
+		opacity: 0;
+		translate: 0 2rem;
+	}
+}
+
+@keyframes compose {
+	from {
+		translate: 0 1.25rem;
+	}
+}
+
+@keyframes pop {
+	from {
+		opacity: 0;
+		translate: 0 1rem;
+		scale: 0.96;
 	}
 }

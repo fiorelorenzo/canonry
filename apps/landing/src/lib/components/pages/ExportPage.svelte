@@ -10,39 +10,43 @@
 
 <PageHead {locale} page="export" title={t.title} description={t.description} {origin} />
 
-<main id="main" class="mx-auto max-w-[53.75rem] px-4 pt-6 md:px-8 md:pt-9">
-	<h1 class="font-display text-page-title">{t.heading}</h1>
-	<p class="mt-3 max-w-[62ch] text-prose text-ink-2">{t.lead}</p>
+<main id="main" class="shell pt-4 lg:pt-10">
+	<h1 class="max-w-[16ch] font-display text-chapter text-balance">{t.heading}</h1>
+	<p class="mt-4 lead">{t.lead}</p>
 
-	<div class="mt-7 grid items-start gap-7 md:grid-cols-2">
-		<figure class="min-w-0">
+	<div class="mt-10 grid items-stretch gap-4 lg:grid-cols-2">
+		<figure class="min-w-0 rounded-surface bg-ink p-6 text-paper sm:p-8">
 			<figcaption class="sr-only">{t.treeLabel}</figcaption>
-			<pre
-				class="overflow-x-auto rounded-lg border border-line bg-panel px-4 py-3.5 text-meta leading-6">valdoria-reach-export.zip
+			<pre class="text-body leading-8">valdoria-reach-export.zip
 ├── aldric-vane.md
 ├── the-gilded-rat.md
 └── README.md</pre>
 		</figure>
-		<ul class="border-t border-line">
+		<ul class="grid content-start gap-3 rounded-surface bg-panel p-6 sm:p-8">
 			{#each t.includes as item (item.strong)}
-				<li class="flex gap-3 border-b border-line py-2.5">
-					<Icon name="check" class="mt-0.5" />
+				<li class="flex gap-3">
+					<Icon name="check" size={20} class="mt-0.5" />
 					<span><b>{item.strong}</b>{item.rest}</span>
 				</li>
 			{/each}
 			{#each t.excludes as item (item)}
-				<li class="flex gap-3 border-b border-line py-2.5 text-muted">
-					<Icon name="minus" class="mt-0.5" />
+				<li class="flex gap-3 text-muted">
+					<Icon name="minus" size={20} class="mt-0.5" />
 					<span>{item}</span>
 				</li>
 			{/each}
 		</ul>
 	</div>
-	<p class="mt-3 text-meta text-muted">{t.flat}</p>
+	<p class="mt-4 text-muted">{t.flat}</p>
 
-	<h2 class="mt-12 mb-2.5 font-display text-head">{t.lockInHeading}</h2>
-	<p>{t.lockIn.before}<code>{t.lockIn.code}</code>{t.lockIn.after}</p>
-
-	<h2 class="mt-12 mb-2.5 font-display text-head">{t.offHeading}</h2>
-	<p>{t.off}</p>
+	<div class="mt-12 grid gap-4 lg:grid-cols-2">
+		<section class="rounded-surface bg-panel p-6 sm:p-8">
+			<h2 class="mb-3 font-display text-head">{t.lockInHeading}</h2>
+			<p class="text-prose">{t.lockIn.before}<code>{t.lockIn.code}</code>{t.lockIn.after}</p>
+		</section>
+		<section class="rounded-surface bg-panel p-6 sm:p-8">
+			<h2 class="mb-3 font-display text-head">{t.offHeading}</h2>
+			<p class="text-prose">{t.off}</p>
+		</section>
+	</div>
 </main>

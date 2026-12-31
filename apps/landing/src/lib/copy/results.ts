@@ -2,7 +2,7 @@
 import type { Locale } from '#lib/i18n.ts';
 
 const en = {
-	signUp: 'Create your account',
+	signUp: 'Create your world',
 	home: 'Go to the home page',
 	again: 'Subscribe again',
 	confirmed: {
@@ -32,7 +32,7 @@ const en = {
 };
 
 const it: typeof en = {
-	signUp: 'Crea il tuo account',
+	signUp: 'Crea il tuo mondo',
 	home: 'Vai alla pagina iniziale',
 	again: 'Iscriviti di nuovo',
 	confirmed: {

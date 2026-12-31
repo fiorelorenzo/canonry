@@ -14,10 +14,8 @@ import { describe, expect, it } from 'vitest';
 const APPS = fileURLToPath(new URL('../../../apps/', import.meta.url));
 
 const ALLOWED: Record<string, string> = {
-	'landing/src/lib/components/DemoChart.svelte': 'the links the demo proposes (RD3)',
-	'landing/src/lib/components/LineSample.svelte': 'the proposed line in the legend (RD3)',
+	'landing/src/lib/components/home/Opening.svelte': 'the sentence the example proposes (RD3)',
 	'landing/src/lib/components/Mark.svelte': "the mark's dots, what is proposed (RD4)",
-	'landing/src/lib/components/PropagationDemo.svelte': "the demo's proposal diff",
 	'web/src/lib/components/ai/AiMarkedParagraph.svelte': 'the marker on AI wording (C1)',
 	'web/src/lib/components/ai/aiMarking.ts': 'the dashed line under AI wording (C1)',
 	'web/src/lib/components/auth/LinksPicture.svelte': 'a picture of a proposed link',

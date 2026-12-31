@@ -13,8 +13,25 @@ export interface PriceRow {
 
 export interface PriceTable {
 	heading: string;
-	columns: string[];
 	rows: PriceRow[];
+}
+
+/** What each plan costs and gives, which the home page and the table below both print. */
+export const PLANS = [
+	{ name: 'Free', eur: 0, credits: 100, tablePrep: 50 },
+	{ name: 'Plus', eur: 9, credits: 1200, tablePrep: 600 },
+	{ name: 'Pro', eur: 19, credits: 2500, tablePrep: 2400 }
+] as const;
+
+/** A number as the page's language writes it, thousands grouped from four figures. */
+export const figure = (locale: Locale, value: number) =>
+	value.toLocaleString(locale, { useGrouping: 'always' });
+
+/** What the pricing page says under each plan. */
+function planLines(locale: Locale, gives: (credits: string, tablePrep: string) => string) {
+	return PLANS.map(({ credits, tablePrep }) =>
+		gives(figure(locale, credits), figure(locale, tablePrep))
+	);
 }
 
 const en = {
@@ -25,36 +42,16 @@ const en = {
 	lead: 'Reading is free, generating is paid in credits. Every plan has a fixed number of them each month, never “unlimited”.',
 	plans: {
 		heading: 'Plans',
-		columns: ['Plan', 'Price', 'What you get'],
-		rows: [
-			{
-				what: 'Free',
-				badge: '€0',
-				icon: 'check',
-				tone: 'ok',
-				how: '100 credits a month, plus 50 of their own for table prep.'
-			},
-			{
-				what: 'Plus',
-				badge: '€9 a month',
-				icon: 'coins',
-				tone: 'info',
-				how: '1,200 credits a month, plus 600 of their own for table prep.'
-			},
-			{
-				what: 'Pro',
-				badge: '€19 a month',
-				icon: 'coins',
-				tone: 'info',
-				how: '2,500 credits a month, plus 2,400 of their own for table prep.'
-			}
-		]
-	} as PriceTable,
+		rows: planLines(
+			'en',
+			(credits, tablePrep) =>
+				`${credits} credits a month, plus ${tablePrep} of their own for table prep.`
+		)
+	},
 	plansNote:
 		'The first 200 pages you import cost no credits, once per account. A long document counts as more than one page: one for every 10,000 characters, a scanned page counting as 2,500. Every account starts on Free. You can move to Plus or Pro, or cancel, from Billing in your settings. Prices include VAT.',
 	costs: {
 		heading: 'What things cost',
-		columns: ['What', 'How much', 'How it works'],
 		rows: [
 			{
 				what: 'Reading',
@@ -121,7 +118,7 @@ const en = {
 			}
 		]
 	} as PriceTable,
-	signUp: 'Create your account',
+	signUp: 'Create your world',
 	free: 'The account is free.'
 };
 
@@ -133,36 +130,16 @@ const it: typeof en = {
 	lead: 'Leggere è gratis, generare si paga in crediti. Ogni piano ne ha un numero fisso al mese, mai “illimitato”.',
 	plans: {
 		heading: 'Piani',
-		columns: ['Piano', 'Prezzo', 'Cosa hai'],
-		rows: [
-			{
-				what: 'Free',
-				badge: '0 €',
-				icon: 'check',
-				tone: 'ok',
-				how: '100 crediti al mese, più 50 a parte per la preparazione al tavolo.'
-			},
-			{
-				what: 'Plus',
-				badge: '9 € al mese',
-				icon: 'coins',
-				tone: 'info',
-				how: '1.200 crediti al mese, più 600 a parte per la preparazione al tavolo.'
-			},
-			{
-				what: 'Pro',
-				badge: '19 € al mese',
-				icon: 'coins',
-				tone: 'info',
-				how: '2.500 crediti al mese, più 2.400 a parte per la preparazione al tavolo.'
-			}
-		]
+		rows: planLines(
+			'it',
+			(credits, tablePrep) =>
+				`${credits} crediti al mese, più ${tablePrep} a parte per la preparazione al tavolo.`
+		)
 	},
 	plansNote:
 		'Le prime 200 pagine che importi non costano crediti, una volta per account. Un documento lungo conta più di una pagina: una ogni 10.000 caratteri, e una pagina scansionata ne vale 2.500. Ogni account parte da Free. Puoi passare a Plus o Pro, o disdire, da Fatturazione, nelle impostazioni. I prezzi includono l’IVA.',
 	costs: {
 		heading: 'Quanto costano le cose',
-		columns: ['Cosa', 'Quanto', 'Come funziona'],
 		rows: [
 			{
 				what: 'Leggere',
@@ -229,7 +206,7 @@ const it: typeof en = {
 			}
 		]
 	},
-	signUp: 'Crea il tuo account',
+	signUp: 'Crea il tuo mondo',
 	free: 'L’account è gratuito.'
 };
 

@@ -5,7 +5,7 @@
 	 * what tells the opt-in which language's consent sentence was read.
 	 */
 	import { APP_SIGN_UP_URL } from '#lib/app.ts';
-	import { OUTLINE_BUTTON, PRIMARY_BUTTON } from '#lib/button.ts';
+	import { SECONDARY_BUTTON, PRIMARY_BUTTON } from '#lib/button.ts';
 	import { RESULTS } from '#lib/copy/results.ts';
 	import type { Locale } from '#lib/i18n.ts';
 	import { PAGE_PATH } from '#lib/nav.ts';
@@ -25,5 +25,5 @@
 	{#if ok}
 		<a href={APP_SIGN_UP_URL} rel="external" class={PRIMARY_BUTTON}>{t.signUp}</a>
 	{/if}
-	<a href={PAGE_PATH[locale].home} class={OUTLINE_BUTTON}>{t.home}</a>
+	<a href={PAGE_PATH[locale].home} class={SECONDARY_BUTTON}>{t.home}</a>
 </ResultPage>

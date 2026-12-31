@@ -6,7 +6,7 @@
 	 * confirms again, so the failure is a link no row has: cut short, or deleted on request.
 	 */
 	import { APP_SIGN_UP_URL } from '#lib/app.ts';
-	import { OUTLINE_BUTTON, PRIMARY_BUTTON } from '#lib/button.ts';
+	import { SECONDARY_BUTTON, PRIMARY_BUTTON } from '#lib/button.ts';
 	import ResultPage from '#lib/components/ResultPage.svelte';
 	import { RESULTS } from '#lib/copy/results.ts';
 	import { PAGE_PATH } from '#lib/nav.ts';
@@ -27,7 +27,7 @@
 >
 	{#if data.ok}
 		<a href={APP_SIGN_UP_URL} rel="external" class={PRIMARY_BUTTON}>{t.signUp}</a>
-		<a href={PAGE_PATH[locale].home} class={OUTLINE_BUTTON}>{t.home}</a>
+		<a href={PAGE_PATH[locale].home} class={SECONDARY_BUTTON}>{t.home}</a>
 	{:else}
 		<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved path plus a place on it -->
 		<a href="{PAGE_PATH[locale].home}#newsletter" class={PRIMARY_BUTTON}>{t.again}</a>
