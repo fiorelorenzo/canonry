@@ -3,7 +3,7 @@
  * is in view, the one write a key or a button asks for, and what follows it. There is no method
  * that takes two ids.
  */
-import { SvelteSet } from 'svelte/reactivity';
+import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { tick } from 'svelte';
 import { noteAccept, refreshLoremaster } from '#lib/components/loremaster/signals.svelte.ts';
 import { messages, type Locale } from '#lib/i18n/index.ts';
@@ -34,9 +34,19 @@ export interface DecisionRow {
 
 /** How long an accept stays one click from being taken back. */
 const UNDO_MS = 8000;
-/** How long a card has to be on screen before a key or a button decides it. The next card
- * appears where the last one was, so a double tap would otherwise decide it unread. */
-export const SETTLE_MS = 400;
+/** How long a card has to be on screen before a press, a key or a swipe decides it. The next
+ * card appears where the last one was, so a double tap would otherwise decide it unread. What
+ * comes sooner is dropped, never queued. */
+export const SETTLE_MS = 250;
+/** Where a decided card goes: accepted to the right, everything else to the left (LV6). */
+export type Side = 'left' | 'right';
+
+/** The end of the queue waits for the last decision to be written, so that one which fails is
+ * never missed. */
+export function queueEnd(allDecided: boolean, busy: boolean): 'open' | 'saving' | 'done' {
+	if (!allDecided) return 'open';
+	return busy ? 'saving' : 'done';
+}
 
 export interface DecisionHooks<Row> {
 	universeSlug: () => string;
@@ -55,6 +65,13 @@ export interface DecisionHooks<Row> {
 	changed?: (id: string) => void;
 	notAdmitted?: (id: string, refusal: DiffCandidateNotAdmittedView) => void;
 	decided?: (action: InlineDecision, row: Row) => void;
+	/** How long the card takes to leave; the next one is not shown before it has. A surface
+	 * that gives this shows the next card without waiting for the server. */
+	exitMs?: () => number;
+	/** A decision was written: what was read before it may say something else now. */
+	written?: (action: InlineDecision) => void;
+	/** No answer to a decision on this row: it may have been written, so read it again. */
+	lost?: (id: string) => void;
 	/** The GM wrote a row's kept passages in the open: its card shows this diff now. */
 	opened?: (id: string, diff: ProseDiff) => void;
 	/** LOR-2085: the GM settled a card's marked sentences. */
@@ -69,6 +86,15 @@ export class Decisions<Row extends DecisionRow> {
 	rows = $state<Row[]>([]);
 	currentId = $state<string | null>(null);
 	busy = $state(false);
+	/** The card on its way out while its decision is written; it comes back if that fails. */
+	leaving = $state<{ id: string; side: Side } | null>(null);
+	/** The card an undo brought back, from the side it left by. */
+	returned = $state<{ id: string; side: Side } | null>(null);
+	#went = new SvelteMap<string, Side>();
+	/** The row shown as decided while its write is on the way: a reload does not undo that. */
+	#flying: string | null = null;
+	/** The failure is that no answer came: it may or may not be saved. */
+	unsure = $state(false);
 	failure = $state<string | null>(null);
 	/** What a screen reader hears once a decision has changed the card in view. */
 	announcement = $state('');
@@ -114,7 +140,7 @@ export class Decisions<Row extends DecisionRow> {
 		this.rows = [
 			...this.rows.flatMap((row) => {
 				const now = fresh[row.id];
-				if (now) return [{ ...row, ...now }];
+				if (now) return [row.id === this.#flying ? row : { ...row, ...now }];
 				// Gone without a decision here: decided or dropped somewhere else.
 				return row.outcome === 'pending' ? [] : [row];
 			}),
@@ -136,6 +162,11 @@ export class Decisions<Row extends DecisionRow> {
 		this.#arrivedAt = Date.now();
 	}
 
+	/** False while the card in view has only just appeared. */
+	settled(): boolean {
+		return this.#arrivedAt === null || Date.now() - this.#arrivedAt >= SETTLE_MS;
+	}
+
 	move(delta: 1 | -1): void {
 		const order = this.order;
 		if (order.length === 0) return;
@@ -146,7 +177,9 @@ export class Decisions<Row extends DecisionRow> {
 
 	select(id: string): void {
 		this.currentId = id;
+		this.returned = null;
 		this.failure = null;
+		this.unsure = false;
 		this.rejectChipsFor = null;
 	}
 
@@ -178,7 +211,7 @@ export class Decisions<Row extends DecisionRow> {
 		if (action === 'undo') return current;
 		if (current.outcome !== 'pending') return null;
 		if (this.#hooks.readable?.(current) === false) return null;
-		if (this.#arrivedAt !== null && Date.now() - this.#arrivedAt < SETTLE_MS) return null;
+		if (!this.settled()) return null;
 		const card = current.card ?? 'change';
 		if (action === 'drop') return card === 'undrafted' ? current : null;
 		if (action === 'accept' || action === 'widenAndAccept') {
@@ -202,15 +235,39 @@ export class Decisions<Row extends DecisionRow> {
 		if (!target || this.busy) return;
 		this.busy = true;
 		this.failure = null;
+		this.unsure = false;
 		const slug = this.#hooks.universeSlug();
+		const before = { outcome: target.outcome, currentId: this.currentId };
+		const side: Side | null =
+			action === 'undo' || action === 'readingWrong'
+				? null
+				: action === 'reject' || action === 'drop'
+					? 'left'
+					: 'right';
+		// A surface that animates the card (LOR-2238) shows the next one as soon as this one has
+		// left, whatever the server does, and brings this one back if the decision fails.
+		const ahead =
+			this.#hooks.exitMs !== undefined &&
+			(action === 'accept' || action === 'reject' || action === 'drop');
 		try {
-			const accepting = action === 'accept' || action === 'widenAndAccept';
 			const version = this.#hooks.seen?.(target);
-			const answer = await decideProposal(slug, target.id, action, {
+			if (side) this.leaving = { id: target.id, side };
+			const exit = side ? (this.#hooks.exitMs?.() ?? 0) : 0;
+			const written = decideProposal(slug, target.id, action, {
 				...extra,
 				...(version === undefined ? {} : { version }),
-				...(accepting && this.onlyYou.has(target.id) ? { onlyYou: true } : {})
+				...((action === 'accept' || action === 'widenAndAccept') && this.onlyYou.has(target.id)
+					? { onlyYou: true }
+					: {})
 			});
+			// It is awaited below; until then a refusal is not an unhandled one.
+			written.catch(() => {});
+			if (exit > 0) await new Promise((done) => setTimeout(done, exit));
+			if (ahead) {
+				this.#flying = target.id;
+				await this.#settle(action, target, action === 'accept' ? 'accepted' : 'rejected');
+			}
+			const answer = await written;
 			// "It is the same" lands on an entry (accepted) or joins a card still waiting.
 			const folded = action === 'sameAs' && answer.outcome === 'superseded';
 			const outcome =
@@ -218,53 +275,100 @@ export class Decisions<Row extends DecisionRow> {
 					? 'pending'
 					: folded
 						? 'superseded'
-						: action === 'accept' ||
-							  action === 'widenAndAccept' ||
-							  action === 'removeSentences' ||
-							  action === 'sameAs'
+						: side === 'right'
 							? 'accepted'
 							: 'rejected';
-			this.rows = this.rows.map((row) =>
-				row.id === target.id
-					? { ...row, outcome, ...(folded ? { rejectReason: 'same_as' } : {}) }
-					: row
-			);
+			if (side) this.#went.set(target.id, side);
+			if (!ahead) await this.#settle(action, target, outcome, folded);
 			const card = target.card ?? 'change';
 			this.rejectChipsFor = action === 'reject' && card === 'change' ? target.id : null;
-			this.currentId = action === 'undo' ? target.id : this.#nextPendingAfter(target.id);
-			const t = messages(this.#hooks.locale()).proposals.inline;
-			this.announcement = t.announced(
-				action === 'undo'
-					? 'undo'
-					: outcome === 'accepted' || folded
-						? 'accept'
-						: card === 'flag'
-							? 'leave'
-							: card === 'undrafted'
-								? 'drop'
-								: 'reject',
-				target.title ?? '',
-				this.position + 1,
-				this.order.length,
-				this.current?.title ?? ''
-			);
-			await tick();
-			this.#hooks.focus?.();
 			this.#offerUndo(outcome === 'accepted' ? target.id : null, answer.notice ?? null);
 			if (outcome === 'accepted') noteAccept(slug);
 			else void refreshLoremaster(slug);
-			this.#hooks.decided?.(action, target);
+			this.#hooks.written?.(action);
 		} catch (err) {
-			this.failure = err instanceof InlineReviewError ? err.message : String(err);
+			const moved = ahead && this.#flying === target.id;
+			this.#takeBack(target, before, moved, side);
 			if (err instanceof InlineReviewError) {
+				this.failure = err.message;
 				// LOR-1689: the card says the entry has moved on, beside what it says now.
 				if (err.movedOn) this.#hooks.movedOn?.(target.id, err.movedOn.currentText);
 				if (err.cardChanged) this.#hooks.changed?.(target.id);
 				if (err.notAdmitted) this.#hooks.notAdmitted?.(target.id, err.notAdmitted);
+			} else {
+				// No answer. Offline, nothing was sent; otherwise it may have been written.
+				this.unsure = globalThis.navigator?.onLine !== false;
+				this.failure = this.unsure
+					? messages(this.#hooks.locale()).proposals.queue.noAnswer
+					: messages(this.#hooks.locale()).proposals.queue.offline;
+				if (this.unsure) this.#hooks.lost?.(target.id);
+			}
+			// The card is back: so is the keyboard, which had gone on to the next one.
+			if (moved) {
+				await tick();
+				this.#hooks.focus?.();
 			}
 		} finally {
+			this.#flying = null;
+			this.leaving = null;
 			this.busy = false;
 		}
+	}
+
+	/** Shows what became of the decided row: the next card, what a screen reader hears, focus. */
+	async #settle(
+		action: InlineDecision,
+		target: Row,
+		outcome: string,
+		folded = false
+	): Promise<void> {
+		this.rows = this.rows.map((row) =>
+			row.id === target.id
+				? { ...row, outcome, ...(folded ? { rejectReason: 'same_as' } : {}) }
+				: row
+		);
+		const card = target.card ?? 'change';
+		this.currentId = action === 'undo' ? target.id : this.#nextPendingAfter(target.id);
+		const went = action === 'undo' ? this.#went.get(target.id) : undefined;
+		this.returned = went ? { id: target.id, side: went } : null;
+		this.leaving = null;
+		const t = messages(this.#hooks.locale()).proposals.inline;
+		this.announcement = t.announced(
+			action === 'undo'
+				? 'undo'
+				: outcome === 'accepted' || folded
+					? 'accept'
+					: card === 'flag'
+						? 'leave'
+						: card === 'undrafted'
+							? 'drop'
+							: 'reject',
+			target.title ?? '',
+			this.position + 1,
+			this.order.length,
+			this.current?.title ?? ''
+		);
+		// Before the focus: what the page does after a decision can change what there is to focus.
+		this.#hooks.decided?.(action, target);
+		await tick();
+		this.#hooks.focus?.();
+	}
+
+	/** A decision that failed: the card comes back the way it went, still waiting. */
+	#takeBack(
+		target: Row,
+		before: { outcome: string; currentId: string | null },
+		moved: boolean,
+		side: Side | null
+	): void {
+		if (moved) {
+			this.rows = this.rows.map((row) =>
+				row.id === target.id ? { ...row, outcome: before.outcome } : row
+			);
+			this.currentId = before.currentId;
+			this.announcement = '';
+		}
+		this.returned = side ? { id: target.id, side } : null;
 	}
 
 	/** LOR-1979: writes the kept passages of one pending proposal in the open. Not a decision:

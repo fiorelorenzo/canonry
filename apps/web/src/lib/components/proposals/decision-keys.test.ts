@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
-import { swallowHeldDecision, swallowRepeatClick } from './decision-keys.js';
+import {
+	swallowHeldDecision,
+	inView,
+	startsAbove,
+	swallowEarlyClick,
+	swallowRepeatClick
+} from './decision-keys.js';
 
 const onButton = { closest: () => ({}) } as unknown as EventTarget;
 const onText = { closest: () => null } as unknown as EventTarget;
@@ -48,5 +54,38 @@ describe('swallowRepeatClick', () => {
 		swallowRepeatClick(second);
 		expect(second.stopPropagation).toHaveBeenCalled();
 		expect(second.preventDefault).toHaveBeenCalled();
+	});
+});
+
+describe('a press on a card that has only just appeared', () => {
+	const press = () => ({ detail: 1, preventDefault: vi.fn(), stopPropagation: vi.fn() });
+
+	it('never reaches a button, and does once the card has settled', () => {
+		const early = press();
+		swallowEarlyClick(early, false);
+		expect(early.stopPropagation).toHaveBeenCalled();
+		const later = press();
+		swallowEarlyClick(later, true);
+		expect(later.stopPropagation).not.toHaveBeenCalled();
+	});
+});
+
+describe('a card a key may decide', () => {
+	it('is one that is on screen to be read', () => {
+		expect(inView({ top: 100, bottom: 500 }, 800)).toBe(true);
+		// Taller than the window, read down to its buttons.
+		expect(inView({ top: -600, bottom: 500 }, 800)).toBe(true);
+		// Scrolled away to the list under it.
+		expect(inView({ top: -500, bottom: 40 }, 800)).toBe(false);
+		expect(inView({ top: 900, bottom: 1300 }, 800)).toBe(false);
+	});
+});
+
+describe('startsAbove', () => {
+	it('is true once the first line is under what covers the top, and not at rest there', () => {
+		expect(startsAbove({ top: -300 }, 0)).toBe(true);
+		expect(startsAbove({ top: 40 }, 72)).toBe(true);
+		expect(startsAbove({ top: 72 }, 72)).toBe(false);
+		expect(startsAbove({ top: 71.5 }, 72)).toBe(false);
 	});
 });

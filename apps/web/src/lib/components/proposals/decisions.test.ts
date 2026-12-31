@@ -4,7 +4,7 @@
  * cannot be read.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Decisions, SETTLE_MS, type DecisionRow } from './decisions.svelte.ts';
+import { Decisions, queueEnd, SETTLE_MS, type DecisionRow } from './decisions.svelte.ts';
 
 describe('Decisions', () => {
 	const posted: { url: string; action: string }[] = [];
@@ -100,6 +100,141 @@ describe('Decisions', () => {
 		} finally {
 			vi.useRealTimers();
 		}
+	});
+
+	it('keeps the card when the decision never got there, and says why', async () => {
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async () => {
+				throw new TypeError('Failed to fetch');
+			})
+		);
+		vi.stubGlobal('navigator', { onLine: false });
+		const decisions = controller([row('a', 'change'), row('b', 'change')]);
+		await decisions.decide('accept');
+		expect(decisions.currentId).toBe('a');
+		expect(decisions.leaving).toBeNull();
+		expect(decisions.current?.outcome).toBe('pending');
+		expect(decisions.unsure).toBe(false);
+		expect(decisions.failure).toBe('you are offline.');
+	});
+
+	it('does not claim nothing was saved when only the answer is missing', async () => {
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async () => new Response('<html>', { status: 200 }))
+		);
+		const lost: string[] = [];
+		const decisions = new Decisions([row('a', 'change')], {
+			universeSlug: () => 'world',
+			locale: () => 'en',
+			lost: (id) => lost.push(id)
+		});
+		await decisions.decide('accept');
+		expect(decisions.unsure).toBe(true);
+		expect(lost).toEqual(['a']);
+	});
+
+	it('shows the next card once this one has left, and brings it back if the write fails', async () => {
+		vi.useFakeTimers();
+		try {
+			let answer: (response: Response) => void = () => {};
+			vi.stubGlobal(
+				'fetch',
+				vi.fn(
+					(_url: string, init?: { body?: string }) =>
+						new Promise<Response>((resolve) => {
+							if (init?.body) answer = resolve;
+						})
+				)
+			);
+			const decisions = new Decisions([row('a', 'change'), row('b', 'change')], {
+				universeSlug: () => 'world',
+				locale: () => 'en',
+				exitMs: () => 250
+			});
+			const done = decisions.decide('reject');
+			await vi.advanceTimersByTimeAsync(249);
+			expect(decisions.currentId).toBe('a');
+			expect(decisions.leaving).toEqual({ id: 'a', side: 'left' });
+			await vi.advanceTimersByTimeAsync(1);
+			// The server has not answered, and the next card is there.
+			expect(decisions.currentId).toBe('b');
+			// Nothing more is decided until it has.
+			await decisions.decide('accept');
+			decisions.sync([row('a', 'change'), row('b', 'change')]);
+			expect(decisions.rows[0]!.outcome).toBe('rejected');
+			answer(Response.json({ message: 'Already decided' }, { status: 409 }));
+			await done;
+			expect(decisions.currentId).toBe('a');
+			expect(decisions.current?.outcome).toBe('pending');
+			expect(decisions.returned).toEqual({ id: 'a', side: 'left' });
+			expect(decisions.failure).toBe('Already decided');
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('brings an undone card back from the side it left by', async () => {
+		const decisions = controller([row('a', 'change'), row('b', 'change')]);
+		await decisions.decide('accept');
+		await decisions.decide('undo');
+		expect(decisions.returned).toEqual({ id: 'a', side: 'right' });
+	});
+
+	it.each(['accept', 'reject', 'undo', 'drop'] as const)(
+		'says a %s was written only once the server has answered',
+		async (action) => {
+			let answer: (response: Response) => void = () => {};
+			vi.stubGlobal(
+				'fetch',
+				vi.fn(
+					(_url: string, init?: { body?: string }) =>
+						new Promise<Response>((resolve) => {
+							if (init?.body) answer = resolve;
+						})
+				)
+			);
+			const written: string[] = [];
+			const card = action === 'drop' ? 'undrafted' : 'change';
+			const decisions = new Decisions(
+				[row('a', card, action === 'undo' ? { outcome: 'accepted' } : {}), row('b', card)],
+				{
+					universeSlug: () => 'world',
+					locale: () => 'en',
+					exitMs: () => 0,
+					written: (done) => written.push(done)
+				}
+			);
+			const done = decisions.decide(action);
+			await new Promise((resolve) => setTimeout(resolve, 0));
+			expect(written).toEqual([]);
+			answer(Response.json({}));
+			await done;
+			expect(written).toEqual([action]);
+		}
+	);
+
+	it('gives the keyboard back to the card a failed decision brings back', async () => {
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async () => Response.json({ message: 'Already decided' }, { status: 409 }))
+		);
+		const focused: Array<string | null> = [];
+		const decisions = new Decisions<DecisionRow>([row('a', 'change'), row('b', 'change')], {
+			universeSlug: () => 'world',
+			locale: () => 'en',
+			exitMs: () => 0,
+			focus: () => focused.push(decisions.currentId)
+		});
+		await decisions.decide('accept');
+		expect(focused.at(-1)).toBe('a');
+	});
+
+	it('holds the end of the queue until the last decision is written', () => {
+		expect(queueEnd(false, false)).toBe('open');
+		expect(queueEnd(true, true)).toBe('saving');
+		expect(queueEnd(true, false)).toBe('done');
 	});
 
 	it('stays on the card being read when another arrives, and moves once nothing is left', async () => {

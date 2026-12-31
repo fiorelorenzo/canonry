@@ -121,6 +121,8 @@ export interface WaveOptions {
 	gap?: number;
 	/** Only these entries (by id) are left lit; the wave still passes through the others. */
 	only?: ReadonlySet<string>;
+	/** Run the one link from the start to this entry, and no other. */
+	to?: number;
 	onReach?: (index: number, hop: number) => void;
 	/** Once it has reached everything, with what was left lit in the order it was lit. */
 	onEnd?: (marked: number[]) => void;
@@ -1018,18 +1020,19 @@ export class MapEngine {
 	 */
 	wave(
 		from: number,
-		{ hops = 2, gap = 0.55, only, onReach, onEnd }: WaveOptions = {}
+		{ hops = 2, gap = 0.55, only, to: target, onReach, onEnd }: WaveOptions = {}
 	): Array<{ index: number; hop: number }> {
 		this.clear();
 		const seen = new Set([from]);
 		const reached: Array<{ index: number; hop: number; from: number; line: Line }> = [];
 		let edge = [from];
-		for (let hop = 1; hop <= hops && edge.length > 0; hop++) {
+		const far = target === undefined ? hops : 1;
+		for (let hop = 1; hop <= far && edge.length > 0; hop++) {
 			const next: number[] = [];
 			for (const start of edge) {
 				for (const line of this.linesAt(start)) {
 					const to = line.a === start ? line.b : line.a;
-					if (seen.has(to)) continue;
+					if (seen.has(to) || (target !== undefined && to !== target)) continue;
 					seen.add(to);
 					next.push(to);
 					reached.push({ index: to, hop, from: start, line });
