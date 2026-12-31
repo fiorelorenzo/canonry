@@ -32,16 +32,15 @@
 	<meta name="robots" content="noindex" />
 </svelte:head>
 
-<main
-	id="main"
-	class="mx-auto grid min-h-96 max-w-[32.5rem] content-start justify-items-center gap-4 px-5 pt-11 text-center md:pt-18"
->
-	<span
-		class="grid size-16 place-items-center rounded-full border-[1.5px] border-current {TONE[tone]}"
+<main id="main" class="shell pt-4 lg:pt-10">
+	<div
+		class="mx-auto grid max-w-2xl justify-items-center gap-5 rounded-surface bg-panel px-6 py-12 text-center sm:px-12 sm:py-16"
 	>
-		<Icon name={icon} size={28} />
-	</span>
-	<h1 class="font-display text-page-title text-balance">{title}</h1>
-	<p class="max-w-[44ch] text-ink-2">{text}</p>
-	<div class="flex flex-wrap justify-center gap-2.5">{@render children()}</div>
+		<span class="grid size-20 place-items-center rounded-full {TONE[tone]}">
+			<Icon name={icon} size={34} />
+		</span>
+		<h1 class="font-display text-display text-balance">{title}</h1>
+		<p class="lead">{text}</p>
+		<div class="flex flex-wrap justify-center gap-2.5">{@render children()}</div>
+	</div>
 </main>

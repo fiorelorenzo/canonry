@@ -82,7 +82,6 @@
 <form
 	method="POST"
 	action="?/subscribe"
-	class="max-w-sm"
 	use:enhance={() => {
 		submitting = true;
 		return async ({ update, result }) => {
@@ -105,9 +104,9 @@
 			type="email"
 			required
 			placeholder={t.placeholder}
-			class="h-11 min-w-0 flex-1 rounded-md border-[1.5px] border-edge bg-field px-3 text-body text-ink transition-colors placeholder:text-muted hover:border-ink-2 focus-visible:border-focus focus-visible:outline-offset-0"
+			class="h-12 min-w-0 flex-[1_1_12rem] rounded-md border-[1.5px] border-edge bg-field px-3 text-body text-ink transition-colors placeholder:text-muted hover:border-ink-2 focus-visible:border-focus focus-visible:outline-offset-0"
 		/>
-		<button type="submit" disabled={submitting} class="{PRIMARY_BUTTON} h-11">
+		<button type="submit" disabled={submitting} class="{PRIMARY_BUTTON} h-12">
 			{submitting ? t.joining : t.join}
 		</button>
 	</div>

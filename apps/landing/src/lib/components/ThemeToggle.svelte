@@ -7,7 +7,7 @@
 	 * palette on screen. A form post, so it works with no script.
 	 */
 	import { page } from '$app/state';
-	import { QUIET_BUTTON_SMALL } from '#lib/button.ts';
+	import { QUIET_BUTTON } from '#lib/button.ts';
 	import { CHROME } from '#lib/copy/chrome.ts';
 	import type { Locale } from '#lib/i18n.ts';
 	import Icon from './Icon.svelte';
@@ -21,14 +21,14 @@
 	<!-- The wrappers say which one shows: the button class sets its own `display`,
 	     which a `hidden` beside it would lose to. -->
 	<span class="contents dark:hidden">
-		<button type="submit" name="theme" value="dark" class="{QUIET_BUTTON_SMALL} w-8 !px-0">
-			<Icon name="sun-moon" />
+		<button type="submit" name="theme" value="dark" class="{QUIET_BUTTON} w-11 !px-0">
+			<Icon name="sun-moon" size={22} />
 			<span class="sr-only">{t.darkMode}</span>
 		</button>
 	</span>
 	<span class="hidden dark:contents">
-		<button type="submit" name="theme" value="light" class="{QUIET_BUTTON_SMALL} w-8 !px-0">
-			<Icon name="sun-moon" />
+		<button type="submit" name="theme" value="light" class="{QUIET_BUTTON} w-11 !px-0">
+			<Icon name="sun-moon" size={22} />
 			<span class="sr-only">{t.lightMode}</span>
 		</button>
 	</span>

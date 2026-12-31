@@ -28,6 +28,7 @@
 <svelte:head>
 	<title>{title}</title>
 	<meta name="description" content={description} />
+	<link rel="canonical" href={url(locale)} />
 
 	<link rel="alternate" hreflang="en" href={url('en')} />
 	<link rel="alternate" hreflang="it" href={url('it')} />

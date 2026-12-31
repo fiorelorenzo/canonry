@@ -21,6 +21,9 @@ importers:
         specifier: ^4.3.0
         version: 4.3.0
     devDependencies:
+      '@canonry/map':
+        specifier: workspace:*
+        version: link:../../packages/map
       '@canonry/tokens':
         specifier: workspace:*
         version: link:../../packages/tokens

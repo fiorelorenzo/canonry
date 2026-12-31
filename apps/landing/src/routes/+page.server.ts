@@ -7,8 +7,11 @@
  * action file directly.
  */
 import { sql } from '#lib/server/db.ts';
+import { openingPicture } from '#lib/server/map-picture.ts';
 import { handleSubscribe } from '#lib/server/waitlist.ts';
-import type { Actions } from './$types';
+import type { Actions, PageServerLoad } from './$types';
+
+export const load: PageServerLoad = () => ({ picture: openingPicture('en') });
 
 export const actions: Actions = {
 	subscribe: ({ request, url }) => handleSubscribe(sql(), request, 'en', url.origin)

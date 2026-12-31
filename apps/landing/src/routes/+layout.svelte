@@ -10,7 +10,6 @@
 	import SiteHeader from '#lib/components/SiteHeader.svelte';
 	import { CHROME } from '#lib/copy/chrome.ts';
 	import { localeFromPathname, type Locale } from '#lib/i18n.ts';
-	import { PAGE_PATH } from '#lib/nav.ts';
 	import type { Snippet } from 'svelte';
 
 	let { children }: { children: Snippet } = $props();
@@ -18,14 +17,10 @@
 	let locale = $derived<Locale>(
 		(page.data.locale as Locale | undefined) ?? localeFromPathname(page.url.pathname)
 	);
-	// The home page draws its own header, on the ground of its first screen.
-	let isHome = $derived(
-		!page.error &&
-			(page.url.pathname === PAGE_PATH.en.home || page.url.pathname === PAGE_PATH.it.home)
-	);
 </script>
 
-<div lang={locale}>
+<!-- On a short page the footer still ends at the foot of the window. -->
+<div lang={locale} class="flex min-h-svh flex-col [&>main]:grow">
 	<a
 		href="#main"
 		class="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-primary focus:px-3 focus:py-2 focus:text-body focus:font-medium focus:text-primary-foreground"
@@ -33,9 +28,7 @@
 		{CHROME[locale].skipToContent}
 	</a>
 
-	{#if !isHome}
-		<SiteHeader {locale} />
-	{/if}
+	<SiteHeader {locale} />
 
 	{@render children()}
 

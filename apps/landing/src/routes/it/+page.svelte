@@ -5,4 +5,4 @@
 	let { form, data }: { form: ActionData; data: PageData } = $props();
 </script>
 
-<HomePage locale="it" origin={data.origin} {form} />
+<HomePage locale="it" origin={data.origin} picture={data.picture} {form} />

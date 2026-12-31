@@ -1,14 +1,15 @@
 <script lang="ts">
 	/**
-	 * The banner of every page. On a phone the page links are a `popover` menu: it opens,
+	 * The banner of every page. On a narrow screen the page links are a `popover` menu: it opens,
 	 * closes on Escape and works with no script. On a wider screen the same element is laid
 	 * out in the row.
 	 */
 	import { afterNavigate } from '$app/navigation';
 	import { page } from '$app/state';
-	import { APP_SIGN_IN_URL, APP_SIGN_UP_URL } from '#lib/app.ts';
-	import { PRIMARY_BUTTON_SMALL, QUIET_BUTTON_SMALL } from '#lib/button.ts';
+	import { APP_SAMPLE_WORLD_URL, APP_SIGN_IN_URL, APP_SIGN_UP_URL } from '#lib/app.ts';
+	import { PRIMARY_BUTTON, QUIET_BUTTON } from '#lib/button.ts';
 	import { CHROME } from '#lib/copy/chrome.ts';
+	import { HOME } from '#lib/copy/home.ts';
 	import { LOCALE_NAMES, type Locale } from '#lib/i18n.ts';
 	import { PAGE_PATH, pageKeyOf } from '#lib/nav.ts';
 	import Flag from './Flag.svelte';
@@ -23,7 +24,7 @@
 	let other = $derived<Locale>(locale === 'en' ? 'it' : 'en');
 
 	const LINK =
-		'py-2.5 font-medium whitespace-nowrap text-ink-2 hover:text-ink aria-[current=page]:text-ink aria-[current=page]:underline aria-[current=page]:decoration-2 aria-[current=page]:underline-offset-8 max-md:border-b max-md:border-line max-md:px-4';
+		'inline-flex min-h-11 items-center gap-2 rounded-md px-3 font-medium whitespace-nowrap text-ink hover:bg-frame-2 aria-[current=page]:bg-panel';
 
 	let menu: HTMLElement | undefined;
 	// A client-side navigation keeps the element, so the open menu is closed by hand.
@@ -32,11 +33,9 @@
 	});
 </script>
 
-<header
-	class="mx-auto flex min-h-15 w-full max-w-[77.5rem] items-center gap-2 px-4 md:min-h-18 md:gap-5 md:px-8"
->
-	<a href={PAGE_PATH[locale].home} class="flex items-center gap-2 text-ink">
-		<Mark size={26} ariaHidden />
+<header class="shell flex min-h-18 items-center gap-2 lg:min-h-22 lg:gap-4">
+	<a href={PAGE_PATH[locale].home} class="mr-auto flex min-h-11 items-center gap-2.5 text-ink">
+		<Mark size={34} ariaHidden />
 		<span class="font-display text-head">Canonry</span>
 	</a>
 	<nav id="site-menu" popover="auto" aria-label={t.navLabel} bind:this={menu}>
@@ -49,30 +48,22 @@
 				{t[key]}
 			</a>
 		{/each}
+		<a href={APP_SAMPLE_WORLD_URL} rel="external" class={LINK}>{t.sample}</a>
 		{#if current}
-			<a
-				href={PAGE_PATH[other][current]}
-				class="flex items-center gap-2 {LINK}"
-				hreflang={other}
-				lang={other}
-			>
+			<a href={PAGE_PATH[other][current]} class={LINK} hreflang={other} lang={other}>
 				<Flag locale={other} />
 				{LOCALE_NAMES[other]}
 			</a>
 		{/if}
 	</nav>
-	<div class="ml-auto flex items-center gap-1 md:gap-2">
+	<div class="flex items-center gap-1 lg:gap-2">
 		<ThemeToggle {locale} />
-		<a href={APP_SIGN_IN_URL} rel="external" class={QUIET_BUTTON_SMALL}>{t.signIn}</a>
-		<a href={APP_SIGN_UP_URL} rel="external" class="{PRIMARY_BUTTON_SMALL} max-md:!hidden">
-			{t.signUp}
+		<a href={APP_SIGN_IN_URL} rel="external" class={QUIET_BUTTON}>{t.signIn}</a>
+		<a href={APP_SIGN_UP_URL} rel="external" class="{PRIMARY_BUTTON} max-md:!hidden">
+			{HOME[locale].signUp}
 		</a>
-		<button
-			type="button"
-			popovertarget="site-menu"
-			class="{QUIET_BUTTON_SMALL} w-8 !px-0 md:!hidden"
-		>
-			<Icon name="menu" />
+		<button type="button" popovertarget="site-menu" class="{QUIET_BUTTON} w-11 !px-0 lg:!hidden">
+			<Icon name="menu" size={22} />
 			<span class="sr-only">{t.menu}</span>
 		</button>
 	</div>
@@ -80,13 +71,12 @@
 
 <style>
 	/* The browser draws a popover as a centred box, hidden until opened. Wide, it is a row
-	   of links like any other; narrow, a sheet under the header. */
-	@media (min-width: 45.001rem) {
+	   of links like any other; narrow, a surface under the header. */
+	@media (min-width: 64rem) {
 		#site-menu {
 			position: static;
 			display: flex;
-			flex-wrap: wrap;
-			gap: 0 1.25rem;
+			gap: 0.25rem;
 			width: auto;
 			height: auto;
 			margin: 0;
@@ -98,15 +88,14 @@
 		}
 	}
 
-	@media (max-width: 45rem) {
+	@media (max-width: 63.999rem) {
 		#site-menu {
-			inset: 3.75rem 0 auto;
-			width: 100%;
-			max-width: none;
+			inset: 4.5rem 0.75rem auto auto;
+			width: min(20rem, 100% - 1.5rem);
 			margin: 0;
-			padding: 0;
-			border: 0;
-			border-block: 1.5px solid var(--color-ink);
+			padding: 0.75rem;
+			border: 4px solid var(--color-paper);
+			border-radius: var(--radius-surface);
 			color: var(--color-ink);
 			background: var(--color-panel);
 		}
