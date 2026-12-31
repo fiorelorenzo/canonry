@@ -10,7 +10,7 @@ export function assistantGuideIt({
 	return {
 		title: 'Collegare Claude o ChatGPT',
 		intro:
-			'Usa un assistente che hai già su un mondo che possiedi. Legge quello che gli lasci leggere e può solo suggerire: ogni suggerimento aspetta nella tua coda di revisione finché non lo accetti.',
+			'Usa il tuo assistente su un mondo che possiedi. Può solo suggerire: ogni proposta aspetta in Da decidere finché non la accetti.',
 		sections: [
 			{
 				heading: 'Prima di cominciare',
@@ -19,14 +19,14 @@ export function assistantGuideIt({
 						kind: 'list',
 						ordered: true,
 						items: [
-							'Apri il mondo che possiedi e vai in Impostazioni, poi Assistenti collegati. Solo chi possiede un mondo può collegargli un assistente.',
-							'Accendi l’interruttore degli assistenti su questo mondo. Parte spento.',
-							'Copia l’indirizzo mostrato lì. Su questo Canonry è quello qui sotto.'
+							'Nel tuo mondo apri Impostazioni, poi Assistenti collegati. Solo il proprietario può collegarne uno.',
+							'Accendi gli assistenti. Sono spenti all’inizio.',
+							'Copia l’indirizzo mostrato lì, quello qui sotto.'
 						]
 					},
 					code(address),
 					warn(
-						'Quello che l’assistente legge passa al suo fornitore (Anthropic per Claude, OpenAI per ChatGPT), alle condizioni che hai con lui e non a quelle di Canonry. I loro server chiamano Canonry da internet, sulla porta HTTPS standard, quindi per un Canonry sul tuo computer o su una rete privata serve uno dei loro tunnel (il Secure MCP Tunnel di OpenAI, o l’MCP tunnel di Claude su Enterprise), che questa guida non copre.'
+						'Ciò che l’assistente legge va al suo fornitore (Anthropic per Claude, OpenAI per ChatGPT), alle sue condizioni e non a quelle di Canonry. I loro server raggiungono Canonry da internet sulla porta HTTPS: un Canonry su rete privata richiede il loro tunnel (Secure MCP Tunnel, o MCP tunnel su Claude Enterprise), che qui non è trattato.'
 					)
 				]
 			},
@@ -82,13 +82,13 @@ export function assistantGuideIt({
 				heading: 'La pagina che ti mostra Canonry',
 				blocks: [
 					p(
-						'L’assistente manda il browser su Canonry, che ti fa accedere se non lo hai già fatto e poi mostra chi chiede e dove va la risposta. Il nome è quello che l’assistente si dà; l’indirizzo sotto è la parte che non ha potuto scegliere.'
+						'L’assistente ti manda su Canonry, che ti fa accedere e mostra chi chiede e dove va la risposta. Il nome lo sceglie l’assistente, l’indirizzo sotto no.'
 					),
 					{
 						kind: 'list',
 						items: [
-							'Cosa può fare: i permessi che ha chiesto, già spuntati. Togli la spunta a quelli che non vuoi.',
-							'Quali mondi: nessuno è spuntato. Spuntane almeno uno. Un mondo con l’interruttore spento non si può spuntare.',
+							'Cosa può fare: togli la spunta ai permessi che non vuoi.',
+							'Quali mondi: spuntane almeno uno. I mondi con gli assistenti spenti non si possono spuntare.',
 							'“Consenti” lo collega, “Nega” no.'
 						]
 					}
@@ -100,13 +100,13 @@ export function assistantGuideIt({
 					{
 						kind: 'list',
 						items: [
-							'Leggere il canone: tutto quello che c’è nei mondi che spunti, voci e legami, segreti e note del GM, voci solo GM, proposte che aspettano te e segnalazioni.',
-							'Suggerire modifiche e voci nuove: l’assistente deposita proposte, ognuna con le sue prove. Aspettano nella tua coda di revisione, segnate con il suo nome, finché non le accetti o le rifiuti.',
-							'Inviare trascrizioni di sessione: nessuno strumento lo usa ancora, quindi consentirlo oggi non cambia nulla.'
+							'Leggere il canone: tutto nei mondi spuntati, con voci, legami, segreti, note del GM, voci solo GM, proposte in attesa e segnalazioni.',
+							'Suggerire modifiche e voci nuove: proposte con le prove, segnate con il nome dell’assistente, in attesa in Da decidere.',
+							'Inviare trascrizioni di sessione: nessuno strumento lo usa ancora.'
 						]
 					},
 					p(
-						`Qualunque cosa tu consenta, un assistente collegato non può accettare al posto tuo, scrivere nel tuo canone, né rivelare o pubblicare qualcosa ai giocatori. Un collegamento può fare ${calls} richieste e ${proposals} proposte al minuto. Di ogni chiamata Canonry conserva strumento, mondo, ora, durata ed esito, mai il testo letto o inviato.`
+						`Un assistente non può accettare per te, scrivere nel tuo canone, né rivelare o pubblicare qualcosa ai giocatori. Limite per collegamento: ${calls} chiamate e ${proposals} proposte al minuto. Di ogni chiamata si salvano strumento, mondo, ora, durata ed esito, mai il testo.`
 					)
 				]
 			},
@@ -116,13 +116,13 @@ export function assistantGuideIt({
 					{
 						kind: 'list',
 						items: [
-							'“Ferma la scrittura” (Impostazioni, poi Loremaster): Canonry rifiuta ogni suggerimento degli assistenti collegati. Possono ancora leggere.',
-							'L’interruttore in Assistenti collegati: spento, Canonry rifiuta ogni chiamata su quel mondo, anche da assistenti collegati prima. Riaccendilo e tornano a funzionare.',
-							'Revocare un assistente: in Assistenti collegati, sotto “Chi è collegato”, scegli “Revoca” e conferma. Vale dalla sua chiamata successiva. Per riaverlo va ricollegato.'
+							'“Ferma la scrittura” (Impostazioni, poi Loremaster): i suggerimenti sono rifiutati, la lettura resta.',
+							'L’interruttore in Assistenti collegati: spento, ogni chiamata su quel mondo è rifiutata.',
+							'Un solo assistente: sotto “Chi è collegato” scegli “Revoca”. Vale dalla chiamata successiva.'
 						]
 					},
 					p(
-						'Nessuna di queste si riprende quello che un assistente ha già letto. Puoi anche togliere il collegamento dal lato dell’assistente: in Claude, dal menu con i tre puntini del connettore scegli “Remove”. Le pagine di ChatGPT che abbiamo letto non descrivono come toglierlo.'
+						'Ciò che l’assistente ha già letto non si può ritirare. In Claude puoi anche scegliere “Remove” nel menu con i tre puntini del connettore. Le pagine di ChatGPT non dicono come rimuoverlo.'
 					)
 				]
 			}

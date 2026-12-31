@@ -118,7 +118,7 @@
 
 		{#if own.length === 0}
 			<div class="mt-3">
-				<EmptyState kind="derived" message={t.emptyOwn} explanation={t.emptyOwnExplanation} />
+				<EmptyState kind="derived" message={t.emptyOwn} />
 			</div>
 		{:else}
 			{@render table(own, t.ownHeading, true)}

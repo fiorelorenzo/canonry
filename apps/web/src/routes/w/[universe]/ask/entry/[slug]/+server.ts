@@ -29,10 +29,10 @@ import { stripMentionSyntax } from '#lib/markdown.ts';
 import type { RequestHandler } from './$types';
 
 export const GET: RequestHandler = async ({ params, locals }) => {
-	if (!locals.user) error(404, `no universe called "${params.universe}"`);
+	if (!locals.user) error(404, `no world called "${params.universe}"`);
 	const conn = db();
 	const access = await universeAccessBySlug(conn, params.universe, locals.user.id);
-	if (!access) error(404, `no universe called "${params.universe}"`);
+	if (!access) error(404, `no world called "${params.universe}"`);
 
 	const row = await conn.query.entity.findFirst({
 		where: (entity, { and, eq }) =>

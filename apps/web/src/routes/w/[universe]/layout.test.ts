@@ -78,7 +78,7 @@ describe('/w/[universe] layout setupItems (issue #379, decision R4)', () => {
 		return result as { setupItems: UniverseSetupItem[] };
 	}
 
-	it('carries a count of 2 unset for a freshly created universe - the row this powers shows "2 settings left to finish"', async () => {
+	it('carries a count of 2 unset for a freshly created universe - the row this powers shows "2 settings to finish"', async () => {
 		const { world, locals } = await fixture();
 		const data = await loadFor(world.slug, locals);
 		expect(data.setupItems).toEqual([

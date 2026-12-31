@@ -37,7 +37,7 @@ async function existingWorld(url: URL, userId: string, locale: Locale) {
 	const slug = url.searchParams.get('universe');
 	if (!slug) return null;
 	const access = await universeAccessBySlug(db(), slug, userId);
-	if (!access) error(404, `No universe named "${slug}"`);
+	if (!access) error(404, `No world named "${slug}"`);
 	if (access.role === 'viewer') error(403, messages(locale).import.existing.viewerNotice);
 	return access.universe;
 }

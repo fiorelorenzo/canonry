@@ -58,7 +58,6 @@
 <AuthShell
 	locale={data.locale}
 	title={stale ? (problem === 'expired' ? t.expiredTitle : t.nothingTitle) : t.title}
-	subtitle={stale ? undefined : t.subtitle}
 	mark={stale ? staleMark : undefined}
 	side="assistant"
 	switcher={false}

@@ -43,7 +43,7 @@ async function requireMembership(
 	userId: string
 ): Promise<UniverseAccess> {
 	const access = await universeAccessBySlug(conn, universe, userId);
-	if (!access) error(404, `No universe named "${universe}"`);
+	if (!access) error(404, `No world named "${universe}"`);
 	return access;
 }
 
@@ -59,10 +59,10 @@ function submittedLabels(form: FormData): Record<string, string> {
 }
 
 export const load: PageServerLoad = async ({ params, locals }) => {
-	if (!locals.user) error(404, `No universe named "${params.universe}"`);
+	if (!locals.user) error(404, `No world named "${params.universe}"`);
 	const conn = db();
 	const access = await universeAccessBySlug(conn, params.universe, locals.user.id);
-	if (!access) error(404, `No universe named "${params.universe}"`);
+	if (!access) error(404, `No world named "${params.universe}"`);
 
 	// The layout carries the same list as `kinds` for the whole app; this page needs the
 	// full rows (ids, the per-language names), so it reads them itself.
@@ -94,7 +94,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 
 export const actions: Actions = {
 	createEntityKind: async ({ request, params, locals }) => {
-		if (!locals.user) error(404, `No universe named "${params.universe}"`);
+		if (!locals.user) error(404, `No world named "${params.universe}"`);
 		const conn = db();
 		const access = await requireMembership(conn, params.universe, locals.user.id);
 		const t = messages(locals.locale).universe.kinds.add;
@@ -138,7 +138,7 @@ export const actions: Actions = {
 	},
 
 	editEntityKind: async ({ request, params, locals }) => {
-		if (!locals.user) error(404, `No universe named "${params.universe}"`);
+		if (!locals.user) error(404, `No world named "${params.universe}"`);
 		const conn = db();
 		const access = await requireMembership(conn, params.universe, locals.user.id);
 		const t = messages(locals.locale).universe.kinds.edit;
@@ -184,7 +184,7 @@ export const actions: Actions = {
 	},
 
 	deleteEntityKind: async ({ request, params, locals }) => {
-		if (!locals.user) error(404, `No universe named "${params.universe}"`);
+		if (!locals.user) error(404, `No world named "${params.universe}"`);
 		const conn = db();
 		const access = await requireMembership(conn, params.universe, locals.user.id);
 		const t = messages(locals.locale).universe.kinds.remove;

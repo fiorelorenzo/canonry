@@ -1,6 +1,6 @@
 /**
  * LOR-2182: nothing on the billing page charges or cancels on one press, and a downgrade says
- * why Stripe names another plan than the one the account still holds.
+ * why the renewal names another plan than the one the account still holds.
  */
 import { SUBSCRIPTION_PLANS } from '@canonry/db';
 import { render } from 'svelte/server';
@@ -84,9 +84,9 @@ describe('a subscribed account', () => {
 		expect(html).toContain('again from Dec 31, 2027');
 	});
 
-	it('says why Stripe names the cheaper plan while the dearer one is still held', () => {
-		expect(page('pro', 'plus')).toContain('Stripe already shows Canonry Plus');
-		expect(page('pro', 'plus', true)).toContain('the plan you had moved to');
-		expect(page('pro', 'pro')).not.toContain('Stripe already shows');
+	it('says why the renewal names the cheaper plan while the dearer one is still held', () => {
+		expect(page('pro', 'plus')).toContain('You renew at Canonry Plus');
+		expect(page('pro', 'plus', true)).toContain('You had moved to Canonry');
+		expect(page('pro', 'pro')).not.toContain('You renew at');
 	});
 });

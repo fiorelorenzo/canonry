@@ -70,10 +70,10 @@ async function loadAccessAndNode(
 	workSlug: string,
 	nodeId: string
 ) {
-	if (!locals.user) error(404, `No universe named "${universeSlug}"`);
+	if (!locals.user) error(404, `No world named "${universeSlug}"`);
 	const conn = db();
 	const access = await universeAccessBySlug(conn, universeSlug, locals.user.id);
-	if (!access) error(404, `No universe named "${universeSlug}"`);
+	if (!access) error(404, `No world named "${universeSlug}"`);
 
 	const work = await workBySlug(conn, access.universe.id, workSlug);
 	if (!work) error(404, `No work named "${workSlug}" in ${access.universe.name}`);

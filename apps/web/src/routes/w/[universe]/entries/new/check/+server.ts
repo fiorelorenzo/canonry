@@ -13,7 +13,7 @@ export const GET: RequestHandler = async ({ params, locals, url }) => {
 	const access = locals.user
 		? await universeAccessBySlug(database, params.universe, locals.user.id)
 		: null;
-	if (!access) error(404, `no universe called "${params.universe}"`);
+	if (!access) error(404, `no world called "${params.universe}"`);
 
 	const name = newEntryName(url.searchParams.get('name'));
 	if (!name) return json({ existing: null, draft: null });

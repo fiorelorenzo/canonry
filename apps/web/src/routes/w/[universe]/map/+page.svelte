@@ -20,12 +20,7 @@
 <!-- On a wide screen the page is as tall as what the shell leaves it, so the map is never cut
      off under the Loremaster's bar. -->
 <div class="md:flex md:h-full md:flex-col">
-	<Page
-		width="wide"
-		title={t.title}
-		description={t.description}
-		bodyClass="md:flex md:min-h-0 md:flex-1 md:flex-col"
-	>
+	<Page width="wide" title={t.title} bodyClass="md:flex md:min-h-0 md:flex-1 md:flex-col">
 		<!-- A new centre is a new map. -->
 		{#key data.map}
 			<MapView

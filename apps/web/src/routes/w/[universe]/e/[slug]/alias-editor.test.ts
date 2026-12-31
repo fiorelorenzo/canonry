@@ -134,9 +134,9 @@ describe('editing an entry’s aliases from the entry page (LOR-1232)', () => {
 		const before = await stored();
 		const failure = (await post(gm, aliases)) as unknown as Failure;
 		expect(failure.status).toBe(400);
-		expect(failure.data.aliasesError).toBe('The aliases could not be read');
+		expect(failure.data.aliasesError).toBe('Could not read the other names');
 		const italian = (await post(italianGm, aliases)) as unknown as Failure;
-		expect(italian.data.aliasesError).toBe('Non è stato possibile leggere gli alias');
+		expect(italian.data.aliasesError).toBe('Impossibile leggere gli altri nomi');
 		expect(await stored()).toEqual(before);
 	});
 

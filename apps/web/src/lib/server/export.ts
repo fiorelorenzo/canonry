@@ -101,7 +101,7 @@ export function renderReadme(
 
 Exported from Canonry on ${dateLabel}.
 
-This zip holds a flat markdown export of every entry in this universe: ${entryCount} ${fileWord},
+This zip holds a flat markdown export of every entry in this world: ${entryCount} ${fileWord},
 one per entry, each named after the entry's slug with a .md extension. ${
 		rulesPageCount > 0
 			? 'Entries sit at the top level, and there are no images here.'

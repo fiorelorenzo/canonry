@@ -76,11 +76,11 @@
 			to be looked at. That routing can change from an admin panel without a deploy, so this page
 			names both layers, the gateway and the provider it currently points at, rather than freezing
 			one company's name here: which provider sits behind each kind of call is a row in our
-			database, not a promise fixed in this paragraph. Only our staff see that table; in the app you
-			see a model’s name beside image generation, and nowhere for text.
+			database, not a promise fixed in this paragraph. Only our staff see that table; the app does
+			not show model names.
 		</p>
 		<p>
-			With writing switched on for a universe, saving an entry sends text out without you asking for
+			With writing switched on for a world, saving an entry sends text out without you asking for
 			anything. The entry and the entries connected to it go to the cheap model, which works out
 			what your change touches and looks for what does not add up, and the sentences of the entry
 			that nothing has read yet go to it to be read for the relations and facts they state. None of
@@ -90,12 +90,12 @@
 
 		<h2>Images</h2>
 		<p>
-			Generating an image sends that entry's text and your universe's style directly to
+			Generating an image sends that entry's text and your world's style directly to
 			<strong>Replicate</strong> - not through the gateway text uses, because Vercel's AI Gateway has
 			no route to Replicate's models. The image starts private to you: it never flows automatically into
 			the players' wiki, it stays visibly marked as generated, and image generation can be switched off
-			for a universe entirely. That connection to Replicate runs on our own account, or on yours if you
-			have saved a Replicate key (see “Bring your own key” below).
+			for a world entirely. That connection to Replicate runs on our own account, or on yours if you have
+			saved a Replicate key (see “Bring your own key” below).
 		</p>
 
 		<h2>Sound</h2>
@@ -108,23 +108,22 @@
 			ElevenLabs sound-generation route either. That connection also runs on our own account, or on
 			yours if you have saved an ElevenLabs key. A sound already made is reused for similar-enough
 			descriptions, so the same place does not necessarily mean a fresh call to ElevenLabs. With
-			generation switched off for a universe no new sound is made, and the ones it has still play.
+			generation switched off for a world no new sound is made, and the ones it has still play.
 		</p>
 
 		<h2>Connected assistants</h2>
 		<p>
-			An AI assistant you connect to Canonry over MCP sees only the universes and permissions you
-			tick on the consent page. What it reads goes to that assistant's own provider, under your own
-			terms with it. When it searches your canon, its query is embedded, and the query and the
-			passages found are put in order, by the same providers that serve your own searches (see
-			below). It can only propose. Anything it files waits in your review queue, marked with the
-			assistant's name, until you accept it. For each tool call it makes, one rejected as invalid
-			included, Canonry records which tool, which universe if it reached one, when, how long it took
-			and how it ended, to limit how fast one connection can call and to see how connections are
-			used; the record holds none of the text it read or sent. A call turned away for coming too
-			fast only leaves a line in the server log, and connecting or listing the tools is not
-			recorded. A record is deleted 90 days after the call; the nightly backups of the database keep
-			a copy for about 15 days more.
+			An AI assistant you connect to Canonry over MCP sees only the worlds and permissions you tick
+			on the consent page. What it reads goes to that assistant's own provider, under your own terms
+			with it. When it searches your canon, its query is embedded, and the query and the passages
+			found are put in order, by the same providers that serve your own searches (see below). It can
+			only propose. Anything it files waits in your review queue, marked with the assistant's name,
+			until you accept it. For each tool call it makes, one rejected as invalid included, Canonry
+			records which tool, which world if it reached one, when, how long it took and how it ended, to
+			limit how fast one connection can call and to see how connections are used; the record holds
+			none of the text it read or sent. A call turned away for coming too fast only leaves a line in
+			the server log, and connecting or listing the tools is not recorded. A record is deleted 90
+			days after the call; the nightly backups of the database keep a copy for about 15 days more.
 		</p>
 		<p>
 			Connected assistants are off for every world until its owner turns them on in the world's
@@ -140,7 +139,7 @@
 		<h2>Mail</h2>
 		<p>
 			A password reset, an account-deletion confirmation, and later an email verification, a
-			shared-universe invitation or an import-finished notice, is sent through <strong>
+			shared-world invitation or an import-finished notice, is sent through <strong>
 				Resend
 			</strong>, on our own verified <code>canonry.io</code> domain. Resend sees the address you sign
 			up with and the mail we ask it to deliver on our behalf - never your canon's content, which never
@@ -184,7 +183,7 @@
 
 		<h2>Reading stays on when writing is switched off</h2>
 		<p>
-			The per-universe switch stops generation: text, images, sound, drafted proposals, warming,
+			The per-world switch stops generation: text, images, sound, drafted proposals, warming,
 			anything a model writes. It does not stop reading. Search over your own canon and mention
 			suggestions keep working with writing off, because none of that costs you anything and a wiki
 			that cannot search itself is not a good wiki. The honest cost of that choice: search still
@@ -266,9 +265,9 @@
 			What is not in question, regardless of that switch: your entries live in our own database
 			under your account, and any image or sound you generate or import is a file on our server, not
 			a link. The database also holds every question you ask the Loremaster and the answer it gives,
-			kept automatically now, grouped by conversation, until you delete it - a universe's own
-			Loremaster conversations are the searchable record on that universe’s Conversations page, at <code>
-				/w/&lt;universe&gt;/ask
+			kept automatically now, grouped by conversation, until you delete it - a world's own
+			Loremaster conversations are the searchable record on that world’s Conversations page, at <code>
+				/w/&lt;world&gt;/ask
 			</code>, with a delete control on each conversation there. It is a note in our database
 			exactly like an entry, never sent anywhere but through the same gateway call that answered the
 			question in the first place. Replicate and ElevenLabs, called directly for images and sound,

@@ -191,11 +191,11 @@ describe('rule flags on the entry page (LOR-1306)', () => {
 	it('refuses a claim that was not read with a 409 in the reader\u2019s language, and writes nothing', async () => {
 		expect(await post(local(gmId), { claimId: claimIds.stated! })).toEqual({
 			status: 409,
-			message: 'This claim cannot be corrected from here.'
+			message: 'This cannot be corrected from here.'
 		});
 		expect(await post(local(gmId, 'it'), { claimId: claimIds.stated! })).toEqual({
 			status: 409,
-			message: 'Questa affermazione non si pu\u00f2 correggere da qui.'
+			message: 'Non si pu\u00f2 correggere da qui.'
 		});
 		const [still] = await db.select().from(proposal).where(eq(proposal.id, flagId));
 		expect(still!.outcome).toBe('pending');

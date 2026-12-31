@@ -32,7 +32,7 @@ export async function gateRoute(
 	if (!slug || !WORLD_ROUTES.some((route) => under(id, route))) return;
 	const access =
 		event.locals.user && (await universeAccessBySlug(db(), slug, event.locals.user.id));
-	if (!access) error(404, `no universe called "${slug}"`);
+	if (!access) error(404, `no world called "${slug}"`);
 	if (access.role !== 'viewer') return;
 
 	const { method } = event.request;

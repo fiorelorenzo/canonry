@@ -10,10 +10,10 @@ import { entryNameRows } from '#lib/server/players.ts';
 import type { RequestHandler } from './$types';
 
 export const GET: RequestHandler = async ({ params, request, locals }) => {
-	if (!locals.user) error(404, `no universe called "${params.universe}"`);
+	if (!locals.user) error(404, `no world called "${params.universe}"`);
 	const conn = db();
 	const access = await universeAccessBySlug(conn, params.universe, locals.user.id);
-	if (!access) error(404, `no universe called "${params.universe}"`);
+	if (!access) error(404, `no world called "${params.universe}"`);
 
 	const body = JSON.stringify(entryNameRows(await gmMentionTargets(conn, access.universe.id)));
 	const etag = `"${createHash('sha1').update(body).digest('base64url')}"`;

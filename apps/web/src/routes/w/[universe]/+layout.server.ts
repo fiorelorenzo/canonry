@@ -33,7 +33,7 @@ import type { UniverseSummary } from '#lib/components/shell/types.ts';
 import type { LayoutServerLoad } from './$types';
 
 export const load: LayoutServerLoad = async ({ params, locals }) => {
-	if (!locals.user) error(404, `no universe called "${params.universe}"`);
+	if (!locals.user) error(404, `no world called "${params.universe}"`);
 
 	const database = db();
 
@@ -41,7 +41,7 @@ export const load: LayoutServerLoad = async ({ params, locals }) => {
 		universeAccessBySlug(database, params.universe, locals.user.id),
 		universesForUser(database, locals.user.id)
 	]);
-	if (!access) error(404, `no universe called "${params.universe}"`);
+	if (!access) error(404, `no world called "${params.universe}"`);
 	const currentRow = access.universe;
 
 	const nameById = new Map(memberRows.map((row) => [row.id, row.name]));
@@ -68,7 +68,7 @@ export const load: LayoutServerLoad = async ({ params, locals }) => {
 	}));
 
 	const current = universes.find((universe) => universe.id === currentRow.id);
-	if (!current) error(404, `no universe called "${params.universe}"`);
+	if (!current) error(404, `no world called "${params.universe}"`);
 
 	return {
 		universeSlug: current.slug,

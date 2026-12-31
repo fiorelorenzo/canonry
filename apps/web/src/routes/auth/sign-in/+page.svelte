@@ -54,7 +54,7 @@
 	<title>{t.title}: Canonry</title>
 </svelte:head>
 
-<AuthShell locale={data.locale} title={t.title} subtitle={t.subtitle}>
+<AuthShell locale={data.locale} title={t.title}>
 	<SocialButtons locale={data.locale} providers={data.providers} />
 
 	<form

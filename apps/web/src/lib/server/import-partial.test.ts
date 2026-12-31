@@ -338,7 +338,7 @@ describe('a vault larger than what is covered (LOR-2077)', () => {
 		// The whole of it is refused as before, and nothing is read.
 		expect(await press(who, shown, false)).toMatchObject({
 			ok: false,
-			error: 'This import was refused: not enough credits for what it costs.'
+			error: 'Not enough credits for this import.'
 		});
 
 		const jobId = await started(who, shown);
@@ -401,7 +401,7 @@ describe('a vault larger than what is covered (LOR-2077)', () => {
 		const forged = { ...shown, short: { ...shown.short!, part: { credits: 4 } } } as ImportPreview;
 		expect(await press(who, forged)).toMatchObject({
 			ok: false,
-			error: 'This import was refused: not enough credits for what it costs.'
+			error: 'Not enough credits for this import.'
 		});
 		expect(read).toEqual([]);
 		expect((await charges(who)).count).toBe(0);
@@ -458,8 +458,7 @@ describe('a vault larger than what is covered (LOR-2077)', () => {
 		await freeGone();
 		expect(await press(who, shown)).toMatchObject({
 			ok: false,
-			error:
-				'Only 2 pages can be read now, fewer than the button said, so nothing was started. Press again to accept it.'
+			error: 'Fewer pages can be read now: 2, so nothing started. Press again to accept.'
 		});
 		expect(read).toEqual([]);
 

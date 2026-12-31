@@ -47,7 +47,7 @@ export function assistantGuide({ address, calls, proposals }: AssistantGuideFact
 	return {
 		title: 'Connect Claude or ChatGPT',
 		intro:
-			'Use an assistant you already have on a world you own. It reads what you let it read and it can only suggest: every suggestion waits in your review queue until you accept it.',
+			'Use your own assistant on a world you own. It can only suggest: each suggestion waits in To decide until you accept it.',
 		sections: [
 			{
 				heading: 'Before you start',
@@ -56,14 +56,14 @@ export function assistantGuide({ address, calls, proposals }: AssistantGuideFact
 						kind: 'list',
 						ordered: true,
 						items: [
-							'Open the world you own and go to Settings, then Connected assistants. Only an owner of a world can connect an assistant to it.',
-							'Turn on the switch for assistants on this world. It starts off.',
-							'Copy the address shown there. On this Canonry it is the one below.'
+							'In your world, open Settings, then Connected assistants. Only an owner can connect one.',
+							'Turn assistants on. They start off.',
+							'Copy the address shown there, the one below.'
 						]
 					},
 					code(address),
 					warn(
-						'What the assistant reads goes to its provider (Anthropic for Claude, OpenAI for ChatGPT), under the terms you have with them and not under Canonry’s. Their servers call Canonry over the public internet, on the standard HTTPS port, so a Canonry on your own computer or private network needs one of their tunnels (OpenAI’s Secure MCP Tunnel, or Claude’s MCP tunnel on Enterprise), which this guide does not cover.'
+						'What the assistant reads goes to its provider (Anthropic for Claude, OpenAI for ChatGPT), under their terms, not Canonry’s. Their servers reach Canonry over the internet on the HTTPS port: a Canonry on a private network needs their tunnel (Secure MCP Tunnel, or MCP tunnel on Claude Enterprise), not covered here.'
 					)
 				]
 			},
@@ -119,13 +119,13 @@ export function assistantGuide({ address, calls, proposals }: AssistantGuideFact
 				heading: 'The page Canonry shows you',
 				blocks: [
 					p(
-						'The assistant sends your browser to Canonry, which asks you to sign in if you are not already, and then shows who is asking and where the answer goes. The name is what the assistant calls itself; the address under it is the part it could not choose.'
+						'The assistant sends you to Canonry, which asks you to sign in and shows who is asking and where the answer goes. The assistant chooses its name, not the address under it.'
 					),
 					{
 						kind: 'list',
 						items: [
-							'What it may do: the permissions it asked for, already ticked. Untick what you do not want.',
-							'Which worlds: none is ticked. Tick at least one. A world whose switch is off cannot be ticked.',
+							'What it may do: untick the permissions you do not want.',
+							'Which worlds: tick at least one. Worlds with assistants off cannot be ticked.',
 							'“Allow” connects it; “Deny” does not.'
 						]
 					}
@@ -137,13 +137,13 @@ export function assistantGuide({ address, calls, proposals }: AssistantGuideFact
 					{
 						kind: 'list',
 						items: [
-							'Read the canon: everything in the worlds you tick, entries and their links, secrets and GM notes, GM-only entries, proposals waiting for you and flags.',
-							'Suggest changes and new entries: the assistant files proposals, each with its evidence. They wait in your review queue, marked with its name, until you accept or reject them.',
-							'Send session transcripts: no tool uses it yet, so allowing it changes nothing today.'
+							'Read the canon: everything in the ticked worlds, including entries, links, secrets, GM notes, GM-only entries, pending proposals and flags.',
+							'Suggest changes and new entries: proposals with their evidence, marked with the assistant’s name, waiting in To decide.',
+							'Send session transcripts: no tool uses this yet.'
 						]
 					},
 					p(
-						`Whatever you allow, a connected assistant cannot accept on your behalf, write in your canon, or reveal or publish anything to players. One connection can make ${calls} calls and ${proposals} proposals a minute. Of each call Canonry keeps the tool, the world, the time, how long it took and how it ended, never the text read or sent.`
+						`An assistant cannot accept for you, write in your canon, or reveal or publish anything to players. Limit per connection: ${calls} calls and ${proposals} proposals a minute. Canonry records each call’s tool, world, time, duration and result, never the text.`
 					)
 				]
 			},
@@ -153,13 +153,13 @@ export function assistantGuide({ address, calls, proposals }: AssistantGuideFact
 					{
 						kind: 'list',
 						items: [
-							'“Stop writing” (Settings, then Loremaster): Canonry refuses every suggestion from connected assistants. They can still read.',
-							'The switch under Connected assistants: turned off, Canonry refuses every call on that world, from assistants connected before too. Turn it on and they work again.',
-							'Revoke one assistant: under Connected assistants, in “Who is connected”, choose “Revoke” and confirm. It takes effect on its next call. To have it back, connect it again.'
+							'“Stop writing” (Settings, then Loremaster): suggestions are refused, reading still works.',
+							'The switch under Connected assistants: off, every call on that world is refused.',
+							'One assistant: under “Who is connected”, choose “Revoke”. It applies from its next call.'
 						]
 					},
 					p(
-						'None of these takes back what an assistant has already read. You can also remove the connection on the assistant’s side: in Claude, from the connector’s three-dot menu choose “Remove”. The ChatGPT pages we read do not describe removing one.'
+						'What an assistant has already read is not taken back. In Claude you can also choose “Remove” in the connector’s three-dot menu. The ChatGPT pages do not describe how to remove one.'
 					)
 				]
 			}

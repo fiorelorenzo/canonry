@@ -11,6 +11,6 @@ export async function requireMember(
 	const access = locals.user
 		? await universeAccessBySlug(db(), params.universe, locals.user.id)
 		: null;
-	if (!access) error(404, `No universe named "${params.universe}"`);
+	if (!access) error(404, `No world named "${params.universe}"`);
 	return access;
 }

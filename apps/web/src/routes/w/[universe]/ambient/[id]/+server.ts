@@ -64,7 +64,7 @@ export const GET: RequestHandler = async (event) => {
 		.limit(1);
 
 	if (!artifact || artifact.kind !== 'ambient_pack') {
-		error(404, 'No such ambient pack in this universe');
+		error(404, 'No such ambient pack in this world');
 	}
 	const payload = artifact.payload;
 	if (!isAmbientPackPayload(payload)) {

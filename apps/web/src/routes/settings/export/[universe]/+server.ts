@@ -12,14 +12,14 @@ import { exportZipFilename, streamUniverseExportZip } from '#lib/server/export.t
 import type { RequestHandler } from './$types';
 
 export const GET: RequestHandler = async ({ params, locals }) => {
-	if (!locals.user) error(404, `no universe called "${params.universe}"`);
+	if (!locals.user) error(404, `no world called "${params.universe}"`);
 
 	const database = db();
 	const access = await universeAccessBySlug(database, params.universe, locals.user.id);
-	if (!access) error(404, `no universe called "${params.universe}"`);
+	if (!access) error(404, `no world called "${params.universe}"`);
 
 	const universe = await universeForExport(database, params.universe);
-	if (!universe) error(404, `no universe called "${params.universe}"`);
+	if (!universe) error(404, `no world called "${params.universe}"`);
 
 	return new Response(streamUniverseExportZip(database, universe), {
 		headers: {

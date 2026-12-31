@@ -213,7 +213,6 @@
 			<h2 class="mb-1 text-body font-semibold text-ink">
 				{t.hiddenHeading}
 			</h2>
-			<p class="mb-3 text-body text-muted">{t.hiddenDescription}</p>
 
 			{#if data.hidden.length === 0}
 				<EmptyState kind="settled" message={t.hiddenEmpty} />

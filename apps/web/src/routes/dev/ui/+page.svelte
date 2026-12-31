@@ -350,7 +350,7 @@
 					<h3 class="mb-2 text-title font-semibold text-ink">Input, Label, Textarea</h3>
 					<div class="mb-6 flex max-w-sm flex-col gap-3 rounded border border-line bg-panel p-4">
 						<div class="flex flex-col gap-1.5">
-							<Label for="gallery-name-{pane.theme}">Universe name</Label>
+							<Label for="gallery-name-{pane.theme}">World name</Label>
 							<Input id="gallery-name-{pane.theme}" placeholder="Valdoria Reach" />
 						</div>
 						<div class="flex flex-col gap-1.5">
@@ -685,7 +685,7 @@
 					<div class="mb-6 rounded border border-line bg-panel p-4">
 						<PageBand
 							width="working"
-							eyebrow="Universe"
+							eyebrow="World"
 							title="Valdoria Reach"
 							description="214 entries, last touched an hour ago."
 							headingLevel={4}

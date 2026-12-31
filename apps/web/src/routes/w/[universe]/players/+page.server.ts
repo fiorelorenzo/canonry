@@ -104,10 +104,10 @@ function groupBySession(
 }
 
 export const load: PageServerLoad = async ({ params, locals }) => {
-	if (!locals.user) error(404, `No universe named "${params.universe}"`);
+	if (!locals.user) error(404, `No world named "${params.universe}"`);
 	const conn = db();
 	const access = await universeAccessBySlug(conn, params.universe, locals.user.id);
-	if (!access) error(404, `No universe named "${params.universe}"`);
+	if (!access) error(404, `No world named "${params.universe}"`);
 
 	const [entities, log, older, known] = await Promise.all([
 		listPublicEntities(conn, access.universe.id),
@@ -187,10 +187,10 @@ async function writableUniverse(
 	universeSlug: string,
 	locals: App.Locals
 ): Promise<{ conn: Db; universeId: string }> {
-	if (!locals.user) error(404, `No universe named "${universeSlug}"`);
+	if (!locals.user) error(404, `No world named "${universeSlug}"`);
 	const conn = db();
 	const access = await universeAccessBySlug(conn, universeSlug, locals.user.id);
-	if (!access) error(404, `No universe named "${universeSlug}"`);
+	if (!access) error(404, `No world named "${universeSlug}"`);
 	return { conn, universeId: access.universe.id };
 }
 
