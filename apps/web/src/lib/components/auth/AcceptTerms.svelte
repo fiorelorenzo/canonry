@@ -9,7 +9,7 @@
 	const t = $derived(messages(locale).auth.accept);
 </script>
 
-<p class="text-center text-meta text-ink-2">
+<p class="text-meta text-ink-2">
 	{t.before}<InlineLink href={TERMS_URL[locale]}>{t.terms}</InlineLink>{t.middle}<InlineLink
 		href={resolve('privacy')}
 	>

@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
 	closeDb,
+	createEntityKind,
 	isPubliclyVisible,
 	listPublicEntities,
 	publicEntityBySlug,
@@ -14,6 +15,7 @@ import {
 	setMediaAssetGmOnly,
 	type Db
 } from '../src/index.js';
+import { eq } from 'drizzle-orm';
 import { entity } from '../src/schema/entity.js';
 import { mediaAsset } from '../src/schema/media.js';
 import { claim } from '../src/schema/claim.js';
@@ -292,6 +294,31 @@ describe('players', () => {
 			if (result?.status !== 'full') throw new Error('expected a full entity');
 			expect(result.facts).toHaveLength(1);
 			expect(result.facts[0]?.sourceExcerpt).toBe('Dismissed from the watch');
+		});
+
+		it("draws a neighbour of the GM's own kind as its parent kind", async () => {
+			const { u, session, aldric, ledger, employsRelation } = await worldFixture();
+			const guild = await createEntityKind(db, u.id, { label: 'Guild', parentKey: 'faction' });
+			await db.update(entity).set({ kindId: guild.id }).where(eq(entity.id, ledger.id));
+			await setEntityVisibility(db, {
+				universeId: u.id,
+				entityId: ledger.id,
+				visibility: 'revealable'
+			});
+			for (const entityId of [aldric.id, ledger.id]) {
+				await revealEntityLive(db, { universeId: u.id, entityId, sessionEntityId: session.id });
+			}
+			await revealClaimLive(db, {
+				universeId: u.id,
+				claimId: employsRelation.id,
+				sessionEntityId: session.id
+			});
+
+			const result = await publicEntityBySlug(db, u.id, aldric.slug);
+			if (result?.status !== 'full') throw new Error('expected a full entity');
+			expect(result.relations.map((rel) => rel.other)).toMatchObject([
+				{ type: guild.key, rootKind: 'faction' }
+			]);
 		});
 
 		it('a revealed relation to a gm_only entity never surfaces, even if someone revealed it', async () => {

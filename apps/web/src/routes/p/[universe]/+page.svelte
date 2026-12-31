@@ -26,6 +26,7 @@
 	import EntryProse from '#lib/components/entry/EntryProse.svelte';
 	import EntryCover from '#lib/components/media/EntryCover.svelte';
 	import { InlineLink } from '#lib/components/ui/link/index.ts';
+	import { KindSymbol } from '#lib/components/ui/kind-symbol/index.ts';
 	import { relationWord } from '#lib/components/relations/types.ts';
 	import type { PageData } from './$types';
 
@@ -40,18 +41,30 @@
 
 <svelte:head><title>{t.players.indexTitle} &middot; {data.universe.name}</title></svelte:head>
 
-<Page width="reading" quiet title={t.players.indexTitle}>
+<Page width="reading" quiet bare title={t.players.indexTitle}>
+	<header class="pt-6 pb-10 md:pt-12 md:pb-14">
+		<h1 class="font-display text-display text-balance break-words text-ink">
+			{data.universe.name}
+		</h1>
+		<p class="mt-3 font-display text-head text-ink-2">{t.players.indexTitle}</p>
+	</header>
+
 	{#if data.sessions.length === 0}
 		<EmptyState kind="cold" message={t.players.emptyState} />
 	{:else}
-		<ul class="divide-y divide-line">
+		<ol class="grid gap-6 md:gap-8">
 			{#each data.sessions as session (session.id)}
-				<li class="py-8 first:pt-0">
-					<p class="text-meta text-muted">{formatWhen(session.revealedAt)}</p>
-					<h2 class="font-display text-head text-ink">{session.name}</h2>
+				<li class="rounded-surface bg-panel p-5 sm:p-8">
+					<div class="flex items-center gap-4">
+						<KindSymbol kind="session" size="lg" />
+						<div class="min-w-0">
+							<h2 class="font-display text-page-title break-words text-ink">{session.name}</h2>
+							<p class="text-meta text-muted">{formatWhen(session.revealedAt)}</p>
+						</div>
+					</div>
 
 					{#if session.coverImageId}
-						<div class="mt-3">
+						<div class="mt-5">
 							<EntryCover
 								src={resolve(`p/${data.universe.slug}/media/${session.coverImageId}`)}
 								alt={session.name}
@@ -60,7 +73,7 @@
 						</div>
 					{/if}
 
-					<article lang={session.language ?? undefined} class="mt-3">
+					<article lang={session.language ?? undefined} class="mt-5">
 						<EntryProse
 							body={session.body}
 							universeSlug={data.universe.slug}
@@ -70,14 +83,14 @@
 						/>
 					</article>
 
-					<section class="mt-5">
-						<h3 class="text-title font-semibold text-ink">{t.players.learnedHeading}</h3>
+					<section class="mt-8">
+						<h3 class="mb-2 font-display text-head text-ink">{t.players.learnedHeading}</h3>
 						{#if session.revelations.length === 0}
 							<EmptyState kind="settled" message={t.players.learnedEmpty} />
 						{:else}
-							<ul class="mt-1 divide-y divide-line">
+							<ul class="grid gap-1.5">
 								{#each session.revelations as rev (rev.id)}
-									<li class="py-2.5 text-body text-ink-2">
+									<li class="rounded-lg bg-panel-2 px-4 py-3 text-body text-ink-2">
 										{#if rev.kind === 'relation'}
 											<InlineLink href={resolve(`p/${data.universe.slug}/${rev.from.slug}`)}>
 												{rev.from.name}
@@ -108,6 +121,6 @@
 					</section>
 				</li>
 			{/each}
-		</ul>
+		</ol>
 	{/if}
 </Page>

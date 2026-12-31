@@ -340,7 +340,15 @@ export interface PublicRelationRow {
 	 * reveal. The shipped ten still repaint from the i18n bundle by `key` regardless (#196). */
 	label: string;
 	direction: 'from' | 'to';
-	other: { id: string; name: string; type: EntityKindKey; slug: string; status: 'full' | 'gap' };
+	other: {
+		id: string;
+		name: string;
+		type: EntityKindKey;
+		/** The shipped kind it renders as (decision B1): a GM's own kind takes its parent's. */
+		rootKind: ShippedEntityKind;
+		slug: string;
+		status: 'full' | 'gap';
+	};
 }
 
 export interface PublicImageRow {
@@ -624,7 +632,11 @@ export async function publicEntityBySlug(
 		.select({
 			edge: getTableColumns(revealedClaim),
 			other: { id: otherEntity.id, slug: otherEntity.slug },
-			copy: { name: otherCopy.name, kindKey: otherCopy.kindKey },
+			copy: {
+				name: otherCopy.name,
+				kindKey: otherCopy.kindKey,
+				rootKindKey: otherCopy.rootKindKey
+			},
 			discovered: entityRevealedExists(otherEntity.id)
 		})
 		.from(revealedClaim)
@@ -662,6 +674,11 @@ export async function publicEntityBySlug(
 				name: otherRead?.name ?? (direction === 'from' ? edge.objectName! : edge.subjectName),
 				// Guardrail 6: an undiscovered neighbour carries its shipped kind only.
 				type: full ? otherRead.kindKey : direction === 'from' ? edge.objectKind! : edge.subjectKind,
+				rootKind: (full
+					? otherRead.rootKindKey
+					: direction === 'from'
+						? edge.objectKind!
+						: edge.subjectKind) as ShippedEntityKind,
 				status: full ? 'full' : 'gap'
 			}
 		});

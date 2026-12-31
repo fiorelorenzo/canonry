@@ -107,7 +107,9 @@ export const it: Messages = {
 			nearlySpent: (heading, ratio) => `${heading}: quasi finita, restano ${ratio}`
 		},
 		door: {
-			createAccount: 'Crea un account',
+			title: 'Ogni scelta ha conseguenze',
+			lead: 'Canonry è la wiki del tuo mondo di gioco. Cambi una voce e ti mostra quali altre può toccare.',
+			createAccount: 'Crea il tuo mondo',
 			exportNote: 'Esporti il canone in file Markdown con qualunque piano.'
 		},
 		accountMenu: {
@@ -604,20 +606,23 @@ export const it: Messages = {
 			submit: 'Accedi',
 			submitting: 'Accesso in corso…',
 			noAccount: 'Non hai ancora un account?',
-			signUpLink: 'Crea il tuo account',
+			signUpLink: 'Crea il tuo mondo',
+			signUpAccountLink: 'Crea il tuo account',
 			orDivider: 'oppure',
 			continueWith: (provider) => `Continua con ${provider}`,
 			providerFailed: (provider) => `Non è stato possibile continuare con ${provider}. Riprova.`,
 			forgotPasswordLink: 'Password dimenticata?'
 		},
 		signUp: {
-			title: 'Crea il tuo account',
+			title: 'Crea il tuo mondo',
 			nameLabel: 'Nome',
 			emailLabel: 'Email',
 			passwordLabel: 'Password',
 			emailTaken: 'C’è già un account con questa email.',
 			signUpFailed: 'Non è stato possibile creare un account. Riprova.',
-			submit: 'Crea il tuo account',
+			submit: 'Crea il tuo mondo',
+			accountTitle: 'Crea il tuo account',
+			accountSubmit: 'Crea il tuo account',
 			submitting: 'Creazione account…',
 			haveAccount: 'Hai già un account?',
 			signInLink: 'Accedi'
@@ -736,12 +741,12 @@ export const it: Messages = {
 				'Rebase S.r.l. · Via Podgora 11, 20122 Milano · P.IVA e C.F. 14971460960 · REA MI-2819107 · Capitale sociale 10.000 €'
 		},
 		picture: {
-			label: 'Una voce e le voci a cui è legata, con un legame solo proposto.',
-			canonCaption: 'Cambia una voce: Canonry mostra quali altre tocca e aspetta te.',
+			label:
+				'Un mondo di esempio: voci unite dai loro legami, e un cambiamento che raggiunge quelle che tocca.',
+			canonCaption: 'Cambi una voce e Canonry ti mostra quali altre può toccare.',
 			assistantCaption:
 				'Un assistente collegato legge i mondi che scegli. Le sue proposte aspettano te.',
-			inCanon: 'Nel canone',
-			proposed: 'Proposto'
+			example: 'Esempio'
 		}
 	},
 

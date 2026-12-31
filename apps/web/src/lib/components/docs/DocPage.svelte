@@ -49,17 +49,28 @@
 <svelte:element
 	this={page.data.user ? 'div' : 'main'}
 	id={page.data.user ? undefined : 'main'}
-	class={page.data.user ? undefined : 'px-4 md:px-8'}
+	class={page.data.user ? undefined : 'px-4 pb-16 md:px-8'}
 >
-	<Page width="reading" quiet {eyebrow} {title}>
+	<!-- A reader of the app has its band; a visitor gets the title of a public page. -->
+	<Page width="reading" quiet bare={!page.data.user} {eyebrow} {title}>
+		{#if !page.data.user}
+			<header class="pt-4 pb-7 md:pt-8 md:pb-9">
+				{#if eyebrow}
+					<p class="mb-2 text-meta text-muted">{eyebrow}</p>
+				{/if}
+				<h1 class="font-display text-display text-balance text-ink">{title}</h1>
+			</header>
+		{/if}
 		{@render lead?.()}
 		{#if plain}
 			{@render children()}
 		{:else}
-			<div
-				class="docs-prose font-serif text-prose text-ink-2 [&_a]:text-ink [&_a]:line-name [&_a]:hover:bg-selected [&_h2]:mt-8 [&_h2]:mb-3 [&_h2]:font-display [&_h2]:text-head [&_h2]:text-ink [&_h3]:mt-6 [&_h3]:mb-2 [&_h3]:text-title [&_h3]:font-semibold [&_h3]:text-ink [&_li]:mb-1 [&_ol]:mb-4 [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:mb-4 [&_strong]:font-semibold [&_strong]:text-ink [&_ul]:mb-4 [&_ul]:list-disc [&_ul]:pl-6"
-			>
-				{@render children()}
+			<div class={[!page.data.user && 'rounded-surface bg-panel px-5 py-6 sm:px-9 sm:py-8']}>
+				<div
+					class="docs-prose font-serif text-prose text-ink-2 [&_a]:text-ink [&_a]:line-name [&_a]:hover:bg-selected [&_h2]:mt-8 [&_h2]:mb-3 [&_h2]:font-display [&_h2]:text-head [&_h2]:text-ink [&_h3]:mt-6 [&_h3]:mb-2 [&_h3]:text-title [&_h3]:font-semibold [&_h3]:text-ink [&_li]:mb-1 [&_ol]:mb-4 [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:mb-4 [&_strong]:font-semibold [&_strong]:text-ink [&_ul]:mb-4 [&_ul]:list-disc [&_ul]:pl-6"
+				>
+					{@render children()}
+				</div>
 			</div>
 		{/if}
 	</Page>

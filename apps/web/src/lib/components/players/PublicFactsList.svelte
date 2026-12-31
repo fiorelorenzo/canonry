@@ -17,11 +17,13 @@
 </script>
 
 {#if facts.length > 0}
-	<section class="mt-8">
-		<h2 class="text-title font-semibold text-ink">{t.players.factsHeading}</h2>
-		<ul class="mt-1 divide-y divide-line">
+	<section class="mt-10">
+		<h2 class="mb-3 font-display text-head text-ink">{t.players.factsHeading}</h2>
+		<ul class="grid gap-1.5">
 			{#each facts as fact (fact.id)}
-				<li class="py-2.5 text-body text-ink-2">{stripMentionSyntax(fact.statement)}</li>
+				<li class="rounded-lg bg-panel px-4 py-3 text-body text-ink-2">
+					{stripMentionSyntax(fact.statement)}
+				</li>
 			{/each}
 		</ul>
 	</section>

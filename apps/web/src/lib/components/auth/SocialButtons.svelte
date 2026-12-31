@@ -31,7 +31,7 @@
 			<Button
 				type="button"
 				variant="secondary"
-				class="h-11 w-full"
+				class="h-13 w-full rounded-lg text-title"
 				onclick={() => carryOn(provider)}
 			>
 				<ProviderMark {provider} />

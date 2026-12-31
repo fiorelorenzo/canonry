@@ -78,7 +78,7 @@
 			<fieldset>
 				<legend class="mb-1 text-body font-semibold text-ink">{t.scopesLegend}</legend>
 				{#each view.request.scopes as scope (scope)}
-					<label class="flex cursor-pointer items-start gap-3 border-b border-line py-2.5">
+					<label class="mb-1.5 flex cursor-pointer items-start gap-3 rounded-lg bg-panel px-4 py-3">
 						<input
 							type="checkbox"
 							name="scope"
@@ -103,7 +103,7 @@
 				<legend class="mb-1 text-body font-semibold text-ink">{t.universesLegend}</legend>
 				{#each view.universes as universe (universe.id)}
 					<label
-						class="flex items-start gap-3 border-b border-line py-2.5"
+						class="mb-1.5 flex items-start gap-3 rounded-lg bg-panel px-4 py-3"
 						class:cursor-pointer={universe.assistantsAllowed}
 					>
 						<input
@@ -157,14 +157,25 @@
 
 			<!-- Allow is first in the markup, so Enter presses it, and drawn on the right. -->
 			<div class="flex flex-row-reverse gap-2.5">
-				<Button type="submit" name="decision" value="allow" class="h-11 flex-1">
+				<Button
+					type="submit"
+					name="decision"
+					value="allow"
+					class="h-13 flex-1 rounded-lg text-title"
+				>
 					{t.allow}
 				</Button>
-				<Button type="submit" name="decision" value="deny" variant="secondary" class="h-11 flex-1">
+				<Button
+					type="submit"
+					name="decision"
+					value="deny"
+					variant="secondary"
+					class="h-13 flex-1 rounded-lg text-title"
+				>
 					{t.deny}
 				</Button>
 			</div>
-			<p class="text-center text-meta text-muted">{t.redirectNote(view.redirectTarget)}</p>
+			<p class="text-meta text-muted">{t.redirectNote(view.redirectTarget)}</p>
 		</form>
 	{/if}
 </AuthShell>

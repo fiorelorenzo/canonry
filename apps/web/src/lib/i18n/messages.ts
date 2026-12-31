@@ -216,6 +216,8 @@ export interface Messages {
 		 * reuse `auth.footer` (the same bar shape on the auth pages, #139) rather than
 		 * a second copy; `signIn` reuses this namespace's own `signIn` above. */
 		door: {
+			title: string;
+			lead: string;
 			createAccount: string;
 			/** G10's export sentence, one line under the door's two actions. */
 			exportNote: string;
@@ -718,6 +720,8 @@ export interface Messages {
 			submitting: string;
 			noAccount: string;
 			signUpLink: string;
+			/** The same link while an assistant is connecting: it makes no world. */
+			signUpAccountLink: string;
 			orDivider: string;
 			continueWith: (provider: string) => string;
 			providerFailed: (provider: string) => string;
@@ -731,6 +735,9 @@ export interface Messages {
 			emailTaken: string;
 			signUpFailed: string;
 			submit: string;
+			/** Title and button while an assistant is connecting. */
+			accountTitle: string;
+			accountSubmit: string;
 			submitting: string;
 			haveAccount: string;
 			signInLink: string;
@@ -814,8 +821,7 @@ export interface Messages {
 			label: string;
 			canonCaption: string;
 			assistantCaption: string;
-			inCanon: string;
-			proposed: string;
+			example: string;
 		};
 	};
 

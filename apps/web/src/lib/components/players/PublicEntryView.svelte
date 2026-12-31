@@ -10,6 +10,7 @@
 	 * when that detector is not confident. A `gap` entity carries no `language` at all.
 	 */
 	import { resolve } from '$app/paths';
+	import type { Snippet } from 'svelte';
 	import EntryProse from '#lib/components/entry/EntryProse.svelte';
 	import EntryCover from '#lib/components/media/EntryCover.svelte';
 	import GapNotice from '#lib/components/players/GapNotice.svelte';
@@ -24,7 +25,8 @@
 		universe,
 		view,
 		locale,
-		mediaUrl
+		mediaUrl,
+		heading
 	}: {
 		universe: { slug: string; name: string };
 		view: PublicEntryPage;
@@ -32,6 +34,8 @@
 		/** Where a picture is served from, when it is not the players' own route: the GM's preview
 		 * of a reveal shows pictures the route does not serve yet (LOR-1601). */
 		mediaUrl?: (id: string) => string;
+		/** The page's title, under the way back. The GM's view of an entry already has its own. */
+		heading?: Snippet;
 	} = $props();
 	let t = $derived(messages(locale));
 	let urlOf = $derived(mediaUrl ?? ((id: string) => resolve(`p/${universe.slug}/media/${id}`)));
@@ -59,7 +63,7 @@
 	);
 </script>
 
-<p class="mb-3 text-meta text-muted">
+<p class="mb-5 text-meta text-muted">
 	<a class="hover:underline" href={resolve(`p/${universe.slug}`)}>{universe.name}</a>
 
 	<span aria-hidden="true">/</span>
@@ -67,11 +71,13 @@
 	<span class="text-ink-2">{view.entity.name}</span>
 </p>
 
+{@render heading?.()}
+
 {#if coverUrl}
 	<EntryCover src={coverUrl} alt={view.entity.name} entityType={view.kind.coverKind} />
 {/if}
 
-<p class="mb-6 flex flex-wrap items-center gap-2 text-body text-muted">
+<p class="mb-8 flex flex-wrap items-center gap-2 text-body text-muted">
 	<Badge>{view.kind.typeLabel}</Badge>
 	{#if view.entity.status === 'full'}
 		<span>
@@ -101,7 +107,12 @@
 			{locale}
 		/>
 		<PublicFactsList facts={view.entity.facts} {locale} />
-		<PublicRelationsList relations={view.entity.relations} universeSlug={universe.slug} {locale} />
+		<PublicRelationsList
+			relations={view.entity.relations}
+			universeSlug={universe.slug}
+			entry={{ name: view.entity.name, kind: view.kind.coverKind }}
+			{locale}
+		/>
 		<PublicImages images={galleryImages} mediaUrl={urlOf} entityName={view.entity.name} {locale} />
 	</article>
 {/if}

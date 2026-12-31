@@ -13,6 +13,7 @@
 	 * still sees the chrome their browser asks for, not the language they write in.
 	 */
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import PublicShell from '#lib/components/players/PublicShell.svelte';
 	import { messages } from '#lib/i18n/index.ts';
 	import type { Snippet } from 'svelte';
@@ -20,21 +21,25 @@
 
 	let { data, children }: { data: LayoutData; children: Snippet } = $props();
 	let t = $derived(messages(data.locale));
+	// The diary's own heading is the world's name, so its bar does not say it again.
+	let onDiary = $derived(page.route.id === '/p/[universe]');
 </script>
 
 <svelte:head><title>{data.universe.name} &middot; {t.players.wikiLabel}</title></svelte:head>
 
 <PublicShell>
 	{#snippet home()}
-		<a
-			href={resolve(`p/${data.universe.slug}`)}
-			class="font-serif text-title font-semibold text-ink hover:underline hover:underline-offset-4"
-		>
-			{data.universe.name}
-		</a>
+		{#if !onDiary}
+			<a
+				href={resolve(`p/${data.universe.slug}`)}
+				class="font-serif text-title font-semibold text-ink hover:underline hover:underline-offset-4"
+			>
+				{data.universe.name}
+			</a>
+		{/if}
 	{/snippet}
 	{#snippet aside()}
-		<span class="text-meta text-muted">{t.players.wikiLabel}</span>
+		<span class="ml-auto text-meta text-muted">{t.players.wikiLabel}</span>
 	{/snippet}
 	{@render children()}
 </PublicShell>

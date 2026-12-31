@@ -18,7 +18,6 @@ const ALLOWED: Record<string, string> = {
 	'landing/src/lib/components/Mark.svelte': "the mark's dots, what is proposed (RD4)",
 	'web/src/lib/components/ai/AiMarkedParagraph.svelte': 'the marker on AI wording (C1)',
 	'web/src/lib/components/ai/aiMarking.ts': 'the dashed line under AI wording (C1)',
-	'web/src/lib/components/auth/LinksPicture.svelte': 'a picture of a proposed link',
 	'web/src/lib/components/brand/Mark.svelte': "the mark's dots, what is proposed (RD4)",
 	'web/src/lib/components/copilot/TurnView.svelte': 'what the Loremaster proposes under an answer',
 	'web/src/lib/components/entries/EntryPreview.svelte': 'how many proposals wait on an entry',
