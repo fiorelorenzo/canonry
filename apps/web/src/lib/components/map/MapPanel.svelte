@@ -7,6 +7,7 @@
 	import { resolve } from '$app/paths';
 	import WhyIcon from '@lucide/svelte/icons/circle-question-mark';
 	import { tick } from 'svelte';
+	import { SvelteSet } from 'svelte/reactivity';
 	import RelationChain from '#lib/components/entry/RelationChain.svelte';
 	import { intervalSummary } from '#lib/components/entry/interval-summary.ts';
 	import EvidencePopover from '#lib/components/proposals/EvidencePopover.svelte';
@@ -74,6 +75,18 @@
 		await tick();
 		const why = root?.querySelector<HTMLElement>(`[data-why="${a} ${b}"], [data-why="${b} ${a}"]`);
 		(why ?? entryTitle)?.focus();
+	}
+
+	/** How many links of a kind are listed before the rest are asked for: the most linked entry
+	 * of a large world has hundreds. */
+	const SHOWN = 12;
+	const all = new SvelteSet<string>();
+	async function more(button: HTMLElement, key: string) {
+		const list = button.previousElementSibling;
+		all.add(key);
+		await tick();
+		// The button is gone with what it asked for: the keyboard goes to the first it brought.
+		list?.children[SHOWN]?.querySelector('button')?.focus();
 	}
 
 	const mine = $derived(
@@ -240,7 +253,7 @@
 							{t.style[style]}
 						</h3>
 						<ul class="flex flex-col">
-							{#each group as { link, other } (`${link.a} ${link.b} ${link.p} ${link.from} ${link.to}`)}
+							{#each all.has(`${selected} ${style}`) ? group : group.slice(0, SHOWN) as { link, other } (`${link.a} ${link.b} ${link.p} ${link.from} ${link.to}`)}
 								<li
 									class="group flex min-h-13 items-center gap-2 border-b border-line py-1 text-body"
 								>
@@ -276,6 +289,15 @@
 								</li>
 							{/each}
 						</ul>
+						{#if group.length > SHOWN && !all.has(`${selected} ${style}`)}
+							<button
+								type="button"
+								class="min-h-11 cursor-pointer rounded-xl text-meta font-semibold text-muted hover:text-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+								onclick={(event) => void more(event.currentTarget, `${selected} ${style}`)}
+							>
+								{t.more(group.length - SHOWN)}
+							</button>
+						{/if}
 					</div>
 				{/if}
 			{/each}

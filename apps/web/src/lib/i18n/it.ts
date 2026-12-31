@@ -2622,8 +2622,8 @@ export const it: Messages = {
 		}
 	},
 	map: {
-		headTitle: (universeName) => `Mappa dei legami, ${universeName}`,
-		title: 'Mappa dei legami',
+		headTitle: (universeName) => `Mappa, ${universeName}`,
+		title: 'Mappa',
 		style: { written: 'Scritto', proposed: 'Proposto', derived: 'Dedotto da una regola' },
 		legend: { written: 'Scritto', proposed: 'Proposto', derived: 'Da una regola', read: 'Letto' },
 		play: 'Scorri le sessioni',
@@ -2646,7 +2646,8 @@ export const it: Messages = {
 		viewPlaces: 'Luoghi',
 		placesLabel:
 			'Mappa dei luoghi. Le frecce spostano, più e meno ingrandiscono, 0 ricentra. La lista dice chi è dove.',
-		placeNotStated: 'Luogo non detto',
+		notPlaced: 'Non collocati',
+		onlyPlaces: (predicate) => `Solo “${predicate}” colloca una voce.`,
 		alsoIn: (places) => `Anche in ${places}`,
 		morePlaces: (count) => (count === 1 ? 'Ancora 1 luogo' : `Ancora ${count} luoghi`),
 		noPlaces: 'Ancora nessun luogo.',
@@ -2766,7 +2767,7 @@ export const it: Messages = {
 			decide: 'Da decidere',
 			home: 'Panoramica',
 			entries: 'Voci',
-			map: 'Mappa dei legami',
+			map: 'Mappa',
 			rules: 'Regole',
 			campaign: 'Campagna',
 			table: 'Gioca',

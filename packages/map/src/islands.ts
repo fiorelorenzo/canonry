@@ -93,27 +93,31 @@ export function pack(radii: number[], aspect = 1, gap = GAP): Array<[number, num
 	const places: Array<[number, number]> = [];
 	if (radii.length === 0) return places;
 	// A grid of the usual size, a circle written in every square it reaches: one island far
-	// larger than the rest must not make the squares so large that each holds them all.
+	// larger than the rest must not make the squares so large that each holds them all. The
+	// loops are written out: a world of six hundred places asks some hundred thousand times.
 	const cell = 2 * [...radii].sort((a, b) => a - b)[radii.length >> 1]! + gap;
-	const squares = (x: number, y: number, r: number, visit: (key: number) => boolean) => {
-		for (let i = Math.floor((x - r) / cell); i <= Math.floor((x + r) / cell); i++) {
-			for (let j = Math.floor((y - r) / cell); j <= Math.floor((y + r) / cell); j++) {
-				if (!visit(i * 100_003 + j)) return false;
+	const square = (at: number) => Math.floor(at / cell);
+	const grid = new Map<number, number[]>();
+	const wide = Math.sqrt(aspect);
+	const free = (x: number, y: number, r: number) => {
+		const reach = r + gap;
+		const [right, bottom, top] = [square(x + reach), square(y + reach), square(y - reach)];
+		for (let i = square(x - reach); i <= right; i++) {
+			for (let j = top; j <= bottom; j++) {
+				const bucket = grid.get(i * 100_003 + j);
+				if (bucket === undefined) continue;
+				for (let k = 0; k < bucket.length; k++) {
+					const other = bucket[k]!;
+					const at = places[other]!;
+					const apart = reach + radii[other]!;
+					const dx = x - at[0];
+					const dy = y - at[1];
+					if (dx * dx + dy * dy < apart * apart) return false;
+				}
 			}
 		}
 		return true;
 	};
-	const grid = new Map<number, number[]>();
-	const wide = Math.sqrt(aspect);
-	const free = (x: number, y: number, r: number) =>
-		squares(x, y, r + gap, (key) => {
-			for (const other of grid.get(key) ?? []) {
-				const [ox, oy] = places[other]!;
-				const apart = r + radii[other]! + gap;
-				if ((x - ox) ** 2 + (y - oy) ** 2 < apart * apart) return false;
-			}
-			return true;
-		});
 	// Where each size found room: a circle no smaller cannot find any before that, so a
 	// thousand alike cost a thousand short walks, not a million steps.
 	const reached = new Map<number, number>();
@@ -121,8 +125,8 @@ export function pack(radii: number[], aspect = 1, gap = GAP): Array<[number, num
 		let angle = 0;
 		for (const [size, at] of reached) if (size <= r && at > angle) angle = at;
 		// Turns this far apart and steps this long leave no hole a circle of this size fits.
-		const turn = Math.max(4, r * 0.35);
-		const step = Math.max(3, r * 0.25);
+		const turn = Math.max(4, r * 0.45);
+		const step = Math.max(3, r * 0.4);
 		let x: number;
 		let y: number;
 		for (;;) {
@@ -134,12 +138,13 @@ export function pack(radii: number[], aspect = 1, gap = GAP): Array<[number, num
 		}
 		places.push([x, y]);
 		reached.set(r, angle);
-		squares(x, y, r, (key) => {
-			const bucket = grid.get(key);
-			if (bucket) bucket.push(index);
-			else grid.set(key, [index]);
-			return true;
-		});
+		for (let i = square(x - r); i <= square(x + r); i++) {
+			for (let j = square(y - r); j <= square(y + r); j++) {
+				const bucket = grid.get(i * 100_003 + j);
+				if (bucket) bucket.push(index);
+				else grid.set(i * 100_003 + j, [index]);
+			}
+		}
 	}
 	return places;
 }

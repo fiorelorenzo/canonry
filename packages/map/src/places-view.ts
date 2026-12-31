@@ -215,6 +215,19 @@ export function createPlacesView() {
 			if (!open.delete(key)) open.add(key);
 			arrange(still);
 		},
+		/** Where an entry is drawn, its island opened first if it was behind the number. */
+		reveal(node: number, still: boolean): Spot | undefined {
+			const drawn = () => layout.spots.find((spot) => spot.node === node);
+			const spot = drawn();
+			if (spot) return spot;
+			const home =
+				model?.stays.get(node)?.[0]?.place ??
+				(model?.unplaced.includes(node) ? UNPLACED : undefined);
+			if (home === undefined || open.has(home)) return;
+			open.add(home);
+			arrange(still);
+			return drawn();
+		},
 		closeAll(still: boolean) {
 			if (open.size === 0) return;
 			open.clear();

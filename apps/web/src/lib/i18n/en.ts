@@ -2566,8 +2566,8 @@ export const en: Messages = {
 		}
 	},
 	map: {
-		headTitle: (universeName) => `Map of links, ${universeName}`,
-		title: 'Map of links',
+		headTitle: (universeName) => `Map, ${universeName}`,
+		title: 'Map',
 		style: { written: 'Written', proposed: 'Proposed', derived: 'Worked out by a rule' },
 		legend: { written: 'Written', proposed: 'Proposed', derived: 'By a rule', read: 'Read' },
 		play: 'Play the sessions',
@@ -2590,7 +2590,8 @@ export const en: Messages = {
 		viewPlaces: 'Places',
 		placesLabel:
 			'Map of places. Arrow keys move, plus and minus zoom, 0 recentres. The list says who is where.',
-		placeNotStated: 'Place not stated',
+		notPlaced: 'Not placed',
+		onlyPlaces: (predicate) => `Only “${predicate}” places an entry.`,
 		alsoIn: (places) => `Also in ${places}`,
 		morePlaces: (count) => (count === 1 ? '1 more place' : `${count} more places`),
 		noPlaces: 'No places yet.',
@@ -2709,7 +2710,7 @@ export const en: Messages = {
 			decide: 'To decide',
 			home: 'Overview',
 			entries: 'Entries',
-			map: 'Map of links',
+			map: 'Map',
 			rules: 'Rules',
 			campaign: 'Campaign',
 			table: 'Play',

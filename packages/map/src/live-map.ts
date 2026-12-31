@@ -462,7 +462,7 @@ export function createLiveMap(canvas: HTMLCanvasElement, options: LiveMapOptions
 
 	/** Brings an island, opened, or whoever is on one, to the middle, and leaves the camera
 	 * there. */
-	function visit(index: number) {
+	function visit(index: number, now = false) {
 		moved = true;
 		const island = places.layout.islands.find((each) => each.key === index);
 		if (island) {
@@ -475,15 +475,16 @@ export function createLiveMap(canvas: HTMLCanvasElement, options: LiveMapOptions
 				// A card is read from its top, as wide as it is.
 				const zoom = Math.min(1, free.width / (at.w + 12));
 				const down = Math.min(at.h, free.height / zoom);
-				return aim(at.x, at.y - at.h / 2 + down / 2, zoom);
+				return aim(at.x, at.y - at.h / 2 + down / 2, zoom, now);
 			}
 			const zoom = Math.min(FIT_ZOOM, free.width / (at.r * 2.2), free.height / (at.r * 2.2));
-			return aim(at.x, at.y, zoom);
+			return aim(at.x, at.y, zoom, now);
 		}
-		const spot = places.layout.spots.find((each) => each.node === index);
+		const spot = places.reveal(index, engine.still);
 		if (!spot) return;
-		aim(spot.x, spot.y, Math.max(goal.zoom, Math.min(1, width / 500)));
+		aim(spot.x, spot.y, Math.max(goal.zoom, Math.min(1, width / 500)), now);
 		held();
+		if (now) Object.assign(camera, goal);
 	}
 
 	/** Everything on screen now, by node, in screen pixels: an island stands for its place. */
@@ -596,6 +597,8 @@ export function createLiveMap(canvas: HTMLCanvasElement, options: LiveMapOptions
 		if (next === 'places') {
 			arrange(true);
 			fitPlaces(true);
+			// The entry in hand is kept in sight: its island opens if it was behind a number.
+			if (engine.focused !== null) visit(engine.focused, true);
 		} else {
 			places.closeAll(true);
 			// Unseen, the links did not move: whatever was on its way has arrived.

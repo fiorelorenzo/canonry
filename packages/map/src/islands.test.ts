@@ -1,6 +1,7 @@
 /** LOR-2235: where the islands and what stands on them go. */
 import { describe, expect, it } from 'vitest';
 import { UNPLACED, layoutIslands, pack, type Layout, type LayoutOptions } from './islands.ts';
+import { createPlacesView } from './places-view.ts';
 import type { Places } from './places.ts';
 
 const options: LayoutOptions = {
@@ -107,5 +108,23 @@ describe('the layout of the places', () => {
 			}
 		}
 		expect(closest).toBeGreaterThanOrEqual(24);
+	});
+});
+
+describe('an entry behind an island’s number (LOR-2235)', () => {
+	it('is drawn once its island is asked to show it', () => {
+		const view = createPlacesView();
+		const model = world(1, 40);
+		const entries = Array.from({ length: 41 }, (_, i) => ({
+			id: `e${i}`,
+			name: `Entry ${i}`,
+			kind: 'character' as const
+		}));
+		view.setModel(entries, model, options, true);
+		const hidden = entries.findIndex(
+			(_, i) => model.stays.has(i) && !view.layout.spots.some((spot) => spot.node === i)
+		);
+		expect(hidden).toBeGreaterThan(-1);
+		expect(view.reveal(hidden, true)?.node).toBe(hidden);
 	});
 });

@@ -11,7 +11,8 @@
  * "lives in" point at a place alike and none is guessed.
  *
  * Where claims disagree, nothing is picked. An entry said to be in two places is on both. A
- * place said to be in two places, or in a ring of places, stands on its own, tied to each.
+ * place said to be in two places, or in a ring of places, stands on its own, tied to each. A
+ * proposal never undoes what was written: one that would close a ring stays a tie.
  */
 import { atSession } from './session.ts';
 import type { LineStyle, MapData } from './types.ts';
@@ -107,7 +108,8 @@ export function placesAt(map: MapData, session: number | null, keep: number | nu
 		}
 	}
 
-	// A ring of places has no outside: each of them stands on its own.
+	// A ring of places has no outside: each of them stands on its own. But a ring a proposal
+	// closes is not one yet: the proposal is left as a tie and what was written stays nested.
 	const settled = new Set<number>();
 	for (const start of parent.keys()) {
 		const path: number[] = [];
@@ -119,7 +121,9 @@ export function placesAt(map: MapData, session: number | null, keep: number | nu
 			node = parent.get(node)?.place;
 		}
 		if (node !== undefined && on.has(node)) {
-			for (const member of path.slice(path.indexOf(node))) {
+			const ring = path.slice(path.indexOf(node));
+			const proposed = ring.filter((member) => parent.get(member)!.style === 'proposed');
+			for (const member of proposed.length > 0 ? proposed : ring) {
 				ties.push({ from: member, ...parent.get(member)! });
 				parent.delete(member);
 			}

@@ -114,8 +114,19 @@
 		return place < 0 ? null : place;
 	});
 	const session = $derived(map.sessions[cursor]?.ordinal ?? null);
-	const places = $derived(view === 'places' ? placesAt(map, session, selected) : null);
-	// Who is where needs every claim: a part of the world would put people nowhere.
+	/** The entry in hand is on the map before the first session that says it; only then does
+	 * it change what is where, so a press lays nothing out again. */
+	const beforeSaid = $derived(
+		selected !== null && session !== null && (map.nodes[selected]!.since ?? 0) > session
+			? selected
+			: null
+	);
+	// Who is where needs every claim: from a part of the world people would be nowhere.
+	const places = $derived(
+		view === 'places' && map.whole ? placesAt(map, session, beforeSaid) : null
+	);
+	/** What the canvas draws: the links stay until the places can be said. */
+	const drawn = $derived<MapViewName>(places ? 'places' : 'links');
 	$effect(() => {
 		if (view === 'places' && !map.whole) void loadWhole();
 	});
@@ -266,7 +277,7 @@
 	const below = $derived((session === null ? 12 : 80) + (map.whole ? 0 : 52));
 	const insets = $derived(
 		!wide
-			? { top: 140, bottom: dock + below, left: 6, right: 52 }
+			? { top: 140, bottom: dock + below, left: 6, right: 6 }
 			: {
 					// With the list open the view switch has a row of its own.
 					top: open ? 132 : 76,
@@ -386,9 +397,9 @@
 			bind:this={canvas}
 			class="absolute inset-0"
 			{map}
-			{view}
+			view={drawn}
 			{places}
-			nowhere={t.placeNotStated}
+			nowhere={t.notPlaced}
 			{session}
 			{selected}
 			{gathered}
@@ -397,7 +408,7 @@
 			{insets}
 			{obstacles}
 			enter={entrance}
-			label={view === 'places' ? t.placesLabel : t.canvasLabel}
+			label={drawn === 'places' ? t.placesLabel : t.canvasLabel}
 			onnode={pressNode}
 			onopen={openEntry}
 			online={(a, b) => selectLine([a, b])}
@@ -477,7 +488,12 @@
 						{@render views()}
 					</div>
 				{/if}
-				{#if places && places.places.length === 0 && map.whole}
+				{#if view === 'places' && !map.whole && !failed}
+					<p use:float class={[FLOAT, 'px-3 py-2 text-body text-ink-2']} role="status">
+						{t.loading}
+					</p>
+				{/if}
+				{#if places && places.places.length === 0}
 					<div use:float class={[FLOAT, 'pointer-events-auto flex items-center gap-3 p-1.5 pl-3']}>
 						<p class="text-body text-ink">{t.noPlaces}</p>
 						<Button
@@ -513,13 +529,16 @@
 					</ul>
 				{/if}
 				{#if failed}
-					<p
-						use:float
-						class={[FLOAT, 'pointer-events-auto px-3 py-2 text-body text-danger']}
-						role="alert"
-					>
-						{t.failed}
-					</p>
+					<div use:float class={[FLOAT, 'pointer-events-auto flex items-center gap-3 p-1.5 pl-3']}>
+						<p class="text-body text-danger" role="alert">{t.failed}</p>
+						<Button
+							variant="ghost"
+							class="h-11 rounded-xl bg-frame"
+							onclick={() => void loadWhole()}
+						>
+							{t.retry}
+						</Button>
+					</div>
 				{/if}
 				{#if gathered}
 					<div use:float class={[FLOAT, 'pointer-events-auto p-0.5']}>
@@ -555,9 +574,10 @@
 			{/if}
 		</div>
 
+		<!-- A narrow map keeps its sides: the buttons lie in the row of the view switch. -->
 		<div
 			use:float
-			class={[FLOAT, 'absolute top-[4.75rem] flex flex-col p-0.5']}
+			class={[FLOAT, 'absolute top-[4.75rem] flex p-0.5', wide && 'flex-col']}
 			style:right="{taken + 12}px"
 		>
 			<Button
@@ -715,7 +735,7 @@
 					/>
 				{/if}
 				{#if places && !pair}
-					<PlacesList {map} {places} {locale} onnode={selectNode} />
+					<PlacesList {map} {places} {links} {words} {locale} onnode={selectNode} />
 				{/if}
 			</div>
 		</div>

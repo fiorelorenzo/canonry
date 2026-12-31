@@ -171,6 +171,18 @@ describe('places inside places', () => {
 		expect(result.ties).toEqual(['A - B', 'B - C', 'C - A']);
 	});
 
+	it('keeps what was written when a proposal would close it into a ring', () => {
+		const result = read(
+			['p:A', 'p:B'],
+			[
+				['A', WITHIN, 'B'],
+				['B', WITHIN, 'A', { style: 'proposed', byModel: true }]
+			]
+		);
+		expect(result.inside).toEqual({ A: 'B' });
+		expect(result.ties).toEqual(['B - A proposed']);
+	});
+
 	it('takes located in between two places as one inside the other', () => {
 		expect(read(['p:City', 'p:Inn'], [['Inn', AT, 'City']]).inside).toEqual({ Inn: 'City' });
 	});

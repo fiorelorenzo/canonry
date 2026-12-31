@@ -81,3 +81,20 @@ describe('the list says what the canvas shows (LV5)', () => {
 		expect(body).toMatch(/class="sr-only">\(Proposed\)<\/span>/);
 	});
 });
+
+describe('the places of a world sent in part (LOR-2235)', () => {
+	it('are not said until the rest arrives: nobody is called unplaced meanwhile', () => {
+		const body = render(MapView, {
+			props: {
+				initial: { ...linked, whole: false, total: 400 },
+				universeSlug: 'w',
+				locale: 'en',
+				at: null,
+				view: 'places',
+				onmove: () => {}
+			}
+		}).body;
+		expect(body).toContain('Loading');
+		expect(body).not.toContain('Not placed');
+	});
+});
