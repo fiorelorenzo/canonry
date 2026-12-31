@@ -40,6 +40,16 @@ export interface DurableQueueHandlers<TRow> {
 	run(row: TRow): Promise<void>;
 }
 
+/** The longest an unreachable store is left alone, so that work starts again soon after it is
+ * back and `stop` never waits longer than this. */
+const MAX_RETRY_DELAY_MS = 5000;
+
+/** Twice as long after each failure in a row, from the poll interval up to the cap. */
+function retryDelayMs(pollIntervalMs: number, failures: number): number {
+	const delayMs = Math.min(pollIntervalMs * 2 ** Math.min(failures, 10), MAX_RETRY_DELAY_MS);
+	return Math.max(delayMs, pollIntervalMs);
+}
+
 async function delay(ms: number): Promise<void> {
 	const { promise, resolve } = Promise.withResolvers<void>();
 	setTimeout(resolve, ms);
@@ -84,12 +94,32 @@ export class DurableJobPoller<TRow> {
 	}
 
 	private async runLoop(): Promise<void> {
+		let failures = 0;
 		while (!this.stopping) {
 			if (this.activeCount >= this.options.maxConcurrent) {
 				await delay(this.options.pollIntervalMs);
 				continue;
 			}
-			const row = await this.handlers.claimNext(this.leaseHolder);
+			let row: TRow | null;
+			try {
+				row = await this.handlers.claimNext(this.leaseHolder);
+				failures = 0;
+			} catch (err) {
+				// The database is away for a moment. Nobody awaits this loop, so an error that
+				// left it would end the process, and every request with it (LOR-2242).
+				failures++;
+				console.error(
+					JSON.stringify({
+						event: 'durable_queue_claim_failed',
+						failures,
+						message: err instanceof Error ? err.message : String(err)
+					}),
+					// The query's error names only its SQL: the reason is in its cause.
+					err instanceof Error ? (err.cause ?? '') : ''
+				);
+				await delay(retryDelayMs(this.options.pollIntervalMs, failures));
+				continue;
+			}
 			if (!row) {
 				await delay(this.options.pollIntervalMs);
 				continue;
