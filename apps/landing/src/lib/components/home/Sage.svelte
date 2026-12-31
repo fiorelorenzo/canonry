@@ -1,5 +1,9 @@
 <script lang="ts">
-	/** The Loremaster as large as the box given to him. */
+	/**
+	 * The Loremaster as large as the box given to him. His table is as wide as the box, so
+	 * where he stands on a rounded surface the box stays a corner's radius
+	 * (`--radius-surface`) inside it.
+	 */
 	import { sageSvg, type FaceState } from '@canonry/tokens/loremaster-face';
 	import { motion } from '#lib/motion.svelte.ts';
 	import LoreFace from '../LoreFace.svelte';

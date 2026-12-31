@@ -48,7 +48,7 @@
 			<p class="mt-8">
 				<a href={APP_SIGN_UP_URL} rel="external" class={PRIMARY_BUTTON_LARGE}>{t.signUp}</a>
 			</p>
-			<Sage state="greeting" class="mx-auto mt-8 w-64 sm:w-96" />
+			<Sage state="greeting" class="mx-auto mt-8 w-[min(16rem,100%-3.75rem)] sm:w-96" />
 		</div>
 		<div id="newsletter" class="mx-auto max-w-lg rounded-surface bg-panel p-6 text-left sm:p-8">
 			<NewsletterForm {form} />
