@@ -59,6 +59,7 @@ import {
 	savePlanCandidates
 } from '#lib/server/entry-review.ts';
 import { flagView, openAuditFlagsForEntity } from '#lib/server/auditFlags.ts';
+import { rootKindsBySlug } from '#lib/server/kinds.ts';
 import {
 	loadPublicEntryPage,
 	publicMentionTargetsFrom,
@@ -207,10 +208,16 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 	// C9 = B, #55: the badge's count and the aside's list read the same flags.
 	const auditFlags = openFlags.map((flag) => flagView(flag, locals.locale));
 	// LOR-1994: the names the page's text and new names use; writing fetches the rest.
-	const mentionTargets = targetsNamed(universeEntities, [
+	const named = targetsNamed(universeEntities, [
 		...mentionNames(current.body),
 		...review.newNames.map((name) => name.name)
 	]);
+	const kindOf = await rootKindsBySlug(
+		conn,
+		world.id,
+		named.map((target) => target.slug)
+	);
+	const mentionTargets = named.map((target) => ({ ...target, kind: kindOf.get(target.slug) }));
 
 	return {
 		universe: {

@@ -28,6 +28,7 @@ export const TYPE_SCALE = [
 	'page-title',
 	'head',
 	'title',
+	'entry',
 	'prose',
 	'body',
 	'meta'

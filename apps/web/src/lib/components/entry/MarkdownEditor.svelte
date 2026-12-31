@@ -78,7 +78,7 @@
 	 * toggle. A preview that could disagree with the page would be worse than none, and
 	 * the only way to be sure it cannot is for it to be the page's component.
 	 */
-	import { onDestroy, onMount, untrack } from 'svelte';
+	import { onDestroy, onMount, untrack, type Snippet } from 'svelte';
 	import { decorateMarkdown, tintMarkdown } from './decorate';
 	import type { Paused } from '#lib/pause.ts';
 	import {
@@ -127,7 +127,8 @@
 		onpause,
 		tint,
 		plain = false,
-		label
+		label,
+		actions
 	}: {
 		value: string;
 		targets: MentionTarget[];
@@ -156,6 +157,9 @@
 		plain?: boolean;
 		/** What the text box is called, where it is not an entry's body. */
 		label?: string;
+		/** Saving and leaving, in the row under the text, which then stays at the foot of the
+		 * screen with them (LOR-2237). */
+		actions?: Snippet;
 	} = $props();
 	let t = $derived(messages(locale));
 	// A plain string because that is what `Segmented` binds: it is a group of native
@@ -403,7 +407,7 @@
 	// and gives the box its height, and the textarea covers it.
 	const editorBoxClasses = $derived(
 		inPlace
-			? 'min-h-96 w-full max-w-measure whitespace-pre-wrap break-words font-serif text-prose'
+			? 'min-h-48 w-full max-w-entry whitespace-pre-wrap break-words font-serif text-entry'
 			: 'h-full min-h-96 w-full resize-y whitespace-pre-wrap break-words px-4 py-3 font-serif text-prose'
 	);
 
@@ -506,7 +510,7 @@
 	     stands exactly where the reading view's row of links does. -->
 	<div
 		class={inPlace
-			? 'mb-6 flex h-10 items-center justify-between gap-2'
+			? 'sticky top-0 z-10 mb-6 flex h-11 items-center justify-between gap-2 bg-panel'
 			: 'flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-t-lg border-[1.5px] border-b-0 border-edge bg-panel-2 p-1.5'}
 	>
 		<div class={inPlace ? 'relative min-w-0 overflow-x-auto' : undefined}>
@@ -571,7 +575,9 @@
 			bind:this={backdropEl}
 			class={[
 				editorBoxClasses,
-				'pointer-events-none text-ink-2 select-none',
+				// In place it is the text of the page, so it has the page's ink.
+				'pointer-events-none select-none',
+				inPlace ? 'text-ink' : 'text-ink-2',
 				inPlace ? 'relative' : 'absolute inset-0 overflow-auto'
 			]}
 			aria-hidden="true"
@@ -604,42 +610,70 @@
 			onkeydown={handleKeydown}></textarea>
 	</div>
 
-	{#if !showPreview}
+	<!-- What goes with the text: whether names link, what the marks under them mean, and, where
+	     the page gives them, the ways to save and to leave. Only the switch and those ways stay at
+	     the foot of the screen: the row has to be low enough to leave the line being typed in
+	     sight. -->
+	{#snippet autolink()}
+		{#if !plain}
+			<label class="flex min-h-6 items-center gap-2">
+				<input
+					type="checkbox"
+					class="size-4 accent-ink"
+					checked={linking}
+					onchange={(event) => setLinking(event.currentTarget.checked)}
+				/>
+				{t.entry.editor.names.linkAsYouType}
+			</label>
+		{/if}
+	{/snippet}
+	{#snippet legends()}
+		{#if hasMark('unknown')}
+			<p>
+				<span class="name-unknown">{t.entry.editor.names.sample}</span>
+				{t.entry.editor.names.unknown}
+			</p>
+		{/if}
+		{#if hasMark('ambiguous')}
+			<p>
+				<span class="name-ambiguous">{t.entry.editor.names.sample}</span>
+				{t.entry.editor.names.ambiguous}
+			</p>
+		{/if}
+	{/snippet}
+	{#if actions}
+		{#if !showPreview && (hasMark('unknown') || hasMark('ambiguous'))}
+			<div class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-meta text-muted">
+				{@render legends()}
+			</div>
+		{/if}
+		<div
+			class="sticky bottom-0 z-10 mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 bg-panel py-3 before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-3 before:bg-linear-to-t before:from-panel before:content-['']"
+			data-save-bar
+		>
+			<div class="text-meta text-muted">
+				{#if !showPreview}{@render autolink()}{/if}
+			</div>
+			<div class="ml-auto flex items-center gap-2">{@render actions()}</div>
+		</div>
+	{:else if !showPreview}
 		<div
 			class={[
 				'mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-meta text-muted',
-				inPlace && 'max-w-measure'
+				inPlace && 'max-w-entry'
 			]}
 		>
-			{#if !plain}
-				<label class="flex min-h-6 items-center gap-2">
-					<input
-						type="checkbox"
-						class="size-4 accent-ink"
-						checked={linking}
-						onchange={(event) => setLinking(event.currentTarget.checked)}
-					/>
-					{t.entry.editor.names.linkAsYouType}
-				</label>
-			{/if}
-			{#if hasMark('unknown')}
-				<p>
-					<span class="name-unknown">{t.entry.editor.names.sample}</span>
-					{t.entry.editor.names.unknown}
-				</p>
-			{/if}
-			{#if hasMark('ambiguous')}
-				<p>
-					<span class="name-ambiguous">{t.entry.editor.names.sample}</span>
-					{t.entry.editor.names.ambiguous}
-				</p>
-			{/if}
+			{@render autolink()}
+			{@render legends()}
 		</div>
+	{/if}
+	{#if !showPreview}
 		<p class="sr-only" role="status">{announced}</p>
 	{/if}
 
 	{#if !showPreview && menuOpen && trigger}
-		<div class={inPlace ? 'sticky bottom-2 z-10 max-w-measure' : undefined}>
+		<!-- Above the page's own save bar. -->
+		<div class={inPlace ? 'sticky bottom-28 z-20 max-w-entry' : undefined}>
 			<MentionMenu
 				query={trigger.query}
 				{matches}
@@ -661,7 +695,8 @@
 		<div
 			bind:this={previewEl}
 			class={[
-				'relative min-h-96 [&_img]:max-h-64 [&_img]:object-contain',
+				'relative [&_img]:max-h-64 [&_img]:object-contain',
+				inPlace ? 'min-h-48' : 'min-h-96',
 				!inPlace && 'rounded-b-lg border-[1.5px] border-edge bg-field px-4 py-3'
 			]}
 			role="region"

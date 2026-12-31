@@ -50,6 +50,7 @@
 	import type { MentionSurface } from '#lib/markdown.ts';
 	import { createMentionPreviewLoader, type MentionPreviewData } from '#lib/mentionPreview.ts';
 	import { COVER_POSITION, COVER_RATIO } from '#lib/components/media/cover-crop.ts';
+	import { KindSymbol } from '#lib/components/ui/kind-symbol/index.ts';
 
 	let {
 		container,
@@ -255,8 +256,11 @@
 			</span>
 		{/if}
 		<span class="min-w-0 flex-1">
-			<span class="block font-serif text-title font-semibold text-ink">{data.name}</span>
-			<span class="mt-0.5 block text-meta text-ink-2">
+			<span class="block font-serif text-title font-semibold break-words text-ink">
+				{data.name}
+			</span>
+			<span class="mt-0.5 flex items-center gap-1.5 text-meta text-ink-2">
+				<KindSymbol kind={data.coverKind} size="sm" class="size-4" />
 				{data.typeLabel}
 			</span>
 			{#if data.status === 'gap'}
