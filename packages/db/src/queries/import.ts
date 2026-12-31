@@ -56,6 +56,7 @@ import { validatePredicate } from '../schema/predicate.js';
 import { relationType } from '../schema/relation.js';
 import { RelationTypeLabelConflictError, widenWithPartner } from './relation-types.js';
 import { lockDerivation, refreshDerivedClaims } from './derived-claims.js';
+import { snapshotTypes, typeChanges, type TypeChange } from './type-writes.js';
 import { inverseTargetFor, predicateShapeOf, RelationTypeInvalidError } from './predicates.js';
 import { proposal, proposalPlan } from '../schema/proposal.js';
 import { revision } from '../schema/revision.js';
@@ -2785,7 +2786,8 @@ export async function acceptImportProposal(
 		decidedBy: input.decidedBy ?? null,
 		...(input.onlyYou === undefined ? {} : { onlyYou: input.onlyYou }),
 		...(input.seenVersion === undefined ? {} : { seenVersion: input.seenVersion }),
-		...(input.onto === undefined ? {} : { onto: input.onto })
+		...(input.onto === undefined ? {} : { onto: input.onto }),
+		...(input.widen === undefined ? {} : { widen: input.widen })
 	});
 	if (!accepted.appliedRevisionId) return accepted;
 
@@ -3332,6 +3334,11 @@ export async function withdrawTieEndCards(
 		.where(and(inArray(proposal.id, ids), eq(proposal.outcome, 'rejected')));
 }
 
+/** How many later sightings a relation proposal carries beside its own evidence. */
+export function sightingsOf(evidence: unknown): number {
+	return (evidence as { alsoIn?: unknown[] } | null)?.alsoIn?.length ?? 0;
+}
+
 /** Adds a later sighting's evidence to the pending relation proposal that already says it. */
 export async function addTieEvidence(
 	db: Queryable,
@@ -3869,6 +3876,8 @@ export async function acceptRelationTypeProposal(
 
 		const patch = existing.patch as RelationTypeVocabPatch;
 		let relationTypeId: string;
+		/** What the accept changed in the types, for its undo (LOR-2249). */
+		let types: TypeChange[] = [];
 
 		if (patch.kind === 'relation_type_new') {
 			// The world may have moved since the proposal was written (a kind removed, the
@@ -3897,6 +3906,7 @@ export async function acceptRelationTypeProposal(
 			);
 			if (violations.length > 0) throw new RelationTypeInvalidError(violations);
 
+			const partnerBefore = await snapshotTypes(tx, [inverseTarget?.id]);
 			const [created] = await tx
 				.insert(relationType)
 				.values({
@@ -3923,6 +3933,7 @@ export async function acceptRelationTypeProposal(
 					// The partner may already have claims, and each now has an inverse to derive.
 					await refreshDerivedClaims(tx, existing.universeId);
 				}
+				types = await typeChanges(tx, partnerBefore, created.id);
 			} else {
 				// Lost a race against another accept that created the same (universe, label)
 				// meanwhile - reuse the row that won rather than erroring, the same fallback
@@ -3939,6 +3950,7 @@ export async function acceptRelationTypeProposal(
 							eq(relationType.label, patch.label)
 						)
 					)
+					.for('update')
 					.limit(1);
 				if (!winner) {
 					throw new Error(
@@ -3950,7 +3962,9 @@ export async function acceptRelationTypeProposal(
 				}
 				// What the GM accepted admits these kinds: the row that has the label admits them
 				// too, or the relations that wait on it could never be accepted (LOR-2181).
+				const before = await snapshotTypes(tx, [winner.id, winner.inverseOf]);
 				await widenWithPartner(tx, winner, patch.allowedFrom, patch.allowedTo);
+				types = await typeChanges(tx, before);
 				relationTypeId = winner.id;
 			}
 		} else if (patch.kind === 'relation_type_widen') {
@@ -3965,12 +3979,14 @@ export async function acceptRelationTypeProposal(
 					`acceptRelationTypeProposal: relation_type "${patch.existingTypeId}" not found to widen`
 				);
 			}
+			const before = await snapshotTypes(tx, [current.id, current.inverseOf]);
 			await widenWithPartner(
 				tx,
 				current,
 				patch.addFrom ? [patch.addFrom] : [],
 				patch.addTo ? [patch.addTo] : []
 			);
+			types = await typeChanges(tx, before);
 			relationTypeId = patch.existingTypeId;
 		} else {
 			relationTypeId = patch.existingTypeId;
@@ -4027,7 +4043,7 @@ export async function acceptRelationTypeProposal(
 							outcome: 'pending' as const
 						}))
 					)
-					.returning({ id: proposal.id })
+					.returning({ id: proposal.id, evidence: proposal.evidence })
 			: [];
 
 		// Issue #613: these relations were held while the vocabulary question was open, and
@@ -4046,7 +4062,15 @@ export async function acceptRelationTypeProposal(
 				outcome: 'accepted',
 				decidedAt: new Date(),
 				decidedBy: input.decidedBy ?? null,
-				appliedRevisionId: null
+				appliedRevisionId: null,
+				patch: {
+					...patch,
+					applied: {
+						types,
+						// What each link was said by, so the undo sees one that another question leans on.
+						unblocked: unblocked.map((row) => ({ id: row.id, seen: sightingsOf(row.evidence) }))
+					}
+				}
 			})
 			.where(eq(proposal.id, existing.id))
 			.returning();

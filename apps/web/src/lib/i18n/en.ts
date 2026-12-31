@@ -1768,6 +1768,9 @@ export const en: Messages = {
 			entryMovedOn: 'The entry changed after this draft. Nothing was written.',
 			undoChangedSince:
 				'Not undone: the entry has changed since you accepted, and undoing would lose that change.',
+			undoTypeInUse: 'Not undone: the link type has been used or changed since you accepted.',
+			cannotUndo: 'Not undone: this accept cannot be taken back.',
+			undoBusy: 'Not undone: a queued link is being written. Try again.',
 			predicateInvalid:
 				'This link type no longer fits the catalogue. Nothing was added: write it again.',
 			predicateLabelTaken:
@@ -1815,8 +1818,7 @@ export const en: Messages = {
 				relationEndpointNotAccepted:
 					'This link names an entry that is still proposed. Accept it first.',
 				notAdmitted: (typeLabel, fromLabel, toLabel) =>
-					`"${typeLabel}" does not allow ${fromLabel} to ${toLabel}.`,
-				relationTypeNotOwned: 'Only a type created in this world can be widened.'
+					`"${typeLabel}" does not allow ${fromLabel} to ${toLabel}.`
 			}
 		},
 

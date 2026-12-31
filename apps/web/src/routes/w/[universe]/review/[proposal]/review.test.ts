@@ -18,6 +18,7 @@ import { entity, proposal, revision, universe, universeMember, user } from '@can
 import { isHttpError } from '@sveltejs/kit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
+import { messages } from '#lib/i18n/index.ts';
 import { reviewableProposalsForEntity } from '#lib/server/proposals.ts';
 import { GET, POST } from './+server.js';
 import { SHIPPED_ENTITY_KIND_ID } from '@canonry/db/schema';
@@ -231,6 +232,52 @@ describe('/w/[universe]/review/[proposal] (#345)', () => {
 		const [entityRow] = await db.select().from(entity).where(eq(entity.id, target.id));
 		expect(row?.outcome).toBe('pending');
 		expect(entityRow?.body).toBe(BEFORE_BODY);
+	});
+
+	/** An accepted link type question whose accept queued one link, as the accept records it. */
+	async function acceptedQuestion(linkOutcome: 'pending' | 'accepted', recorded = true) {
+		const [link] = await db
+			.insert(proposal)
+			.values({ universeId, trigger: 'import', kind: 'relation', patch: {}, outcome: linkOutcome })
+			.returning();
+		const [question] = await db
+			.insert(proposal)
+			.values({
+				universeId,
+				trigger: 'import',
+				kind: 'relation_type_reuse',
+				outcome: 'accepted',
+				patch: {
+					relations: [],
+					...(recorded ? { applied: { types: [], unblocked: [{ id: link!.id, seen: 0 }] } } : {})
+				}
+			})
+			.returning();
+		return { id: question!.id, linkId: link!.id };
+	}
+
+	async function refusalOf(proposalId: string): Promise<string> {
+		try {
+			await POST(event(proposalId, { action: 'undo' }));
+		} catch (err) {
+			if (isHttpError(err, 409)) return err.body.message;
+			throw err;
+		}
+		throw new Error('expected the undo to be refused');
+	}
+
+	it('says why a link type accept is not undone', async () => {
+		const used = await acceptedQuestion('accepted');
+		expect(await refusalOf(used.id)).toBe(messages('en').proposals.errors.undoTypeInUse);
+
+		const old = await acceptedQuestion('pending', false);
+		expect(await refusalOf(old.id)).toBe(messages('en').proposals.errors.cannotUndo);
+
+		const held = await acceptedQuestion('pending');
+		await db.transaction(async (tx) => {
+			await tx.select().from(proposal).where(eq(proposal.id, held.linkId)).for('update');
+			expect(await refusalOf(held.id)).toBe(messages('en').proposals.errors.undoBusy);
+		});
 	});
 
 	it('serves the same enriched candidate the queue renders, diff included', async () => {
