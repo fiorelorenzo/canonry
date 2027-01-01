@@ -46,9 +46,11 @@ async function waitingFor(database: Db, universeId: string, locale: Locale) {
 	const { groups, items } = await decisionQueue(database, universeId, { locale });
 	const byEntry = new Map<string, number>();
 	let fromImport = 0;
+	let fromFlags = 0;
 	for (const group of groups) {
 		const pending = items.filter((item) => item.group === group.key).length;
 		if (group.source.type === 'import') fromImport += pending;
+		else if (group.source.type === 'flags') fromFlags += pending;
 		else if (group.source.type === 'edit' && group.source.entryName !== null) {
 			byEntry.set(group.source.entryName, (byEntry.get(group.source.entryName) ?? 0) + pending);
 		}
@@ -56,7 +58,7 @@ async function waitingFor(database: Db, universeId: string, locale: Locale) {
 	const fromEntries = [...byEntry]
 		.slice(0, SOURCES_NAMED)
 		.map(([name, pending]) => ({ name, pending }));
-	const named = fromEntries.reduce((sum, source) => sum + source.pending, fromImport);
+	const named = fromEntries.reduce((sum, source) => sum + source.pending, fromImport + fromFlags);
 	const first = items
 		.slice(0, DECISIONS_SHOWN)
 		.map(({ id, title, card, kind, endsTie, manySides }) => ({
@@ -67,7 +69,14 @@ async function waitingFor(database: Db, universeId: string, locale: Locale) {
 			endsTie,
 			manySides
 		}));
-	return { total: items.length, first, fromEntries, fromImport, fromOther: items.length - named };
+	return {
+		total: items.length,
+		first,
+		fromEntries,
+		fromImport,
+		fromFlags,
+		fromOther: items.length - named
+	};
 }
 
 async function sessionFor(database: Db, universeId: string) {

@@ -256,8 +256,7 @@ export const en: Messages = {
 			signInLink: 'Sign in',
 			save: 'Save',
 			saved: 'Saved.',
-			error: 'Pick a language from the list.',
-			learnMorePrompt: 'What gets translated'
+			error: 'Pick a language from the list.'
 		},
 
 		billing: {
@@ -814,6 +813,7 @@ export const en: Messages = {
 	players: {
 		wikiLabel: "Players' wiki",
 		backToDiary: 'Back to the diary',
+		notInWiki: 'This page is not in the wiki.',
 		notDiscovered: 'Not yet discovered',
 		revealed: 'Revealed',
 		indexTitle: 'The campaign diary',
@@ -1280,7 +1280,8 @@ export const en: Messages = {
 				here: 'Does not add up with another sentence here. See both.',
 				record: (name) => `Does not add up with what is recorded about ${name}. See both.`,
 				itself: 'Two things this sentence says do not add up. See them.',
-				numbered: (label, n, total) => `${label} (${n} of ${total})`
+				numbered: (label, n, total) => `${label} (${n} of ${total})`,
+				label: 'Does not add up'
 			},
 			readingCorrectionRefused: 'This cannot be corrected from here.'
 		},
@@ -2286,6 +2287,8 @@ export const en: Messages = {
 	table: {
 		title: 'Play',
 		onlyYou: 'Only you',
+		menu: 'Table options',
+		network: { offline: 'No connection.', reason: 'no connection' },
 		onlyYouNamed: (name) => `${name} (only you)`,
 		entryView: {
 			back: 'Back to the table',
@@ -2345,10 +2348,9 @@ export const en: Messages = {
 
 		who: {
 			heading: 'Who is here',
-			foundIn: (ms) => `found in ${ms}ms`,
 			empty: 'Nobody linked to this place yet.',
 			declaredPlace: 'the declared place',
-			hopsFromPlace: (hops) => `${hops} hop${hops === 1 ? '' : 's'} from the declared place`,
+			connected: 'linked here',
 			read: 'read',
 			derived: 'derived',
 			saysHeading: (name) => `What the canon says about ${name}`,
@@ -2356,8 +2358,10 @@ export const en: Messages = {
 			revealed: 'The players know this',
 			reveal: (name) => `Reveal ${name} to the players`,
 			revealNeedsSession: 'Declare a session to reveal anything to the players.',
-			confirmReveal: (name) => `Reveal ${name} to the players? It stays revealed.`,
+			confirmReveal: (name) => `Reveal ${name} to the players?`,
 			revealedInPart: 'The players know part of this',
+			known: (name) => `The players already know ${name}`,
+			keptFromPlayers: (name) => `Only you can see ${name}`,
 			confirmRevealRest: (name) =>
 				`The players know part of ${name}. This reveals everything you left out. Reveal all?`,
 			diaryKept: 'The session is yours only: the diary shows nothing of it.',
@@ -2406,7 +2410,10 @@ export const en: Messages = {
 			notePlaceholder: 'e.g. Aldric flinched when I mentioned the ledger',
 			cancel: 'Cancel',
 			saveAsProposal: 'Save as a proposal',
-			savingAsProposal: 'Saving as a proposal…'
+			savingAsProposal: 'Saving as a proposal…',
+			notSaved: (reason) => `Note not saved: ${reason}`,
+			tryAgain: 'Try again',
+			thisSession: (name) => `${name} (this session)`
 		},
 
 		instantSearch: {
@@ -2511,15 +2518,9 @@ export const en: Messages = {
 			unknownReason: 'unknown reason',
 			savedAsProposal: (via) => `Saved as a proposal (${via})`,
 			savedAsProposalScaffold: (via) => `Saved as a proposal (${via}, no model: an empty card)`,
-			markedRevealed: (name, sessionKept) =>
-				`${name} marked as revealed. ${
-					sessionKept
-						? 'The session is yours only: the diary shows nothing of it.'
-						: 'The diary gets the session\u2019s name, not its text.'
-				}`,
+			markedRevealed: (name) => `Revealed to the players: ${name}.`,
 			revealedOlder: (name) =>
 				`Players know ${name}, but still read an older version. Reveal the new one from its page.`,
-			noteSaveFailed: 'Note not saved',
 			sessionEnded: (proposalCount) =>
 				`Session ended. ${proposalCount} proposal${proposalCount === 1 ? '' : 's'} arrived while you played.`
 		},
@@ -2827,6 +2828,8 @@ export const en: Messages = {
 				waitingFromEntry: (pending, entryName) => `${pending} from ${entryName}`,
 				waitingFromImport: (pending) => `${pending} from an import`,
 				waitingFromOther: (pending) => `${pending} from elsewhere`,
+				waitingFromFlags: (pending) =>
+					`${pending} ${pending === 1 ? 'contradiction' : 'contradictions'}`,
 				decide: 'Decide',
 				nothingWaiting: 'Nothing to decide',
 				changedHeading: 'Changed recently',

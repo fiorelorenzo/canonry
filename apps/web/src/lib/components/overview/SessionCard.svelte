@@ -23,12 +23,12 @@
 	const t = $derived(messages(locale).universe.index.home);
 	const running = $derived(session.state === 'running');
 	const tableLabel = $derived(running ? t.backToTable : t.openTable);
-	/** A session still named by its number says it once. */
-	const number = $derived(
-		session.session?.ordinal && session.session.name !== t.sessionNumber(session.session.ordinal)
-			? t.sessionNumber(session.session.ordinal)
-			: null
-	);
+	/** A name that already says the number, in any language, is not followed by it again. */
+	const number = $derived.by(() => {
+		const ordinal = session.session?.ordinal;
+		if (!ordinal || new RegExp(`(^|\\D)${ordinal}(\\D|$)`).test(session.session!.name)) return null;
+		return t.sessionNumber(ordinal);
+	});
 </script>
 
 <Card as="section" class="flex items-center gap-4 p-6" data-home="session">

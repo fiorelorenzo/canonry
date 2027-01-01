@@ -2,7 +2,8 @@
 	/**
 	 * LOR-1796: nothing on the table screen, or an entry opened from it, takes one tap to a page
 	 * that shows secrets. Whatever leads out asks first, Back included: the page the GM prepared
-	 * on before Play is one swipe away.
+	 * on before Play is one swipe away. Only while an evening runs: once it is closed, or before
+	 * one starts, leaving is just leaving (LOR-2253).
 	 */
 	import { beforeNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -18,7 +19,11 @@
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import { leavesTable } from '#lib/table-view.ts';
 
-	let { universeSlug, locale }: { universeSlug: string; locale: Locale } = $props();
+	let {
+		universeSlug,
+		evening,
+		locale
+	}: { universeSlug: string; evening: boolean; locale: Locale } = $props();
 
 	const t = $derived(messages(locale).table.leave);
 
@@ -31,7 +36,7 @@
 		const to = navigation.to?.url;
 		if (!to || navigation.willUnload) return;
 		if (to.href === allowed) return;
-		if (!leavesTable(to.pathname, resolve(`w/${universeSlug}/table`))) return;
+		if (!leavesTable(to.pathname, resolve(`w/${universeSlug}/table`), evening)) return;
 		navigation.cancel();
 		asking = { url: to, delta: navigation.type === 'popstate' ? navigation.delta : null };
 	});
@@ -55,10 +60,8 @@
 			<DialogDescription>{t.body}</DialogDescription>
 		</DialogHeader>
 		<DialogFooter>
-			<Button type="button" variant="secondary" class="h-11" onclick={() => (asking = null)}>
-				{t.stay}
-			</Button>
-			<Button type="button" class="h-11" onclick={leave}>{t.confirm}</Button>
+			<Button type="button" variant="secondary" class="h-11" onclick={leave}>{t.confirm}</Button>
+			<Button type="button" class="h-11" onclick={() => (asking = null)}>{t.stay}</Button>
 		</DialogFooter>
 	</DialogContent>
 </Dialog>

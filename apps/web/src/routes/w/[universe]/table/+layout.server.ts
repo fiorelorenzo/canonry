@@ -32,6 +32,7 @@ import { isAmbientPackPayload } from '#lib/server/ambient-pack.js';
 import { db } from '#lib/server/db.ts';
 import { lastTableEventId } from '#lib/server/table-stream.ts';
 import { sceneRef } from '../campaign/_server/campaign.js';
+import { eveningArrivals } from './_server/arrivals.js';
 import { requireTableAccess } from './_server/guard.js';
 import { pinCardsFor, revealedAmong, screenBrief } from './_server/pin-cards.js';
 import { preparedCharacter } from './_server/prepared.js';
@@ -79,7 +80,6 @@ export const load: LayoutServerLoad = async (event) => {
 	const context = await runningSessionContext(conn, access.universe.id);
 	const placeId = context?.placeEntityId ?? null;
 
-	const pinStart = performance.now();
 	// LOR-1234 (B22): the instant lane pins from the claims that hold at the session the GM
 	// declared for this table; a claim that ended at session 5 is not a pin at session 6. No
 	// declared session means every active claim, as before.
@@ -95,7 +95,6 @@ export const load: LayoutServerLoad = async (event) => {
 				without
 			})
 		: [];
-	const pinnedElapsedMs = Math.round((performance.now() - pinStart) * 100) / 100;
 
 	const [
 		pinCards,
@@ -106,7 +105,8 @@ export const load: LayoutServerLoad = async (event) => {
 		partialPlaces,
 		ambientArtifact,
 		scene,
-		placeMarks
+		placeMarks,
+		arrivals
 	] = await Promise.all([
 		// #477: shared with the declare route (`context/+server.ts`) and its SSE broadcast,
 		// so a pin never reaches the client without the `warm` field the card reads.
@@ -168,7 +168,8 @@ export const load: LayoutServerLoad = async (event) => {
 				})
 			: null,
 		sceneRef(conn, context?.workNodeId ?? null, { openOnly: true }),
-		plotMarks(conn, access.universe.id, placeId ? [placeId] : [], { atTable: true })
+		plotMarks(conn, access.universe.id, placeId ? [placeId] : [], { atTable: true }),
+		context ? eveningArrivals(conn, access.universe.id, context) : []
 	]);
 
 	// LOR-2014: opening the table asks for what is not ready yet; what is on this screen was used.
@@ -254,8 +255,8 @@ export const load: LayoutServerLoad = async (event) => {
 				}
 			: null,
 		pins: pinCards,
+		arrivals,
 		preparedCharacterId: prepared,
-		pinnedElapsedMs,
 		placeBrief: place.brief,
 		placeContext: place.context,
 		places,

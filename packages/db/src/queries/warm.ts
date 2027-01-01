@@ -301,6 +301,25 @@ export async function runningSessionContext(
 	return rows[0] ?? null;
 }
 
+/** When the evening of a running context began, as Postgres writes the instant. Moving the party
+ * ends one context and starts the next in one transaction, so the two carry the same instant and
+ * the evening is that unbroken chain; closing the evening leaves a gap (LOR-2253). */
+export async function eveningStartedAt(db: Db, contextId: string): Promise<string> {
+	const [row] = await db.execute<{ started_at: string }>(sql`
+		with recursive evening as (
+			select universe_id, started_at from ${sessionContext} where id = ${contextId}
+			union
+			select before.universe_id, before.started_at
+			from ${sessionContext} before
+			join evening on before.universe_id = evening.universe_id
+				and before.ended_at = evening.started_at
+		)
+		select min(started_at)::text as started_at from evening
+	`);
+	if (!row) throw new Error(`eveningStartedAt: no session context ${contextId}`);
+	return row.started_at;
+}
+
 /** Closes the running context (the table breaks), if there is one. */
 export async function endSessionContext(
 	db: Db,

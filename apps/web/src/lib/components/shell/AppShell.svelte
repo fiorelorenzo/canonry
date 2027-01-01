@@ -85,6 +85,8 @@
 		shellQuota: ShellQuota | null;
 		/** The rail cookie as the root layout read it; `null` until the GM chooses. */
 		railChoice: RailChoice | null;
+		/** Under `/table`: the running evening, `null` when none is. */
+		context?: unknown;
 	}
 
 	const data = $derived(page.data as ShellPageData);
@@ -326,7 +328,11 @@
 		{/if}
 	</div>
 	{#if isTableMode && data.universeSlug}
-		<LeaveTableGuard universeSlug={data.universeSlug} locale={data.locale} />
+		<LeaveTableGuard
+			universeSlug={data.universeSlug}
+			evening={Boolean(data.context)}
+			locale={data.locale}
+		/>
 	{/if}
 	<ShortcutHelp locale={data.locale} />
 	<CommandPalette

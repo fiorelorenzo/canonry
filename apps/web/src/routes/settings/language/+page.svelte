@@ -23,7 +23,6 @@
 </script>
 
 <p class="mt-4 max-w-xl text-body text-ink-2">
-	{t.language.learnMorePrompt}
 	<InlineLink href={resolve('docs/languages')}>{tDocs.title}</InlineLink>
 </p>
 

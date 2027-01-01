@@ -134,15 +134,15 @@
 	const escapeAttr = (value: string) =>
 		value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 
-	/** One link per flag after its sentence, to the card with both sentences. Its icon is the two
-	 * side by side, in ink: a rule's, never the Loremaster's amber (RD3). */
+	/** One link per flag after its sentence, to the card with both sentences. A warning sign and
+	 * its words in the warn tone, drawn for a rule and never in the Loremaster amber (RD3). */
 	function flagLink(flag: FlagOnSentence, n: number, total: number): string {
 		const words = t.audit.mark;
 		const { against } = flag;
 		const said = 'name' in against ? words[against.kind](against.name) : words[against.kind];
 		const label = escapeAttr(total > 1 ? words.numbered(said, n, total) : said);
 		const href = escapeAttr(queueHref(universeSlug, { item: flag.id }));
-		return `<a href="${href}" class="flag-mark ml-0.5 inline-flex size-6 items-center justify-center rounded-sm align-text-bottom text-ink-2 hover:bg-panel hover:text-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none" data-flag="${escapeAttr(flag.id)}" aria-label="${label}" title="${label}"><svg aria-hidden="true" class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M12 3v18"/></svg></a>`;
+		return `<a href="${href}" class="flag-mark ml-1 inline-flex min-h-6 items-center gap-1 rounded-sm bg-warn-bg px-1.5 align-text-bottom font-sans text-meta whitespace-nowrap text-ink hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none" data-flag="${escapeAttr(flag.id)}" aria-label="${label}" title="${label}"><svg aria-hidden="true" class="size-3.5 text-warn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>${escapeAttr(words.label)}</a>`;
 	}
 
 	// The GM view only, never the player preview: highlighting is Facts-panel span

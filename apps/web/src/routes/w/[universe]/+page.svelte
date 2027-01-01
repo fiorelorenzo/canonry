@@ -62,6 +62,7 @@
 				homeT.waitingFromEntry(source.pending, source.name)
 			),
 			...(data.waiting.fromImport ? [homeT.waitingFromImport(data.waiting.fromImport)] : []),
+			...(data.waiting.fromFlags ? [homeT.waitingFromFlags(data.waiting.fromFlags)] : []),
 			...(data.waiting.fromOther ? [homeT.waitingFromOther(data.waiting.fromOther)] : [])
 		].join(' \u00b7 ')
 	);

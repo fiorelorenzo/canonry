@@ -27,6 +27,8 @@
 		canReveal,
 		sessionKept,
 		revealing,
+		placeKnown,
+		placeOnlyYou,
 		placePartial,
 		placePlot,
 		npcPending,
@@ -49,6 +51,10 @@
 		/** The GM keeps the running session: the diary shows nothing of it. */
 		sessionKept: boolean;
 		revealing: boolean;
+		/** The players already know the whole place, so there is nothing left to reveal. */
+		placeKnown: boolean;
+		/** The place is the GM's alone, so it is never revealed. */
+		placeOnlyYou: boolean;
 		/** The players know part of the place, so a tap asks before giving them the rest. */
 		placePartial: boolean;
 		/** LOR-2085: a tap also asks when the reveal would show what may give the plot away. */
@@ -218,7 +224,13 @@
 			type="button"
 			variant="secondary"
 			class={ACTION}
-			disabled={!canReveal || revealing}
+			disabled={!canReveal || revealing || placeKnown || placeOnlyYou}
+			aria-pressed={(placeKnown && !placeOnlyYou) || undefined}
+			title={placeOnlyYou
+				? t.who.keptFromPlayers(placeName)
+				: placeKnown
+					? t.who.known(placeName)
+					: undefined}
 			aria-busy={revealing || undefined}
 			aria-expanded={tap.asks ? askingPlace : undefined}
 			onclick={() => (tap.asks ? (askingPlace = !askingPlace) : onReveal(tap.confirmed))}
