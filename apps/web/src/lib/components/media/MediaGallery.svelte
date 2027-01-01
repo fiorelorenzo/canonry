@@ -8,20 +8,15 @@
 		createdAt: string | Date;
 	}
 
-	type ModelSummary = { provider: string; modelId: string } | null;
-
 	/** Everything the gallery needs about one entry's images, in one shape three call
 	 * sites share (issue #385): the rail's compact preview (`EntryMediaPanel.svelte`),
 	 * the cover placeholder (`EntryCoverPlaceholder.svelte`), both "full" mode, and the
 	 * editor's own image button (`MarkdownEditor.svelte`, "pick" mode, `onPick` set).
-	 * The five full-mode-only fields are optional because pick mode never reads them -
-	 * the edit page has no reason to fetch a cover id or portrait/variants pricing it
-	 * never shows. */
+	 * The cover id is optional because pick mode never reads it. */
 	export interface MediaGalleryData {
 		universeSlug: string;
 		entitySlug: string;
 		entityName: string;
-		entityType: string;
 		aiEnabled: boolean;
 		/** Issue #408/#430, decisions S3/T3: pickStyle() falls through to null when the
 		 * universe has no image_style row, and generation used to run anyway with
@@ -34,12 +29,9 @@
 		hasImageStyle: boolean;
 		assets: MediaGalleryAsset[];
 		coverAssetId?: string | null;
-		styleModifier?: string | null;
-		entityImagePromptModifier?: string | null;
-		portraitPrice?: number;
-		variantsPrice?: number;
-		portraitModel?: ModelSummary;
-		variantsModel?: ModelSummary;
+		/** What a picture costs, new or retouched, and the model that draws it: null while
+		 * none is set up. */
+		picture: { price: number; model: { provider: string; modelId: string } | null };
 	}
 </script>
 
@@ -54,17 +46,14 @@
 	 * because none of them owned "every action on the image it applies to" - this does.
 	 *
 	 * Full mode (`onPick` absent - the rail and the placeholder): use as cover, hide
-	 * from the party (the Solo GM switch, R7/#382), refine (regenerate from any
-	 * existing generated asset's stored prompt, not only a just-generated candidate -
-	 * refining a picture from a previous session had nowhere to happen before this),
-	 * delete. Two ways in at the top, upload and generate (portrait/variants, the same
-	 * confirm-first `GenerateDialog` the rail always used).
+	 * from the party (the Solo GM switch, R7/#382), retouch any picture (LOR-2265), delete.
+	 * Two ways in at the bottom, upload and generate, the latter confirmed in
+	 * `GenerateDialog`.
 	 *
 	 * Pick mode (`onPick` set - the editor's own image button): the surface trims down
 	 * to picking a width and an image and handing both back to the caret, R9's other
 	 * end (#384) - nothing here to manage, that stays in full mode. Upload and generate
-	 * still work, but generate asks for `scene` (a body illustration, not a cover) with
-	 * no radio, and every existing asset is a single "use this image" button rather
+	 * still work, but generate asks for `scene` (a body illustration, not a cover), and every existing asset is a single "use this image" button rather
 	 * than something with a cover/hide/delete row of its own.
 	 *
 	 * A `Dialog`, not a `Sheet`: a `Sheet`'s own left/right width caps at `sm:max-w-sm`
@@ -76,7 +65,6 @@
 	 */
 	import { refreshCredits } from '#lib/components/credits/refresh.ts';
 	import Cost from '#lib/components/credits/Cost.svelte';
-	import { MAX_INSTRUCTION_CHARS } from '#lib/bounds.ts';
 	import { resolve } from '$app/paths';
 	import { refreshAll } from '$app/navigation';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
@@ -85,13 +73,11 @@
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import { Notice } from '#lib/components/ui/notice/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Textarea } from '#lib/components/ui/textarea/index.ts';
 	import { Switch } from '#lib/components/ui/switch/index.ts';
 	import { Label } from '#lib/components/ui/label/index.ts';
 	import { Dialog, DialogContent, DialogTitle } from '#lib/components/ui/dialog/index.ts';
 	import { Segmented, type SegmentedOption } from '#lib/components/ui/segmented/index.ts';
 	import { InlineLink } from '#lib/components/ui/link/index.ts';
-	import type { ImageFeature } from '@canonry/db/schema';
 	import { IMAGE_WIDTH_PERCENTS, type ImageWidthPercent } from '#lib/markdown.ts';
 	import GenerateDialog from './GenerateDialog.svelte';
 	import { refusalSentence } from '#lib/utils/refusal.ts';
@@ -105,7 +91,6 @@
 	let {
 		open = $bindable(false),
 		data,
-		scene,
 		locale,
 		onPick
 
@@ -118,7 +103,6 @@
 	}: {
 		open?: boolean;
 		data: MediaGalleryData;
-		scene?: { price: number; model: ModelSummary };
 		locale: Locale;
 		onPick?: (url: string, widthPercent: ImageWidthPercent) => void;
 	} = $props();
@@ -139,17 +123,13 @@
 	let selectedCandidateId = $state<string | null>(null);
 	let inserting = $state(false);
 
-	// Full mode only: the nested confirm-first generate dialog (portrait/variants), and
-	// the style override editor beside it.
+	// Full mode only: the nested confirm-first generate and retouch dialog.
 	let dialogOpen = $state(false);
 	/** Why the last generation was refused, said inside the dialog on top. */
 	let refused = $state<{ words: string; outOfCredits: boolean } | null>(null);
 	let generating = $state(false);
-	let regenerateSourceId = $state<string | null>(null);
+	let retouchSourceId = $state<string | null>(null);
 	let reusedFromCache = $state(false);
-	let styleEditorOpen = $state(false);
-	let styleDraft = $state('');
-	let savingStyle = $state(false);
 
 	// Pick mode only: the width chosen up top, shared by every way to leave with a URL.
 	let widthChoice = $state<`${ImageWidthPercent}`>('100');
@@ -199,22 +179,18 @@
 		selectedCandidateId = null;
 	}
 
-	/** Full mode: portrait/variants, from `GenerateDialog`, including a regeneration
-	 * sourced from any existing asset id (attached or a fresh candidate alike). */
-	async function handleGenerate(feature: ImageFeature, instruction?: string): Promise<void> {
+	/** Full mode, from `GenerateDialog`: a new picture of the entry, or with words, a retouch
+	 * of the chosen one. */
+	async function handleConfirm(instruction?: string): Promise<void> {
 		error = null;
 		refused = null;
 		generating = true;
-		const fromAssetId = regenerateSourceId;
+		const assetId = retouchSourceId;
 		try {
-			const res = await fetch(`${base}/generate`, {
+			const res = await fetch(`${base}/${assetId ? 'retouch' : 'generate'}`, {
 				method: 'POST',
 				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({
-					feature,
-					...(instruction ? { instruction } : {}),
-					...(fromAssetId ? { fromAssetId } : {})
-				})
+				body: JSON.stringify(assetId ? { assetId, instruction } : { feature: 'portrait' })
 			});
 			if (!res.ok) {
 				refused = {
@@ -226,17 +202,12 @@
 				};
 				return;
 			}
-			const responseData = (await res.json()) as { reusedFromCache: boolean; assets: Candidate[] };
-			if (fromAssetId) {
-				candidates = [...candidates, ...responseData.assets];
-				selectedCandidateId = responseData.assets[0]?.id ?? selectedCandidateId;
-			} else {
-				candidates = responseData.assets;
-				selectedCandidateId = responseData.assets[0]?.id ?? null;
-			}
-			reusedFromCache = responseData.reusedFromCache;
+			const answer = (await res.json()) as { reusedFromCache?: boolean; asset: Candidate };
+			candidates = assetId ? [...candidates, answer.asset] : [answer.asset];
+			selectedCandidateId = answer.asset.id;
+			reusedFromCache = answer.reusedFromCache ?? false;
 			dialogOpen = false;
-			regenerateSourceId = null;
+			retouchSourceId = null;
 		} catch {
 			refused = { words: t.entry.media.genericGenerationFailed, outOfCredits: false };
 		} finally {
@@ -245,7 +216,7 @@
 		}
 	}
 
-	/** Pick mode: always `scene`, never a radio - a body image is a scene, not a cover. */
+	/** Pick mode: always `scene` - a body image is a scene, not a cover. */
 	async function generateScene(): Promise<void> {
 		error = null;
 		refused = null;
@@ -266,9 +237,9 @@
 				};
 				return;
 			}
-			const responseData = (await res.json()) as { assets: Candidate[] };
-			candidates = responseData.assets;
-			selectedCandidateId = responseData.assets[0]?.id ?? null;
+			const { asset } = (await res.json()) as { asset: Candidate };
+			candidates = [asset];
+			selectedCandidateId = asset.id;
 		} catch {
 			refused = { words: t.entry.media.inBody.generateFailed, outOfCredits: false };
 		} finally {
@@ -277,9 +248,9 @@
 		}
 	}
 
-	function startRefine(assetId: string): void {
+	function startRetouch(assetId: string | null): void {
 		refused = null;
-		regenerateSourceId = assetId;
+		retouchSourceId = assetId;
 		dialogOpen = true;
 	}
 
@@ -371,28 +342,6 @@
 		} finally {
 			uploading = false;
 			if (uploadInput) uploadInput.value = '';
-		}
-	}
-
-	async function saveStyle(): Promise<void> {
-		savingStyle = true;
-		error = null;
-		try {
-			const res = await fetch(`${base}/style`, {
-				method: 'POST',
-				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({ modifier: styleDraft })
-			});
-			if (!res.ok) {
-				error = await refusalSentence(res, t.entry.media.styleSaveFailedWithStatus(res.status));
-				return;
-			}
-			styleEditorOpen = false;
-			await refreshAll();
-		} catch {
-			error = t.entry.media.genericStyleSaveFailed;
-		} finally {
-			savingStyle = false;
 		}
 	}
 
@@ -577,7 +526,7 @@
 				{:else}
 					<div class="mt-3 rounded-lg bg-panel-2 p-3">
 						<p class="text-meta text-ink-2">
-							{t.entry.media.candidatesSummary(reusedFromCache, candidates.length > 1)}
+							{t.entry.media.candidatesSummary(reusedFromCache)}
 						</p>
 						<div class="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-4">
 							{#each candidates as candidate (candidate.id)}
@@ -617,18 +566,11 @@
 								type="button"
 								variant="secondary"
 								size="sm"
-								disabled={!selectedCandidateId || !data.aiEnabled || !data.hasImageStyle}
-								onclick={() => {
-									refused = null;
-									regenerateSourceId = selectedCandidateId;
-									dialogOpen = true;
-								}}
+								disabled={!selectedCandidateId || !data.aiEnabled}
+								onclick={() => startRetouch(selectedCandidateId)}
 							>
-								{t.entry.media.regenerate.trigger}
+								{t.entry.media.retouch.trigger}
 							</Button>
-							{#if !data.hasImageStyle}
-								{@render noStyleNotice('text-meta text-ink-2')}
-							{/if}
 						</div>
 					</div>
 				{/if}
@@ -722,20 +664,15 @@
 											? t.entry.media.cover.removeLabel
 											: t.entry.media.cover.useLabel}
 									</Button>
-									{#if asset.generated}
-										<Button
-											type="button"
-											variant="secondary"
-											size="sm"
-											disabled={!data.aiEnabled || !data.hasImageStyle}
-											onclick={() => startRefine(asset.id)}
-										>
-											{t.entry.media.regenerate.trigger}
-										</Button>
-										{#if !data.hasImageStyle}
-											{@render noStyleNotice('text-meta text-ink-2')}
-										{/if}
-									{/if}
+									<Button
+										type="button"
+										variant="secondary"
+										size="sm"
+										disabled={!data.aiEnabled}
+										onclick={() => startRetouch(asset.id)}
+									>
+										{t.entry.media.retouch.trigger}
+									</Button>
 									<Button
 										type="button"
 										variant="destructive"
@@ -794,11 +731,7 @@
 						<Button
 							type="button"
 							disabled={!data.aiEnabled || !data.hasImageStyle}
-							onclick={() => {
-								refused = null;
-								regenerateSourceId = null;
-								dialogOpen = true;
-							}}
+							onclick={() => startRetouch(null)}
 						>
 							{t.entry.media.generateButton}
 						</Button>
@@ -813,25 +746,21 @@
 						{t.entry.media.inBody.generateHeading}
 					</h4>
 					{#if candidates.length === 0}
-						{#if scene?.model}
-							<p class="mt-2 text-body text-ink-2">
-								{t.entry.media.inBody.sceneCost}
-							</p>
-						{:else}
-							<p class="mt-2 text-body text-ink-2">{t.entry.media.inBody.sceneNotConfigured}</p>
+						{#if !data.picture.model}
+							<p class="mt-2 text-body text-ink-2">{t.entry.media.notConfigured}</p>
 						{/if}
 						<div class="mt-2 flex flex-wrap items-center gap-2">
 							<Button
 								type="button"
 								size="sm"
-								disabled={!data.hasImageStyle || !scene?.model}
+								disabled={!data.hasImageStyle || !data.picture.model}
 								busy={generating}
 								busyLabel={t.entry.media.generating}
 								onclick={generateScene}
 							>
 								{t.entry.media.inBody.generateButton}
-								{#if scene?.model}
-									<Cost credits={scene.price} what={t.credits.paid.image} />
+								{#if data.picture.model}
+									<Cost credits={data.picture.price} what={t.credits.paid.image} />
 								{/if}
 							</Button>
 							{#if !data.hasImageStyle}
@@ -839,38 +768,6 @@
 							{/if}
 						</div>
 					{/if}
-				{/if}
-
-				{#if !pickMode && styleEditorOpen}
-					<div class="mt-3 rounded-lg bg-panel-2 p-3">
-						<label
-							class="block text-meta font-medium text-ink-2"
-							for={`gallery-style-override-${instanceUid}`}
-						>
-							{t.entry.media.styleOverrideLabel}
-						</label>
-						<Textarea
-							id={`gallery-style-override-${instanceUid}`}
-							bind:value={styleDraft}
-							maxlength={MAX_INSTRUCTION_CHARS}
-							rows={2}
-							class="mt-1"
-						/>
-						<div class="mt-2 flex gap-2">
-							<Button type="button" size="sm" disabled={savingStyle} onclick={saveStyle}>
-								{t.entry.media.save}
-							</Button>
-
-							<Button
-								type="button"
-								variant="secondary"
-								size="sm"
-								onclick={() => (styleEditorOpen = false)}
-							>
-								{t.entry.media.cancel}
-							</Button>
-						</div>
-					</div>
 				{/if}
 			</div>
 
@@ -887,22 +784,14 @@
 	<GenerateDialog
 		bind:open={dialogOpen}
 		entityName={data.entityName}
-		entityType={data.entityType}
-		styleModifier={data.styleModifier ?? null}
-		portraitPrice={data.portraitPrice ?? 0}
-		variantsPrice={data.variantsPrice ?? 0}
-		portraitModel={data.portraitModel ?? null}
-		variantsModel={data.variantsModel ?? null}
+		price={data.picture.price}
+		configured={data.picture.model !== null}
 		busy={generating}
-		regenerateSource={regenerateSourceId
-			? { id: regenerateSourceId, imageUrl: imageUrl(regenerateSourceId) }
+		retouchSource={retouchSourceId
+			? { id: retouchSourceId, imageUrl: imageUrl(retouchSourceId) }
 			: null}
 		{refused}
-		onGenerate={handleGenerate}
-		onEditStyle={() => {
-			styleDraft = data.entityImagePromptModifier ?? '';
-			styleEditorOpen = true;
-		}}
+		onConfirm={handleConfirm}
 		{locale}
 	/>
 {/if}

@@ -22,8 +22,7 @@ const GENERATION_OPERATIONS = [
 	'propagate.diff',
 	'entry.complete',
 	'audit.flag',
-	'image.portrait',
-	'image.variants',
+	'image.picture',
 	'audio.layer',
 	'warm.brief',
 	'warm.npc_draft'

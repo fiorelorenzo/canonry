@@ -28,16 +28,12 @@
 		universeSlug: string;
 		entitySlug: string;
 		entityName: string;
-		entityType: string;
 		assets: MediaGalleryData['assets'];
 		aiEnabled: boolean;
 		/** Issue #408, decision S3: threaded straight through into the pick-mode
 		 * `MediaGallery` below - the actual generate-control gating lives there. */
 		hasImageStyle: boolean;
-		/** #258: what one in-body image costs and which model draws it. `model` is null
-		 * when `image_model_config` has no active `scene` row, which is the only state in
-		 * which the generate button is withheld. */
-		scene: { price: number; model: { provider: string; modelId: string } | null };
+		picture: MediaGalleryData['picture'];
 	}
 </script>
 
@@ -739,12 +735,11 @@
 				universeSlug: imageInsert.universeSlug,
 				entitySlug: imageInsert.entitySlug,
 				entityName: imageInsert.entityName,
-				entityType: imageInsert.entityType,
 				assets: imageInsert.assets,
 				aiEnabled: imageInsert.aiEnabled,
-				hasImageStyle: imageInsert.hasImageStyle
+				hasImageStyle: imageInsert.hasImageStyle,
+				picture: imageInsert.picture
 			}}
-			scene={imageInsert.scene}
 			onPick={insertImageAtSelection}
 			{locale}
 		/>

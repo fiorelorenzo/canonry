@@ -6,7 +6,6 @@
 import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { Db } from '../client.js';
 import type { ImageFeature } from '../schema/enums.js';
-import { entity } from '../schema/entity.js';
 import { imageModelConfig, imageStyle, imageStyleLabel, mediaAsset } from '../schema/media.js';
 import { mergeOwnedParams } from './params.js';
 import { universe } from '../schema/universe.js';
@@ -102,61 +101,29 @@ export async function upsertImageModel(
 	});
 }
 
-/** Everything a prompt build needs to resolve style (#65): the entry's own override plus
- * the universe's shared style modifier, in one round trip rather than two sequential
- * lookups. Undefined means the entity does not exist. */
-export interface EntryStyleContext {
-	entityId: string;
-	universeId: string;
-	entityOverride: string | null;
-	universeStyleModifier: string | null;
+/** The words the world's style adds to a picture's prompt, null with no style. */
+export async function worldStyleWords(db: Db, universeId: string): Promise<string | null> {
+	const [row] = await db
+		.select({ words: imageStyle.promptModifier })
+		.from(universe)
+		.innerJoin(imageStyle, eq(imageStyle.id, universe.imageStyleId))
+		.where(eq(universe.id, universeId));
+	return row?.words ?? null;
 }
-
-export async function entryStyleContext(
-	db: Db,
-	entityId: string
-): Promise<EntryStyleContext | undefined> {
-	const rows = await db
-		.select({
-			entityId: entity.id,
-			universeId: entity.universeId,
-			entityOverride: entity.imagePromptModifier,
-			universeStyleModifier: imageStyle.promptModifier
-		})
-		.from(entity)
-		.innerJoin(universe, eq(universe.id, entity.universeId))
-		.leftJoin(imageStyle, eq(imageStyle.id, universe.imageStyleId))
-		.where(eq(entity.id, entityId))
-		.limit(1);
-	return rows[0];
-}
-
-export type ImageStyleRow = typeof imageStyle.$inferSelect;
 
 export interface ImageStylePreset {
 	id: string;
 	slug: string;
 	name: string;
-	description: string;
-	promptModifier: string;
-	examplePath: string;
-	sortOrder: number;
 }
 
-/** Issue #407, decision S2: the shipped catalogue the settings picker renders - the
- * six presets (`universe_id IS NULL`), ordered by `sort_order`. `locale`'s translation
- * (`image_style_label`) wins when one exists, the row's own English text otherwise -
- * same coalesce idiom queries/activity.ts uses for `relation_type_label`. */
+/** The curated styles the picker shows, in order, named in `locale` when it has a label. */
 export async function listImageStylePresets(db: Db, locale: string): Promise<ImageStylePreset[]> {
 	const rows = await db
 		.select({
 			id: imageStyle.id,
 			slug: imageStyle.slug,
-			name: sql<string>`coalesce(${imageStyleLabel.name}, ${imageStyle.name})`,
-			description: sql<string>`coalesce(${imageStyleLabel.description}, ${imageStyle.description})`,
-			promptModifier: imageStyle.promptModifier,
-			examplePath: imageStyle.examplePath,
-			sortOrder: imageStyle.sortOrder
+			name: sql<string>`coalesce(${imageStyleLabel.name}, ${imageStyle.name})`
 		})
 		.from(imageStyle)
 		.leftJoin(
@@ -165,21 +132,10 @@ export async function listImageStylePresets(db: Db, locale: string): Promise<Ima
 		)
 		.where(isNull(imageStyle.universeId))
 		.orderBy(asc(imageStyle.sortOrder));
-	return rows.map((row) => ({
-		id: row.id,
-		slug: row.slug ?? '',
-		name: row.name,
-		description: row.description ?? '',
-		promptModifier: row.promptModifier,
-		examplePath: row.examplePath ?? '',
-		sortOrder: row.sortOrder
-	}));
+	return rows.map((row) => ({ ...row, slug: row.slug ?? '' }));
 }
 
-/** #407: `presetId` named a row that either does not exist or is not actually a shipped
- * preset (`universe_id` not null) - same "one message either way" posture
- * MediaAssetNotOwnedError documents (packages/media/src/generate.ts): which of the two
- * it is is not this caller's business, only that the target is refused. */
+/** `presetId` is not a curated style: missing and another world's own row read the same. */
 export class ImageStylePresetNotFoundError extends Error {
 	constructor(presetId: string) {
 		super(`no shipped image style preset with id "${presetId}"`);
@@ -187,117 +143,27 @@ export class ImageStylePresetNotFoundError extends Error {
 	}
 }
 
-/** #407: points `universe.image_style_id` at a shipped preset - never copies its prompt
- * modifier into a per-universe row, so improving a preset improves every world that
- * already chose it (the invariant pickStyle's cascade, packages/media/src/style.ts,
- * depends on). Refuses a target whose `universe_id` is not null, so a GM can never point
- * their universe at another universe's private custom row by guessing its id - a preset
- * is the only kind of row this may ever point at. */
-export async function selectUniverseImageStylePreset(
+/** Sets the world's style to a curated one, or to none with `null`. The words it had before the
+ * curated list, if it still kept them, are gone with the choice. */
+export async function chooseImageStyle(
 	db: Db,
 	universeId: string,
-	presetId: string
+	presetId: string | null
 ): Promise<void> {
 	await db.transaction(async (tx) => {
-		const [preset] = await tx
-			.select({ id: imageStyle.id })
-			.from(imageStyle)
-			.where(and(eq(imageStyle.id, presetId), isNull(imageStyle.universeId)))
-			.limit(1);
-		if (!preset) throw new ImageStylePresetNotFoundError(presetId);
-
-		const [world] = await tx
-			.select({ id: universe.id })
-			.from(universe)
-			.where(eq(universe.id, universeId))
-			.for('update');
-		if (!world) {
-			throw new Error(`selectUniverseImageStylePreset: no universe row for id "${universeId}"`);
-		}
-
-		await tx.update(universe).set({ imageStyleId: presetId }).where(eq(universe.id, universeId));
-	});
-}
-
-/** No style: a new image starts from the entry alone. */
-export async function clearUniverseImageStyle(db: Db, universeId: string): Promise<void> {
-	await db
-		.update(universe)
-		.set({ imageStyleId: null, imageStyleDeclined: true })
-		.where(eq(universe.id, universeId));
-}
-
-export interface UpsertUniverseImageStyleInput {
-	universeId: string;
-	name: string;
-	promptModifier: string;
-}
-
-/** Universe settings' "image style" section (issue #378, decision R3): one `image_style`
- * row per universe, updated in place rather than accumulated - `pickStyle`'s cascade
- * (packages/media/src/style.ts, entry override then universe then none) only ever
- * follows `universe.image_style_id`, so a second, orphaned row would just be dead data
- * nothing reads. Found by `universe_id` (issue #407), never by `universe.image_style_id` -
- * a universe currently pointed at a shipped preset still owns at most one custom row of
- * its own, and this is the only place that may ever write to it. Reading
- * `image_style_id` instead would have updated whichever row the universe happened to be
- * pointed at, preset included - exactly the "a universe can edit a preset" bug S2's own
- * invariant forbids. Saving always re-points the universe at the found-or-created row,
- * which is what "Save" on the custom card means: switch back to my own style. */
-export async function upsertUniverseImageStyle(
-	db: Db,
-	input: UpsertUniverseImageStyleInput
-): Promise<ImageStyleRow> {
-	return db.transaction(async (tx) => {
-		const [world] = await tx
-			.select({ id: universe.id })
-			.from(universe)
-			.where(eq(universe.id, input.universeId))
-			.for('update');
-		if (!world) {
-			throw new Error(`upsertUniverseImageStyle: no universe row for id "${input.universeId}"`);
-		}
-
-		const [existing] = await tx
-			.select({ id: imageStyle.id })
-			.from(imageStyle)
-			.where(eq(imageStyle.universeId, input.universeId))
-			.limit(1);
-
-		if (existing) {
-			const [updated] = await tx
-				.update(imageStyle)
-				.set({ name: input.name, promptModifier: input.promptModifier })
-				.where(eq(imageStyle.id, existing.id))
-				.returning();
-			if (!updated) {
-				throw new Error(`upsertUniverseImageStyle: update returned no row for "${existing.id}"`);
-			}
-			await tx
-				.update(universe)
-				.set({ imageStyleId: updated.id })
-				.where(eq(universe.id, input.universeId));
-			return updated;
-		}
-
-		const [inserted] = await tx
-			.insert(imageStyle)
-			.values({
-				universeId: input.universeId,
-				name: input.name,
-				promptModifier: input.promptModifier
-			})
-			.returning();
-		if (!inserted) {
-			throw new Error(
-				`upsertUniverseImageStyle: insert returned no row for universe "${input.universeId}"`
-			);
+		if (presetId !== null) {
+			const [preset] = await tx
+				.select({ id: imageStyle.id })
+				.from(imageStyle)
+				.where(and(eq(imageStyle.id, presetId), isNull(imageStyle.universeId)))
+				.limit(1);
+			if (!preset) throw new ImageStylePresetNotFoundError(presetId);
 		}
 		await tx
 			.update(universe)
-			.set({ imageStyleId: inserted.id })
-			.where(eq(universe.id, input.universeId));
-		return inserted;
+			.set({ imageStyleId: presetId, imageStyleDeclined: presetId === null })
+			.where(eq(universe.id, universeId));
+		await tx.delete(imageStyle).where(eq(imageStyle.universeId, universeId));
 	});
 }
 
@@ -325,12 +191,14 @@ export interface CreateMediaAssetInput {
 	generated?: boolean;
 	similarityKey?: string | null;
 	credits?: number;
+	parentId?: string | null;
+	instruction?: string | null;
+	/** Only ever to hold back what comes from a picture already held (a retouch of it). */
+	gmOnly?: boolean;
 }
 
-/** Inserts one stored file's row. `gmOnly` is never accepted as an input here on purpose
- * (#382, guardrail 6) - the column keeps its schema default of false, and this is the
- * only place a media_asset row is created, so there is nowhere for a caller to smuggle
- * it in true from day one. */
+/** Inserts one stored file's row. `gm_only` is false unless the row is made from a picture
+ * the GM already holds from the players (#382, guardrail 6). */
 export async function createMediaAsset(
 	db: Db,
 	input: CreateMediaAssetInput
@@ -349,7 +217,10 @@ export async function createMediaAsset(
 			modelId: input.modelId ?? null,
 			generated: input.generated ?? false,
 			similarityKey: input.similarityKey ?? null,
-			credits: input.credits ?? 0
+			credits: input.credits ?? 0,
+			parentId: input.parentId ?? null,
+			instruction: input.instruction ?? null,
+			gmOnly: input.gmOnly ?? false
 		})
 		.returning();
 	if (!inserted) throw new Error('createMediaAsset: insert returned no row');
@@ -435,7 +306,53 @@ export async function deleteMediaAsset(
 	universeId: string,
 	id: string
 ): Promise<MediaAssetRow> {
-	const [deleted] = await db.delete(mediaAsset).where(inWorld(universeId, id)).returning();
-	if (!deleted) throw new Error(`deleteMediaAsset: no media_asset row "${id}"`);
-	return deleted;
+	return db.transaction(async (tx) => {
+		const [row] = await tx
+			.select({ parentId: mediaAsset.parentId })
+			.from(mediaAsset)
+			.where(inWorld(universeId, id))
+			.for('update');
+		// The versions made from it hang from its own parent, so the row of versions holds.
+		if (row) {
+			await tx
+				.update(mediaAsset)
+				.set({ parentId: row.parentId })
+				.where(eq(mediaAsset.parentId, id));
+		}
+		const [deleted] = await tx.delete(mediaAsset).where(inWorld(universeId, id)).returning();
+		if (!deleted) throw new Error(`deleteMediaAsset: no media_asset row "${id}"`);
+		return deleted;
+	});
+}
+
+/** Every version of the picture `id` belongs to, oldest first: the first picture and all that
+ * were retouched from it. Empty when `id` is no picture of this world. */
+export async function mediaVersions(
+	db: Db,
+	universeId: string,
+	id: string
+): Promise<MediaAssetRow[]> {
+	const ids = await db.execute<{ id: string }>(sql`
+		with recursive up as (
+			select id, parent_id from media_asset where id = ${id} and universe_id = ${universeId}
+			union
+			select m.id, m.parent_id from media_asset m join up on m.id = up.parent_id
+		),
+		down as (
+			select id from up where parent_id is null
+			union
+			select m.id from media_asset m join down on m.parent_id = down.id
+		)
+		select id from down`);
+	if (ids.length === 0) return [];
+	return db
+		.select()
+		.from(mediaAsset)
+		.where(
+			inArray(
+				mediaAsset.id,
+				[...ids].map((row) => row.id)
+			)
+		)
+		.orderBy(asc(mediaAsset.createdAt));
 }

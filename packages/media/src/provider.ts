@@ -1,129 +1,199 @@
 /**
- * Image providers, behind an interface (#66, #70). Two implementations: Replicate for the
- * real generation, and a fake for tests - this sandbox has no REPLICATE_API_TOKEN, so
- * nothing here fabricates a generated image into the database; the fake returns a small
- * real PNG instead of pretending to be Replicate's output.
+ * The picture provider, behind an interface (#66, #70, LOR-2265). The real one draws through
+ * the Vercel AI Gateway; the fake returns a small real PNG, so a test never fabricates a
+ * generated picture.
  */
-import { generateImage, type ModelCallAgent, type ResolvedModel } from '@canonry/ai';
+import {
+	createGateway,
+	NO_TRAINING,
+	withQuota,
+	type GatewayCredentials,
+	type ModelCallAgent,
+	type ResolvedModel
+} from '@canonry/ai';
 import type { Db } from '@canonry/db';
-import { assertAspectRatioSupported } from './aspect-ratio.js';
+import { generateImage } from 'ai';
 import { ProviderLimiter } from './concurrency.js';
+import { pictureSize } from './aspect-ratio.js';
 
 export interface GeneratedImage {
 	bytes: Uint8Array;
 	mimeType: string;
 }
 
+export interface GeneratedPicture extends GeneratedImage {
+	/** The model that drew it: the row's, or its fallback when the gateway had no Muse. */
+	model: ResolvedModel;
+}
+
 export interface ImageGenerateInput {
 	prompt: string;
 	model: ResolvedModel;
-	count: number;
+	/** The model to ask when the gateway says `model` is unavailable, and only then. */
+	fallback?: ResolvedModel;
 	userId: string;
 	universeId: string;
 	operation: string;
-	/** Replicate's own `aspect_ratio` value. Comes from the feature's `image_model_config`
-	 * row (`params.aspectRatio`, #332), except in the bench, which sweeps one arm per shape
-	 * and passes its own. Omitted means "leave the model's default alone"; supplied, it is
-	 * checked against the model's own enum before submission and never quietly dropped. */
-	aspectRatio?: string;
-	/** Retry safety (SPEC.md §15/#88): threaded through to generateImage/withQuota so a
-	 * retried submission is charged once. Omit when there is no retry path. */
-	idempotencyKey?: string;
+	/** `width:height` of the picture wanted. */
+	aspectRatio: string;
+	/** The picture to retouch, as JPEG. Absent for a new picture. */
+	picture?: Uint8Array;
 }
+
+/** What is done with a picture once it has arrived: a retouch blends it, and it is stored. It
+ * runs inside the charge, so a picture that could not be kept is not paid for. */
+export type KeepPicture<T> = (picture: GeneratedPicture) => Promise<T>;
 
 export interface ImageProvider {
-	generate(input: ImageGenerateInput): Promise<GeneratedImage[]>;
+	generate<T>(input: ImageGenerateInput, keep: KeepPicture<T>): Promise<T>;
 }
 
-/** Pulls the image URL(s) out of a Replicate prediction's `output`, which is either one
- * string (most single-image models, including the seeded prunaai/p-image) or an array of
- * strings (batch models, including the seeded black-forest-labs/flux-schnell). Exported
- * so this URL-shape handling - the part of the Replicate path that needs no credential to
- * exercise - has its own direct unit test, independent of the network call around it. */
-export function predictionImageUrls(prediction: { output?: unknown }): string[] {
-	const output = prediction.output;
-	if (typeof output === 'string') return [output];
-	if (Array.isArray(output))
-		return output.filter((item): item is string => typeof item === 'string');
-	return [];
-}
-
-async function downloadImage(url: string): Promise<GeneratedImage> {
-	const response = await fetch(url);
-	if (!response.ok) {
-		throw new Error(`failed to download generated image (status ${response.status})`);
+/** The model's provider declined the words or the picture. Never answered by another model. */
+export class PictureRefusedError extends Error {
+	constructor(cause: unknown) {
+		super('the picture model refused the request', { cause });
+		this.name = 'PictureRefusedError';
 	}
-	const mimeType = response.headers.get('content-type') ?? 'image/png';
-	const bytes = new Uint8Array(await response.arrayBuffer());
-	return { bytes, mimeType };
 }
 
-export interface ReplicateImageProviderDeps {
+export class PictureTimeoutError extends Error {
+	constructor(cause: unknown) {
+		super('the picture model did not answer in time', { cause });
+		this.name = 'PictureTimeoutError';
+	}
+}
+
+/** Anything else that left no picture. */
+export class PictureFailedError extends Error {
+	constructor(cause: unknown) {
+		super('the picture model gave no picture', { cause });
+		this.name = 'PictureFailedError';
+	}
+}
+
+/** The gateway addresses a model as `provider/model`; a row may hold either form. */
+export function gatewaySlug(model: ResolvedModel): string {
+	return model.modelId.includes('/') ? model.modelId : `${model.provider}/${model.modelId}`;
+}
+
+/** What is read off a thrown value, whatever it is. */
+function failure(error: unknown): { name: string; message: string; statusCode?: number } {
+	if (!(error instanceof Error)) return { name: '', message: '' };
+	const { name, message } = error;
+	return 'statusCode' in error && typeof error.statusCode === 'number'
+		? { name, message, statusCode: error.statusCode }
+		: { name, message };
+}
+
+/** Muse Image 2 answers a refusal with status 400 and this wording (read from the gateway on
+ * 2027-01-01); the other words are what other image providers use for the same thing. */
+const REFUSAL =
+	/content (management )?policy|response was filtered|safety|moderation|not allowed|prohibited/i;
+
+export function isRefusal(error: unknown): boolean {
+	const { statusCode, message } = failure(error);
+	return statusCode !== undefined && statusCode >= 400 && statusCode < 500
+		? REFUSAL.test(message ?? '')
+		: false;
+}
+
+/** The gateway saying it has no such model to offer just now, which alone earns the fallback. */
+export function isUnavailable(error: unknown): boolean {
+	const { name, statusCode } = failure(error);
+	return name === 'GatewayModelNotFoundError' || statusCode === 503;
+}
+
+function asPictureError(error: unknown): unknown {
+	if (isRefusal(error)) return new PictureRefusedError(error);
+	const { name, statusCode } = failure(error);
+	if (name === 'TimeoutError' || name === 'GatewayTimeoutError' || statusCode === 408) {
+		return new PictureTimeoutError(error);
+	}
+	return new PictureFailedError(error);
+}
+
+/** A picture takes about six seconds at the median; past this it is given up. */
+export const PICTURE_TIMEOUT_MS = 90_000;
+
+export interface GatewayImageProviderDeps {
 	db: Db;
-	replicateApiToken: string;
+	credentials: GatewayCredentials;
 	limiter: ProviderLimiter;
 	agent: ModelCallAgent;
-	/** Test-only override of the Replicate API host, pointed at a local HTTP double, and
-	 * threaded straight through to `generateImage`, which documents the same seam. Production
-	 * never sets it. It exists because what this class is responsible for is the shape of the
-	 * prediction input, and the only honest way to assert what it sends is to read the request
-	 * body off the wire (#332: a provider that silently drops `aspect_ratio` is this bug). */
-	baseUrl?: string;
+	timeoutMs?: number;
 }
 
 /**
- * The real path (#66, #70). Submits the prediction through @canonry/ai's generateImage
- * (direct Replicate call, quota check and charging, model_call recording - all unchanged
- * from that package's own tests), gated by the 'replicate' concurrency slot from
- * ProviderLimiter, then downloads the resulting image bytes.
- *
- * The download happens *outside* the semaphore's slot on purpose: the prediction has
- * already finished (generateImage sends `Prefer: wait`), so fetching the resulting file
- * from Replicate's CDN is a second, unrelated network call that should not hold a
- * prediction slot hostage while a CDN serves bytes.
+ * Draws through the gateway, one picture a call. `withQuota` holds the price before the call
+ * and charges only a call that ends with a picture, so a refusal, a timeout or a failure gives
+ * the credits back.
  */
-export class ReplicateImageProvider implements ImageProvider {
-	constructor(private readonly deps: ReplicateImageProviderDeps) {}
+export class GatewayImageProvider implements ImageProvider {
+	constructor(private readonly deps: GatewayImageProviderDeps) {}
 
-	async generate(input: ImageGenerateInput): Promise<GeneratedImage[]> {
-		// Before the slot, before the charge: a ratio the model does not accept is a
-		// configuration error, and the alternative to throwing is Replicate falling back to
-		// its own default and returning a picture of the wrong shape that nothing flags
-		// (#332). Costs nothing to check and cannot be reached by a retry loop.
-		assertAspectRatioSupported(input.model.modelId, input.aspectRatio);
+	async generate<T>(input: ImageGenerateInput, keep: KeepPicture<T>): Promise<T> {
+		try {
+			return await this.ask(input, input.model, keep);
+		} catch (error) {
+			if (!input.fallback || !(error instanceof PictureFailedError)) throw error;
+			if (!isUnavailable(error.cause)) throw error;
+			return this.ask(input, input.fallback, keep);
+		}
+	}
 
-		const prediction = await this.deps.limiter.run('replicate', () =>
-			generateImage({
-				db: this.deps.db,
-				model: input.model,
-				replicateApiToken: this.deps.replicateApiToken,
-				input: {
-					prompt: input.prompt,
-					num_outputs: input.count,
-					...(input.aspectRatio ? { aspect_ratio: input.aspectRatio } : {})
-				},
+	private ask<T>(
+		input: ImageGenerateInput,
+		model: ResolvedModel,
+		keep: KeepPicture<T>
+	): Promise<T> {
+		const { db, credentials, limiter, agent } = this.deps;
+		// A picture that arrived was paid to its provider, whatever happens to it next.
+		let arrived = false;
+		return withQuota(
+			db,
+			model,
+			{
 				userId: input.userId,
 				universeId: input.universeId,
-				agent: this.deps.agent,
-				operation: input.operation,
-				...(input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : {}),
-				...(this.deps.baseUrl ? { baseUrl: this.deps.baseUrl } : {})
-			})
+				agent,
+				operation: input.operation
+			},
+			async () => {
+				let image: GeneratedImage;
+				try {
+					const result = await limiter.run('gateway', () =>
+						generateImage({
+							model: createGateway(credentials).imageModel(gatewaySlug(model)),
+							prompt: input.picture
+								? { text: input.prompt, images: [input.picture] }
+								: input.prompt,
+							size: pictureSize(input.aspectRatio),
+							maxRetries: 0,
+							abortSignal: AbortSignal.timeout(this.deps.timeoutMs ?? PICTURE_TIMEOUT_MS),
+							providerOptions: {
+								...NO_TRAINING,
+								// BytePlus stamps a visible mark unless told not to.
+								...(model.provider === 'bytedance' ? { bytedance: { watermark: false } } : {})
+							}
+						})
+					);
+					image = { bytes: result.image.uint8Array, mimeType: result.image.mediaType };
+				} catch (error) {
+					throw asPictureError(error);
+				}
+				arrived = true;
+				return keep({ ...image, model });
+			},
+			{
+				extractUsage: () => ({ images: 1 }),
+				extractUsageOnError: () => (arrived ? { images: 1 } : {})
+			}
 		);
-
-		const urls = predictionImageUrls(prediction);
-		if (urls.length === 0) {
-			throw new Error(`Replicate prediction "${prediction.id}" returned no image output`);
-		}
-		return Promise.all(urls.slice(0, input.count).map(downloadImage));
 	}
 }
 
 /** A 1x1 transparent PNG - real magic number, real IHDR/IDAT/IEND chunks, decodable by any
- * image library, just not decorative. Used so a test asserting "this is a real stored
- * image file" has something honest to check against instead of an empty buffer or a text
- * stub standing in for bytes that were never real (see this package's report on why a
- * fabricated generated image never belongs in the database). */
+ * image library, just not decorative. */
 const TINY_PNG_BASE64 =
 	'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
 
@@ -131,17 +201,19 @@ export function tinyPngBytes(): Uint8Array {
 	return Uint8Array.from(Buffer.from(TINY_PNG_BASE64, 'base64'));
 }
 
-/** Test double (#66's "test against a local fake that returns a small real PNG"). Never
- * touches the network, the gateway or the database - it exists so the generate/cache/
- * attach/publish-guard pipeline can be proven end to end without a Replicate credential. */
+/** Test double. Never touches the network; hands `picture` to `keep`, so the pipeline around a
+ * retouch is exercised with real pixels. */
 export class FakeImageProvider implements ImageProvider {
 	public readonly calls: ImageGenerateInput[] = [];
 
-	async generate(input: ImageGenerateInput): Promise<GeneratedImage[]> {
+	constructor(private readonly picture: GeneratedImage = fakePicture()) {}
+
+	async generate<T>(input: ImageGenerateInput, keep: KeepPicture<T>): Promise<T> {
 		this.calls.push(input);
-		return Array.from({ length: input.count }, () => ({
-			bytes: tinyPngBytes(),
-			mimeType: 'image/png'
-		}));
+		return keep({ ...this.picture, model: input.model });
 	}
+}
+
+function fakePicture(): GeneratedImage {
+	return { bytes: tinyPngBytes(), mimeType: 'image/png' };
 }

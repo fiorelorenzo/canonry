@@ -911,19 +911,23 @@ off the button is gone and a sound already made still plays. Music is not built.
 
 ## 9. Images
 
-Generation is part of the product, through Replicate:
+Generation is part of the product, through the Vercel AI Gateway:
 
 - the **active model lives in the database and is the one always used**, following
   ai-game's `image_generation_models` plus per-feature-config pattern, switchable
   from an admin surface without a deploy;
-- the seeded default is **`prunaai/p-image`** (one image per request, LLM prompt
-  upsampling);
-- **`black-forest-labs/flux-schnell`** is seeded as a second row and selected only
-  where a batch of up to 4 variants is wanted, such as choosing between portraits.
+- one model draws and retouches, **`meta/muse-image-2.0`**, with
+  `bytedance/seedream-5.5` asked only when the gateway says Muse is unavailable, never
+  after a refusal;
+- a **retouch** takes the picture, the GM's words and optionally a marked region, and gives
+  a new version that keeps its parent; outside the region no pixel changes;
+- every picture and every retouch costs the same, one picture at a time, and one that is
+  refused, times out or fails is not charged.
 
-Style is **shared at universe level** through a `prompt_modifier`, overridable per
-entry. The prompt is built from the entry's content plus the style modifier.
-Similarity caching avoids paying twice for the same picture.
+Style is **one per world, chosen from seven curated ones** shown with example pictures
+(no per-entry style, no free text, no guide picture), and no style stays possible. The
+prompt is built from the entry's content plus the style's words. Similarity caching avoids
+paying twice for the same picture.
 
 Guardrails, because generated art is the most exposed surface in this hobby (`05`,
 `06`): images are born private to the GM, they never flow automatically into the
@@ -1003,7 +1007,7 @@ similarity-cache pattern for media, DB-driven model configuration with a short
 in-memory TTL, the credit/usage accounting shape, and — after a brief detour —
 the AI routing split itself: **text and embeddings through Vercel AI Gateway**
 (`@ai-sdk/gateway`, model slugs `provider/model`, one project-scoped
-`AI_GATEWAY_API_KEY`), **images and ambient sound called directly**.
+`AI_GATEWAY_API_KEY`), **ambient sound called directly**.
 
 The detour is worth recording rather than erasing: for a few days this product
 committed to routing every call, images included, through Cloudflare AI Gateway,
@@ -1012,8 +1016,8 @@ type. Checking Vercel's actual coverage found the gap that detour was trying to
 avoid — Vercel's gateway carries language and embedding models, including the
 open-weights `alibaba/qwen3-embedding-4b` that §17's cross-language retrieval
 promise depends on (§11.4), but no ElevenLabs sound generation, and
-moving images to Vercel's own `bfl/flux-*` was rejected because Replicate
-remains the vendor of record for §9. So the direct paths are not a preference
+moving images to Vercel's own `bfl/flux-*` was rejected then. Since 1 January 2027 pictures
+go through the gateway too (§9). So the direct path are not a preference
 for fewer moving parts; they are the shape the actual provider coverage forces,
 and the rule they narrow is stated precisely rather than dropped: **every call,
 gateway-routed or direct, still records itself in `model_call` with its real
@@ -1278,10 +1282,10 @@ credential.
 Closed separately, on 2026-08-15: **which commercial provider and plan back
 production text and embeddings** — Vercel AI Gateway, one project-scoped
 `AI_GATEWAY_API_KEY`, no markup layered on top of provider pricing — because
-§6.7's metered-API requirement now has a concrete home. Images stay direct to
-Replicate and ambient sound direct to ElevenLabs, not because directness is
-preferred over the gateway in general, but because Vercel's gateway carries
-neither (§11.1).
+§6.7's metered-API requirement now has a concrete home. Pictures go through the gateway too since
+1 January 2027; ambient sound stays direct to ElevenLabs, not because directness is
+preferred over the gateway in general, but because Vercel's gateway does not
+carry it (§11.1).
 
 ## 17. Languages
 
