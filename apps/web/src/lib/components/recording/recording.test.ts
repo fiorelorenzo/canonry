@@ -572,6 +572,28 @@ describe('what a recording may not do (LOR-2284)', () => {
 		expect(t.remote.said().at(-1)).toBe('stop');
 	});
 
+	it('opens nothing again for an account that signed out', async () => {
+		const opened: string[] = [];
+		const web = browser();
+		const recorder = new Recorder({
+			platform: () => web.platform,
+			api: server().api,
+			store: (account) => {
+				opened.push(account);
+				return new Sessions();
+			}
+		});
+		const attach = () =>
+			recorder.attach({ world: 'w', account: 'gm', sessionEntityId: null, ended: () => {} });
+		await attach();
+		// The desk reads the list again while the sign out goes on.
+		const late = attach();
+		await recorder.forget('gm');
+		await Promise.all([late, attach()]);
+		await settle();
+		expect(opened).toEqual(['gm']);
+	});
+
 	it('says what is still unsent when it cannot leave, and deletes it if told to', async () => {
 		const t = await recording();
 		await t.begin();

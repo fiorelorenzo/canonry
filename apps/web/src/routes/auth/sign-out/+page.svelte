@@ -82,7 +82,13 @@
 	<title>{tabTitle(t.title)}</title>
 </svelte:head>
 
-<AuthShell {locale} title={failed ? t.title : t.heading} side="none" switcher={false}>
+<!-- "Signing out" only once nothing is being asked first. -->
+<AuthShell
+	{locale}
+	title={failed || asking || unsent ? t.title : t.heading}
+	side="none"
+	switcher={false}
+>
 	{#if unsent}
 		<p class="text-prose text-ink">{t.unsent(unsent)}</p>
 		{#if stuck}

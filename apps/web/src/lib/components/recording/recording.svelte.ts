@@ -122,6 +122,8 @@ export class Recorder {
 	private context: Context | null = null;
 	private platform: Platform | null = null;
 	private account: string | null = null;
+	/** The account that signed out in this tab: nothing of it is opened again. */
+	private signedOut: string | null = null;
 	private storage: Store | null = null;
 	private sender: Sender | null = null;
 	private aside = new SvelteMap<string, Aside>();
@@ -242,9 +244,12 @@ export class Recorder {
 
 	/** Where the recorder is mounted: whether the stack records at all, and what a reload left. */
 	async attach(context: Context): Promise<RecordingList | null> {
+		if (context.account === this.signedOut) return null;
 		if (!this.live) this.use(context.account);
 		this.context = context;
 		const list = await this.deps.api.list(context.world);
+		// Signed out while the list was on its way.
+		if (context.account === this.signedOut) return null;
 		this.available = list !== null && list.aiOn;
 		if (this.live) return list;
 		if (this.available) void this.out.kick();
@@ -266,6 +271,7 @@ export class Recorder {
 
 	/** Reads what is still on this device. */
 	private async look(list?: RecordingList | null): Promise<void> {
+		if (this.account === null) return;
 		if (list !== undefined) this.off = !list ? 'off' : list.aiOn ? null : 'aiOff';
 		const waiting = await this.store.waiting();
 		this.discarding = waiting.flatMap((one) =>
@@ -306,6 +312,8 @@ export class Recorder {
 		if (this.live) await this.surrender();
 		this.use(account);
 		this.sender?.halt();
+		this.signedOut = account;
+		this.context = null;
 		await this.store.clear();
 		this.account = this.storage = this.sender = null;
 		this.aside.clear();
@@ -526,7 +534,7 @@ export class Recorder {
 	}
 
 	private async count(): Promise<void> {
-		this.waiting = await this.store.chunks();
+		if (this.account !== null) this.waiting = await this.store.chunks();
 	}
 
 	private at(): number {
