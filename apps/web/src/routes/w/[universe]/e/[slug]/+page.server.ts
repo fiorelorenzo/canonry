@@ -234,7 +234,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 			// Issue #408, decision S3: the one condition every generate control and the
 			// generate endpoint itself gate on - read straight off the row `_context.ts`
 			// already loads for the endpoint, never redefined as a second query.
-			hasImageStyle: world.imageStyleId !== null
+			hasImageStyle: world.imageStyleId !== null || world.imageStyleDeclined
 		},
 		notReadYet,
 		entity: {

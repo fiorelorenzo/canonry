@@ -8,7 +8,7 @@
 	import { enhance } from '$app/forms';
 	import { beforeNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { untrack } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import MarkdownEditor from '#lib/components/entry/MarkdownEditor.svelte';
 	import RulesText from '#lib/components/rules/RulesText.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
@@ -52,6 +52,13 @@
 	/** The save got no answer from the page's action: an expired session, a refused request. */
 	let failed = $state(false);
 	let formEl: HTMLFormElement | undefined = $state();
+	// A page without a title cannot be saved: the button waits for one, where a script can see
+	// it typed.
+	let mounted = $state(false);
+	onMount(() => {
+		mounted = true;
+	});
+	const untitled = $derived(mounted && title.trim() === '');
 
 	const unsaved = $derived(
 		title !== (page?.title ?? '') || body !== (page?.body ?? '').replace(/\r\n?/g, '\n')
@@ -69,7 +76,7 @@
 	function onKeydown(event: KeyboardEvent) {
 		if (!matchesShortcut(event, saveShortcut)) return;
 		event.preventDefault();
-		if (!saving) formEl?.requestSubmit();
+		if (!saving && !untitled) formEl?.requestSubmit();
 	}
 </script>
 
@@ -79,12 +86,20 @@
 	<title>{tabTitle(heading, universeName)}</title>
 </svelte:head>
 
-<Page width="working" title={heading}>
+<Page
+	width="working"
+	title={heading}
+	crumbs={[
+		{ label: universeName, href: resolve(`w/${universeSlug}`) },
+		{ label: t.title, href: resolve(`w/${universeSlug}/rules`) }
+	]}
+>
 	{#snippet actions()}
 		<Button variant="ghost" href={cancelHref}>{t.cancel}</Button>
 		<Button
 			type="submit"
 			form="rules-page"
+			disabled={untitled}
 			busy={saving}
 			busyLabel={t.saving}
 			hint={formatShortcut(saveShortcut)}

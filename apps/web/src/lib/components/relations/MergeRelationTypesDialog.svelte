@@ -42,9 +42,12 @@
 		t,
 		relationTypeLabel,
 		locale,
-		form
+		form,
+		from
 	}: {
 		open?: boolean;
+		/** The type of the row the merge was asked from, already chosen. */
+		from?: string;
 		/** Only a universe's own type may be the losing side. */
 		own: RelationTypeCatalogueRow[];
 		/** Either side of the merge may be the target: shipped or the universe's own. */
@@ -59,8 +62,7 @@
 	let intoTypeId = $state<string>('');
 
 	$effect(() => {
-		if (open) return;
-		fromTypeId = '';
+		fromTypeId = open ? (from ?? '') : '';
 		intoTypeId = '';
 	});
 

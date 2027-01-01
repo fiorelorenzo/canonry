@@ -1,21 +1,16 @@
 /**
  * LOR-1231: a GM writing a predicate (a relation type with characteristics, a domain and a
- * range, or a literal object) on `/w/[universe]/relations`.
+ * range, or a literal object) in the world's settings.
  *
- * It goes through the proposal queue the import's vocabulary questions already use, as a
- * `relation_type_new` proposal, and not as a direct write like rename and widen. Vocabulary is
- * one thing with one road into canon, so a predicate that came from a GM and one that came
- * from an import are accepted in the same place and read the same way, and the card the GM
- * decides on states the characteristics in words before they take effect. What differs is who
- * wrote it: the proposal is `human`, its trigger is `manual`, its patch carries `origin: 'gm'`,
- * and it waits on no relation. It is not an AI proposal, so it stays out of the accept rate
- * (`proposalOutcomesForMetrics`), and an AI proposal never carries a characteristic: the
- * resolver's `relation_type_new` has none of these fields, so what it creates is the plain
- * entity predicate it always was.
+ * LOR-2267: it applies at once. Guardrail 1 is about what a model produces, and this is what the
+ * GM typed. It is still written as a `relation_type_new` proposal and accepted in the same
+ * transaction (`createGmRelationType`), so the record says who wrote it (`human`, trigger
+ * `manual`, patch `origin: 'gm'`, so it stays out of the accept rate) and the accept's own
+ * checks are the ones that run. A predicate a model suggests still waits in the queue.
  *
- * The same validation runs here (so the form gets a refusal, not a 500), again at accept
- * (the world may have moved between the two), and in the database (so no other writer gets past
- * it): `validatePredicate` is the one definition of the first two.
+ * The same validation runs here (so the form gets a refusal, not a 500), again at accept and in
+ * the database (so no other writer gets past it): `validatePredicate` is the one definition of
+ * the first two.
  */
 import { and, eq } from 'drizzle-orm';
 import { tieKey } from '@canonry/lang';
@@ -34,6 +29,7 @@ import {
 import { proposal, proposalPlan } from '../schema/proposal.js';
 import { relationType } from '../schema/relation.js';
 import { entityKindIndexForUniverse } from './entity-kinds.js';
+import { acceptRelationTypeProposal } from './import.js';
 import { RelationTypeLabelConflictError } from './relation-types.js';
 
 /** A predicate the database or the validator refuses, with every reason at once so a form can
@@ -84,7 +80,8 @@ export interface GmPredicateInput {
 	 * for none; a symmetric predicate is its own inverse and sets none. */
 	inverseOfTypeId: string | null;
 	/** The GM's own reason, shown on the card as the proposal's evidence. */
-	why: string;
+	/** The GM's own reason, when they gave one. */
+	why?: string;
 }
 
 export interface GmPredicateProposal {
@@ -145,6 +142,14 @@ export async function inverseTargetFor(
 		throw new RelationTypeInverseUnavailableError(typeId);
 	}
 	return target;
+}
+
+/** A GM's own predicate, applied at once: written and accepted together, or not at all. */
+export async function createGmRelationType(db: Db, input: GmPredicateInput): Promise<void> {
+	await db.transaction(async (tx) => {
+		const { proposalId } = await proposeGmRelationType(tx as unknown as Db, input);
+		await acceptRelationTypeProposal(tx as unknown as Db, { proposalId, decidedBy: input.userId });
+	});
 }
 
 /** Writes a GM's predicate as a pending `relation_type_new` proposal in a plan of its own, and
@@ -231,7 +236,7 @@ export async function proposeGmRelationType(
 					inverseOfLabel: inverseOf?.label ?? null,
 					relations: []
 				},
-				rationale: input.why.trim(),
+				rationale: input.why?.trim() ?? '',
 				evidence: {},
 				rank: 1,
 				locale: input.locale,

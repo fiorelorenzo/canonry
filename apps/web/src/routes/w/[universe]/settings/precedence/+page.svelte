@@ -12,10 +12,12 @@
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { InlineLink } from '#lib/components/ui/link/index.ts';
 	import { NativeFallback } from '#lib/components/ui/native-fallback/index.ts';
+	import { Save, SaveState } from '#lib/components/ui/save-state/index.ts';
+	import { postBack, toast } from '#lib/components/ui/toast/index.ts';
 	import { messages } from '#lib/i18n/index.ts';
-	import type { ActionData, PageData } from './$types';
+	import type { PageData } from './$types';
 
-	let { data, form }: { data: PageData; form: ActionData } = $props();
+	let { data }: { data: PageData } = $props();
 
 	const t = $derived(messages(data.locale).universe.settings);
 	const tControls = $derived(messages(data.locale).controls);
@@ -28,8 +30,22 @@
 	);
 	let supersedeEntityId = $state<string | null>(null);
 	let supersedeSourceId = $state<string | null>(null);
-	let removingSupersede = $state(false);
-	let addingSupersede = $state(false);
+	const adding = new Save();
+	let removing = $state<string | null>(null);
+
+	type Row = PageData['supersedes'][number];
+	/** Says a removal happened, and puts it back on Undo. */
+	function removed(row: Row) {
+		const action = `${resolve(`w/${data.current.slug}/settings/precedence`)}?/addSupersede`;
+		toast(t.precedence.removed, () =>
+			postBack(action, {
+				entityId: row.entityId,
+				dataSourceId: row.dataSourceId,
+				sourceUrl: row.sourceUrl,
+				note: row.note ?? ''
+			})
+		);
+	}
 </script>
 
 {#if data.supersedes.length === 0}
@@ -54,10 +70,11 @@
 					method="POST"
 					action="?/removeSupersede"
 					use:enhance={() => {
-						removingSupersede = true;
-						return async ({ update }) => {
+						removing = row.id;
+						return async ({ result, update }) => {
 							await update();
-							removingSupersede = false;
+							removing = null;
+							if (result.type === 'success') removed(row);
 						};
 					}}
 				>
@@ -67,8 +84,7 @@
 						variant="link"
 						size="sm"
 						class="h-auto p-0 text-meta text-muted hover:text-danger"
-						busy={removingSupersede}
-						busyLabel={t.precedence.removing}
+						busy={removing === row.id}
 					>
 						{t.precedence.remove}
 					</Button>
@@ -82,13 +98,8 @@
 	method="POST"
 	action="?/addSupersede"
 	class="mt-4 flex flex-col gap-3 rounded-surface bg-panel p-5 md:p-6"
-	use:enhance={() => {
-		addingSupersede = true;
-		return async ({ update }) => {
-			await update();
-			addingSupersede = false;
-		};
-	}}
+	novalidate
+	use:enhance={adding.submit}
 >
 	<h3 class="font-display text-title text-ink">
 		{t.precedence.declareHeading}
@@ -100,7 +111,7 @@
 				id="supersede-entity"
 				bind:value={supersedeEntityId}
 				options={entityOptions}
-				placeholder={t.precedence.entryLabel}
+				placeholder={t.precedence.entryPlaceholder}
 				searchPlaceholder={tControls.search}
 				emptyText={tControls.noMatch}
 			/>
@@ -120,7 +131,7 @@
 				id="supersede-source"
 				bind:value={supersedeSourceId}
 				options={baseSourceOptions}
-				placeholder={t.precedence.baseSourceLabel}
+				placeholder={t.precedence.baseSourcePlaceholder}
 				searchPlaceholder={tControls.search}
 				emptyText={tControls.noMatch}
 			/>
@@ -135,22 +146,14 @@
 	</div>
 	<label class="flex flex-col gap-1 text-body text-ink-2">
 		{t.precedence.sourceUrlLabel}
-		<Input name="sourceUrl" required />
+		<Input name="sourceUrl" type="url" placeholder="https://" required />
 	</label>
 	<label class="flex flex-col gap-1 text-body text-ink-2">
-		{t.precedence.noteLabel} <span class="text-muted">{t.precedence.optional}</span>
+		<span>{t.precedence.noteLabel} <span class="text-muted">{t.precedence.optional}</span></span>
 		<Input name="note" />
 	</label>
-	{#if form?.message}
-		<p class="text-body text-danger">{form.message}</p>
-	{/if}
-	<Button
-		type="submit"
-		variant="secondary"
-		class="w-fit"
-		busy={addingSupersede}
-		busyLabel={t.precedence.superseding}
-	>
+	<Button type="submit" variant="secondary" class="w-fit" busy={adding.busy}>
 		{t.precedence.submit}
 	</Button>
+	<SaveState save={adding} />
 </form>

@@ -59,6 +59,7 @@
 	import Sidebar from './Sidebar.svelte';
 	import { RAIL_WIDE, isRailOpen, railCookie, railFor, type RailChoice } from './rail.ts';
 	import { shellLayoutState } from './shell-layout-state.svelte';
+	import { Toaster } from '#lib/components/ui/toast/index.ts';
 	import type { ShellQuota, UniverseSetupItem, UniverseSummary } from './types';
 
 	let { children }: { children: Snippet } = $props();
@@ -214,6 +215,8 @@
 </script>
 
 <svelte:window onkeydown={onWindowKeydown} />
+
+<Toaster />
 
 {#if isPublicReader || isAuth || !data.user}
 	{@render children()}

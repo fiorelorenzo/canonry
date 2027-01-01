@@ -11,7 +11,6 @@
 </script>
 
 <RelationCatalogue
-	universeSlug={data.universeSlug}
 	types={data.types}
 	{t}
 	{relationTypeLabel}

@@ -1,7 +1,11 @@
-import { count, eq } from 'drizzle-orm';
+import { and, asc, count, eq, ne, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import { readAliases, type EntityAlias } from '@canonry/lang';
 import type { Db } from '../client.js';
+import { claim } from '../schema/claim.js';
 import { entity } from '../schema/entity.js';
+import { relationType } from '../schema/relation.js';
+import { keptToGm } from './link-marks.js';
 import type { EntityVisibility } from '../schema/enums.js';
 import type { EntityKindKey } from '../schema/entity-kind.js';
 import { universe } from '../schema/universe.js';
@@ -58,6 +62,55 @@ export async function countEntitiesForExport(db: Db, universeId: string): Promis
 		.from(entity)
 		.where(eq(entity.universeId, universeId));
 	return rows[0]?.total ?? 0;
+}
+
+/** A link between two entries, or a fact about one, as the export lists it (LOR-2267). */
+export interface ExportLinkRow {
+	subject: string;
+	predicate: string;
+	/** The other entry, or null for a fact, whose words are in `value`. */
+	object: string | null;
+	value: unknown;
+	validFrom: number | null;
+	validTo: number | null;
+	/** The GM keeps it: "only for you". */
+	kept: boolean;
+	/** Either end is a GM-only entry. */
+	gmEntry: boolean;
+	/** It has been revealed to the players. */
+	revealed: boolean;
+}
+
+/** Every active link and fact somebody or a reading said, by entry; what a rule derives from
+ * them is not listed, since it follows from these. */
+export async function linksForExport(db: Db, universeId: string): Promise<ExportLinkRow[]> {
+	const other = alias(entity, 'other');
+	return db
+		.select({
+			subject: entity.name,
+			predicate: relationType.label,
+			object: other.name,
+			value: claim.objectLiteral,
+			validFrom: claim.validFrom,
+			validTo: claim.validTo,
+			kept: keptToGm(claim.id),
+			gmEntry: sql<boolean>`${entity.visibility} = 'gm_only' or coalesce(${other.visibility} = 'gm_only', false)`,
+			// Spelled out: an interpolated column would correlate with the inner table.
+			revealed: sql<boolean>`exists (select 1 from revelation rv
+				where rv.claim_id = "claim"."id" and rv.confirmed_at is not null)`
+		})
+		.from(claim)
+		.innerJoin(entity, eq(entity.id, claim.subjectEntityId))
+		.innerJoin(relationType, eq(relationType.id, claim.predicateId))
+		.leftJoin(other, eq(other.id, claim.objectEntityId))
+		.where(
+			and(
+				eq(claim.universeId, universeId),
+				eq(claim.status, 'active'),
+				ne(claim.sourceKind, 'derived')
+			)
+		)
+		.orderBy(asc(entity.name), asc(relationType.label), asc(claim.id));
 }
 
 /** Issue #21 acceptance: one row per entity, one file the caller writes into the zip per

@@ -21,6 +21,7 @@
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { Label } from '#lib/components/ui/label/index.ts';
 	import * as Select from '#lib/components/ui/select/index.ts';
+	import { toast } from '#lib/components/ui/toast/index.ts';
 	import { LOCALES, LOCALE_NAMES, type Messages } from '#lib/i18n/index.ts';
 	import { getKindCatalogue } from '#lib/kinds-context.ts';
 	import type { AddKindResult } from './types.js';
@@ -57,7 +58,10 @@
 			use:enhance={() => {
 				return async ({ result, update }) => {
 					await update({ reset: result.type === 'success' });
-					if (result.type === 'success') open = false;
+					if (result.type === 'success') {
+						toast(t.add.done);
+						open = false;
+					}
 				};
 			}}
 		>

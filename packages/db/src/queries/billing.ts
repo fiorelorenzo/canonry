@@ -2,7 +2,7 @@
 // a user has, what a call spends it on, and the warm cache's own separate line. `billing.ts`
 // (the schema) is the tables; this is the only place that writes to them, mirroring how
 // `usage.ts` in @canonry/ai is the only place that writes `model_call`.
-import { and, count, eq, gt, isNotNull, isNull, lt, lte, ne, or, sql } from 'drizzle-orm';
+import { and, count, desc, eq, gt, isNotNull, isNull, lt, lte, ne, or, sql } from 'drizzle-orm';
 import type { Db } from '../client.js';
 import {
 	byoKey,
@@ -1020,4 +1020,20 @@ export async function setByoKeyActive(
  * this removes the ciphertext entirely rather than just switching routing off. */
 export async function deleteByoKey(db: Db, userId: string, provider: string): Promise<void> {
 	await db.delete(byoKey).where(and(eq(byoKey.userId, userId), eq(byoKey.provider, provider)));
+}
+
+/** The account's last movements, newest first, for its billing page (LOR-2267). */
+export async function recentCreditMovements(db: Db, userId: string, limit = 10) {
+	return db
+		.select({
+			id: creditTransaction.id,
+			kind: creditTransaction.kind,
+			operation: creditTransaction.operation,
+			credits: creditTransaction.credits,
+			createdAt: creditTransaction.createdAt
+		})
+		.from(creditTransaction)
+		.where(eq(creditTransaction.userId, userId))
+		.orderBy(desc(creditTransaction.createdAt), desc(creditTransaction.id))
+		.limit(limit);
 }

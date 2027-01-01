@@ -6,10 +6,13 @@
  */
 import { fail, redirect } from '@sveltejs/kit';
 import { ownTextKeysEnabled } from '@canonry/ai';
+import { AUDIT_PAIR_CAP } from '@canonry/copilot';
 import {
 	FREE_IMPORT_PAGES,
 	getBillingAccount,
+	listPrices,
 	preparationSpend,
+	recentCreditMovements,
 	setPreparationEnabled,
 	SUBSCRIPTION_PLANS,
 	withdrawalFrom,
@@ -59,7 +62,12 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 			console.error('billing: could not read the subscription back from Stripe:', err);
 		}
 	}
-	const summary = await billingSummaryFor(userId);
+	const [summary, prices, movements] = await Promise.all([
+		billingSummaryFor(userId),
+		listPrices(db()),
+		recentCreditMovements(db(), userId)
+	]);
+	const priceOf = new Map(prices.map((row) => [row.operation, row.credits]));
 	const account = await getBillingAccount(db(), userId);
 	const { subscription } = account;
 	const withdrawing = subscription ? await withdrawalFrom(db(), subscription.id) : undefined;
@@ -73,6 +81,20 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		plan: summary.plan,
 		subscription,
 		canWithdraw: !withdrawing && canWithdraw(account),
+		/** What each thing costs now, from the prices that are charged. */
+		costs: {
+			answer: priceOf.get('ask.answer'),
+			completedEntry: priceOf.get('entry.complete'),
+			// One to find what the change touches, one per pair checked, at most.
+			save:
+				(priceOf.get('propagate.plan') ?? 0) + AUDIT_PAIR_CAP * (priceOf.get('audit.flag') ?? 0),
+			update: priceOf.get('propagate.diff'),
+			importedPage: priceOf.get('import.document'),
+			portrait: priceOf.get('image.portrait'),
+			scene: priceOf.get('image.scene'),
+			sound: priceOf.get('audio.layer')
+		},
+		movements,
 		/** Declared, and still waiting for Stripe. */
 		withdrawing: withdrawing !== undefined,
 		/** Set while a withdrawal keeps this account from buying. */

@@ -133,7 +133,7 @@
 	<!-- Its press reaches past the line of text, without making the row taller. -->
 	<button
 		type="button"
-		class="relative inline cursor-pointer text-left font-semibold text-ink underline decoration-line-2 underline-offset-4 after:absolute after:-inset-x-1 after:-inset-y-3 hover:decoration-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+		class="relative inline cursor-pointer text-left font-semibold text-ink underline decoration-line-2 underline-offset-4 after:absolute after:-inset-x-1 after:-inset-y-3 hover:decoration-ink"
 		onclick={() => void choose(index)}
 	>
 		{map.nodes[index]!.name}
@@ -150,7 +150,7 @@
 				bind:this={lineTitle}
 				id="map-line-title"
 				tabindex="-1"
-				class="rounded-sm text-title font-semibold text-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+				class="rounded-sm text-title font-semibold text-ink"
 			>
 				{t.between(ends[0]!.name, ends[1]!.name)}
 			</h2>
@@ -224,7 +224,7 @@
 					bind:this={entryTitle}
 					id="map-entry-title"
 					tabindex="-1"
-					class="min-w-0 rounded-sm font-serif text-title font-semibold text-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+					class="min-w-0 rounded-sm font-serif text-title font-semibold text-ink"
 				>
 					{node.name}
 				</h2>
@@ -276,7 +276,7 @@
 									<!-- Quiet until the row is pointed at or reached; always there for a finger. -->
 									<button
 										type="button"
-										class="relative -mr-2 grid size-8 shrink-0 cursor-pointer place-items-center rounded-xl text-ink-2 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 after:absolute after:-inset-1.5 hover:bg-frame focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none pointer-coarse:size-11 pointer-coarse:opacity-100"
+										class="relative -mr-2 grid size-8 shrink-0 cursor-pointer place-items-center rounded-xl text-ink-2 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 after:absolute after:-inset-1.5 hover:bg-frame focus-visible:opacity-100 pointer-coarse:size-11 pointer-coarse:opacity-100"
 										aria-label={t.whyFor(
 											`${map.nodes[link.a]!.name} ${word(link)} ${map.nodes[link.b]!.name}`
 										)}
@@ -292,7 +292,7 @@
 						{#if group.length > SHOWN && !all.has(`${selected} ${style}`)}
 							<button
 								type="button"
-								class="min-h-11 cursor-pointer rounded-xl text-meta font-semibold text-muted hover:text-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+								class="min-h-11 cursor-pointer rounded-xl text-meta font-semibold text-muted hover:text-ink"
 								onclick={(event) => void more(event.currentTarget, `${selected} ${style}`)}
 							>
 								{t.more(group.length - SHOWN)}

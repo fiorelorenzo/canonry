@@ -463,7 +463,7 @@
 						<p
 							bind:this={refusal}
 							tabindex="-1"
-							class="mb-3 rounded-xs text-meta font-medium text-danger focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+							class="mb-3 rounded-xs text-meta font-medium text-danger"
 							role="alert"
 						>
 							{saveError}
@@ -486,7 +486,7 @@
 							<div
 								bind:this={elsewhere}
 								tabindex="-1"
-								class="mb-4 rounded-xs text-meta focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:ring-offset-panel focus-visible:outline-none"
+								class="mb-4 rounded-xs text-meta"
 								role="alert"
 							>
 								<p class="font-medium text-warn">{t.entry.page.changedElsewhere}</p>

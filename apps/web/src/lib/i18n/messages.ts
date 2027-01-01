@@ -113,6 +113,15 @@ export interface Messages {
 		/** The submit button a form only shows when scripting is off, because with
 		 * scripting on the choice submits itself. */
 		apply: string;
+		/** How a setting says its save went (docs/ux/GRAMMAR.md). */
+		saving: string;
+		saved: string;
+		saveFailed: string;
+		cancel: string;
+		undo: string;
+		breadcrumb: string;
+		contents: string;
+		notRestored: string;
 		/** Issue #345: what a running model says while a generator waits on one. The label
 		 * beside these comes from the caller (each generator names its own work); these two
 		 * are the parts every one of them shares. */
@@ -382,8 +391,6 @@ export interface Messages {
 			light: string;
 			dark: string;
 			system: string;
-			save: string;
-			saving: string;
 			error: string;
 		};
 
@@ -392,8 +399,6 @@ export interface Messages {
 			description: string;
 			signInPrompt: string;
 			signInLink: string;
-			save: string;
-			saved: string;
 			error: string;
 			/** Links to `/docs/languages` (issue #131), the sentence right before the link
 			 * text - the link itself reuses `docsLanguages.title` rather than a second key
@@ -405,6 +410,31 @@ export interface Messages {
 			signInPrompt: string;
 			signInLink: string;
 			/** LOR-2014: what is prepared ahead of play, its switch and this month's spend. */
+			used: (count: number) => string;
+			costs: {
+				heading: string;
+				answer: string;
+				completedEntry: string;
+				save: string;
+				update: string;
+				importedPage: string;
+				portrait: string;
+				scene: string;
+				variants: string;
+				sound: string;
+				brief: string;
+				character: string;
+				upTo: (credits: string) => string;
+			};
+			movements: {
+				heading: string;
+				none: string;
+				spend: string;
+				refund: string;
+				refundOf: (what: string) => string;
+				grant: string;
+				expiry: string;
+			};
 			preparation: {
 				heading: string;
 				body: string;
@@ -445,6 +475,8 @@ export interface Messages {
 				/** A downgrade waiting for the end of the period. */
 				movesTo: (planName: string, date: string, price: string) => string;
 				pastDue: string;
+				pastDueCard: string;
+				pastDueAfter: string;
 				incomplete: string;
 				/** Back from Checkout, before the payment has been confirmed. */
 				confirming: string;
@@ -534,10 +566,8 @@ export interface Messages {
 		 * HTML in a catalogue string. */
 		export: {
 			title: string;
-			para1Before: string;
-			para1After: string;
-			para2Before: string;
-			para2After: string;
+			contents: string;
+			missing: string;
 			emptyState: string;
 			downloadButton: string;
 		};
@@ -574,18 +604,17 @@ export interface Messages {
 			turningOff: string;
 			turningOn: string;
 			forgetKey: string;
-			forgetting: string;
 			replaceKeyLabel: string;
 			addKeyLabel: string;
 			apiKeyPlaceholder: (providerLabel: string) => string;
 			replaceButton: string;
 			saveButton: string;
-			savingKey: string;
-			replacingKey: string;
-			savedConfirmation: (lastFour: string) => string;
 			addSignInRequired: string;
 			addPickProvider: string;
 			addPasteKey: string;
+			addKeyTooShort: string;
+			forgetTitle: (provider: string) => string;
+			forgetBody: string;
 			addSaveFailedFallback: string;
 			toggleSignInRequired: string;
 			removeSignInRequired: string;
@@ -627,8 +656,6 @@ export interface Messages {
 			signInLink: string;
 			nameLabel: string;
 			nameSave: string;
-			nameSaving: string;
-			nameSaved: string;
 			nameSaveFailedFallback: string;
 			/** #262: the form action's own check, now that this control is a POST rather than a
 			 * client call that could just return early on an empty field. */
@@ -639,8 +666,7 @@ export interface Messages {
 			currentPasswordLabel: string;
 			newPasswordLabel: string;
 			passwordSave: string;
-			passwordSaving: string;
-			passwordSaved: string;
+			passwordWrong: string;
 			passwordSaveFailedFallback: string;
 			/** #262: same, on the password control. */
 			passwordRequired: string;
@@ -661,6 +687,7 @@ export interface Messages {
 				proposals: number;
 				images: number;
 			}) => string;
+			deleteCredits: (credits: number) => string;
 			deleteExportPrompt: string;
 			deleteExportLink: string;
 			deletePasswordLabel: string;
@@ -693,14 +720,11 @@ export interface Messages {
 			handleLabel: string;
 			handleHint: string;
 			handleSave: string;
-			handleSaving: string;
-			handleSaved: string;
 			handleUrlLabel: string;
 			/** The cost of changing one, stated where the change is made: nothing redirects, so
 			 * a handle already shared stops resolving. */
 			handleChangeNote: string;
 			handleRemove: string;
-			handleRemoving: string;
 			handleRemoved: string;
 			handleError: (reason: HandleRejectionReason) => string;
 			profilePrivacyPrompt: string;
@@ -2912,7 +2936,6 @@ export interface Messages {
 		deleteTitle: (title: string) => string;
 		deleteBody: string;
 		deleteConfirm: string;
-		deleting: string;
 		deleteChanged: string;
 		cancel: string;
 		newTitle: string;
@@ -3032,6 +3055,7 @@ export interface Messages {
 				nothingWaiting: string;
 				changedHeading: string;
 				activityEmpty: string;
+				activityCreated: (entityName: string) => string;
 				activityRevision: (entityName: string) => string;
 				activityRelation: (fromName: string, label: string, toName: string) => string;
 				activityWork: (workName: string, nodeTitle: string) => string;
@@ -3376,7 +3400,6 @@ export interface Messages {
 		};
 		settings: {
 			heading: string;
-			subtitle: (universeName: string) => string;
 			sections: {
 				general: string;
 				loremaster: string;
@@ -3427,8 +3450,6 @@ export interface Messages {
 				manageAssistants: string;
 				worldLabel: string;
 				rename: string;
-				renaming: string;
-				renamed: string;
 				nameRequired: string;
 				ownerOnly: string;
 				address: (path: string) => string;
@@ -3470,6 +3491,8 @@ export interface Messages {
 				media: (count: number) => string;
 				conversations: (count: number) => string;
 				players: (path: string) => string;
+				rules: (count: number) => string;
+				deleted: (name: string) => string;
 				imports: string;
 				copyFirst: string;
 				exportLink: string;
@@ -3488,9 +3511,7 @@ export interface Messages {
 				heading: string;
 				description: (universeName: string) => string;
 				stopWriting: string;
-				stoppingWriting: string;
 				resumeWriting: string;
-				resumingWriting: string;
 				offNotice: (universeName: string) => string;
 				/** LOR-1303: what resuming reads, and its price for each batch of 40 sentences. */
 				waiting: (entries: number, credits: number) => string;
@@ -3506,7 +3527,6 @@ export interface Messages {
 				capLabel: string;
 				noLimitLabel: string;
 				save: string;
-				saving: string;
 				/** "Capped at **10** entries per plan." Split like `checklist.estimatedCredits`
 				 * so the number can be rendered bold without the whole sentence being one
 				 * un-styleable string. */
@@ -3524,18 +3544,11 @@ export interface Messages {
 			imageStyle: {
 				heading: string;
 				description: (universeName: string) => string;
+				none: string;
+				noneDescription: string;
 				/** sr-only text paired with the checkmark on whichever card is selected. */
 				selectedLabel: string;
-				customCard: {
-					label: string;
-					hint: string;
-				};
-				nameLabel: string;
-				promptModifierLabel: string;
-				save: string;
-				saving: string;
-				nameRequiredError: string;
-				promptModifierRequiredError: string;
+				previous: string;
 				/** A preset pick that failed server-side - an invalid id or a permission
 				 * refusal already worded, so this only ever covers
 				 * the generic case. */
@@ -3561,7 +3574,6 @@ export interface Messages {
 				nameLabel: string;
 				promptClauseLabel: string;
 				save: string;
-				saving: string;
 				nameRequiredError: string;
 				promptClauseRequiredError: string;
 				/** A preset pick that failed server-side - same posture as `imageStyle.pickError`. */
@@ -3588,7 +3600,9 @@ export interface Messages {
 				empty: string;
 				supersededBadge: string;
 				remove: string;
-				removing: string;
+				removed: string;
+				entryPlaceholder: string;
+				baseSourcePlaceholder: string;
 				declareHeading: string;
 				entryLabel: string;
 				baseSourceLabel: string;
@@ -3596,7 +3610,6 @@ export interface Messages {
 				noteLabel: string;
 				optional: string;
 				submit: string;
-				superseding: string;
 				onlyDerivedError: string;
 				pickEntryError: string;
 				pickSourceError: string;
@@ -3643,6 +3656,7 @@ export interface Messages {
 				conflictError: string;
 				shippedKeyError: string;
 				unknownParentError: string;
+				done: string;
 			};
 			edit: {
 				trigger: string;
@@ -3655,6 +3669,7 @@ export interface Messages {
 				labelRequiredError: string;
 				conflictError: string;
 				notOwnedError: string;
+				done: string;
 			};
 			remove: {
 				heading: string;
@@ -3673,6 +3688,8 @@ export interface Messages {
 					proposals: number
 				) => string;
 				notOwnedError: string;
+				confirmTitle: (name: string) => string;
+				done: (name: string) => string;
 			};
 		};
 		/** Issue #192 (K1, DECISIONS.md "Round six"): the relation catalogue - every type a
@@ -3718,6 +3735,7 @@ export interface Messages {
 				/** sr-only header above the actions cell, same rationale as
 				 * `admin.models.table.actions`. */
 				actions: string;
+				more: (label: string) => string;
 			};
 			rename: {
 				trigger: string;
@@ -3771,14 +3789,11 @@ export interface Messages {
 			 * display fallback on the authored label; filling only one of the pair is
 			 * `incompletePairError`, not a silent partial save. */
 			translate: {
-				trigger: string;
-				dialogTitle: (label: string) => string;
+				heading: string;
 				dialogDescription: string;
 				labelField: string;
 				inverseLabelField: string;
-				submit: string;
 				incompletePairError: string;
-				notOwnedError: string;
 			};
 			merge: {
 				trigger: string;
@@ -3803,6 +3818,15 @@ export interface Messages {
 			 * or a value of some type), and the form that proposes one. A predicate is stored
 			 * and shown here; nothing reasons over it yet, which is what `flag.*.hint` says in
 			 * words that do not promise otherwise. */
+			remove: {
+				trigger: string;
+				title: (name: string) => string;
+				body: string;
+				submit: string;
+				done: (name: string) => string;
+				inUseError: string;
+				notOwnedError: string;
+			};
 			predicate: {
 				newTrigger: string;
 				/** The catalogue column that lists a row's characteristics. */
@@ -3827,6 +3851,10 @@ export interface Messages {
 				) => string;
 				dialogTitle: string;
 				dialogDescription: string;
+				labelPlaceholder: string;
+				inverseLabelPlaceholder: string;
+				advanced: string;
+				done: (label: string) => string;
 				labelField: string;
 				inverseLabelField: string;
 				inverseLabelSameHint: string;
@@ -3844,19 +3872,14 @@ export interface Messages {
 				inverseField: string;
 				inverseNone: string;
 				inverseSymmetricNote: string;
-				whyField: string;
-				whyHint: string;
 				submit: string;
 				/** Shown after a proposal is written: nothing is in the catalogue yet. */
-				proposedNotice: (label: string) => string;
-				openInbox: string;
 				violation: Record<PredicateViolationCode, string>;
 				labelRequiredError: string;
 				inverseLabelRequiredError: string;
 				conflictError: string;
 				pendingError: string;
 				inverseUnavailableError: string;
-				whyRequiredError: string;
 				notAllowedError: string;
 			};
 		};
@@ -4203,13 +4226,11 @@ export interface Messages {
 		};
 		importIndex: {
 			title: string;
-			eyebrow: string;
 			intro: string;
 			sourcesHeading: string;
 		};
 		importGuide: {
 			browserTitle: (guideLabel: string) => string;
-			eyebrow: string;
 		};
 		privacy: {
 			title: string;

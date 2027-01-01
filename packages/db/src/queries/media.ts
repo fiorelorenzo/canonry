@@ -219,6 +219,14 @@ export async function selectUniverseImageStylePreset(
 	});
 }
 
+/** No style: a new image starts from the entry alone. */
+export async function clearUniverseImageStyle(db: Db, universeId: string): Promise<void> {
+	await db
+		.update(universe)
+		.set({ imageStyleId: null, imageStyleDeclined: true })
+		.where(eq(universe.id, universeId));
+}
+
 export interface UpsertUniverseImageStyleInput {
 	universeId: string;
 	name: string;

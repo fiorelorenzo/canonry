@@ -13,13 +13,14 @@
 
 	let { data }: { data: PageData } = $props();
 	let t = $derived(messages(data.locale).docs.importIndex);
+	let hub = $derived(messages(data.locale).docs.hub.title);
 </script>
 
 <svelte:head>
 	<title>{tabTitle(t.title)}</title>
 </svelte:head>
 
-<DocPage title={t.title} eyebrow={t.eyebrow} plain>
+<DocPage title={t.title} crumbs={[{ label: hub, href: resolve('docs') }]} plain>
 	<p class="mb-8 font-serif text-prose text-ink-2">{t.intro}</p>
 	<h2 class="mb-3 font-display text-head text-ink">{t.sourcesHeading}</h2>
 	<DocLinks

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { cn } from '#lib/utils/cn.ts';
+	import type { Crumb } from './Breadcrumb.svelte';
 	import PageBand from './page-band.svelte';
 	import { PAGE_WIDTH_CLASS, type PageWidth } from './page-width';
 
@@ -36,6 +37,7 @@
 	let {
 		width,
 		title,
+		crumbs,
 		eyebrow,
 		description,
 		actions,
@@ -48,6 +50,7 @@
 	}: {
 		width: PageWidth;
 		title: string;
+		crumbs?: Crumb[];
 		eyebrow?: string;
 		description?: string;
 		actions?: Snippet;
@@ -72,6 +75,7 @@
 	<PageBand
 		{width}
 		{title}
+		{crumbs}
 		{eyebrow}
 		{description}
 		{actions}

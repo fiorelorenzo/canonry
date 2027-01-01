@@ -31,7 +31,7 @@
 
 <details class="mt-1" data-derivation-chain>
 	<summary
-		class="w-fit cursor-pointer text-meta text-muted hover:text-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+		class="w-fit cursor-pointer text-meta text-muted hover:text-ink"
 		aria-label={t.entry.relations.chainToggleFor(label)}
 	>
 		{t.entry.relations.chainToggle}

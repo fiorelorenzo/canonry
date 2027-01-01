@@ -28,6 +28,7 @@ import {
 	setMediaAssetGmOnly,
 	upsertImageModel,
 	upsertUniverseImageStyle,
+	clearUniverseImageStyle,
 	type Db
 } from '../src/index.js';
 import { entity } from '../src/schema/entity.js';
@@ -596,5 +597,19 @@ describe('deleteMediaAsset (queries/media.ts, issue #385)', () => {
 
 	it('throws for an id that does not exist, rather than silently doing nothing', async () => {
 		await expect(deleteMediaAsset(db, randomUUID(), randomUUID())).rejects.toThrow();
+	});
+
+	it('takes the style away, leaving the world with none', async () => {
+		const u = await insertHomebrewUniverse(db);
+		await upsertUniverseImageStyle(db, {
+			universeId: u.id,
+			name: 'Woodcut',
+			promptModifier: 'monochrome woodcut'
+		});
+		await clearUniverseImageStyle(db, u.id);
+		const [row] = await db.select().from(universe).where(eq(universe.id, u.id));
+		expect(row?.imageStyleId).toBeNull();
+		// An answer, not a question still open.
+		expect(row?.imageStyleDeclined).toBe(true);
 	});
 });

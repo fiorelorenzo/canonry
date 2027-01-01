@@ -14,6 +14,7 @@
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { InlineLink } from '#lib/components/ui/link/index.ts';
 	import { Notice } from '#lib/components/ui/notice/index.ts';
+	import { Save, SaveState } from '#lib/components/ui/save-state/index.ts';
 	import { Switch } from '#lib/components/ui/switch/index.ts';
 	import { messages } from '#lib/i18n/index.ts';
 	import { dateFormat } from '#lib/i18n/intl.ts';
@@ -27,6 +28,7 @@
 	const when = $derived(dateFormat(data.locale, { dateStyle: 'medium', timeStyle: 'short' }));
 
 	let switchForm = $state<HTMLFormElement>();
+	const allowing = new Save();
 	let copied = $state(false);
 	let copyResetTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -51,12 +53,12 @@
 		<p id="assistants-state" class="mt-1 max-w-measure text-body text-ink-2">
 			{data.allowed ? t.on : t.off}
 		</p>
+		<SaveState save={allowing} class="mt-1" />
 	</div>
-	<form method="POST" action="?/setAllowed" bind:this={switchForm} use:enhance>
+	<form method="POST" action="?/setAllowed" bind:this={switchForm} use:enhance={allowing.submit}>
 		<input type="hidden" name="allowed" value={(!data.allowed).toString()} />
 		<Switch
-			checked={data.allowed}
-			onCheckedChange={() => switchForm?.requestSubmit()}
+			bind:checked={() => data.allowed, () => switchForm?.requestSubmit()}
 			aria-labelledby="assistants-switch"
 			aria-describedby="assistants-state"
 		/>

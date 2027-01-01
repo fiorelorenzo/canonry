@@ -9,12 +9,8 @@
 	let t = $derived(messages(data.locale).settings);
 </script>
 
-<p class="mt-4 text-body text-ink-2">
-	{t.export.para1Before}<code class="text-ink">[[Name]]</code>{t.export.para1After}
-</p>
-<p class="mt-2 text-body text-ink-2">
-	{t.export.para2Before}<code class="text-ink">visibility</code>{t.export.para2After}
-</p>
+<p class="text-body text-ink-2">{t.export.contents}</p>
+<p class="mt-2 text-body text-ink-2">{t.export.missing}</p>
 
 {#if data.universes.length === 0}
 	<div class="mt-8">

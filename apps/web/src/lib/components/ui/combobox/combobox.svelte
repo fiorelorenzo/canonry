@@ -38,7 +38,7 @@
 	 * is on the option rows because entity and session names routinely carry a number.
 	 */
 	import CheckIcon from '@lucide/svelte/icons/check';
-	import ChevronsUpDownIcon from '@lucide/svelte/icons/chevrons-up-down';
+	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 	import * as Command from '#lib/components/ui/command/index.js';
 	import * as Popover from '#lib/components/ui/popover/index.js';
 	import { cn, type WithoutChildrenOrChild } from '#lib/utils/cn.js';
@@ -107,7 +107,7 @@
 		<span class={cn('truncate', selected ? 'text-ink' : 'text-muted-foreground')}>
 			{selected?.label ?? placeholder}
 		</span>
-		<ChevronsUpDownIcon class="pointer-events-none size-4 shrink-0 text-muted-foreground" />
+		<ChevronDownIcon class="pointer-events-none size-4 shrink-0 text-muted-foreground" />
 	</Popover.Trigger>
 	<Popover.Content
 		align="start"

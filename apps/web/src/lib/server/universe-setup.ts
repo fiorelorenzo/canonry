@@ -30,10 +30,11 @@ export interface UniverseSetupItem {
  * this used to read a `.trim().length > 0` off. */
 export function universeSetupItems(row: {
 	imageStyleId: string | null;
+	imageStyleDeclined: boolean;
 	narrationStyleId: string | null;
 }): UniverseSetupItem[] {
 	return [
-		{ id: 'imageStyle', done: row.imageStyleId !== null },
+		{ id: 'imageStyle', done: row.imageStyleId !== null || row.imageStyleDeclined },
 		{ id: 'loremasterVoice', done: row.narrationStyleId !== null }
 	];
 }

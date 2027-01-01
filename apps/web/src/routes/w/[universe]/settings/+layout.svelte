@@ -97,7 +97,11 @@
 
 <svelte:head><title>{tabTitle(current.label, world.name)}</title></svelte:head>
 
-<Page width="working" title={t.heading} description={t.subtitle(world.name)}>
+<Page
+	width="working"
+	title={t.heading}
+	crumbs={[{ label: world.name, href: resolve(`w/${world.slug}`) }]}
+>
 	<SettingsShell>
 		{#snippet rail()}
 			<SettingsRail {sections} label={all.settings.subNavAriaLabel} todoLabel={t.unsetMark} />

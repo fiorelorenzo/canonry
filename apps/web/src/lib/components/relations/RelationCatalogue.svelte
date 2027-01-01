@@ -20,23 +20,21 @@
 	 * inside `RelationTypeTable` is the markup each section renders (a real `<table>`
 	 * now, not a `<ul>`), not this file's own section/dialog wiring.
 	 */
-	import { resolve } from '$app/paths';
 	import { EmptyState } from '#lib/components/ui/empty-state/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
-	import { InlineLink } from '#lib/components/ui/link/index.ts';
+	import { ConfirmDialog } from '#lib/components/ui/confirm-dialog/index.ts';
+	import { toast } from '#lib/components/ui/toast/index.ts';
 	import NewPredicateDialog from './NewPredicateDialog.svelte';
 	import RelationTypeTable from './RelationTypeTable.svelte';
 	import RenameRelationTypeDialog from './RenameRelationTypeDialog.svelte';
 	import WidenRelationTypeDialog from './WidenRelationTypeDialog.svelte';
 	import ForkShippedRelationTypeDialog from './ForkShippedRelationTypeDialog.svelte';
 	import MergeRelationTypesDialog from './MergeRelationTypesDialog.svelte';
-	import TranslateRelationTypeDialog from './TranslateRelationTypeDialog.svelte';
 	import type { Locale, Messages } from '#lib/i18n/index.ts';
 	import type { RelationTypeCatalogueRow } from '@canonry/db';
 	import { relationTypeDisplayLabel, type RelationCatalogueFormResult } from './types.js';
 
 	let {
-		universeSlug,
 		types,
 		t,
 		relationTypeLabel,
@@ -46,7 +44,6 @@
 		forkAddFrom = [],
 		forkAddTo = []
 	}: {
-		universeSlug: string;
 		types: RelationTypeCatalogueRow[];
 		t: Messages['universe']['relations'];
 		relationTypeLabel: Messages['relationTypeLabel'];
@@ -65,7 +62,6 @@
 
 	let renameTarget = $state<RelationTypeCatalogueRow | null>(null);
 	let widenTarget = $state<RelationTypeCatalogueRow | null>(null);
-	let translateTarget = $state<RelationTypeCatalogueRow | null>(null);
 	let forkTarget = $state<RelationTypeCatalogueRow | null>(null);
 	/** The deep link only ever opens the dialog once: the state above owns it from the first
 	 * render on, so closing it does not reopen on the next reactive pass, and the pair only
@@ -77,14 +73,16 @@
 		forkTarget = types.find((row) => row.id === forkTypeId && row.universeId === null) ?? null;
 	});
 	let mergeOpen = $state(false);
-	let proposeOpen = $state(false);
+	let createOpen = $state(false);
+	let mergeFrom = $state<string>();
+	let deleteTarget = $state<RelationTypeCatalogueRow | null>(null);
+	let confirming = $state(false);
 
 	const renameForm = $derived(form?.action === 'rename' ? form : undefined);
 	const widenForm = $derived(form?.action === 'widen' ? form : undefined);
 	const mergeForm = $derived(form?.action === 'merge' ? form : undefined);
-	const translateForm = $derived(form?.action === 'translate' ? form : undefined);
 	const forkForm = $derived(form?.action === 'fork' ? form : undefined);
-	const proposeForm = $derived(form?.action === 'propose' ? form : undefined);
+	const createForm = $derived(form?.action === 'create' ? form : undefined);
 	/** The word the notice uses is resolved the same way every other row's is: through the
 	 * i18n bundle on the shipped type's own key (#196), so an Italian GM reads the Italian
 	 * label rather than the English text the fork stored. `createdLabel` from the action is
@@ -107,23 +105,13 @@
 			{t.fork.createdNotice(forkNotice)}
 		</p>
 	{/if}
-	{#if proposeForm?.proposedLabel}
-		<!-- LOR-1231: a predicate a GM wrote is a proposal until it is accepted, so the page says
-		     nothing is in the catalogue yet and where it is waiting. -->
-		<p role="status" class="rounded-lg bg-panel px-4 py-3 text-body text-ink-2">
-			{t.predicate.proposedNotice(proposeForm.proposedLabel)}
-			<InlineLink href={resolve(`w/${universeSlug}/proposals`)}>{t.predicate.openInbox}</InlineLink>
-		</p>
-	{/if}
 	<section>
 		<div class="flex flex-wrap items-start justify-between gap-3">
 			<div>
 				<h2 class="font-display text-head text-ink">{t.ownHeading}</h2>
 				<p class="mt-1 max-w-measure text-body text-ink-2">{t.ownDescription}</p>
 			</div>
-			<Button type="button" variant="secondary" size="sm" onclick={() => (proposeOpen = true)}>
-				{t.predicate.newTrigger}
-			</Button>
+			<Button type="button" onclick={() => (createOpen = true)}>{t.predicate.newTrigger}</Button>
 		</div>
 
 		{#if own.length === 0}
@@ -139,8 +127,14 @@
 				shipped={false}
 				onRename={(row) => (renameTarget = row)}
 				onWiden={(row) => (widenTarget = row)}
-				onTranslate={(row) => (translateTarget = row)}
-				onMerge={() => (mergeOpen = true)}
+				onMerge={(row) => {
+					mergeFrom = row.id;
+					mergeOpen = true;
+				}}
+				onDelete={(row) => {
+					deleteTarget = row;
+					confirming = true;
+				}}
 			/>
 		{/if}
 	</section>
@@ -191,28 +185,31 @@
 		onClose={() => (forkTarget = null)}
 	/>
 {/if}
-{#if translateTarget}
-	<TranslateRelationTypeDialog
-		type={translateTarget}
-		{t}
-		{relationTypeLabel}
-		{locale}
-		form={translateForm}
-		onClose={() => (translateTarget = null)}
-	/>
-{/if}
-{#if proposeOpen}
+{#if createOpen}
 	<NewPredicateDialog
 		{t}
 		{own}
 		{relationTypeLabel}
 		{locale}
-		form={proposeForm}
-		onClose={() => (proposeOpen = false)}
+		form={createForm}
+		onClose={() => (createOpen = false)}
+	/>
+{/if}
+{#if deleteTarget}
+	{@const name = relationTypeDisplayLabel(deleteTarget, relationTypeLabel, locale)}
+	<ConfirmDialog
+		bind:open={confirming}
+		title={t.remove.title(name)}
+		body={t.remove.body}
+		confirmLabel={t.remove.submit}
+		action="?/deleteRelationType"
+		fields={{ typeId: deleteTarget.id }}
+		onDone={() => toast(t.remove.done(name))}
 	/>
 {/if}
 <MergeRelationTypesDialog
 	bind:open={mergeOpen}
+	from={mergeFrom}
 	{own}
 	allTypes={types}
 	{t}

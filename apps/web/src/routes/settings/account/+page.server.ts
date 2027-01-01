@@ -10,6 +10,7 @@ import { auth } from '#lib/server/auth.ts';
 import { mayAttempt } from '#lib/server/attempt-limits.ts';
 import { forwardAuthCookies } from '#lib/server/auth-forms.ts';
 import { db } from '#lib/server/db.ts';
+import { PASSWORD_MAX, PASSWORD_MIN } from '#lib/components/auth/password.ts';
 import { messages } from '#lib/i18n/index.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -32,7 +33,7 @@ export const actions: Actions = {
 			await auth().api.updateUser({ headers: request.headers, body: { name: name.trim() } });
 		} catch (err) {
 			if (err instanceof APIError) {
-				return fail(400, { nameError: err.message ?? t.nameSaveFailedFallback });
+				return fail(400, { nameError: t.nameSaveFailedFallback });
 			}
 			throw err;
 		}
@@ -68,7 +69,16 @@ export const actions: Actions = {
 			forwardAuthCookies(headers, cookies);
 		} catch (err) {
 			if (err instanceof APIError) {
-				return fail(400, { passwordError: err.message ?? t.passwordSaveFailedFallback });
+				const fields = messages(locals.locale).auth.fields;
+				const passwordError =
+					err.body?.code === 'PASSWORD_TOO_SHORT'
+						? fields.passwordTooShort(PASSWORD_MIN)
+						: err.body?.code === 'PASSWORD_TOO_LONG'
+							? fields.passwordTooLong(PASSWORD_MAX)
+							: err.body?.code === 'INVALID_PASSWORD'
+								? t.passwordWrong
+								: t.passwordSaveFailedFallback;
+				return fail(400, { passwordError });
 			}
 			throw err;
 		}

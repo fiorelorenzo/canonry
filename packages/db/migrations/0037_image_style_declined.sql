@@ -1,0 +1,1 @@
+ALTER TABLE "universe" ADD COLUMN "image_style_declined" boolean DEFAULT false NOT NULL;

@@ -11,6 +11,8 @@
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { InlineLink } from '#lib/components/ui/link/index.ts';
+	import { Save, SaveState } from '#lib/components/ui/save-state/index.ts';
+	import { Switch } from '#lib/components/ui/switch/index.ts';
 	import { Textarea } from '#lib/components/ui/textarea/index.ts';
 	import { messages } from '#lib/i18n/index.ts';
 	import type { ActionData, PageData } from './$types';
@@ -20,10 +22,11 @@
 	const t = $derived(messages(data.locale).universe.settings);
 	const tControls = $derived(messages(data.locale).controls);
 
-	let applyingNarrationStylePreset = $state(false);
-	let savingNarrationStyle = $state(false);
-	let settingAiEnabled = $state(false);
-	let savingPropagationCap = $state(false);
+	const voice = new Save((data) => data?.narrationStyleError);
+	const customVoice = new Save((data) => data?.narrationStyleError);
+	const writing = new Save();
+	let writingForm = $state<HTMLFormElement>();
+	const cap = new Save();
 
 	let aiEnabled = $derived(form?.aiEnabled ?? data.aiEnabled);
 
@@ -75,10 +78,6 @@
 			? form.narrationStylePromptClause
 			: data.narrationStylePromptClause
 	);
-
-	let narrationStyleError = $derived(
-		form && 'narrationStyleError' in form ? form.narrationStyleError : undefined
-	);
 </script>
 
 <div id="setup-loremaster-voice" class="flex flex-col gap-4">
@@ -107,13 +106,7 @@
 				method="POST"
 				action="?/selectNarrationStylePreset"
 				class="contents"
-				use:enhance={() => {
-					applyingNarrationStylePreset = true;
-					return async ({ update }) => {
-						await update();
-						applyingNarrationStylePreset = false;
-					};
-				}}
+				use:enhance={voice.submit}
 			>
 				{#each data.narrationStylePresets as preset (preset.id)}
 					<label
@@ -124,7 +117,7 @@
 							name="presetId"
 							value={preset.id}
 							checked={currentNarrationStyleId === preset.id}
-							disabled={applyingNarrationStylePreset}
+							disabled={voice.busy}
 							class="sr-only"
 							onchange={(event) => {
 								event.currentTarget.form?.requestSubmit();
@@ -179,13 +172,7 @@
 						method="POST"
 						action="?/setNarrationStyle"
 						class="mt-3 flex flex-col gap-3"
-						use:enhance={() => {
-							savingNarrationStyle = true;
-							return async ({ update }) => {
-								await update();
-								savingNarrationStyle = false;
-							};
-						}}
+						use:enhance={customVoice.submit}
 					>
 						<label class="flex flex-col gap-1 text-body text-ink-2">
 							{t.narration.nameLabel}
@@ -202,22 +189,15 @@
 								required
 							/>
 						</label>
-						<Button
-							type="submit"
-							variant="secondary"
-							class="w-fit"
-							busy={savingNarrationStyle}
-							busyLabel={t.narration.saving}
-						>
+						<Button type="submit" variant="secondary" class="w-fit" busy={customVoice.busy}>
 							{t.narration.save}
 						</Button>
+						<SaveState save={customVoice} />
 					</form>
 				</div>
 			</details>
 		</fieldset>
-		{#if narrationStyleError}
-			<p class="mt-2 text-body text-danger">{narrationStyleError}</p>
-		{/if}
+		<SaveState save={voice} class="mt-2" />
 	</div>
 
 	<!-- Issue #437, decision T10: the settings copy check the issue names - a
@@ -233,36 +213,34 @@
 	</div>
 
 	<div class="rounded-surface bg-panel p-5 md:p-6">
-		<div class="flex flex-col items-start gap-4 sm:flex-row sm:items-center sm:justify-between">
+		<div class="flex items-start justify-between gap-4">
 			<div>
-				<h3 class="font-display text-title text-ink">{t.aiToggle.heading}</h3>
-				<p class="mt-1 max-w-measure text-body text-ink-2">
+				<h3 id="writing-switch" class="font-display text-title text-ink">{t.aiToggle.heading}</h3>
+				<p id="writing-state" class="mt-1 max-w-measure text-body text-ink-2">
 					{t.aiToggle.description(data.current.name)}
 				</p>
 			</div>
 			<form
 				method="POST"
 				action="?/setAiEnabled"
-				use:enhance={() => {
-					settingAiEnabled = true;
-					return async ({ update }) => {
-						await update();
-						settingAiEnabled = false;
-					};
-				}}
+				bind:this={writingForm}
+				use:enhance={writing.submit}
 			>
 				<input type="hidden" name="enabled" value={(!aiEnabled).toString()} />
-				<Button
-					type="submit"
-					variant="secondary"
-					class={aiEnabled ? 'min-h-12' : 'min-h-12 bg-selected'}
-					busy={settingAiEnabled}
-					busyLabel={aiEnabled ? t.aiToggle.stoppingWriting : t.aiToggle.resumingWriting}
-				>
-					{aiEnabled ? t.aiToggle.stopWriting : t.aiToggle.resumeWriting}
-				</Button>
+				<Switch
+					bind:checked={() => aiEnabled, () => writingForm?.requestSubmit()}
+					disabled={writing.busy}
+					aria-labelledby="writing-switch"
+					aria-describedby="writing-state"
+				/>
+				<noscript>
+					<Button type="submit" variant="secondary" size="sm">
+						{aiEnabled ? t.aiToggle.stopWriting : t.aiToggle.resumeWriting}
+					</Button>
+				</noscript>
 			</form>
 		</div>
+		<SaveState save={writing} class="mt-2" />
 		{#if !aiEnabled && data.notReadYet > 0}
 			<p class="mt-3 text-meta text-ink-2" data-not-read-yet>
 				{t.aiToggle.waiting(data.notReadYet, data.readingCredits)}
@@ -291,13 +269,7 @@
 			method="POST"
 			action="?/setPropagationCap"
 			class="mt-3 flex flex-wrap items-center gap-3"
-			use:enhance={() => {
-				savingPropagationCap = true;
-				return async ({ update }) => {
-					await update();
-					savingPropagationCap = false;
-				};
-			}}
+			use:enhance={cap.submit}
 		>
 			<label class="flex items-center gap-2 text-body text-ink-2">
 				{t.propagationCap.capLabel}
@@ -315,20 +287,12 @@
 				<input type="checkbox" name="noLimit" value="true" bind:checked={noLimit} class="h-4 w-4" />
 				{t.propagationCap.noLimitLabel}
 			</label>
-			<Button
-				type="submit"
-				variant="secondary"
-				class="w-fit"
-				busy={savingPropagationCap}
-				busyLabel={t.propagationCap.saving}
-			>
+			<Button type="submit" variant="secondary" class="w-fit" busy={cap.busy}>
 				{t.propagationCap.save}
 			</Button>
-			{#if form?.message}
-				<p class="w-full text-body text-danger">{form.message}</p>
-			{/if}
 		</form>
-		<p class="mt-3 text-meta text-muted">
+		<SaveState save={cap} class="mt-2" />
+		<p class="text-meta text-muted">
 			{#if propagationCap === null}
 				{t.propagationCap.noLimitNotice}
 			{:else}

@@ -232,4 +232,23 @@ describe('/w/[universe]/kinds: a GM adds a kind under an existing one', () => {
 		expect(isActionFailure(refused)).toBe(true);
 		expect(JSON.stringify(refused)).toContain('1 pending proposals');
 	});
+
+	it('refuses a name a kind already goes by in any language, shipped ones included', async () => {
+		await kindActions.createEntityKind!(
+			post('kinds', [
+				['label', 'Inn'],
+				['parentKey', 'place'],
+				['label_it', 'Locanda']
+			]) as never
+		);
+		for (const name of ['locanda', 'Personaggio']) {
+			const refused = await kindActions.createEntityKind!(
+				post('kinds', [
+					['label', name],
+					['parentKey', 'character']
+				]) as never
+			);
+			expect(isActionFailure(refused) && refused.status).toBe(409);
+		}
+	});
 });

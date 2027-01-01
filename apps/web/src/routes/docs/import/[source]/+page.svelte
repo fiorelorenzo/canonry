@@ -11,16 +11,23 @@
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
-	let t = $derived(messages(data.locale).docs.importGuide);
+	let docs = $derived(messages(data.locale).docs);
+	let t = $derived(docs.importGuide);
 </script>
 
 <svelte:head>
 	<title>{tabTitle(t.browserTitle(data.guide.label))}</title>
 </svelte:head>
 
-<DocPage title={data.guide.label} eyebrow={t.eyebrow}>
+<DocPage
+	title={data.guide.label}
+	crumbs={[
+		{ label: docs.hub.title, href: resolve('docs') },
+		{ label: docs.importIndex.title, href: resolve('docs/import') }
+	]}
+>
 	{#snippet lead()}
-		<nav aria-label={t.eyebrow} class="mb-6">
+		<nav aria-label={docs.importIndex.sourcesHeading} class="mb-6">
 			<ul class="flex flex-wrap gap-1">
 				{#each importGuides(data.locale) as source (source.slug)}
 					{@const href = resolve(`docs/import/${source.slug}`)}

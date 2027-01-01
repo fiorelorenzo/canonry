@@ -153,7 +153,7 @@
 				{#if relation.read}
 					<details class="mt-1" data-read-sources>
 						<summary
-							class="w-fit cursor-pointer text-meta text-muted hover:text-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+							class="w-fit cursor-pointer text-meta text-muted hover:text-ink"
 							aria-label={t.entry.relations.readToggleFor(`${word} ${relation.other.name}`)}
 						>
 							{t.entry.relations.readToggle}

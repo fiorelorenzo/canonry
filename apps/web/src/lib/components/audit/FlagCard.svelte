@@ -49,7 +49,7 @@
 <section
 	tabindex="-1"
 	aria-labelledby={titleId}
-	class="@container scroll-mt-40 rounded-surface bg-panel p-5 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+	class="@container scroll-mt-40 rounded-surface bg-panel p-5"
 	data-flag-id={flag.id}
 	data-flag-source={flag.source}
 >

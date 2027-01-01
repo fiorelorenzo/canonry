@@ -105,12 +105,13 @@ describe('renaming and deleting a world from its settings', () => {
 		expect(await deletion.delete(event(gone.slug, stranger, { name: 'Gone' }))).toMatchObject({
 			status: 403
 		});
-		expect(await deletion.delete(event(gone.slug, owner, { name: 'gone' }))).toMatchObject({
+		expect(await deletion.delete(event(gone.slug, owner, { name: 'Gon' }))).toMatchObject({
 			status: 400
 		});
 		expect(await rowOf(gone.id)).toBeDefined();
 
-		await expect(deletion.delete(event(gone.slug, owner, { name: 'Gone' }))).rejects.toMatchObject({
+		// The name is checked, not its capitals.
+		await expect(deletion.delete(event(gone.slug, owner, { name: 'gone' }))).rejects.toMatchObject({
 			status: 303,
 			location: '/'
 		});

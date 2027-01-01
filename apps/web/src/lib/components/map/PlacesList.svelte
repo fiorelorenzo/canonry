@@ -135,7 +135,7 @@
 {#snippet named(index: number)}
 	<button
 		type="button"
-		class="relative inline cursor-pointer text-left font-semibold text-ink underline decoration-line-2 underline-offset-4 after:absolute after:-inset-x-1 after:-inset-y-3 hover:decoration-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+		class="relative inline cursor-pointer text-left font-semibold text-ink underline decoration-line-2 underline-offset-4 after:absolute after:-inset-x-1 after:-inset-y-3 hover:decoration-ink"
 		onclick={() => onnode(index)}
 	>
 		{name(index)}
@@ -182,7 +182,7 @@
 		{#if list.length > SHOWN && !all.has(key)}
 			<button
 				type="button"
-				class="min-h-11 cursor-pointer rounded-xl text-meta font-semibold text-muted hover:text-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+				class="min-h-11 cursor-pointer rounded-xl text-meta font-semibold text-muted hover:text-ink"
 				onclick={(event) => {
 					const shown = event.currentTarget.previousElementSibling;
 					void more(
@@ -231,7 +231,7 @@
 		<li>
 			<button
 				type="button"
-				class="min-h-11 cursor-pointer rounded-xl text-meta font-semibold text-muted hover:text-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+				class="min-h-11 cursor-pointer rounded-xl text-meta font-semibold text-muted hover:text-ink"
 				onclick={() => {
 					const turn = limit;
 					void more(

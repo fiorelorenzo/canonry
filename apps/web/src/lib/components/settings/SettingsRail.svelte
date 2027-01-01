@@ -23,7 +23,6 @@
 	 * its edges so a section cut there reads as more to scroll to.
 	 */
 	import { page } from '$app/state';
-	import CircleDashedIcon from '@lucide/svelte/icons/circle-dashed';
 	import { cn } from '#lib/utils/cn.js';
 
 	let {
@@ -42,7 +41,7 @@
 
 <nav
 	aria-label={label}
-	class="relative -mx-4 flex [scrollbar-width:none] gap-1 overflow-x-auto [mask-image:linear-gradient(to_right,transparent,black_2rem,black_calc(100%-2rem),transparent)] px-4 pt-1 pb-2 lg:sticky lg:top-6 lg:mx-0 lg:w-52 lg:shrink-0 lg:flex-col lg:self-start lg:overflow-visible lg:[mask-image:none] lg:p-0"
+	class="relative -mx-4 flex [scrollbar-width:none] gap-1 overflow-x-auto [mask-image:linear-gradient(to_right,transparent,black_2rem,black_calc(100%-2rem),transparent)] px-4 pt-1 pb-2 lg:sticky lg:top-6 lg:mx-0 lg:w-60 lg:shrink-0 lg:flex-col lg:self-start lg:overflow-visible lg:[mask-image:none] lg:p-0"
 >
 	{#each sections as section, index (section.href)}
 		{@const active = page.url.pathname === section.href}
@@ -65,8 +64,9 @@
 			<section.icon class="size-4 shrink-0" aria-hidden="true" />
 			{section.label}
 			{#if section.todo}
-				<CircleDashedIcon class="size-4 text-warn lg:ml-auto" aria-hidden="true" />
-				<span class="sr-only">{todoLabel}</span>
+				<span class="rounded-full bg-warn-bg px-2 text-meta font-semibold text-warn lg:ml-auto">
+					{todoLabel}
+				</span>
 			{/if}
 		</a>
 		<!-- eslint-enable svelte/no-navigation-without-resolve -->

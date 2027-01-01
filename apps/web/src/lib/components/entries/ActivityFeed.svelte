@@ -43,7 +43,9 @@
 	}
 
 	function line(item: ActivityItem): string {
-		if (item.kind === 'revision') return t.activityRevision(item.entityName);
+		if (item.kind === 'revision') {
+			return item.first ? t.activityCreated(item.entityName) : t.activityRevision(item.entityName);
+		}
 		if (item.kind === 'relation') {
 			const label = relationTypeLabel(item.relationKey)?.label ?? item.label;
 			return t.activityRelation(item.fromName, label, item.toName);

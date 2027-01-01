@@ -61,7 +61,7 @@
 	{#if sessions.length > 1}
 		<button
 			type="button"
-			class="grid size-11 shrink-0 cursor-pointer place-items-center rounded-xl bg-primary text-primary-foreground transition-transform focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none active:scale-95 [&>svg]:size-5"
+			class="grid size-11 shrink-0 cursor-pointer place-items-center rounded-xl bg-primary text-primary-foreground transition-transform active:scale-95 [&>svg]:size-5"
 			aria-label={playing ? t.pause : t.play}
 			onclick={play}
 		>
@@ -78,7 +78,7 @@
 		</label>
 		{#if sessions.length > 1}
 			<div
-				class="relative h-4 rounded-full has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring"
+				class="relative h-4 rounded-full has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-focus"
 			>
 				<div class="absolute inset-x-0 top-1/2 flex -translate-y-1/2 gap-0.5" aria-hidden="true">
 					{#each sessions as session, i (session.ordinal)}
@@ -111,7 +111,7 @@
 	{#if changes}
 		<button
 			type="button"
-			class="flex h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl px-2.5 text-meta font-semibold text-ink-2 tabular-nums hover:bg-frame focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+			class="flex h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl px-2.5 text-meta font-semibold text-ink-2 tabular-nums hover:bg-frame"
 			aria-label={changes.label}
 			title={changes.label}
 			onclick={onchanges}

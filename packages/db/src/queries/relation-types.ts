@@ -33,6 +33,8 @@ import { relationType, relationTypeLabel } from '../schema/relation.js';
 import { syncKeptCopies } from './link-marks.js';
 import { lockDerivation, refreshDerivedClaims } from './derived-claims.js';
 import { moveReadingCorrections } from './reading-corrections.js';
+import { proposal } from '../schema/proposal.js';
+import { readingCorrection } from '../schema/reading-correction.js';
 import { noteClaimSuccessor } from './revealed.js';
 
 export type RelationTypeRow = typeof relationType.$inferSelect;
@@ -380,6 +382,49 @@ export interface MergeRelationTypesInput {
 	 * the "shipped catalogue is read-only from here" rule is not broken by using one as
 	 * a merge target. */
 	intoTypeId: string;
+}
+
+export class RelationTypeInUseError extends Error {
+	constructor(typeId: string) {
+		super(`relation_type "${typeId}" is still said by a link or waited on by a proposal`);
+		this.name = 'RelationTypeInUseError';
+	}
+}
+
+/** Deletes a universe's own type nothing is said with: no claim of any status and no proposal
+ * waiting on it. Its partner, if it had one, is left on its own. */
+export async function deleteRelationType(
+	db: Db,
+	universeId: string,
+	typeId: string
+): Promise<void> {
+	await db.transaction(async (tx) => {
+		await lockDerivation(tx, universeId);
+		const [type] = await tx
+			.select({ id: relationType.id })
+			.from(relationType)
+			.where(and(eq(relationType.id, typeId), eq(relationType.universeId, universeId)))
+			.for('update');
+		if (!type) throw new RelationTypeNotOwnedError(typeId, universeId);
+		const [used] = await tx.execute<{ n: number }>(sql`
+			select (
+				select count(*) from ${claim}
+				where ${claim.predicateId} = ${typeId} and ${claim.sourceKind} <> 'derived'
+			) + (
+				select count(*) from ${proposal}
+				where ${proposal.relationTypeId} = ${typeId} and ${proposal.outcome} = 'pending'
+			) as n
+		`);
+		if (Number(used?.n) > 0) throw new RelationTypeInUseError(typeId);
+		await tx.delete(claim).where(eq(claim.predicateId, typeId));
+		// A correction about a type that is going has nothing left to correct.
+		await tx.delete(readingCorrection).where(eq(readingCorrection.predicateId, typeId));
+		await tx
+			.update(relationType)
+			.set({ inverseOf: null })
+			.where(and(eq(relationType.inverseOf, typeId), sql`${relationType.id} <> ${typeId}`));
+		await tx.delete(relationType).where(eq(relationType.id, typeId));
+	});
 }
 
 export class RelationTypeNotMergeableError extends Error {

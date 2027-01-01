@@ -58,6 +58,29 @@ function submittedLabels(form: FormData): Record<string, string> {
 	return out;
 }
 
+/** Whether any kind of this world already goes by one of these names, in any language: two
+ * kinds a GM cannot tell apart by name are one too many. */
+async function nameTaken(
+	conn: Db,
+	universeId: string,
+	names: string[],
+	except?: string
+): Promise<boolean> {
+	const wanted = new Set(names.map((name) => name.toLocaleLowerCase()));
+	const catalogue = await listEntityKindsForUniverse(conn, universeId);
+	return catalogue.some(
+		(row) =>
+			row.id !== except &&
+			[
+				row.label,
+				...Object.values(row.labels ?? {}).map((reading) => reading.label),
+				...(row.universeId === null
+					? LOCALES.map((loc) => messages(loc).universe.kinds.entityTypeLabel(row.key))
+					: [])
+			].some((name) => wanted.has(name.toLocaleLowerCase()))
+	);
+}
+
 export const load: PageServerLoad = async ({ params, locals }) => {
 	if (!locals.user) error(404, `No world named "${params.universe}"`);
 	const conn = db();
@@ -115,6 +138,10 @@ export const actions: Actions = {
 			...Object.values(submittedLabels(form))
 		);
 		if (over) return fail(400, { action: 'add' as const, error: over });
+		const names = [trimmed, ...Object.values(submittedLabels(form))];
+		if (await nameTaken(conn, access.universe.id, names)) {
+			return fail(409, { action: 'add' as const, error: t.conflictError });
+		}
 
 		try {
 			const created = await createEntityKind(conn, access.universe.id, {
@@ -156,7 +183,9 @@ export const actions: Actions = {
 		const labels = submittedLabels(form);
 		const over = overLimit(locals.locale, MAX_NAME_CHARS, trimmed, ...Object.values(labels));
 		if (over) return fail(400, { action: 'edit' as const, kindId, error: over });
-
+		if (await nameTaken(conn, access.universe.id, [trimmed, ...Object.values(labels)], kindId)) {
+			return fail(409, { action: 'edit' as const, kindId, error: t.conflictError });
+		}
 		try {
 			await renameEntityKind(conn, access.universe.id, kindId, trimmed);
 			for (const loc of LOCALES) {

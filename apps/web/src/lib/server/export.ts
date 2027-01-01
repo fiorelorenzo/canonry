@@ -15,12 +15,14 @@
 import { Zip, ZipDeflate } from 'fflate';
 import {
 	countEntitiesForExport,
+	linksForExport,
 	listRulesPages,
 	slugifyEntityName,
 	type RulesPageRow,
 	streamEntitiesForExport,
 	type Db,
 	type ExportEntityRow,
+	type ExportLinkRow,
 	type UniverseExportMeta
 } from '@canonry/db';
 
@@ -89,11 +91,36 @@ export function renderRulesPageMarkdown(page: RulesPageRow): string {
 	return `${frontmatter}\n\n${page.body}`;
 }
 
+/** The links and facts, one line each, entries named as their text names them (LOR-2267). */
+export function renderLinksMarkdown(links: ExportLinkRow[]): string {
+	const lines = links.map((link) => {
+		const said =
+			link.object !== null
+				? `[[${link.object}]]`
+				: JSON.stringify((link.value as { value?: unknown } | null)?.value ?? '');
+		const span =
+			link.validFrom === null && link.validTo === null
+				? ''
+				: ` (sessions ${link.validFrom ?? 'start'} to ${link.validTo ?? 'now'})`;
+		// One mark, the strongest reason the players do not have it.
+		const mark = link.kept
+			? ' (only for you)'
+			: link.gmEntry
+				? ' (GM-only entry)'
+				: link.revealed
+					? ''
+					: ' (not shown to players)';
+		return `- [[${link.subject}]] ${link.predicate} ${said}${span}${mark}`;
+	});
+	return `# Links and facts\n\n${lines.join('\n')}\n`;
+}
+
 export function renderReadme(
 	universe: UniverseExportMeta,
 	entryCount: number,
 	generatedAt: Date,
-	rulesPageCount = 0
+	rulesPageCount = 0,
+	linkCount = 0
 ): string {
 	const dateLabel = generatedAt.toISOString().slice(0, 10);
 	const fileWord = entryCount === 1 ? 'file' : 'files';
@@ -101,12 +128,8 @@ export function renderReadme(
 
 Exported from Canonry on ${dateLabel}.
 
-This zip holds a flat markdown export of every entry in this world: ${entryCount} ${fileWord},
-one per entry, each named after the entry's slug with a .md extension. ${
-		rulesPageCount > 0
-			? 'Entries sit at the top level, and there are no images here.'
-			: 'There is no folder structure and no images here, just the entries themselves.'
-	}
+This zip holds a markdown export of every entry in this world: ${entryCount} ${fileWord},
+one per entry, at the top level, each named after the entry's slug with a .md extension.
 ${
 	rulesPageCount > 0
 		? `
@@ -115,7 +138,17 @@ each as written, under a frontmatter block that says canonry: "rules_page". They
 and are not part of what the players see.
 `
 		: ''
-}
+}${
+		linkCount > 0
+			? `
+links.md lists the links between entries and the facts about them, ${linkCount} in all. A line the
+players do not have says why: (only for you), (GM-only entry) or (not shown to players).
+`
+			: ''
+	}
+Not in this zip: images and sounds, what the players have been shown, earlier versions of the
+entries, and what is still waiting to be decided.
+
 Each file opens with a YAML frontmatter block (name, type, aliases, alias_languages, slug,
 visibility, created_at, updated_at), then the entry's body exactly as Canonry stores it, mentions
 written as [[Name]] and all. This is the GM's own copy, not the players' wiki: an entry
@@ -200,11 +233,14 @@ export function streamUniverseExportZip(
 			try {
 				const entryCount = await countEntitiesForExport(db, universe.id);
 				const rulesPages = await listRulesPages(db, universe.id);
+				const links = await linksForExport(db, universe.id);
 
 				const readme = new ZipDeflate('README.md');
 				zip.add(readme);
 				readme.push(
-					encoder.encode(renderReadme(universe, entryCount, generatedAt, rulesPages.length)),
+					encoder.encode(
+						renderReadme(universe, entryCount, generatedAt, rulesPages.length, links.length)
+					),
 					true
 				);
 
@@ -218,6 +254,12 @@ export function streamUniverseExportZip(
 					const file = new ZipDeflate(rulesPageFilename(page));
 					zip.add(file);
 					file.push(encoder.encode(renderRulesPageMarkdown(page)), true);
+				}
+
+				if (links.length > 0) {
+					const file = new ZipDeflate('links.md');
+					zip.add(file);
+					file.push(encoder.encode(renderLinksMarkdown(links)), true);
 				}
 
 				zip.end();
