@@ -26,6 +26,7 @@ import {
 	undoAcceptedProposal,
 	type Db
 } from '@canonry/db';
+import { playerAddress } from '@canonry/lang';
 import {
 	claim,
 	entity,
@@ -540,7 +541,7 @@ describe('readEntry (LOR-1299)', () => {
 			});
 		}
 		const [aldric] = await db.select().from(entity).where(eq(entity.id, w.id['Aldric Vane']!));
-		const page = await publicEntityBySlug(db, w.universe.id, aldric!.slug);
+		const page = await publicEntityBySlug(db, w.universe.id, playerAddress('', aldric!.id));
 		expect(page).toMatchObject({ status: 'full', relations: [], facts: [] });
 
 		// The same edge asserted by the GM is theirs, and no longer marked.
@@ -670,7 +671,7 @@ describe('readEntry (LOR-1299)', () => {
 		});
 		const [aldric] = await db.select().from(entity).where(eq(entity.id, w.id['Aldric Vane']!));
 		const shown = async () => {
-			const page = await publicEntityBySlug(db, w.universe.id, aldric!.slug);
+			const page = await publicEntityBySlug(db, w.universe.id, playerAddress('', aldric!.id));
 			return page?.status === 'full' ? page.facts.map((f) => f.statement) : null;
 		};
 		expect(await shown()).toEqual(['dead']);
@@ -802,7 +803,7 @@ describe('readEntry (LOR-1299)', () => {
 		});
 		const [iselde] = await db.select().from(entity).where(eq(entity.id, w.id['Iselde Wrenn']!));
 		const shown = async () => {
-			const page = await publicEntityBySlug(db, w.universe.id, iselde!.slug);
+			const page = await publicEntityBySlug(db, w.universe.id, playerAddress('', iselde!.id));
 			const diary = await publicSessionDiary(db, w.universe.id);
 			return {
 				entry: page?.status === 'full' ? page.relations.length : null,
