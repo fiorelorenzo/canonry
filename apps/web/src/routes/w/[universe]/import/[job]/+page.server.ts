@@ -24,6 +24,7 @@ import { db } from '#lib/server/db.ts';
 import { importShortfall } from '#lib/server/import-flow.ts';
 import { IMPORT_SEEN_COOKIE } from '#lib/server/import-sign.ts';
 import { importView } from '#lib/server/import-view.ts';
+import { saveLeftPage, unsaveLeftPage } from '#lib/server/import-left.ts';
 import { takeStoredRead } from '#lib/server/large-work.ts';
 import {
 	cancelImportRun,
@@ -112,6 +113,36 @@ async function signedInJob(locals: App.Locals, params: { universe: string; job: 
 }
 
 export const actions: Actions = {
+	/** A left-out page kept in one press, as a rules page or as an entry. */
+	saveLeft: async ({ request, params, locals }) => {
+		const form = await request.formData();
+		const as = form.get('as') === 'rules' ? 'rules' : 'entry';
+		const documentId = String(form.get('document'));
+		const { job, userId } = await signedInJob(locals, params);
+		const result = await saveLeftPage(db(), {
+			job,
+			documentId,
+			as,
+			userId,
+			locale: locals.locale
+		});
+		if (result === 'saved') return { saved: documentId };
+		const t = messages(locals.locale).import.job.errors;
+		if (result === 'busy') {
+			return fail(429, { error: messages(locals.locale).import.upload.errors.serverBusy });
+		}
+		return result === 'gone'
+			? fail(409, { error: t.fileGone })
+			: fail(409, { error: t.nameTaken(result.exists) });
+	},
+
+	unsaveLeft: async ({ request, params, locals }) => {
+		const documentId = String((await request.formData()).get('document'));
+		const { job } = await signedInJob(locals, params);
+		await unsaveLeftPage(db(), job, documentId);
+		return { unsaved: documentId };
+	},
+
 	cancel: async ({ params, locals }) => {
 		const { job } = await signedInJob(locals, params);
 		await cancelImportRun(db(), job.id);

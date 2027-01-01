@@ -13,9 +13,46 @@ import {
 } from '@canonry/db';
 import { proposal } from '@canonry/db/schema';
 import type { EvidenceCaveat, EvidenceView } from '#lib/components/proposals/evidence.js';
+import { stripMentionSyntax } from '@canonry/lang';
 import { messages, type Locale } from '#lib/i18n/index.ts';
 import { characteristicFlags } from '#lib/predicates.ts';
 import { enrichCandidates, resolveCandidates } from '#lib/server/proposals.ts';
+
+/**
+ * The sentence of `quote` that names both ends of a link. On a page titled after one end, the
+ * sentence that names the other does; else there is none to quote, and the link is in doubt.
+ */
+export function sentenceNaming(
+	quote: string,
+	ends: readonly [string, string],
+	path: string | null = null
+): string | null {
+	const sentences = stripMentionSyntax(quote)
+		.replace(/^#{1,6}[ \t].*$/gm, '')
+		.split(/(?<=[.!?…])\s+|\n+/)
+		.map((sentence) => sentence.trim())
+		.filter(Boolean);
+	const names = (sentence: string, end: string) =>
+		sentence.toLowerCase().includes(end.toLowerCase());
+	const both = sentences.find((sentence) => ends.every((end) => names(sentence, end)));
+	if (both) return both;
+	const page = path
+		?.slice(path.lastIndexOf('/') + 1)
+		.replace(/\.[a-z0-9]{1,8}$/i, '')
+		.toLowerCase();
+	const subject = ends.findIndex((end) => end.toLowerCase() === page);
+	if (subject < 0) return null;
+	return sentences.find((sentence) => names(sentence, ends[1 - subject]!)) ?? null;
+}
+
+/** The views of a link's evidence with its sentence, where the import kept its words. */
+function quoting(views: EvidenceView[], evidence: unknown, ends: [string, string]): EvidenceView[] {
+	const { quote, sourceRef } =
+		(evidence as { quote?: unknown; sourceRef?: { path?: string } } | null) ?? {};
+	const [first, ...rest] = views;
+	if (!first || first.quote !== null || typeof quote !== 'string') return views;
+	return [{ ...first, quote: sentenceNaming(quote, ends, sourceRef?.path ?? null) }, ...rest];
+}
 
 export interface EntryLink {
 	/** Unique on the card: a link type's question holds several links. */
@@ -117,7 +154,10 @@ export async function entryLinks(
 					toEnd: row.relatedEntityProposalId ?? row.relatedEntityId,
 					waitingFor: waiting,
 					version: candidate.version,
-					evidence: candidate.evidenceViews,
+					evidence: quoting(candidate.evidenceViews, row.evidence, [
+						(isFrom ? candidate.relatedName : candidate.targetName) ?? '',
+						(isFrom ? candidate.targetName : candidate.relatedName) ?? ''
+					]),
 					caveat: candidate.evidenceCaveat
 				}
 			];
@@ -177,7 +217,10 @@ export async function entryLinks(
 							? ((other.side === 'to' ? shown.toName : shown.fromName) ?? '?')
 							: null,
 					version: candidate.version,
-					evidence: shown.evidenceViews,
+					evidence: quoting(shown.evidenceViews, waiting.evidence, [
+						(isFrom ? shown.toName : shown.fromName) ?? '',
+						(isFrom ? shown.fromName : shown.toName) ?? ''
+					]),
 					caveat: shown.evidenceCaveat
 				}
 			];

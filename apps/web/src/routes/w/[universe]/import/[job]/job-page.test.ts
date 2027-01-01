@@ -1,7 +1,10 @@
 /** LOR-2091: what the import's page says of the documents it did not read. */
 import { render } from 'svelte/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import JobPage from './+page.svelte';
+
+// The crumbs above the page read who it is for off the page's own data.
+vi.mock('$app/state', () => ({ page: { data: { locale: 'en' } } }));
 
 const page = (outcomeNote: string) =>
 	render(JobPage, {
@@ -26,7 +29,16 @@ const page = (outcomeNote: string) =>
 						unread: 2
 					}
 				},
-				tallies: { entries: [], updates: 0, links: 0, tieTypes: 0 },
+				receipt: {
+					pages: [],
+					entries: [],
+					updates: [],
+					links: 0,
+					secrets: [],
+					lookalikes: [],
+					removed: [],
+					pictures: []
+				},
 				pending: 0,
 				byParser: false,
 				resume: null

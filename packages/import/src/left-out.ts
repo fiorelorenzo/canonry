@@ -24,6 +24,18 @@ export interface LeftDocument {
 	passages: LeftPassage[];
 	/** Passages past the ones listed. */
 	more: number;
+	/** What the GM saved the page as, from the import's own page. */
+	saved?: LeftSaved;
+}
+
+export interface LeftSaved {
+	as: 'rules' | 'entry';
+	/** The rules page or the entry. */
+	id: string;
+	/** The entry's address. */
+	slug?: string;
+	/** This made it, so taking it back deletes it; a page the world had already stays. */
+	made: boolean;
 }
 
 /** A document whose passages are being checked: its passages, the names it goes by, and where

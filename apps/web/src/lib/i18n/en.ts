@@ -2362,7 +2362,8 @@ export const en: Messages = {
 					count === 1
 						? '1 page is free, one of the first your account imports.'
 						: `${count} pages are free, among the first your account imports.`,
-				pageRule: 'A page is up to 10,000 characters; a scanned page counts 2,500.',
+				pageRule: 'A page is up to 10,000 characters.',
+				scanRule: 'A scanned page counts 2,500.',
 				unchangedDocuments: (count) =>
 					count === 1
 						? '1 page is the same as at the last import and is not read again.'
@@ -2498,9 +2499,18 @@ export const en: Messages = {
 				},
 				updates: (count) => `${count} edit${count === 1 ? '' : 's'}`,
 				links: (count) => `${count} link${count === 1 ? '' : 's'}`,
-				tieTypes: (count) => `${count} link type${count === 1 ? '' : 's'}`,
-				pictures: (count) => `${count} picture${count === 1 ? '' : 's'}`
+				pictures: (count) => `${count} picture${count === 1 ? '' : 's'}`,
+				pages: (count) => (count === 1 ? '1 page read' : `${count} pages read`),
+				rulesPages: (count) => (count === 1 ? '1 rules page' : `${count} rules pages`),
+				secrets: (count) => (count === 1 ? '1 secret' : `${count} secrets`),
+				removed: (count) =>
+					count === 1
+						? '1 sentence about the notes, removed'
+						: `${count} sentences about the notes, removed`,
+				lookalikes: (count) =>
+					count === 1 ? '1 name that looks double' : `${count} names that look double`
 			},
+			likeName: (names) => `looks like ${names}`,
 			found: 'Found',
 			nothingIn: 'Nothing enters your world until you accept it.',
 			notKept: 'Not imported',
@@ -2519,8 +2529,6 @@ export const en: Messages = {
 				in_pdf: 'pictures inside a PDF are not imported: add them from the entries'
 			},
 			embeddedPicture: 'picture written inside the page',
-			keptPictures: 'Where the pictures go',
-			pictureOn: (entry) => `with ${entry}`,
 			goToUniverse: (universeName) => `Go to ${universeName}`,
 			rules: {
 				heading: 'Rules pages',
@@ -2537,9 +2545,13 @@ export const en: Messages = {
 						: `${count} pages were not read: generation is off.`
 			},
 			uncarried: {
-				heading: 'Sentences left out',
-				explanation: 'They are in no proposal: copy them if you need them.',
+				heading: 'Sentences not imported',
 				count: (count) => (count === 1 ? '1 sentence' : `${count} sentences`),
+				saveRules: 'Save as rules page',
+				makeEntry: 'Make it an entry',
+				savedRules: 'Saved as a rules page',
+				savedEntry: 'Now an entry',
+				open: 'Open',
 				more: (count) => (count === 1 ? 'And one more.' : `And ${count} more.`),
 				gmOnly: 'Kept from players',
 				entries: 'Entries of this page:'
@@ -2549,6 +2561,7 @@ export const en: Messages = {
 					'Generation is off in this world. Turn it on in the world’s settings to continue.',
 				notResumable: 'This import cannot be continued.',
 				fileGone: 'The file can no longer be read. Start the import again with it.',
+				nameTaken: (name) => `An entry is already called ${name}.`,
 				noCredits: 'You do not have enough credits to continue this import.',
 				fewerPages: (pages) =>
 					`Fewer pages can be read now: ${pages}, so nothing started. Press again to accept.`,

@@ -55,6 +55,11 @@ export interface EntityProposalPayload {
 	summary: string;
 	/** What the page's hidden passages add, which players never read (LOR-1988). */
 	secret?: string;
+	/** All the model said of it was about the note itself, so it has no text (`source-talk.ts`),
+	 * which is not the empty text of an entry only hidden passages name. */
+	unsaid?: boolean;
+	/** The sentences about the note taken off what the model said, for the import's page. */
+	removed?: string[];
 	/** Sentences of `summary` that give a plot away: the card marks them and hides none
 	 * (LOR-2085). */
 	plot?: string[];

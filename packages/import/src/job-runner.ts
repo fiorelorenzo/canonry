@@ -135,9 +135,12 @@ import {
 	isRelationTypeProposalKind,
 	listEntityKindsForUniverse,
 	importCards,
-	addStatements,
 	leaveOffTakenNames,
+	entityKindIndexForUniverse,
+	addStatements,
+	foldMentionCard,
 	lockImportCards,
+	worldNames,
 	rewriteAdditions,
 	additionSubject,
 	additionSubjects,
@@ -236,6 +239,8 @@ import type {
 	RelationProposalPayload
 } from './driver.js';
 import { PARALLEL_DOCUMENTS } from './driver.js';
+import { genericTarget, saidAsCommonNoun, type KnownThing } from './generic-mention.js';
+import { withoutSourceTalk } from './source-talk.js';
 import { onTextPage, pdfPageAt, pdfPages } from './pdf.js';
 import type { LoadedPlaybook } from './playbook.js';
 import { SCANNED_PAGE_CHARS, sourceKey, type SourceReader } from './sources.js';
@@ -285,7 +290,8 @@ import {
 	type CheckedDocument,
 	type DocumentCards,
 	type LeftDocument,
-	type LeftPassage
+	type LeftPassage,
+	type LeftSaved
 } from './left-out.js';
 
 // ---------------------------------------------------------------------------
@@ -674,6 +680,8 @@ interface CheckpointDocument {
 	left?: LeftDocument;
 	/** LOR-2093: the document was not checked for them (`passagesOf`). */
 	unlisted?: true;
+	/** Sentences about the note the model wrote, which went into no card. */
+	remarks?: { path: string; sentences: string[] };
 }
 
 /** Who reads an import's documents: a model, or a parser with no model (B199). */
@@ -788,9 +796,18 @@ export function importJobRulesPages(checkpoint: unknown): {
 
 /** LOR-2093: the documents of a job with passages no card carries, in the job's order: a path only
  * where another listed document has its title, and the entries the document matched. */
-export function importJobLeftPassages(
-	checkpoint: unknown
-): { title: string; path?: string; passages: LeftPassage[]; more: number; entryIds: string[] }[] {
+export function importJobLeftPassages(checkpoint: unknown): {
+	/** The document, which saving the page names. */
+	id: string;
+	title: string;
+	path?: string;
+	/** The file the page is in, whatever its title. */
+	file: string;
+	passages: LeftPassage[];
+	more: number;
+	entryIds: string[];
+	saved?: LeftSaved;
+}[] {
 	const listed = Object.entries(readCheckpoint(checkpoint).documents)
 		.flatMap(([id, { left, matched }]) =>
 			left ? [{ id, left, entryIds: (matched ?? []).map((match) => match.entityId) }] : []
@@ -798,13 +815,23 @@ export function importJobLeftPassages(
 		.sort((a, b) => a.id.localeCompare(b.id, 'en', { numeric: true }));
 	const titles = new Map<string, number>();
 	for (const { left } of listed) titles.set(left.title, (titles.get(left.title) ?? 0) + 1);
-	return listed.map(({ left, entryIds }) => ({
+	return listed.map(({ id, left, entryIds }) => ({
+		id,
 		title: left.title,
 		...(titles.get(left.title)! > 1 ? { path: left.path } : {}),
+		file: left.path,
 		passages: left.passages,
 		more: left.more,
-		entryIds
+		entryIds,
+		...(left.saved ? { saved: left.saved } : {})
 	}));
+}
+
+/** What the model wrote about the notes of a job and no card holds, by page. */
+export function importJobRemarks(checkpoint: unknown): { path: string; sentences: string[] }[] {
+	return Object.values(readCheckpoint(checkpoint).documents)
+		.flatMap(({ remarks }) => remarks ?? [])
+		.sort((a, b) => a.path.localeCompare(b.path));
 }
 
 /** The notes of a job that turned out to be entries the world already had, by path. A note that
@@ -1694,7 +1721,11 @@ export class ImportJobRunner {
 						? 'paused'
 						: 'go';
 				};
-				if (!asksStatements(params)) return;
+				// After the pages are asked what they add, which takes a page's earlier additions off.
+				const foldMentions = async () => {
+					if (reading === 'model') proposalsEmitted -= await foldGenericMentions(params);
+				};
+				if (!asksStatements(params)) return foldMentions();
 				const unread = documentsToRun.filter((doc) => !documents.includes(doc));
 				const statements = await proposeStatements(params, checkpoint, unread, mayAsk);
 				proposalsEmitted += statements.filed;
@@ -1704,6 +1735,7 @@ export class ImportJobRunner {
 					...statements.crowded.map((path) => ({ reason: 'crowded' as const, path })),
 					...statements.unchecked.map((path) => ({ reason: 'unchecked' as const, path }))
 				);
+				await foldMentions();
 			};
 			await runForAccount(db, params.userId, new Set(), readDocuments, calls);
 			// What one document left out another's card may say: asked once all are written.
@@ -1856,6 +1888,80 @@ export class ImportJobRunner {
 
 		return { jobId: params.dbJobId, finalStatus, documents: outcomes, proposalsEmitted };
 	}
+}
+
+/**
+ * A new entry this job proposed under a common noun ("il santuario") that is something the world
+ * or a waiting card already has by its name is folded into it. Run once every page is written, so
+ * that the order they were read in does not matter. Answers how many cards went.
+ */
+async function foldGenericMentions(params: RunImportJobParams): Promise<number> {
+	const { db, universeId } = params;
+	const [{ entries, cards }, kinds] = await Promise.all([
+		worldNames(db, universeId),
+		entityKindIndexForUniverse(db, universeId)
+	]);
+	const kind = (type: string) => kinds.rootKey(type) ?? type;
+	const known: (KnownThing & { entry: boolean })[] = [
+		...entries.map(({ id, name, type }) => ({ id, name, type: kind(type), entry: true })),
+		...cards.map(({ id, name, type }) => ({ id, name, type: kind(type), entry: false }))
+	];
+	let folded = 0;
+	for (const card of cards) {
+		if (card.importJobId !== params.dbJobId || card.ownsFile || card.path === null) continue;
+		const found = genericTarget(
+			{ name: card.name, type: kind(card.type), language: card.language },
+			known.filter((thing) => thing.id !== card.id)
+		);
+		if (!found) continue;
+		const { path } = card;
+		const { content } = await params.sources.read(path);
+		if (!saidAsCommonNoun(found.phrase, content, found.name)) continue;
+		const entry = known.find((thing) => thing.id === found.id)!.entry;
+		// An entry takes pictures only by an accept of its own card.
+		if (entry && card.hasPictures) continue;
+		// The fold and the words it moves land together, or the card stays with its words.
+		const moved = await db.transaction(async (handle) => {
+			const tx = handle as unknown as Db;
+			await lockImportCards(tx, universeId);
+			const done = await foldMentionCard(
+				tx,
+				universeId,
+				card.id,
+				entry ? { entity: found.id } : { card: found.id }
+			);
+			if (!done) return null;
+			// What the mention's page said of the thing is put to the GM as an addition to it.
+			if (!card.body) return { created: false };
+			const reason: ImportReason = { code: 'matched', again: false };
+			const locale = params.locale ?? 'en';
+			return addStatements(tx, {
+				universeId,
+				importJobId: params.dbJobId,
+				target: entry ? { entity: found.id } : { card: found.id },
+				addition: {
+					path,
+					key: sourceKey(params.sources, path),
+					sentences: [card.body],
+					// What was hidden stays hidden wherever it goes.
+					text: card.gmOnly ? gmNote(card.body) : card.body,
+					source: params.sourceSystem,
+					...(card.plot ? { plot: card.plot } : {})
+				},
+				evidence: { ...card.evidence, reason },
+				rationale: importRationale(reason, path, locale),
+				modelId: proposalModelId(params),
+				locale
+			});
+		});
+		if (!moved) continue;
+		folded += moved.created ? 0 : 1;
+		known.splice(
+			known.findIndex((thing) => thing.id === card.id),
+			1
+		);
+	}
+	return folded;
 }
 
 /**
@@ -2480,7 +2586,8 @@ async function handleEvent(event: JobEvent, ctx: HandleEventContext): Promise<vo
 		proposals: number,
 		matched: NonNullable<CheckpointDocument['matched']>,
 		recordAs?: string,
-		left: Passage[] = []
+		left: Passage[] = [],
+		remarks: string[] = []
 	): Promise<void> => {
 		const sourcePath = ctx.sourcePathByDocument.get(documentId) ?? '';
 		const modelMs = ctx.modelMsByDocument.get(documentId);
@@ -2506,6 +2613,7 @@ async function handleEvent(event: JobEvent, ctx: HandleEventContext): Promise<vo
 			status,
 			...(listed ? { left: listed } : {}),
 			...(checked && !checked.passages ? { unlisted: true as const } : {}),
+			...(remarks.length > 0 ? { remarks: { path: sourcePath, sentences: remarks } } : {}),
 			...(modelMs !== undefined ? { modelMs } : {}),
 			// One that lost a call to the output limit is read again, to recover what it lost.
 			...(status === 'finished' && !ctx.partialLossByDocument.has(documentId)
@@ -2847,7 +2955,7 @@ async function tiesToOffer(db: Db, universeId: string): Promise<ImportPredicate[
  * - `key` (decision L1, #195) is for comparing identity across contexts that have no
  * shared row to join against (evidence paths, the reject signal), which this is not. */
 function toVocabResolutionInput(
-	resolution: Exclude<RelationTypeResolution, { kind: 'existing' | 'unworded' }>,
+	resolution: Exclude<RelationTypeResolution, { kind: 'existing' | 'reuse-proposed' | 'unworded' }>,
 	locale: Locale
 ): RelationTypeVocabResolutionInput {
 	// The reason is a code, worded for whoever reads the card; `why` is the job's wording of it.
@@ -2857,13 +2965,6 @@ function toVocabResolutionInput(
 		type: type.label
 	});
 	switch (resolution.kind) {
-		case 'reuse-proposed':
-			return {
-				kind: 'relation_type_reuse',
-				existingTypeId: resolution.type.id,
-				proposedLabel: resolution.proposedLabel,
-				...said({ code: 'reuseTie', label: resolution.proposedLabel, ...met(resolution.type) })
-			};
 		case 'widen-proposed':
 			return {
 				kind: 'relation_type_widen',
@@ -3084,7 +3185,7 @@ function heldFromPlayers(
 	const file = kanka?.document(payload.sourceRef.path) ?? null;
 	const own = file !== null && file.name.toLowerCase() === payload.name.trim().toLowerCase();
 	const privacy = sourcePrivacy(file, payload.sourceRef.path, source);
-	const hiddenAlone = payload.summary === '';
+	const hiddenAlone = payload.summary === '' && !payload.unsaid;
 	// Two entries may share a name, and a mention of one says nothing of which: hidden wins.
 	const gmOnly =
 		(kanka && file
@@ -3358,7 +3459,8 @@ async function materializeOnce(
 		proposals: number,
 		matched: NonNullable<CheckpointDocument['matched']>,
 		recordAs?: string,
-		left?: Passage[]
+		left?: Passage[],
+		remarks?: string[]
 	) => Promise<void>,
 	/** Stores the pictures the page shows and says which card takes each. */
 	place: (path: string, slots: PictureSlot[]) => Promise<PlacedPictures>,
@@ -3395,7 +3497,14 @@ async function materializeOnce(
 					await addCardPictures(tx, proposalId, added);
 				}
 			}
-			await settle(tx, proposals, matchList(matches), recordAs, left);
+			await settle(
+				tx,
+				proposals,
+				matchList(matches),
+				recordAs,
+				left,
+				[...buffer.entities.values()].flatMap((payload) => payload.removed ?? [])
+			);
 			for (const [proposalId, evidence] of restated) await addTieEvidence(tx, proposalId, evidence);
 			await followTies(tx);
 			for (const [tie, statement] of statedHere) {
@@ -3588,10 +3697,22 @@ async function materializeOnce(
 			// Never to nothing: an empty summary says the page's words are all hidden ones.
 			payload.summary = withoutFiling(payload.summary, source) || payload.summary;
 			if (payload.secret) payload.secret = withoutFiling(payload.secret, source) || payload.secret;
+			// Nor does a sentence about the note become the world's. What goes is kept on the
+			// payload, which a second attempt reads already stripped.
+			const said = withoutSourceTalk(payload.summary, source ?? '');
+			const secret = withoutSourceTalk(payload.secret ?? '', source ?? '');
+			const removed = [...said.removed, ...secret.removed];
+			if (removed.length > 0) {
+				payload.removed = removed;
+				payload.unsaid = said.removed.length > 0 && said.text === '';
+				payload.summary = said.text;
+				if (secret.text) payload.secret = secret.text;
+				else delete payload.secret;
+			}
 		}
 		const held = heldFromPlayers(kanka, payload, parsing, sourceTexts.get(payload.sourceRef.path));
 		// What the model wrote of it, wherever on the page it was.
-		const modelText = payload.summary || payload.secret!;
+		const modelText = payload.summary || payload.secret || '';
 		const recordOf = (externalId: string) =>
 			findEntityBySourceRef(db, params.universeId, params.sourceSystem, externalId);
 		const underKey = await recordOf(key);
@@ -3660,7 +3781,7 @@ async function materializeOnce(
 			);
 			// An entry players can read gets no name from a passage they cannot.
 			const open = (alias: string) =>
-				payload.summary || held.gmOnly || namedOpenly(held.shown ?? '', alias);
+				payload.summary || payload.unsaid || held.gmOnly || namedOpenly(held.shown ?? '', alias);
 			return {
 				patch: {
 					type: payload.type,
@@ -3845,7 +3966,7 @@ async function materializeOnce(
 					sourceSystem: params.sourceSystem,
 					names: withoutNumberedSiblings(into.name, [payload.name, ...payload.aliases]).filter(
 						// An entry players can read gets no name from a passage they cannot.
-						(name) => payload.summary || namedOpenly(held.shown ?? '', name)
+						(name) => payload.summary || payload.unsaid || namedOpenly(held.shown ?? '', name)
 					),
 					documentId,
 					sourceRef: payload.sourceRef,
@@ -3928,6 +4049,8 @@ async function materializeOnce(
 			// support ("warden of the marsh road east of Cairnmouth") still points at the
 			// right entity. What is dropped is the entity-content proposal, not the sighting.
 			localIdToEntityId.set(localId, decision.candidateId);
+			// LOR-1678: a note corresponds to the entry it is about, never to one it mentions.
+			const about = exact !== null || namedByPage(payload) || proposedEntities.length === 1;
 			// The parser already proposed this file's whole text and name; reading it again with a
 			// model proposes nothing over either (SPEC §6.4: unchanged at the source).
 			if (unchangedSinceParsed && decision.candidateId === byPath?.entityId) {
@@ -4062,7 +4185,7 @@ async function materializeOnce(
 				})
 			) {
 				declined.ontoEntityIds.add(decision.candidateId);
-				if (!matches.has(decision.candidateId)) {
+				if (about && !matches.has(decision.candidateId)) {
 					matches.set(decision.candidateId, 'nothing_new');
 				}
 				// The page no longer says what its undecided update proposed.
@@ -4071,7 +4194,7 @@ async function materializeOnce(
 				}
 				continue;
 			}
-			matches.set(decision.candidateId, 'update');
+			if (about) matches.set(decision.candidateId, 'update');
 			if (unchanged) {
 				declined.folded += 1;
 				continue;
@@ -4277,7 +4400,7 @@ async function materializeOnce(
 
 		const fromType = endpointType(from, declaredFrom, endpointTypes);
 		const toType = endpointType(to, declaredTo, endpointTypes);
-		const resolution = await resolveRelationType(
+		const found = await resolveRelationType(
 			{ db, embed: params.embedRelationLabel },
 			{
 				universeId: params.universeId,
@@ -4288,6 +4411,10 @@ async function materializeOnce(
 				toType
 			}
 		);
+		// A type near enough to mean the same is the one the tie is filed under, with the GM's words
+		// beside it as its quote: a new type is asked about only when none says it.
+		const resolution =
+			found.kind === 'reuse-proposed' ? ({ ...found, kind: 'existing' } as const) : found;
 
 		if (resolution.kind === 'unworded') {
 			declined.relationDrops.total += 1;
@@ -4758,7 +4885,7 @@ function matchEvidence(
 		contentHash,
 		foldedSources: [],
 		// Named only where players do not read: a later file that shows it gives its open text.
-		...(payload.summary === '' ? { hiddenOnly: true } : {})
+		...(payload.summary === '' && !payload.unsaid ? { hiddenOnly: true } : {})
 	};
 }
 

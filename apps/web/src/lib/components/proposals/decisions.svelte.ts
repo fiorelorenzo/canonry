@@ -157,8 +157,8 @@ export class Decisions<Row extends DecisionRow> {
 	editing = $state<string | null>(null);
 	/** What the GM has typed into a card and not saved, kept while they read another. */
 	drafts = new SvelteMap<string, EditableText>();
-	/** The links turned on, by card and link (`linkOnKey`). */
-	linksOn = new SvelteSet<string>();
+	/** The links the GM has ticked or unticked, by card and link (`linkOnKey`). */
+	linkChoices = new SvelteMap<string, boolean>();
 	/** The pictures unticked, by card and picture (`linkOnKey`): the accept leaves them off. */
 	picturesOff = new SvelteSet<string>();
 	/** The ticks the GM set on the changes of an entry's card, by proposal. */
@@ -201,6 +201,22 @@ export class Decisions<Row extends DecisionRow> {
 	 */
 	get last(): Done | null {
 		return this.history.at(-1) ?? null;
+	}
+
+	/** Whether an accept of the card takes this link. Decided once for the row that shows it,
+	 * which two pages stating one link share: as the GM ticked it, and else when it can be added
+	 * now, quotes the sentence that says it and none of its sources is in doubt. */
+	linkOn(rowId: string, link: EntryLink, links: readonly EntryLink[]): boolean {
+		if (link.waitingFor) return false;
+		const same = links.filter((one) => sameLink(one) === sameLink(link));
+		const ticked = same
+			.map((one) => this.linkChoices.get(linkOnKey(rowId, one.key)))
+			.find((choice) => choice !== undefined);
+		return (
+			ticked ??
+			(same.every((one) => one.caveat === null) &&
+				same.some((one) => one.evidence.some((view) => view.quote !== null)))
+		);
 	}
 
 	startEdit(id: string, from: EditableText): void {

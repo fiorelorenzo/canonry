@@ -540,7 +540,7 @@ function entityStep(id: string, localId: string, name: string, documentId: strin
 				type: 'character',
 				name,
 				aliases: [],
-				summary: `${name} appears in this document.`,
+				summary: `${name} is a name of the Reach.`,
 				sourceRef: { documentId },
 				evidenceSpan: { start: 0, end: 10 }
 			}

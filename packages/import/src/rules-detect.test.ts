@@ -362,3 +362,42 @@ describe('rulesTier', () => {
 		expect(rulesTier(body)).toBeNull();
 	});
 });
+
+describe('a page titled as rules', () => {
+	const fog = lines(
+		'Nella nebbia fitta la visibilità è di cinque passi. Chi cerca di orientarsi tira',
+		'Sopravvivenza con difficoltà 15; un fallimento fa perdere un’ora.'
+	);
+
+	it.each([
+		'Regole della nebbia',
+		'Le regole del porto',
+		'Regolamento',
+		'Rules',
+		'House rules',
+		'Fog rules',
+		'Homebrew rules for travel',
+		'Regole della casa'
+	])('is at least asked about: %s', (title) => {
+		expect(rulesTier(fog, title)).toBe('maybe');
+	});
+
+	it.each(['Brumaferro', 'The Rulers of the Coast', 'Il regno', 'La regola del silenzio'])(
+		'says nothing of other titles: %s',
+		(title) => {
+			expect(rulesTier(fog, title)).toBeNull();
+		}
+	);
+
+	it('never takes the log of a session', () => {
+		expect(rulesTier(lines('## Sessione 4', 'Abbiamo discusso le regole.'), 'Regole')).toBeNull();
+	});
+});
+
+it('says nothing of a page titled as rules that holds no rule of a game', () => {
+	const lore = 'Nessuno accende un faro di notte senza il permesso del maestro della Gilda.';
+	expect(rulesTier(lore, 'Regole della Gilda')).toBeNull();
+	expect(rulesTier('Chi non paga perde un dado di vantaggio al tiro.', 'Regole della Gilda')).toBe(
+		'maybe'
+	);
+});

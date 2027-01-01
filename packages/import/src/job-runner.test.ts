@@ -179,7 +179,7 @@ function entityStep(id: string, localId: string, name: string, documentId: strin
 				type: 'character',
 				name,
 				aliases: [],
-				summary: `${name} appears in this document.`,
+				summary: `${name} is a name of the Reach.`,
 				sourceRef: { documentId },
 				evidenceSpan: { start: 0, end: 10 }
 			}
@@ -2492,7 +2492,7 @@ One document.
 		// The proposed side: its own type, its extracted summary, and the sentence behind
 		// `evidenceSpan` sliced out of the document the driver read.
 		expect(scored.subject.context?.type).toBe('character');
-		expect(scored.subject.context?.summary).toBe('Aldric of the Watch appears in this document.');
+		expect(scored.subject.context?.summary).toBe('Aldric of the Watch is a name of the Reach.');
 		expect(scored.subject.context?.sourceSentence).toBe('Aldric Van');
 
 		// The already-existing side: its type, and the first sentence of its body rather than the

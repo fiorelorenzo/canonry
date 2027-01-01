@@ -4178,3 +4178,16 @@ of Lorenzo's until he says so; moving a row means editing it and saying so on th
 | B1130 | What does a name written before its entry do? (not yet confirmed)   | **The map draws a line for it, as "Citata in" lists it.** No text is rewritten.                                                                                               |
 | B1131 | Where is "that is fine" to an ended entry kept? (not yet confirmed) | **On the server (`ended_answer`), per entry and status, with an undo.** What is left for `Da decidere` stays in the browser, and the page keeps one line that brings it back. |
 | B1132 | Which capitalised words are no name? (not yet confirmed)            | **A common noun a longer name holds ("la Casa" beside "La Casa dei Mercanti") and what belongs to somebody ("the Quarter's debt").** Alone, the noun may be a name.           |
+
+## What an import asks (2027-01-01)
+
+A walk of a newcomer found ten notes becoming 35 decisions, with doubles and a model's remarks in
+the canon. How was decided by the agent that fixed it. Not a decision of Lorenzo's until he says so.
+
+| ID    | Question                                                                            | Answer                                                                                                                                                                                 |
+| ----- | ----------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| B1143 | Does a link on a new entry's card start ticked? (over LOR-2258) (not yet confirmed) | **Yes when it quotes the sentence that names both ends and no source is in doubt.** One accept takes the entry and what the page says of it; nothing is written without that accept.   |
+| B1144 | When is a new link type asked about? (not yet confirmed)                            | **Only when no type of the world or the catalogue says the same.** A near one is used, with the GM's words as its quote, and no "reuse" question is filed.                             |
+| B1145 | Is "il santuario" the "Santuario del Sale"? (not yet confirmed)                     | **Yes, decided by code:** a common noun the page writes in lower case, of one thing of the same kind, never a person; two things with the word are left apart. It gives no other name. |
+| B1146 | What of a model's sentence about the note? (not yet confirmed)                      | **Only a sentence plainly about the note itself is taken off, and the import's page lists it. Sentences about documents or sources as such stay.**                                     |
+| B1147 | What does a left-out page offer? (not yet confirmed)                                | **Keep it as a rules page, or make it an entry (kind `item`, changed on the entry), in one press with Undo.** A page titled as rules is always asked about first.                      |

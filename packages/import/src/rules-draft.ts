@@ -378,6 +378,6 @@ export async function recogniseRulesPage(
 	const draft = await rulesDraft(sources, path, content);
 	if (!draft || !draft.body.trim()) return null;
 	const { declared, ...page } = draft;
-	const tier = declared ? 'sure' : rulesTier(page.body);
+	const tier = declared ? 'sure' : rulesTier(page.body, page.title);
 	return tier ? { ...page, tier } : null;
 }

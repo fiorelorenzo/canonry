@@ -37,7 +37,7 @@ import {
 } from '@canonry/import';
 import { zipSync } from 'fflate';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { load } from '../../routes/w/[universe]/import/[job]/+page.server.ts';
+import { actions, load } from '../../routes/w/[universe]/import/[job]/+page.server.ts';
 import { previewAgain, previewUpload, startImport, type ImportPreview } from './import-flow.ts';
 import { runningImports } from './onboarding.ts';
 import { createOwnDatabase } from '../../test-own-database.ts';
@@ -47,6 +47,13 @@ const held = vi.hoisted(() => ({ db: undefined as unknown, root: '' }));
 vi.setConfig({ testTimeout: 180_000, hookTimeout: 120_000 });
 
 vi.mock('#lib/server/db.ts', () => ({ db: () => held.db }));
+const checks = vi.hoisted(() => vi.fn());
+// An entry saved from the page is indexed by a worker these tests do not run.
+vi.mock('#lib/server/jobs/index.ts', async (original) => ({
+	...(await original()),
+	scheduleCanonSaveJob: checks,
+	scheduleEntityIndexJob: () => {}
+}));
 vi.mock('#lib/server/runtime-env.ts', () => ({
 	env: {
 		get IMPORT_ROOT() {
@@ -685,5 +692,72 @@ describe('a part of an import (LOR-2079)', () => {
 			part: { pages: 1, credits: 0 },
 			waiting: { documents: 1, pages: 1 }
 		});
+	});
+});
+
+describe('a page an import left out', () => {
+	const FOG =
+		'# Fog\n\nIn thick fog nobody sees past five paces.\n\n%%The keeper lies about it.%%\n';
+
+	async function left(who: Account) {
+		const done = await imported(who, await preview(who, { 'fog.md': FOG }));
+		const event = {
+			params: { job: done.jobId, universe: (await world(who)).slug },
+			cookies: { set: () => {} },
+			url: new URL('http://localhost'),
+			locals: { user: { id: who.userId }, locale: 'en' }
+		};
+		const page = async () => {
+			const data = await load(event as unknown as Parameters<typeof load>[0]);
+			return (data as Exclude<typeof data, void>).job.left[0]!;
+		};
+		const press = (name: 'saveLeft' | 'unsaveLeft', fields: Record<string, string>) => {
+			const body = new FormData();
+			for (const [key, value] of Object.entries(fields)) body.set(key, value);
+			return actions[name]({
+				...event,
+				request: new Request('http://localhost', { method: 'POST', body })
+			} as unknown as Parameters<(typeof actions)['saveLeft']>[0]);
+		};
+		return { page, press, document: (await page()).id };
+	}
+
+	const world = async (who: Account) =>
+		(await db.select().from(universe).where(eq(universe.id, who.universeId)))[0]!;
+	const entries = (who: Account) =>
+		db.select().from(entity).where(eq(entity.universeId, who.universeId));
+
+	it('is kept as a rules page in one press, and taken back', async () => {
+		const who = await account();
+		const { page, press, document } = await left(who);
+
+		await press('saveLeft', { document, as: 'rules' });
+
+		expect(await pagesOf(who)).toMatchObject([{ title: 'Fog', origin: 'import' }]);
+		expect((await page()).saved).toMatchObject({ as: 'rules' });
+		// A second press must leave it one page that the undo still takes back.
+		await press('saveLeft', { document, as: 'rules' });
+
+		await press('unsaveLeft', { document });
+		expect(await pagesOf(who)).toEqual([]);
+		expect((await page()).saved).toBeNull();
+	});
+
+	it('becomes an entry in one press, with what it hides still hidden', async () => {
+		const who = await account();
+		const { page, press, document } = await left(who);
+
+		await press('saveLeft', { document, as: 'entry' });
+		await press('saveLeft', { document, as: 'entry' });
+
+		const made = await entries(who);
+		expect(checks).not.toHaveBeenCalled();
+		expect(made.map((one) => one.name)).toEqual(['Fog']);
+		expect(made[0]!.body).toContain('five paces');
+		expect(made[0]!.body).toMatch(/:::gmnote\n(?:.*\n)*?The keeper lies about it\./);
+		expect((await page()).saved).toMatchObject({ as: 'entry', at: made[0]!.slug });
+
+		await press('unsaveLeft', { document });
+		expect(await entries(who)).toEqual([]);
 	});
 });

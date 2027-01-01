@@ -5,10 +5,11 @@
 	 * whatever becomes of this page, which asks again every second. Once ended, what is kept, what
 	 * is not and why, and one thing to do next.
 	 */
+	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import Cost from '#lib/components/credits/Cost.svelte';
 	import { tabTitle } from '#lib/tab-title.ts';
 	import { untrack } from 'svelte';
-	import { enhance } from '$app/forms';
+	import { enhance, type SubmitFunction } from '$app/forms';
 	import { refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { messages } from '#lib/i18n/index.ts';
@@ -19,6 +20,7 @@
 		stoppedBySwitch
 	} from '#lib/import/outcome-note.ts';
 	import { pollEvery, pollNext } from '#lib/components/onboarding/poll.ts';
+	import ImportReceipt from '#lib/components/import/ImportReceipt.svelte';
 	import ImportShortfall from '#lib/components/import/ImportShortfall.svelte';
 	import LoremasterFace from '#lib/components/loremaster/LoremasterFace.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
@@ -26,6 +28,7 @@
 	import { InlineLink } from '#lib/components/ui/link/index.ts';
 	import { Notice } from '#lib/components/ui/notice/index.ts';
 	import { Page } from '#lib/components/ui/page/index.ts';
+	import { postBack, toast } from '#lib/components/ui/toast/index.ts';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -34,11 +37,11 @@
 
 	// What the server last said, replaced by each poll and by every reload of the page's data.
 	let job = $state.raw(untrack(() => data.job));
-	let tallies = $state.raw(untrack(() => data.tallies));
+	let receipt = $state.raw(untrack(() => data.receipt));
 	let pending = $state(untrack(() => data.pending));
 	$effect(() => {
 		job = data.job;
-		tallies = data.tallies;
+		receipt = data.receipt;
 		pending = data.pending;
 	});
 
@@ -62,7 +65,7 @@
 			if (next !== 'read') return;
 			const body = await res!.json();
 			job = body.job;
-			tallies = body.tallies;
+			receipt = body.receipt;
 			pending = body.pending;
 			// Ended: what continuing takes is the page's own to say, and the world's counts and
 			// sign are the shell's to read again.
@@ -81,22 +84,10 @@
 	const note = $derived(
 		renderOutcomeNote(data.locale, job.outcomeNote, { warningsOnly: job.status === 'finished' })
 	);
-	/** What was found, each count in words. */
 	const found = $derived(
-		[
-			...tallies.entries.map((one) => t.job.tally.entries(one.kind, one.label, one.count)),
-			tallies.updates > 0 ? t.job.tally.updates(tallies.updates) : null,
-			tallies.links > 0 ? t.job.tally.links(tallies.links) : null,
-			tallies.tieTypes > 0 ? t.job.tally.tieTypes(tallies.tieTypes) : null,
-			job.upload.kept.length > 0 ? t.job.tally.pictures(job.upload.kept.length) : null
-		].filter((line) => line !== null)
-	);
-	// LOR-2091: what became of the pages recognised as rules, by name.
-	const rules = $derived(
-		(['kept', 'updated', 'edited', 'left'] as const).flatMap((did) => {
-			const pages = job.rulesPages[did];
-			return pages.length > 0 ? [{ did, pages }] : [];
-		})
+		receipt.pages.length > 0 ||
+			receipt.links > 0 ||
+			Object.values(job.rulesPages).some((pages) => Array.isArray(pages) && pages.length > 0)
 	);
 	// The documents left unread, unless the note above already says so.
 	const unread = $derived(saysNotRead(job.outcomeNote) ? 0 : job.rulesPages.unread);
@@ -144,6 +135,24 @@
 		};
 	};
 
+	/** A page saved as it was pressed, with the press that takes it back. */
+	let saving = $state(false);
+	const saveLeft: SubmitFunction = ({ formData, cancel }) => {
+		if (saving) return cancel();
+		saving = true;
+		const document = String(formData.get('document'));
+		const as = formData.get('as');
+		return async ({ result, update }) => {
+			await update({ refreshAll: true });
+			saving = false;
+			if (result.type !== 'success') return;
+			toast(
+				as === 'rules' ? t.job.uncarried.savedRules : t.job.uncarried.savedEntry,
+				() => void postBack('?/unsaveLeft', { document })
+			);
+		};
+	};
+
 	const pictureName = (path: string) => (path === 'data:' ? t.job.embeddedPicture : path);
 </script>
 
@@ -151,7 +160,17 @@
 	<title>{tabTitle(heading, data.universe.name)}</title>
 </svelte:head>
 
-<Page width="reading" eyebrow={data.universe.name} title={heading}>
+<Page
+	width="reading"
+	crumbs={[
+		{ label: data.universe.name, href: resolve(`w/${data.universe.slug}`) },
+		{
+			label: messages(data.locale).universe.nav.import,
+			href: resolve(`w/${data.universe.slug}/import`)
+		}
+	]}
+	title={heading}
+>
 	<div class="flex flex-col gap-6">
 		{#if form && 'error' in form && form.error}
 			<Notice tone="danger" role="alert">{form.error}</Notice>
@@ -194,30 +213,18 @@
 			</Card>
 		{/if}
 
-		{#if found.length > 0}
-			<section class="grid gap-3 rounded-surface bg-panel p-5 md:p-6" data-testid="import-found">
-				<h2 class="font-display text-head text-ink">{t.job.found}</h2>
-				<ul class="flex flex-wrap gap-2">
-					{#each found as line (line)}
-						<li class="rounded-full bg-panel-2 px-4 py-2 text-title font-semibold text-ink">
-							{line}
-						</li>
-					{/each}
-				</ul>
-				<p class="text-meta text-ink-2">{t.job.nothingIn}</p>
-				{#if job.upload.kept.length > 0}
-					<details>
-						<summary class="min-h-11 cursor-pointer py-2.5 text-body text-ink">
-							{t.job.keptPictures}
-						</summary>
-						<ul class="grid gap-1 text-meta text-ink-2">
-							{#each job.upload.kept as picture (picture.path)}
-								<li class="break-all">{picture.path}: {t.job.pictureOn(picture.entry)}</li>
-							{/each}
-						</ul>
-					</details>
-				{/if}
-			</section>
+		{#if found}
+			<ImportReceipt
+				{receipt}
+				rulesPages={{ ...job.rulesPages, unread }}
+				left={job.left}
+				read={job.processed}
+				universeSlug={data.universe.slug}
+				jobId={data.job.id}
+				locale={data.locale}
+			/>
+		{:else if unread > 0}
+			<p class="text-body text-ink-2">{t.job.rules.unread(unread)}</p>
 		{/if}
 
 		{#if note}
@@ -247,84 +254,104 @@
 			</section>
 		{/if}
 
-		{#if rules.length > 0 || unread > 0}
-			<div class="grid gap-3 rounded-surface bg-panel p-5 md:p-6" data-testid="import-rules-report">
-				<h2 class="font-display text-head text-ink">{t.job.rules.heading}</h2>
-				{#each rules as group (group.did)}
-					<div>
-						<p class="text-meta text-ink-2">{t.job.rules[group.did](group.pages.length)}</p>
-						<ul class="grid text-body break-words text-ink">
-							<!-- Two files may hold a page of one title, which their paths tell apart. -->
-							{#each group.pages as page, index (index)}
-								<li>
-									{#if page.id}
-										<InlineLink href={resolve(`w/${data.universe.slug}/rules/${page.id}`)}>
-											{page.title}
-										</InlineLink>
-									{:else}
-										{page.title}
-									{/if}
+		{#if job.left.length > 0}
+			<section
+				class="grid gap-3 rounded-surface bg-panel p-5 md:p-6"
+				data-testid="import-left-passages"
+				id="import-left"
+			>
+				<h2 class="font-display text-head text-ink">{t.job.uncarried.heading}</h2>
+				<!-- Two files may hold a page of one title, which their paths tell apart. -->
+				{#each job.left as page, index (page.id)}
+					<div class={['grid gap-2', index > 0 && 'border-t border-line pt-3']}>
+						<details class="group">
+							<summary
+								class="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-md py-2 text-body break-words text-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [&::-webkit-details-marker]:hidden"
+							>
+								<span class="min-w-0">
+									<span class="font-semibold">{page.title}</span>
+									<span class="text-meta text-ink-2">
+										{t.job.uncarried.count(page.passages.length + page.more)}
+									</span>
 									{#if page.path}
 										<span class="block text-meta break-all text-ink-2">{page.path}</span>
 									{/if}
-								</li>
-							{/each}
-						</ul>
+								</span>
+								<ChevronDown
+									class="size-5 flex-none text-ink-2 transition-transform group-open:rotate-180"
+									aria-hidden="true"
+								/>
+							</summary>
+							<ul class="mt-2 grid gap-2">
+								{#each page.passages as passage, at (at)}
+									<li class="rounded-lg bg-panel-2 px-3 py-2 text-body break-words text-ink-2">
+										{passage.text}
+										{#if passage.gm}
+											<span class="block text-meta text-ink-2">{t.job.uncarried.gmOnly}</span>
+										{/if}
+									</li>
+								{/each}
+							</ul>
+							{#if page.more > 0}
+								<p class="mt-2 text-meta text-muted">{t.job.uncarried.more(page.more)}</p>
+							{/if}
+							{#if page.entries.length > 0}
+								<p class="mt-2 flex flex-wrap gap-x-3 text-meta text-ink-2">
+									<span>{t.job.uncarried.entries}</span>
+									{#each page.entries as entry (entry.slug)}
+										<InlineLink href={resolve(`w/${data.universe.slug}/e/${entry.slug}`)}>
+											{entry.name}
+										</InlineLink>
+									{/each}
+								</p>
+							{/if}
+						</details>
+						{#if page.saved}
+							<p class="text-body text-ink">
+								{page.saved.as === 'rules'
+									? t.job.uncarried.savedRules
+									: t.job.uncarried.savedEntry}
+								<InlineLink
+									href={resolve(
+										`w/${data.universe.slug}/${page.saved.as === 'rules' ? 'rules' : 'e'}/${page.saved.at}`
+									)}
+								>
+									{t.job.uncarried.open}
+								</InlineLink>
+							</p>
+						{:else}
+							<form
+								method="POST"
+								action="?/saveLeft"
+								class="flex flex-wrap gap-2 max-sm:flex-col"
+								use:enhance={saveLeft}
+							>
+								<input type="hidden" name="document" value={page.id} />
+								<Button
+									type="submit"
+									name="as"
+									value="rules"
+									variant="secondary"
+									class="h-11"
+									disabled={saving}
+								>
+									{t.job.uncarried.saveRules}
+								</Button>
+								<Button
+									type="submit"
+									name="as"
+									value="entry"
+									variant="secondary"
+									class="h-11"
+									disabled={saving}
+								>
+									{t.job.uncarried.makeEntry}
+								</Button>
+							</form>
+						{/if}
 					</div>
 				{/each}
-				{#if unread > 0}
-					<p class="text-meta text-ink-2">{t.job.rules.unread(unread)}</p>
-				{/if}
-			</div>
-		{/if}
-
-		{#if job.left.length > 0}
-			<div
-				class="grid gap-3 rounded-surface bg-panel p-5 md:p-6"
-				data-testid="import-left-passages"
-			>
-				<h2 class="font-display text-head text-ink">{t.job.uncarried.heading}</h2>
-				<p class="text-meta text-ink-2">{t.job.uncarried.explanation}</p>
-				<!-- Two files may hold a page of one title, which their paths tell apart. -->
-				{#each job.left as page, index (index)}
-					<details>
-						<summary
-							class="min-h-11 cursor-pointer py-2.5 text-body break-words text-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-						>
-							{page.title}
-							<span class="text-meta text-ink-2">
-								{t.job.uncarried.count(page.passages.length + page.more)}
-							</span>
-							{#if page.path}
-								<span class="block text-meta break-all text-ink-2">{page.path}</span>
-							{/if}
-						</summary>
-						<ul class="mt-2 grid gap-2">
-							{#each page.passages as passage, at (at)}
-								<li class="rounded-lg bg-panel-2 px-3 py-2 text-body break-words text-ink-2">
-									{passage.text}
-									{#if passage.gm}
-										<span class="block text-meta text-ink-2">{t.job.uncarried.gmOnly}</span>
-									{/if}
-								</li>
-							{/each}
-						</ul>
-						{#if page.more > 0}
-							<p class="mt-2 text-meta text-muted">{t.job.uncarried.more(page.more)}</p>
-						{/if}
-						{#if page.entries.length > 0}
-							<p class="mt-2 flex flex-wrap gap-x-3 text-meta text-ink-2">
-								<span>{t.job.uncarried.entries}</span>
-								{#each page.entries as entry (entry.slug)}
-									<InlineLink href={resolve(`w/${data.universe.slug}/e/${entry.slug}`)}>
-										{entry.name}
-									</InlineLink>
-								{/each}
-							</p>
-						{/if}
-					</details>
-				{/each}
-			</div>
+			</section>
 		{/if}
 
 		{#if data.resume?.generationOff && job.status === 'stopped_at_ceiling'}

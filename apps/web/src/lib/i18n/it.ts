@@ -2437,7 +2437,8 @@ export const it: Messages = {
 					count === 1
 						? '1 pagina è gratis, una delle prime che il tuo account importa.'
 						: `${count} pagine sono gratis, tra le prime che il tuo account importa.`,
-				pageRule: 'Una pagina vale fino a 10.000 caratteri; una scansionata ne conta 2.500.',
+				pageRule: 'Una pagina vale fino a 10.000 caratteri.',
+				scanRule: 'Una pagina scansionata ne conta 2.500.',
 				unchangedDocuments: (count) =>
 					count === 1
 						? '1 pagina è uguale all’ultima importazione e non viene riletta.'
@@ -2578,9 +2579,16 @@ export const it: Messages = {
 				},
 				updates: (count) => `${count} ${count === 1 ? 'modifica' : 'modifiche'}`,
 				links: (count) => `${count} ${count === 1 ? 'legame' : 'legami'}`,
-				tieTypes: (count) => `${count} ${count === 1 ? 'tipo' : 'tipi'} di legame`,
-				pictures: (count) => `${count} ${count === 1 ? 'immagine' : 'immagini'}`
+				pictures: (count) => `${count} ${count === 1 ? 'immagine' : 'immagini'}`,
+				pages: (count) => (count === 1 ? '1 pagina letta' : `${count} pagine lette`),
+				rulesPages: (count) => (count === 1 ? '1 pagina di regole' : `${count} pagine di regole`),
+				secrets: (count) => (count === 1 ? '1 segreto' : `${count} segreti`),
+				removed: (count) =>
+					count === 1 ? '1 frase sulle note, tolta' : `${count} frasi sulle note, tolte`,
+				lookalikes: (count) =>
+					count === 1 ? '1 nome che sembra doppio' : `${count} nomi che sembrano doppi`
 			},
+			likeName: (names) => `sembra ${names}`,
 			found: 'Trovati',
 			nothingIn: 'Niente entra nel mondo finché non lo accetti.',
 			notKept: 'Non importato',
@@ -2599,8 +2607,6 @@ export const it: Messages = {
 				in_pdf: 'le immagini dentro un PDF non si importano: aggiungile dalle voci'
 			},
 			embeddedPicture: 'immagine scritta nella pagina',
-			keptPictures: 'Dove vanno le immagini',
-			pictureOn: (entry) => `con ${entry}`,
 			goToUniverse: (universeName) => `Vai ${withArticle('a', universeName)}`,
 			rules: {
 				heading: 'Pagine di regole',
@@ -2617,9 +2623,13 @@ export const it: Messages = {
 						: `${count} pagine non sono state lette: la generazione è disattivata.`
 			},
 			uncarried: {
-				heading: 'Frasi rimaste fuori',
-				explanation: 'Non sono in nessuna proposta: copiale se ti servono.',
+				heading: 'Frasi non importate',
 				count: (count) => (count === 1 ? '1 frase' : `${count} frasi`),
+				saveRules: 'Salva come pagina di regole',
+				makeEntry: 'Fanne una voce',
+				savedRules: 'Salvata come pagina di regole',
+				savedEntry: 'Ora è una voce',
+				open: 'Apri',
 				more: (count) => (count === 1 ? 'E un’altra.' : `E altre ${count}.`),
 				gmOnly: 'Nascosto ai giocatori',
 				entries: 'Voci di questa pagina:'
@@ -2629,6 +2639,7 @@ export const it: Messages = {
 					'La generazione è spenta. Riattivala nelle impostazioni del mondo per continuare.',
 				notResumable: 'Questa importazione non si può riprendere.',
 				fileGone: 'Il file non si legge più. Ricomincia l’importazione con quello.',
+				nameTaken: (name) => `C’è già una voce con il nome ${name}.`,
 				noCredits: 'Non hai abbastanza crediti per continuare l’importazione.',
 				fewerPages: (pages) =>
 					`Ora si possono leggere meno pagine: ${pages}. Non è partito niente: premi di nuovo per accettare.`,

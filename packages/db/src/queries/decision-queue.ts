@@ -40,10 +40,44 @@ export function waitingProposalIds(universeId: string): SQL {
 			)`;
 }
 
+/**
+ * How many cards the queue lists: what waits, without what is decided on another's card. Counted
+ * in the database, since every page and every poll asks. The queue holds the same rows on the
+ * same rules (`holdLinks`, `holdChanges`), and a test compares the two.
+ */
 export async function waitingCount(db: Db, universeId: string): Promise<number> {
-	const rows = await db.execute<{ n: number }>(
-		sql`select count(*)::int as n from (${waitingProposalIds(universeId)}) waiting`
-	);
+	const rows = await db.execute<{ n: number }>(sql`
+		with waiting as (
+			select p.id, p.kind, p.patch, p.target_entity_id,
+				case when p.target_entity_id is null then p.target_entity_proposal_id end as new_from,
+				case when p.related_entity_id is null then p.related_entity_proposal_id end as new_to,
+				p.kind <> 'flag' and p.patch -> 'mention' ->> 'deletedName' is null
+					and not (p.trigger = 'save' and p.kind in ('update', 'create', 'draft_entity')
+						and ${undrafted('p')}) as change
+			from ${proposal} p
+			where p.id in (${waitingProposalIds(universeId)})
+		), entry as (
+			select id from waiting where change and kind in ('create', 'draft_entity')
+		)
+		select (
+			(select count(*) from waiting)
+			-- A link to an entry that still waits is ticked on that entry's card.
+			- (select count(*) from waiting where kind = 'relation'
+				and (new_from in (select id from entry) or new_to in (select id from entry)))
+			-- So is a link type, when every link it asks about is.
+			- (select count(*) from waiting w
+				where w.kind in ('relation_type_reuse', 'relation_type_widen', 'relation_type_new')
+					and jsonb_array_length(w.patch -> 'relations') > 0
+					and not exists (
+						select 1 from jsonb_array_elements(w.patch -> 'relations') link
+						where not exists (select 1 from entry e
+							where e.id::text in (link ->> 'fromProposalId', link ->> 'toProposalId'))
+					))
+			-- Several drafted changes to one entry are one card.
+			- (select count(*) - count(distinct target_entity_id) from waiting
+				where kind = 'update' and change and target_entity_id is not null)
+		)::int as n
+	`);
 	return rows[0]?.n ?? 0;
 }
 

@@ -229,10 +229,19 @@ function isCatalogue(lines: readonly Line[]): boolean {
 	);
 }
 
+/** A page that says in its title that it is rules: asked about whatever its text holds, since a
+ * page of rules in prose has few figures. */
+const RULES_TITLE =
+	/^(?:(?:the|le|la|i|gli|my|le mie|i miei)\s+)?(?:rules|regole|regolamento|rulebook|house ?rules|homebrew rules)(?![\p{L}\p{N}])|(?<![\p{L}\p{N}])(?:rules|rulebook|house ?rules|regolamento)\s*$/iu;
+
+/** A word of a game's rules: a title alone could head the rules of a guild. */
+const GAME =
+	/(?<![\p{L}])(?:tir[oi]|dad[oi]|difficoltà|vantaggio|svantaggio|turn[oi]|round|prov[ae]|azion[ei]|check|rolls?|dice|die|advantage|disadvantage|difficulty|turns?|actions?)(?![\p{L}])/iu;
+
 export type RulesTier = 'sure' | 'maybe';
 
 /** How surely a page's text is rules, or null when it is not. */
-export function rulesTier(body: string): RulesTier | null {
+export function rulesTier(body: string, title = ''): RulesTier | null {
 	const lines = linesOf(body);
 	let chars = 0;
 	let mechanicChars = 0;
@@ -272,5 +281,6 @@ export function rulesTier(body: string): RulesTier | null {
 		hard + stat >= MAYBE_FIGURES &&
 		mechanicLines >= MAYBE_LINES &&
 		per100(hard + stat) >= MAYBE_DENSITY;
-	return many || isCatalogue(lines) ? 'maybe' : null;
+	const titled = RULES_TITLE.test(title.trim()) && (mechanicLines > 0 || GAME.test(body));
+	return many || isCatalogue(lines) || titled ? 'maybe' : null;
 }

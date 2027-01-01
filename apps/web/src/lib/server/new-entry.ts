@@ -20,6 +20,8 @@ export async function createWrittenEntry(
 		body: string;
 		userId: string;
 		locale: Locale;
+		/** False keeps the save's check, which costs credits, from running: the text is indexed. */
+		check?: boolean;
 	}
 ) {
 	const targets = await gmMentionTargets(db, input.universeId);
@@ -52,6 +54,14 @@ export async function createWrittenEntry(
 		body,
 		current: { language: created.language, languageSource: created.languageSource }
 	});
-	scheduleCanonSaveJob({ ...job, oldBody: '', newBody: body, triggerRevisionId: saved.revisionId });
+	if (input.check === false) scheduleEntityIndexJob(job);
+	else {
+		scheduleCanonSaveJob({
+			...job,
+			oldBody: '',
+			newBody: body,
+			triggerRevisionId: saved.revisionId
+		});
+	}
 	return { created, written: true as const };
 }
