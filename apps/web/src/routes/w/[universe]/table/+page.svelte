@@ -10,6 +10,7 @@
 	 * LOR-2253: nothing here is lost or waits forever when the network drops. A strip says there
 	 * is none, a note stays until the server has it, and a dropped search runs again.
 	 */
+	import { SvelteSet } from 'svelte/reactivity';
 	import { untrack } from 'svelte';
 	import { refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -104,7 +105,7 @@
 	});
 
 	/** The arrivals this screen's own reveals will bring. */
-	const revealedHere = new Set<string>();
+	const revealedHere = new SvelteSet<string>();
 
 	function showToast(message: string) {
 		toast = message;

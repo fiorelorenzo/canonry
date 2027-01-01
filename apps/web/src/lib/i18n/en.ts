@@ -955,7 +955,7 @@ export const en: Messages = {
 			action: 'Hide',
 			named: (what) => `Hide from players: ${what}`,
 			title: 'Hide this from players?',
-			body: 'A player may already have read it.',
+			body: (what) => `A player may already have seen this: “${what}”`,
 			confirm: 'Hide from players',
 			done: 'Hidden from players.',
 			page: 'Hide the whole entry',
