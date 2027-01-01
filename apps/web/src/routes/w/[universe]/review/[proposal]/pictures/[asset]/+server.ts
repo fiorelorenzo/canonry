@@ -11,7 +11,7 @@ import { mediaFileResponse } from '#lib/server/media-response.ts';
 import { asUuid } from '#lib/server/uuid.ts';
 import type { RequestHandler } from './$types';
 
-export const GET: RequestHandler = async ({ params, locals }) => {
+export const GET: RequestHandler = async ({ params, locals, url }) => {
 	const t = messages(locals.locale);
 	const missing = () => error(404, t.entry.errors.noSuchImage);
 	if (!locals.user) missing();
@@ -23,5 +23,5 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 	if (!readCardPictures(row?.patch).some((one) => one.assetId === params.asset)) missing();
 	const asset = await mediaAssetById(conn, universeId, params.asset);
 	if (!asset) missing();
-	return mediaFileResponse(asset!, missing);
+	return mediaFileResponse(asset!, missing, url);
 };

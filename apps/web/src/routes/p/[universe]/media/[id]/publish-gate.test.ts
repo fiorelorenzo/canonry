@@ -26,6 +26,9 @@ const DATABASE_URL =
 // fallback of its own.
 process.env.DATABASE_URL ??= DATABASE_URL;
 
+const TINY_PNG =
+	'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+
 function unique(prefix: string): string {
 	return `${prefix}-${randomUUID().slice(0, 8)}`;
 }
@@ -90,6 +93,13 @@ describe('GET /p/[universe]/media/[id] (#254)', () => {
 		await closeDb(db);
 	});
 
+	function eventFor(id: string, slug = universeRow.slug, query = '') {
+		return {
+			params: { universe: slug, id },
+			url: new URL(`http://localhost/p/${slug}/media/${id}${query}`)
+		} as Parameters<typeof GET>[0];
+	}
+
 	async function makeEntity(
 		overrides: Partial<typeof entity.$inferInsert> = {}
 	): Promise<{ id: string }> {
@@ -146,9 +156,7 @@ describe('GET /p/[universe]/media/[id] (#254)', () => {
 			sessionEntityId
 		});
 		await setMediaAssetGmOnly(db, universeRow.id, asset.id, true);
-		const event = { params: { universe: universeRow.slug, id: asset.id } } as Parameters<
-			typeof GET
-		>[0];
+		const event = eventFor(asset.id);
 
 		expect(await statusOf(GET(event))).toBe(404);
 
@@ -177,9 +185,7 @@ describe('GET /p/[universe]/media/[id] (#254)', () => {
 		});
 		await db.update(entity).set({ visibility: 'gm_only' }).where(eq(entity.id, kept.id));
 
-		const event = { params: { universe: universeRow.slug, id: asset.id } } as Parameters<
-			typeof GET
-		>[0];
+		const event = eventFor(asset.id);
 		expect(await statusOf(GET(event))).toBe(404);
 	});
 
@@ -192,16 +198,39 @@ describe('GET /p/[universe]/media/[id] (#254)', () => {
 			bytes: new Uint8Array([4, 5, 6])
 		});
 
-		const event = { params: { universe: universeRow.slug, id: asset.id } } as Parameters<
-			typeof GET
-		>[0];
+		const event = eventFor(asset.id);
 		expect(await statusOf(GET(event))).toBe(404);
 	});
 
+	it('gives a player the thumbnail of a cover their copy holds and of no other (LOR-2261)', async () => {
+		const thumb = (id: string) => GET(eventFor(id, universeRow.slug, '?size=thumb'));
+		const png = Uint8Array.from(Buffer.from(TINY_PNG, 'base64'));
+		const entry = await makeEntity({ slug: unique('publish-gate-cover') });
+		const cover = await makeAsset({ entityId: entry.id, gmOnly: false, bytes: png });
+		const kept = await makeAsset({ entityId: entry.id, gmOnly: true, bytes: png });
+		await db.update(entity).set({ coverAssetId: cover.id }).where(eq(entity.id, entry.id));
+
+		expect(await statusOf(thumb(cover.id))).toBe(404);
+
+		await revealEntityLive(db, {
+			universeId: universeRow.id,
+			entityId: entry.id,
+			sessionEntityId
+		});
+		const response = await thumb(cover.id);
+		expect(response.headers.get('content-type')).toBe('image/webp');
+		expect(Buffer.from(await response.arrayBuffer()).toString('ascii', 8, 12)).toBe('WEBP');
+		expect(await statusOf(thumb(kept.id))).toBe(404);
+
+		// A cover changed since the reveal waits for the next one.
+		const later = await makeAsset({ entityId: entry.id, gmOnly: false, bytes: png });
+		await db.update(entity).set({ coverAssetId: later.id }).where(eq(entity.id, entry.id));
+		expect(await statusOf(thumb(later.id))).toBe(404);
+		expect((await thumb(cover.id)).status).toBe(200);
+	});
+
 	it('404s for a universe that does not exist, the same as a real 404, no distinguishing signal', async () => {
-		const event = {
-			params: { universe: unique('no-such-universe'), id: randomUUID() }
-		} as Parameters<typeof GET>[0];
+		const event = eventFor(randomUUID(), unique('no-such-universe'));
 		expect(await statusOf(GET(event))).toBe(404);
 	});
 });

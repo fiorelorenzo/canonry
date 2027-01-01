@@ -31,7 +31,8 @@ function world(entries: string[], links: Link[]): { map: MapData; i: (name: stri
 			x: 0,
 			y: 0,
 			depth: 0,
-			since: null
+			since: null,
+			cover: null
 		})),
 		predicates: (['at', 'within', undefined] as Array<Where | undefined>).map((where) => ({
 			key: 'located_in',
@@ -49,6 +50,7 @@ function world(entries: string[], links: Link[]): { map: MapData; i: (name: stri
 			to: null,
 			...extra
 		})),
+		counts: {},
 		whole: true,
 		total: entries.length,
 		sessions: [],

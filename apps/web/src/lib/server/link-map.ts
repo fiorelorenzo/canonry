@@ -49,7 +49,8 @@ export async function linkMap(
 				slug: entity.slug,
 				name: entity.name,
 				kind: entityKind.key,
-				session: entity.sessionOrdinal
+				session: entity.sessionOrdinal,
+				cover: entity.coverAssetId
 			})
 			.from(entity)
 			.innerJoin(entityKind, eq(entityKind.id, entity.kindId))
@@ -133,6 +134,11 @@ export async function linkMap(
 			.slice(0, NEIGHBOURHOOD_ENTRIES);
 	}
 	const sent = new Map(shown.map((row, index) => [row, index]));
+	const counts: MapData['counts'] = {};
+	for (const row of rows) {
+		const kind = kinds.root(row.kind);
+		counts[kind] = (counts[kind] ?? 0) + 1;
+	}
 
 	const words = await predicateWords(
 		db,
@@ -181,6 +187,7 @@ export async function linkMap(
 			name: rows[i]!.name,
 			kind: kinds.root(rows[i]!.kind),
 			since: rows[i]!.session ?? (starts.get(i) || null),
+			cover: rows[i]!.cover,
 			...placed[i]!
 		})),
 		predicates: [...words.values()].map(({ key, label, shipped }) => ({
@@ -191,6 +198,7 @@ export async function linkMap(
 		links,
 		whole: shown.length === rows.length,
 		total: rows.length,
+		counts,
 		sessions: sessions.map(({ ordinal, name }) => ({ ordinal, name })),
 		dated
 	};

@@ -17,12 +17,20 @@
 		type MapData,
 		type MapLink
 	} from '@canonry/map';
+	import type { MapKind } from '@canonry/map';
+	import { coverUrl } from '#lib/map/cover-url.ts';
+	import { withoutKinds } from '#lib/map/kind-filter.ts';
 
 	let {
 		map,
+		universeSlug,
+		hidden,
+		onstep,
+		onenter,
 		view,
 		places,
 		nowhere,
+		inside,
 		session,
 		selected,
 		gathered,
@@ -40,11 +48,19 @@
 		class: className = ''
 	}: {
 		map: MapData;
+		universeSlug: string;
+		/** The kinds the GM has filtered out. */
+		hidden: ReadonlySet<MapKind>;
+		/** The arrows moved to an entry, and Enter took the one in hand. */
+		onstep: (index: number) => void;
+		onenter: (index: number) => void;
 		view: MapViewName;
 		/** Where everything is at the session shown; null while the links are on screen. */
 		places: Places | null;
 		/** The word for the island of those placed nowhere. */
 		nowhere: string;
+		/** The words for a place that is inside another. */
+		inside: (name: string) => string;
 		/** The session shown; null in a world with none. */
 		session: number | null;
 		selected: number | null;
@@ -79,6 +95,7 @@
 	export const zoomOut = () => live?.zoomOut();
 	export const recentre = () => live?.recentre();
 	export const fitAll = () => live?.fitAll();
+	export const reveal = (index: number) => live?.reveal(index);
 
 	onMount(() => {
 		let gone = false;
@@ -91,6 +108,8 @@
 				onopen: (index) => onopen(index),
 				online: (a, b) => online(a, b),
 				onblank: () => onblank(),
+				onstep: (index) => onstep(index),
+				onenter: (index) => onenter(index),
 				onbeyond: () => onbeyond()
 			});
 		});
@@ -114,6 +133,7 @@
 				kind: node.kind,
 				x: node.x,
 				y: node.y,
+				picture: untrack(() => coverUrl(universeSlug, node.slug, node.cover)),
 				order: node.kind === 'session' ? node.since : null
 			})),
 			links: map.links.map((link) => ({
@@ -133,7 +153,7 @@
 	$effect(() => {
 		const next = places;
 		const word = nowhere;
-		if (live && next) untrack(() => live!.setPlaces({ places: next, nowhere: word }));
+		if (live && next) untrack(() => live!.setPlaces({ places: next, nowhere: word, inside }));
 	});
 	$effect(() => {
 		const next = view;
@@ -145,8 +165,10 @@
 		if (!live) return;
 		const { link, node } = atSession(map, session, selected);
 		const now = session;
+		const out = hidden;
+		const left = withoutKinds(map, out, selected, { link, node });
 		untrack(() => {
-			live!.show(link, node);
+			live!.show(left.link, left.node);
 			live!.setSession(now);
 		});
 	});

@@ -12,7 +12,8 @@ const inn = {
 	x: 0,
 	y: 0,
 	depth: 0,
-	since: null
+	since: null,
+	cover: null
 };
 
 /** The page as the server draws it for `?entry=<asked>`: the centre is the entry it found. */
@@ -28,6 +29,7 @@ const page = (asked: string | null) =>
 					nodes: [inn],
 					predicates: [],
 					links: [],
+					counts: { place: 1 },
 					whole: true,
 					total: 1,
 					sessions: [],

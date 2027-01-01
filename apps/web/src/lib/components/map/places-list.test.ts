@@ -11,7 +11,8 @@ const node = (name: string, kind: MapNode['kind']): MapNode => ({
 	x: 0,
 	y: 0,
 	depth: 0,
-	since: null
+	since: null,
+	cover: null
 });
 
 const listed = (map: MapData) =>
@@ -45,6 +46,7 @@ function said(links: Array<[a: number, p: number, b: number, style?: MapLink['st
 			from: null,
 			to: null
 		})),
+		counts: {},
 		whole: true,
 		total: 3,
 		sessions: [],
@@ -81,6 +83,7 @@ describe('the places view in words (LOR-2235)', () => {
 			],
 			predicates: [],
 			links: [],
+			counts: {},
 			whole: true,
 			total: 101,
 			sessions: [],

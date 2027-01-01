@@ -12,6 +12,9 @@
  * and not the exception.
  */
 import { randomUUID } from 'node:crypto';
+import { stat, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { readMediaRoot } from '@canonry/media';
 import { closeDb, createDb, eq, type Db } from '@canonry/db';
 import { entity, mediaAsset, universe, universeMember, user } from '@canonry/db/schema';
 import { isHttpError } from '@sveltejs/kit';
@@ -107,9 +110,10 @@ describe('GET .../media/[id]', () => {
 		await closeDb(db);
 	});
 
-	function getEvent(id: string): Parameters<typeof GET>[0] {
+	function getEvent(id: string, query = ''): Parameters<typeof GET>[0] {
 		return {
 			request: new Request(`http://localhost/w/x/e/y/media/${id}`),
+			url: new URL(`http://localhost/w/x/e/y/media/${id}${query}`),
 			params: { universe: universeSlug, slug: entitySlug, id },
 			locals: { user: { id: ownerId }, locale: 'en' }
 		} as Parameters<typeof GET>[0];
@@ -134,6 +138,19 @@ describe('GET .../media/[id]', () => {
 		expect(body.length).toBeGreaterThan(0);
 		// The PNG magic number, so this is the file that was stored and not an empty body.
 		expect([...body.slice(0, 4)]).toEqual([0x89, 0x50, 0x4e, 0x47]);
+	});
+
+	it('serves a small square webp for the map, made once and kept beside the file', async () => {
+		const first = await GET(getEvent(assetId, '?size=thumb'));
+		expect(first.headers.get('content-type')).toBe('image/webp');
+		const small = new Uint8Array(await first.arrayBuffer());
+		expect(Buffer.from(small).toString('ascii', 8, 12)).toBe('WEBP');
+		// The second time it is the kept file: marked bytes come back as they are.
+		const kept = path.join(readMediaRoot(), `${assetPath}.thumb.webp`);
+		expect((await stat(kept)).size).toBe(small.length);
+		await writeFile(kept, 'kept');
+		const second = await GET(getEvent(assetId, '?size=thumb'));
+		expect(await second.text()).toBe('kept');
 	});
 
 	it('answers 404 for an id this universe does not have', async () => {

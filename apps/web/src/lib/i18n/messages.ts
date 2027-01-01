@@ -2876,6 +2876,13 @@ export interface Messages {
 		/** After a link that was read from a sentence. */
 		read: string;
 		canvasLabel: string;
+		filterByKind: string;
+		filter: (off: number) => string;
+		howToRead: string;
+		inside: (place: string) => string;
+		kindCount: (kind: string, count: number) => string;
+		allEntries: string;
+		stepped: (name: string, kind: string, links: number) => string;
 		zoomIn: string;
 		zoomOut: string;
 		recentre: string;
