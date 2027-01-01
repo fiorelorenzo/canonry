@@ -369,11 +369,15 @@
 
 	/** Who can see the entry, said under its name (guardrail 6). */
 	let audience = $derived.by(() => {
+		// `short` is what fits beside the kind and Write on a phone.
+		const page = t.entry.page;
 		if (data.entity.visibility === 'gm_only')
-			return { icon: LockIcon, words: t.entry.page.onlyYou };
-		if (!data.entity.revealedIn) return { icon: EyeOffIcon, words: t.entry.page.unrevealed };
-		const words = data.entity.revealedIn.partial ? t.entry.page.knownInPart : t.entry.page.known;
-		return { icon: EyeIcon, words };
+			return { icon: LockIcon, words: page.onlyYou, short: page.onlyYou };
+		if (!data.entity.revealedIn)
+			return { icon: EyeOffIcon, words: page.unrevealed, short: page.unrevealedShort };
+		return data.entity.revealedIn.partial
+			? { icon: EyeIcon, words: page.knownInPart, short: page.knownInPartShort }
+			: { icon: EyeIcon, words: page.known, short: page.knownShort };
 	});
 
 	// ------------------------------------------------------- what was just changed (LOR-2263)
@@ -519,17 +523,11 @@
 	let mediaSectionData = $derived({
 		entitySlug: data.entity.slug,
 		entityName: data.entity.name,
-		entityType: coverKind,
 		aiEnabled: data.universe.aiEnabled,
 		hasImageStyle: data.universe.hasImageStyle,
 		assets: data.media.assets,
 		coverAssetId: data.entity.coverAssetId,
-		styleModifier: data.media.style.modifier,
-		entityImagePromptModifier: data.entity.imagePromptModifier,
-		portraitPrice: data.media.generate.portrait.price,
-		variantsPrice: data.media.generate.variants.price,
-		portraitModel: data.media.generate.portrait.model,
-		variantsModel: data.media.generate.variants.model
+		picture: data.media.picture
 	});
 	// The GM's own media route; `/p/<slug>` resolves its own (guardrail 6).
 	let coverUrl = $derived(
@@ -739,11 +737,10 @@
 								universeSlug: data.universe.slug,
 								entitySlug: data.entity.slug,
 								entityName: data.entity.name,
-								entityType: coverKind,
 								assets: data.media.assets.filter((asset) => asset.mimeType.startsWith('image/')),
 								aiEnabled: data.universe.aiEnabled,
 								hasImageStyle: data.universe.hasImageStyle,
-								scene: data.media.scene
+								picture: data.media.picture
 							}}
 							preview={{
 								universeSlug: data.universe.slug,

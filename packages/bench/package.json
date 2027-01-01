@@ -36,6 +36,7 @@
 		"audit-pairs": "tsx src/audit-pairs.ts",
 		"derived-claims": "tsx src/derived-claims.ts",
 		"scene-images": "tsx src/media/scene.ts",
+		"image-bench": "tsx src/media/image-bench/run.ts",
 		"audio-throttle": "tsx src/media/elevenlabs-throttle.ts",
 		"search-quiet-sweep": "tsx src/search-quiet-sweep.ts"
 	},
@@ -59,6 +60,7 @@
 		"@types/node": "^26",
 		"postgres": "^4.3.0",
 		"prettier": "^3.10.2",
+		"sharp": "^0.35.6",
 		"tsx": "^4.23.16",
 		"typescript": "^7.0.2",
 		"vitest": "^5.1.2"

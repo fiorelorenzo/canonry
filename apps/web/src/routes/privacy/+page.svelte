@@ -92,12 +92,21 @@
 
 		<h2>Images</h2>
 		<p>
-			Generating an image sends that entry's text and your world's style directly to
-			<strong>Replicate</strong> - not through the gateway text uses, because Vercel's AI Gateway has
-			no route to Replicate's models. The image starts private to you: it never flows automatically into
-			the players' wiki, it stays visibly marked as generated, and image generation can be switched off
-			for a world entirely. That connection to Replicate runs on our own account, or on yours if you have
-			saved a Replicate key (see “Bring your own key” below).
+			Generating a picture sends that entry’s name and text, with the hidden passages left out, and
+			your world’s style to Meta’s image model, Muse Image 2, through <strong>
+				Vercel AI Gateway
+			</strong>. The description of a new picture also goes, through the gateway, to the provider
+			that makes the search vectors, to look for a picture already made. Retouching sends the
+			picture you chose and the words you wrote the same way. If the gateway says Meta’s model is
+			unavailable, the same goes to ByteDance’s Seedream 5.5 instead; a request Meta’s model refuses
+			is never sent on to another one. For the image models we ask the gateway to use only providers
+			that do not train on what they are sent. Vercel states that its gateway does not keep prompts
+			or responses and does not train on them. How long Meta or ByteDance keep what they receive is
+			set by their own terms.
+		</p>
+		<p>
+			A picture starts private to you: it never flows automatically into the players’ wiki, it stays
+			visibly marked as generated, and image generation can be switched off for a world entirely.
 		</p>
 
 		<h2>Sound</h2>
@@ -105,12 +114,12 @@
 			Ambient sound is made only when you press the button for it on the table screen. The place's
 			name and its entry's text, with the secrets left out, go to the text model to pick the sounds,
 			and a short description of each sound goes directly to <strong>ElevenLabs</strong>, for the
-			same reason images go direct to Replicate. That description also goes, through the gateway, to
-			the embedding provider, to look for a sound already made. Vercel's gateway carries no
-			ElevenLabs sound-generation route either. That connection also runs on our own account, or on
-			yours if you have saved an ElevenLabs key. A sound already made is reused for similar-enough
-			descriptions, so the same place does not necessarily mean a fresh call to ElevenLabs. With
-			generation switched off for a world no new sound is made, and the ones it has still play.
+			reason that Vercel’s gateway carries no ElevenLabs sound-generation route. That description
+			also goes, through the gateway, to the embedding provider, to look for a sound already made.
+			That connection also runs on our own account, or on yours if you have saved an ElevenLabs key.
+			A sound already made is reused for similar-enough descriptions, so the same place does not
+			necessarily mean a fresh call to ElevenLabs. With generation switched off for a world no new
+			sound is made, and the ones it has still play.
 		</p>
 
 		<h2>Connected assistants</h2>
@@ -224,8 +233,8 @@
 			Claude Haiku for extraction, a stronger model for what the playbook marks as hard, multimodal
 			only where a scanned page has to actually be looked at. Every request that extracts from a
 			document on our account refuses a provider that would train on it. Nothing in the import
-			process talks to World Anvil, Kanka, Replicate or ElevenLabs directly. It only ever reads the
-			file you exported and handed to it yourself.
+			process talks to World Anvil, Kanka or ElevenLabs directly. It only ever reads the file you
+			exported and handed to it yourself.
 		</p>
 
 		<h2>What we do not do</h2>
@@ -272,22 +281,22 @@
 				/w/&lt;world&gt;/ask
 			</code>, with a delete control on each conversation there. It is a note in our database
 			exactly like an entry, never sent anywhere but through the same gateway call that answered the
-			question in the first place. Replicate and ElevenLabs, called directly for images and sound,
-			sit outside this gateway control entirely - we do not have a stated no-training guarantee from
-			either one yet, and this page will say so plainly the day one exists rather than assume it.
+			question in the first place. ElevenLabs, called directly for sound, sits outside this gateway
+			control entirely - we do not have a stated no-training guarantee from it yet, and this page
+			will say so plainly the day one exists rather than assume it.
 		</p>
 
 		<h2>Bring your own key</h2>
 		{#if data.ownTextKeys}
 			<p>
 				Settings lets you save a key of your own for OpenAI, Anthropic, Google, Groq, Mistral, xAI,
-				Alibaba, Replicate or ElevenLabs. While a key is switched on, the work we send to that
-				provider for you (answers, drafts, reading, checks, imports, images and sound) goes out on
-				it: text through Vercel AI Gateway, which receives your key with each request and passes it
-				on, images and sound directly to Replicate and ElevenLabs. Those calls draw no credits, and
-				the provider receives them as requests from your account, so its terms with you decide what
-				it does with them. A key is used only when we route a job to its provider (see “Text”
-				above): a key for a provider we do not currently use sits unused.
+				Alibaba or ElevenLabs. While a key is switched on, the work we send to that provider for you
+				(answers, drafts, reading, checks, imports and sound) goes out on it: text through Vercel AI
+				Gateway, which receives your key with each request and passes it on, sound directly to
+				ElevenLabs. Those calls draw no credits, and the provider receives them as requests from
+				your account, so its terms with you decide what it does with them. A key is used only when
+				we route a job to its provider (see “Text” above): a key for a provider we do not currently
+				use sits unused.
 			</p>
 			<p>
 				The key follows your account. What you start in somebody else’s world goes out on your key,
@@ -309,7 +318,8 @@
 				fifteen minutes. In those cases your text may have reached that provider under our account
 				rather than yours, and any cost of that is ours. Once a key is confirmed, answers appear as
 				they are written, so a key that stops working can let the answers already under way reach
-				you before we stop it. Images and sound have no such retry.
+				you before we stop it. Sound has no such retry. A Replicate key saved earlier is no longer
+				used.
 			</p>
 			<p>
 				We keep the key encrypted and only ever show its last four characters, together with whether
@@ -326,10 +336,10 @@
 				and draws on your quota, whether the key is switched on or not.
 			</p>
 			<p>
-				You can also save a Replicate or ElevenLabs key, and that one is used: while it is switched
-				on, the images or sound we generate for you go out on it directly, draw no credits and are
-				handled by the provider under its terms with you. If it fails, the request fails, you are
-				told and you are not charged.
+				You can also save an ElevenLabs key, and that one is used: while it is switched on, the
+				sound we generate for you goes out on it directly, draws no credits and is handled by the
+				provider under its terms with you. A Replicate key saved earlier is no longer used. If it
+				fails, the request fails, you are told and you are not charged.
 			</p>
 			<p>
 				A saved key is kept encrypted, only its last four characters are ever shown again, and you
@@ -339,11 +349,11 @@
 
 		<h2>Where this is going</h2>
 		<p>
-			Vercel AI Gateway, Replicate and ElevenLabs are today's arrangement, not the end state. When
-			Spole ships, an import will be able to run on your own machine with your own agent instead of
-			ours: no credential of ours in the loop, nothing of yours leaving your laptop for that job.
-			That is not a promise of a date. It is the direction every credential decision in this product
-			already points.
+			Vercel AI Gateway and ElevenLabs are today's arrangement, not the end state. When Spole ships,
+			an import will be able to run on your own machine with your own agent instead of ours: no
+			credential of ours in the loop, nothing of yours leaving your laptop for that job. That is not
+			a promise of a date. It is the direction every credential decision in this product already
+			points.
 		</p>
 	{/if}
 </DocPage>

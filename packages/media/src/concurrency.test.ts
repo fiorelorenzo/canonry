@@ -103,7 +103,7 @@ describe('Semaphore', () => {
 
 describe('ProviderLimiter', () => {
 	it('keeps replicate and elevenlabs on independent semaphores', async () => {
-		const limiter = new ProviderLimiter({ replicate: 1, elevenlabs: 1 });
+		const limiter = new ProviderLimiter({ replicate: 1, elevenlabs: 1, gateway: 1 });
 		const gateR = gate();
 		const events: string[] = [];
 
@@ -133,7 +133,7 @@ describe('ProviderLimiter', () => {
 			MEDIA_CONCURRENCY_REPLICATE: '7',
 			MEDIA_CONCURRENCY_ELEVENLABS: '2'
 		} as NodeJS.ProcessEnv);
-		expect(config).toEqual({ replicate: 7, elevenlabs: 2 });
+		expect(config).toEqual({ replicate: 7, elevenlabs: 2, gateway: 4 });
 	});
 
 	it('falls back to the documented defaults on missing or invalid env values', () => {

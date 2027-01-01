@@ -1,6 +1,6 @@
-// Public surface of @canonry/media (#64-#67, #70, #71). Everything a caller (the /media
+// Public surface of @canonry/media (#64-#67, #70, #71, LOR-2265). Everything a caller (the /media
 // routes, /admin/models) needs to resolve the active model, build a prompt, check the
-// similarity cache and generate images through a concurrency-limited provider - nothing
+// similarity cache, draw and retouch through a concurrency-limited provider - nothing
 // else is exported.
 
 export {
@@ -29,32 +29,29 @@ export {
 	ImageAspectRatioUnsupportedError
 } from './aspect-ratio.js';
 
-export {
-	composePrompt,
-	composeRegeneratePrompt,
-	type ComposePromptInput,
-	type ComposeRegeneratePromptInput
-} from './prompt.js';
+export { composePrompt, retouchPrompt, type ComposePromptInput } from './prompt.js';
 
 export {
-	resolveStyle,
-	pickStyle,
-	EntryNotFoundError,
-	type ResolvedStyle,
-	type StyleSource,
-	type EntryStyleContext
-} from './style.js';
-
-export {
-	ReplicateImageProvider,
+	GatewayImageProvider,
 	FakeImageProvider,
-	predictionImageUrls,
+	PictureRefusedError,
+	PictureTimeoutError,
+	PictureFailedError,
 	tinyPngBytes,
 	type ImageProvider,
 	type ImageGenerateInput,
 	type GeneratedImage,
-	type ReplicateImageProviderDeps
+	type GeneratedPicture,
+	type KeepPicture,
+	type GatewayImageProviderDeps
 } from './provider.js';
+
+export {
+	ReplicateImageProvider,
+	predictionImageUrls,
+	type ReplicateImageProviderDeps,
+	type ReplicateGenerateInput
+} from './replicate-provider.js';
 
 export {
 	FakeEmbeddingProvider,
@@ -84,16 +81,23 @@ export {
 } from './storage.js';
 
 export {
-	generateImages,
-	operationForFeature,
-	imageCountForFeature,
+	generatePicture,
 	AiDisabledError,
-	UnsupportedImageFeatureError,
-	MediaAssetNotOwnedError,
-	MediaAssetHasNoPromptError,
-	type GenerateImagesInput,
-	type GenerateImagesResult
+	PICTURE_OPERATION,
+	type PictureFeature,
+	type GeneratePictureInput,
+	type GeneratePictureResult
 } from './generate.js';
+
+export {
+	retouchPicture,
+	MediaAssetNotOwnedError,
+	RetouchInputError,
+	type RetouchPictureInput,
+	type RetouchPictureResult
+} from './retouch.js';
+
+export { isRegion, PictureTooLargeError, type Region } from './region.js';
 
 export {
 	generateAmbientPack,

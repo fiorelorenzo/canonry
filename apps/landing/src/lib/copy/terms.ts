@@ -22,7 +22,7 @@ const en = {
 	description:
 		'The agreement between you and Rebase S.r.l. when you use Canonry: your texts, the AI, plans, withdrawal and how an account ends.',
 	heading: 'Terms of service',
-	updated: 'In force since 31 December 2026.',
+	updated: 'In force since 1 January 2027.',
 	lead: 'These terms are the agreement between you and us when you use Canonry at app.canonry.io. You accept them when you create an account.',
 	tocLabel: 'On this page',
 	sections: [
@@ -52,7 +52,7 @@ const en = {
 			blocks: [
 				{
 					p: [
-						'You must be at least 16 to have an account, and an adult to buy a paid plan. Give an email address you can read, keep your password to yourself, and tell us if you think somebody else is using your account. You are responsible for what is done with it, unless it was used without your fault.'
+						'You must be at least 16 to have an account, and an adult to buy a paid plan. Give an email address you can read, keep your password to yourself, and tell us if you think somebody else is using your account. You are responsible for what is done with it, unless it was used without your fault. Pictures are drawn by models of other companies. Meta’s, the one normally used, asks that the people who use it be at least 18.'
 					]
 				}
 			]
@@ -310,7 +310,7 @@ const it: typeof en = {
 	description:
 		'L’accordo tra te e Rebase S.r.l. quando usi Canonry: i tuoi testi, l’AI, i piani, il recesso e come si chiude un account.',
 	heading: 'Termini di servizio',
-	updated: 'In vigore dal 31 dicembre 2026.',
+	updated: 'In vigore dal 1° gennaio 2027.',
 	lead: 'Questi termini sono l’accordo tra te e noi quando usi Canonry su app.canonry.io. Li accetti quando crei un account.',
 	tocLabel: 'In questa pagina',
 	sections: [
@@ -340,7 +340,7 @@ const it: typeof en = {
 			blocks: [
 				{
 					p: [
-						'Per avere un account devi avere almeno 16 anni, e per comprare un piano a pagamento devi essere maggiorenne. Dai un indirizzo email che puoi leggere, tieni per te la password e avvisaci se pensi che qualcun altro stia usando il tuo account. Rispondi di quello che ci viene fatto, a meno che sia stato usato senza colpa tua.'
+						'Per avere un account devi avere almeno 16 anni, e per comprare un piano a pagamento devi essere maggiorenne. Dai un indirizzo email che puoi leggere, tieni per te la password e avvisaci se pensi che qualcun altro stia usando il tuo account. Rispondi di quello che ci viene fatto, a meno che sia stato usato senza colpa tua. Le immagini sono disegnate da modelli di altre società. Quello di Meta, usato di norma, chiede che chi lo usa abbia almeno 18 anni.'
 					]
 				}
 			]

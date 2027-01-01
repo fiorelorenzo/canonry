@@ -274,9 +274,7 @@ export const en: Messages = {
 				save: 'Saving an entry',
 				update: 'A drafted update',
 				importedPage: 'An imported page',
-				portrait: 'A portrait',
-				scene: 'A scene image',
-				variants: 'Variants of an image',
+				picture: 'A picture or a retouch',
 				sound: 'A sound for a place',
 				brief: 'A prepared summary',
 				character: 'A prepared character',
@@ -431,7 +429,8 @@ export const en: Messages = {
 				}
 			},
 			ownKeyNote: 'Calls on your own key draw no credits. A failed call is not charged.',
-			ownKeyNoteOff: 'Image and sound calls on your own key draw no credits. Text calls still do.',
+			ownKeyNoteOff:
+				'Sound calls on your own key draw no credits. Text calls and pictures still do.',
 			ownKeyLink: 'API keys',
 			redirecting: 'Redirecting…'
 		},
@@ -453,12 +452,12 @@ export const en: Messages = {
 			infoPara1After: '.',
 			infoPara2Bold: 'What changes:',
 			infoPara2After:
-				" calls to that provider (writing, reading, images, sound) use your key and draw no included quota or table prep, under that provider's rate limits. A key for a provider we do not use stays unused. Search and indexing stay on our keys and stay free. A text key is tested with a small call when you save it. A failed call on your key is not charged. A refused text key, or one we had to replace with ours, is not used until you replace or test it; three such calls in a day pause your text keys.",
+				" calls to that provider (writing, reading, sound) use your key and draw no included quota or table prep, under that provider's rate limits. Pictures always cost credits. A key for a provider we do not use stays unused. Search and indexing stay on our keys and stay free. A text key is tested with a small call when you save it. A failed call on your key is not charged. A refused text key, or one we had to replace with ours, is not used until you replace or test it; three such calls in a day pause your text keys.",
 			infoPara2Off:
-				' images and sound on your Replicate or ElevenLabs key draw no included quota or table prep. Text calls still use our keys and draw on your quota, even with a key on.',
+				' sound on your ElevenLabs key draws no included quota or table prep. Text calls and pictures still use our keys and draw on your quota, even with a key on.',
 			infoPara3Bold: 'What does not:',
 			infoPara3After:
-				" your key does not change the model; text calls still pass through our gateway, which receives your key with each request (images and sound go straight to the provider); players see the same things. The provider handles your requests under your account's terms.",
+				" your key does not change the model; text calls still pass through our gateway, which receives your key with each request (sound goes straight to the provider; pictures always go out on our account and cost credits); players see the same things. The provider handles your requests under your account's terms.",
 			infoPara3Off:
 				' search, indexing and text calls. A saved key is encrypted, only its last four characters are shown, and you can delete it.',
 			infoPara3Link: 'Full policy',
@@ -1065,6 +1064,9 @@ export const en: Messages = {
 			onlyYou: 'Only you',
 			unrevealed: 'Hidden from players',
 			known: 'Players know it',
+			unrevealedShort: 'Hidden',
+			knownShort: 'Known',
+			knownInPartShort: 'Known in part',
 			knownInPart: 'Players know part of it',
 			about: 'About this entry',
 			players: 'Players',
@@ -1415,30 +1417,24 @@ export const en: Messages = {
 				notice: 'This world has no image style.',
 				link: 'Set one in settings'
 			},
-			candidatesSummary: (reusedFromCache, multiple) => {
-				const lead = reusedFromCache ? 'Reused, not charged.' : 'Generated:';
-				return multiple ? `${lead} pick one to insert.` : lead;
-			},
+			candidatesSummary: (reusedFromCache) =>
+				reusedFromCache ? 'Reused, not charged.' : 'Generated.',
 			insert: 'Insert',
 			inserting: 'Inserting\u2026',
 			discard: 'Discard',
-			styleOverrideLabel: 'Style for this entry (blank: the world’s style)',
-			save: 'Save',
 			cancel: 'Cancel',
 			genericGenerationFailedWithStatus: (status) => `Generation failed (${status})`,
 			genericGenerationFailed: 'Generation failed',
 			genericInsertFailedWithStatus: (status) => `Insert failed (${status})`,
 			genericInsertFailed: 'Insert failed',
-			styleSaveFailedWithStatus: (status) => `Saving the style override failed (${status})`,
-			genericStyleSaveFailed: 'Saving the style override failed',
 			dialogTitle: (entityName) => `Generate image: ${entityName}`,
-			howManyAriaLabel: 'How many images',
-			styleLabel: (modifier) => `Style: ${modifier && modifier.length > 0 ? modifier : 'none set'}`,
-			editStyle: 'edit',
-			fourOptions: 'Four options to choose from',
-			oneImage: 'One image',
-			notConfigured: 'not configured',
-			suggestedForCharacter: 'suggested for a character',
+			notConfigured: 'No picture model is set up.',
+			pictureRefused:
+				'The picture model declined this. Change the words and try again. No credits were spent.',
+			pictureTimedOut:
+				'The picture model did not answer in time. Try again. No credits were spent.',
+			pictureTooLarge: 'This picture is too large to retouch. No credits were spent.',
+			pictureFailed: 'The picture did not come out. Try again. No credits were spent.',
 			privateHint: 'Players see nothing until you insert it.',
 			generateAction: 'Generate',
 			generating: 'Generating\u2026',
@@ -1460,8 +1456,6 @@ export const en: Messages = {
 				existingHeading: "This entry's images",
 				emptyExisting: 'No images yet. Upload or generate one below.',
 				generateHeading: 'Generate a new one',
-				sceneCost: 'One wide scene image of this entry.',
-				sceneNotConfigured: 'No image model is set up for scenes.',
 				generateButton: 'Generate',
 				insertThisImage: 'Insert this image',
 				useThisOne: 'Use this one',
@@ -1477,18 +1471,15 @@ export const en: Messages = {
 					full: 'Full'
 				}
 			},
-			/** Issue #255: refine a candidate with an instruction instead of a fresh roll. */
-			regenerate: {
-				trigger: 'Refine with instruction',
-				dialogTitle: (entityName) => `Regenerate: ${entityName}`,
-				hint: 'Starts from this image and changes only what you ask.',
-				instructionLabel: "What's wrong with it?",
+			retouch: {
+				trigger: 'Retouch',
+				dialogTitle: (entityName) => `Retouch: ${entityName}`,
+				hint: 'Starts from this picture and changes only what you ask.',
+				instructionLabel: 'What should change?',
 				instructionPlaceholder: 'older, and lose the helmet',
-				action: 'Regenerate',
-				regenerating: 'Regenerating\u2026',
-				instructionMustBeString: 'instruction must be a string',
-				fromAssetIdMustBeString: 'fromAssetId must be a string',
-				sourceHasNoPrompt: 'This image cannot be regenerated: its prompt was not saved.'
+				action: 'Retouch',
+				retouching: 'Retouching\u2026',
+				invalid: 'Choose a picture and say what to change.'
 			},
 			// Issue #382/#385, decision R7/R10: an image's audience follows its entry, and
 			// attaching is the accept - this block is down to the one exception a GM can
@@ -1611,7 +1602,7 @@ export const en: Messages = {
 				`Moving this session from ${from} to ${to} would change ${count} ${count === 1 ? 'link' : 'links'} that start or end in between. Change those first.`,
 			completeCannotRun: 'Completing is not available. Try again later.',
 			modifierMustBeString: 'modifier must be a string',
-			featureInvalid: 'feature must be "portrait", "variants" or "scene"',
+			featureInvalid: 'feature must be "portrait" or "scene"',
 			generationOff: 'Generation is off in this world.',
 			notEnoughCredits: 'Not enough credits for this.',
 			imagesNotSetUp: 'Image generation is not available. Try again later.',
@@ -3438,11 +3429,13 @@ export const en: Messages = {
 			},
 			imageStyle: {
 				heading: 'Image style',
-				description: (universeName) => `Used for images in ${universeName}.`,
+				description: (universeName) => `Used for the pictures of ${universeName}.`,
 				none: 'No style',
-				noneDescription: 'Each image starts from the entry alone.',
+				noneDescription: 'Each picture starts from the entry alone.',
 				selectedLabel: 'Selected',
-				previous: 'Your earlier style',
+				previous: 'Your previous style',
+				previousDescription: 'It stays until you choose another.',
+				examples: (style) => `Examples: ${style}`,
 				pickError: 'Style not set. Try again.'
 			},
 			narration: {
@@ -3891,7 +3884,6 @@ export const en: Messages = {
 			},
 			featureLabel: {
 				portrait: 'Portrait - one image per request',
-				variants: 'Variants - up to four to choose from',
 				scene: 'Scene - one wide image for an entry body'
 			},
 			errors: {

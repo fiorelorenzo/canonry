@@ -59,9 +59,6 @@ export const entity = pgTable(
 		// and therefore null. Without this column those two nulls are indistinguishable and the
 		// GM's explicit answer would be re-guessed on their next keystroke.
 		languageSource: languageSourceEnum('language_source').notNull().default('detected'),
-		// SPEC.md §9: style is shared at universe level and overridable per entry. Null
-		// means "use the universe's style", which is the case for almost every entry.
-		imagePromptModifier: text('image_prompt_modifier'),
 		// O2 (#284): the entry's cover image, the one that draws the band above its title.
 		// It lives here and not as a `role`/`primary` column on `media_asset` because one
 		// cover per entity is a single fact about the entity: a role column invites two rows

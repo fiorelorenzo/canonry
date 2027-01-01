@@ -9,6 +9,7 @@
 // rather than a deploy.
 import { sql } from 'drizzle-orm';
 import {
+	type AnyPgColumn,
 	boolean,
 	index,
 	integer,
@@ -25,16 +26,15 @@ import { entity } from './entity.js';
 import { imageFeatureEnum, mediaKindEnum } from './enums.js';
 import { universe } from './universe.js';
 
-// Style is shared at universe level through a prompt modifier and overridable per entry
-// (decision F1, SPEC.md §9). Kept as its own table rather than a column so a universe can
+// A world's style is a prompt modifier shared by every picture of it (SPEC.md §9). Kept as its own table rather than a column so a universe can
 // carry a named style with notes, and so the seeded default is a row somebody can read.
 //
 // Issue #407, decision S2: `universe_id IS NULL` splits the table in two rather than
 // adding a second one. A shipped preset is a row with no universe - `slug`, `description`,
 // `example_path` and `sort_order` all exist only for it, and are null on a custom row,
 // which the picker never shows an example or a sort position for. A custom row is the
-// opposite: only `name`/`prompt_modifier` are ever written to it (upsertUniverseImageStyle,
-// queries/media.ts), and the unique index on `universe_id` below is "one custom style per
+// opposite: it holds the words a world had before the seven curated styles replaced the old
+// catalogue, kept until another is chosen (migration 0038), and the unique index on `universe_id` below is "one custom style per
 // universe" as a real constraint - postgres treats every null the same way it treats every
 // null `slug`, so the six presets are unrestricted by it.
 export const imageStyle = pgTable(
@@ -137,11 +137,18 @@ export const mediaAsset = pgTable(
 		// key that ties a hit back to the stored file.
 		similarityKey: text('similarity_key'),
 		credits: numeric('credits', { precision: 12, scale: 4, mode: 'number' }).notNull().default(0),
+		// A retouched version: the picture it was made from, and what the GM asked for. Deleting
+		// a version moves its children onto its own parent (`deleteMediaAsset`).
+		parentId: uuid('parent_id').references((): AnyPgColumn => mediaAsset.id, {
+			onDelete: 'set null'
+		}),
+		instruction: text('instruction'),
 		createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
 	},
 	(t) => [
 		index('media_asset_entity_idx').on(t.entityId),
 		index('media_asset_universe_kind_idx').on(t.universeId, t.kind),
-		index('media_asset_similarity_idx').on(t.similarityKey)
+		index('media_asset_similarity_idx').on(t.similarityKey),
+		index('media_asset_parent_idx').on(t.parentId)
 	]
 );

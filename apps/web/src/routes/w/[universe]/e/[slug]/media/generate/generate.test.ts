@@ -40,7 +40,12 @@ import {
 	universeMember,
 	user
 } from '@canonry/db/schema';
-import { FakeEmbeddingProvider, FakeImageProvider } from '@canonry/media';
+import {
+	FakeEmbeddingProvider,
+	FakeImageProvider,
+	PictureRefusedError,
+	PictureTimeoutError
+} from '@canonry/media';
 import { isHttpError } from '@sveltejs/kit';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { messages } from '#lib/i18n/index.ts';
@@ -112,7 +117,7 @@ describe('POST .../media/generate (#408)', () => {
 		await db.delete(imageModelConfig).where(eq(imageModelConfig.feature, 'scene'));
 		await db.insert(imageModelConfig).values({
 			feature: 'scene',
-			provider: 'replicate',
+			provider: 'meta',
 			modelId: 'canonry-web-test-scene',
 			active: true,
 			params: { pricePerImage: 0.005, currency: 'USD', aspectRatio: '16:9' }
@@ -261,7 +266,7 @@ describe('POST .../media/generate (#408)', () => {
 			try {
 				await generatePOST(
 					generateEvent(
-						{ feature: 'scene', instruction: 'a lighthouse nobody has drawn yet' },
+						{ feature: 'scene' },
 						{ universeSlug: styledUniverseSlug, entitySlug: styledEntitySlug }
 					)
 				);
@@ -271,12 +276,18 @@ describe('POST .../media/generate (#408)', () => {
 			}
 			return null;
 		};
-		const { errors } = messages('en').entry;
+		const { errors, media } = messages('en').entry;
+		// The cache would answer a picture already drawn before the model is asked.
+		await db.delete(mediaAsset).where(eq(mediaAsset.universeId, styledUniverseId));
 
 		generate.mockRejectedValueOnce(new InsufficientCreditsError(userId, 4, 1));
 		expect(await refusal()).toEqual({ status: 402, message: errors.notEnoughCredits });
 		generate.mockRejectedValueOnce(new Error('422 {"detail":"version does not exist"}'));
 		expect(await refusal()).toEqual({ status: 502, message: errors.imageServiceFailed });
+		generate.mockRejectedValueOnce(new PictureRefusedError(new Error('content policy')));
+		expect(await refusal()).toEqual({ status: 422, message: media.pictureRefused });
+		generate.mockRejectedValueOnce(new PictureTimeoutError(new Error('aborted')));
+		expect(await refusal()).toEqual({ status: 504, message: media.pictureTimedOut });
 		generate.mockRestore();
 	});
 
@@ -290,12 +301,11 @@ describe('POST .../media/generate (#408)', () => {
 			)
 		);
 		expect(res.status).toBe(200);
-		const data = (await res.json()) as { assets: Array<{ id: string }> };
-		expect(data.assets.length).toBeGreaterThan(0);
+		const data = (await res.json()) as { asset: { id: string } };
 
 		const after = await rowsForUniverse(db, styledUniverseId);
-		expect(after.length).toBe(before.length + data.assets.length);
-		const generatedRow = after.find((row) => row.id === data.assets[0]?.id);
+		expect(after.length).toBe(before.length + 1);
+		const generatedRow = after.find((row) => row.id === data.asset.id);
 		expect(generatedRow?.generated).toBe(true);
 	});
 

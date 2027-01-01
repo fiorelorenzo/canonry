@@ -4060,6 +4060,17 @@ Decided by Lorenzo on 2026-12-31, after he found the texts read too much like an
 The map engine is MIT (Lorenzo, 2026-12-31): the site opens with the same map. It is the package
 `packages/map`, which imports nothing under the AGPL.
 
+## Pictures (LOR-2271, LOR-2265, 2027-01-01)
+
+Decided by Lorenzo on 2027-01-01, after the image study (`docs/models.md`, 1 January 2027).
+
+| ID | Question | Answer | Rule it creates |
+| --- | --- | --- | --- |
+| PI1 | Which model draws and retouches? | **`meta/muse-image-2.0` for everyone**, through the AI Gateway. Its provider asks for users of 18 or more: one line in the terms, no age check and no feature limited by age. | `bytedance/seedream-5.5` is asked only when the gateway says Muse is unavailable, never after a refusal. |
+| PI2 | Which styles are offered? | **The seven of the study**, each shown by example pictures. One style per world; no per-entry style, no free text, no guide picture. No style stays possible. | A style is added by measuring it, never typed by a user. |
+| PI3 | What does a picture cost? | **3 credits for every picture, a retouch included.** | One `operation_price` row, `image.picture`. |
+| PI4 | How many pictures at a time? | **One.** | No batch of variants. |
+| PI5 | What is a retouch? | **The picture itself plus the GM's words, optionally a marked region**, never a new picture from the text. | A version keeps its parent and its words; outside the region no pixel changes. |
 ## One image style per world (LOR-2267, 2027-01-01)
 
 A world has one image style, picked from our list (Lorenzo, 1 January 2027), with no style written

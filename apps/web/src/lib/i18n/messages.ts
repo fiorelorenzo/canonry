@@ -416,9 +416,7 @@ export interface Messages {
 				save: string;
 				update: string;
 				importedPage: string;
-				portrait: string;
-				scene: string;
-				variants: string;
+				picture: string;
 				sound: string;
 				brief: string;
 				character: string;
@@ -1147,6 +1145,9 @@ export interface Messages {
 			onlyYou: string;
 			unrevealed: string;
 			known: string;
+			unrevealedShort: string;
+			knownShort: string;
+			knownInPartShort: string;
 			knownInPart: string;
 			/** Everything about the entry that is not its text or its links. */
 			about: string;
@@ -1553,27 +1554,23 @@ export interface Messages {
 				notice: string;
 				link: string;
 			};
-			candidatesSummary: (reusedFromCache: boolean, multiple: boolean) => string;
+			candidatesSummary: (reusedFromCache: boolean) => string;
 			insert: string;
 			inserting: string;
 			discard: string;
-			styleOverrideLabel: string;
-			save: string;
 			cancel: string;
 			genericGenerationFailedWithStatus: (status: number) => string;
 			genericGenerationFailed: string;
 			genericInsertFailedWithStatus: (status: number) => string;
 			genericInsertFailed: string;
-			styleSaveFailedWithStatus: (status: number) => string;
-			genericStyleSaveFailed: string;
 			dialogTitle: (entityName: string) => string;
-			howManyAriaLabel: string;
-			styleLabel: (modifier: string | null) => string;
-			editStyle: string;
-			fourOptions: string;
-			oneImage: string;
 			notConfigured: string;
-			suggestedForCharacter: string;
+			/** The picture model's provider declined; nothing was charged. */
+			pictureRefused: string;
+			pictureTimedOut: string;
+			pictureFailed: string;
+			/** A retouch of a picture too large to open. */
+			pictureTooLarge: string;
 			privateHint: string;
 			generateAction: string;
 			generating: string;
@@ -1601,12 +1598,6 @@ export interface Messages {
 				existingHeading: string;
 				emptyExisting: string;
 				generateHeading: string;
-				/** #258: this dialog always asks for `scene`, so there is no feature to pick
-				 * and one price to state. It states it because the Images tab prices
-				 * `portrait` and `variants` only, which leaves this the sole surface where a
-				 * GM can see what an in-body image costs before spending. */
-				sceneCost: string;
-				sceneNotConfigured: string;
 				generateButton: string;
 				insertThisImage: string;
 				useThisOne: string;
@@ -1624,23 +1615,16 @@ export interface Messages {
 					full: string;
 				};
 			};
-			/** Issue #255: refine a candidate with an instruction instead of a fresh roll -
-			 * the "Refine with instruction" control, opening GenerateDialog in its
-			 * regenerate mode. Issue #385 widens where it shows: not only a just-generated
-			 * candidate in the accept row, but any already-attached generated asset in the
-			 * gallery - refining a picture from a previous session had nowhere to happen
-			 * before this. */
-			regenerate: {
+			/** LOR-2265: a picture plus the GM's words gives a new version of it. */
+			retouch: {
 				trigger: string;
 				dialogTitle: (entityName: string) => string;
 				hint: string;
 				instructionLabel: string;
 				instructionPlaceholder: string;
 				action: string;
-				regenerating: string;
-				instructionMustBeString: string;
-				fromAssetIdMustBeString: string;
-				sourceHasNoPrompt: string;
+				retouching: string;
+				invalid: string;
 			};
 			/** Issue #382/#385, decision R7/R10: an image's audience follows its entry,
 			 * and attaching one is the accept - so this is down to the one exception a GM
@@ -3605,12 +3589,14 @@ export interface Messages {
 				description: (universeName: string) => string;
 				none: string;
 				noneDescription: string;
-				/** sr-only text paired with the checkmark on whichever card is selected. */
+				/** sr-only text paired with the checkmark on the chosen style. */
 				selectedLabel: string;
+				/** The words a world had before the curated styles, kept until another is chosen. */
 				previous: string;
-				/** A preset pick that failed server-side - an invalid id or a permission
-				 * refusal already worded, so this only ever covers
-				 * the generic case. */
+				previousDescription: string;
+				/** Above the three examples of the chosen style. */
+				examples: (style: string) => string;
+				/** A pick the server refused. */
 				pickError: string;
 			};
 			/** Issue #451, decision U2: the Loremaster's voice, a preset picker on
@@ -4068,7 +4054,6 @@ export interface Messages {
 			};
 			featureLabel: {
 				portrait: string;
-				variants: string;
 				scene: string;
 			};
 			errors: {

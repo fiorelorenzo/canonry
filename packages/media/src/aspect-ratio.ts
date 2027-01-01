@@ -26,7 +26,12 @@
  * unrecorded model refuses rather than guesses, and adding one is a curl and a line here.
  */
 
+/** The shapes Muse Image 2 and Seedream 5.5 draw through the gateway, both from 1:4 to 4:1. */
+const GATEWAY_SHAPES = ['1:1', '3:4', '4:3', '16:9', '9:16', '3:2', '2:3', '21:9'];
+
 export const IMAGE_MODEL_ASPECT_RATIOS: Record<string, readonly string[]> = {
+	'meta/muse-image-2.0': GATEWAY_SHAPES,
+	'bytedance/seedream-5.5': GATEWAY_SHAPES,
 	// portrait (migration 0011) and every variants alternate have to agree on a shape, so
 	// these two enums are read together: their intersection is what `portrait` can be set to.
 	'prunaai/p-image': ['1:1', '16:9', '9:16', '4:3', '3:4', '3:2', '2:3', 'custom'],
@@ -100,4 +105,21 @@ export function assertAspectRatioSupported(modelId: string, aspectRatio: string 
 	const accepted = IMAGE_MODEL_ASPECT_RATIOS[modelId];
 	if (accepted?.includes(aspectRatio)) return;
 	throw new ImageAspectRatioUnsupportedError(modelId, aspectRatio, accepted);
+}
+
+/** The sizes `docs/models.md` measured, about a megapixel. */
+const MEASURED_SIZES: Record<string, `${number}x${number}`> = {
+	'3:4': '864x1152',
+	'16:9': '1344x768',
+	'4:3': '1152x864'
+};
+
+/** About a megapixel of the shape `width:height`, sides in multiples of 16. */
+export function pictureSize(aspectRatio: string): `${number}x${number}` {
+	const measured = MEASURED_SIZES[aspectRatio];
+	if (measured) return measured;
+	const [width, height] = aspectRatio.split(':').map(Number);
+	const ratio = width! / height!;
+	const round = (side: number) => Math.round(side / 16) * 16;
+	return `${round(Math.sqrt(995_328 * ratio))}x${round(Math.sqrt(995_328 / ratio))}`;
 }

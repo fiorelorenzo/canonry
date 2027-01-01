@@ -279,9 +279,7 @@ export const it: Messages = {
 				save: 'Salvare una voce',
 				update: 'La bozza di un aggiornamento',
 				importedPage: 'Una pagina importata',
-				portrait: 'Un ritratto',
-				scene: 'Una scena',
-				variants: 'Varianti di un’immagine',
+				picture: 'Un’immagine o un ritocco',
 				sound: 'Un suono per un luogo',
 				brief: 'Una sintesi preparata',
 				character: 'Un personaggio preparato',
@@ -430,7 +428,7 @@ export const it: Messages = {
 			},
 			ownKeyNote:
 				'Le chiamate con la tua chiave non consumano crediti. Se falliscono, non sono addebitate.',
-			ownKeyNoteOff: 'Le immagini e i suoni con la tua chiave non consumano crediti. Il testo sì.',
+			ownKeyNoteOff: 'I suoni con la tua chiave non consumano crediti. Testo e immagini sì.',
 			ownKeyLink: 'Chiavi API',
 			redirecting: 'Reindirizzamento…'
 		},
@@ -452,12 +450,12 @@ export const it: Messages = {
 			infoPara1After: '.',
 			infoPara2Bold: 'Cosa cambia:',
 			infoPara2After:
-				' le chiamate a quel fornitore (scrittura, lettura, immagini, suoni) usano la tua chiave, non consumano quota inclusa né preparazione al tavolo e seguono i suoi limiti. La chiave di un fornitore che non usiamo resta inutilizzata. Ricerca e indicizzazione usano le nostre chiavi e restano gratis. Una chiave di testo viene provata con una piccola chiamata quando la salvi. Una chiamata fallita sulla tua chiave non è addebitata. Una chiave di testo rifiutata, o che abbiamo dovuto sostituire con la nostra, non viene usata finché non la sostituisci o la provi; tre chiamate così in un giorno mettono in pausa le chiavi di testo.',
+				' le chiamate a quel fornitore (scrittura, lettura, suoni) usano la tua chiave, non consumano quota inclusa né preparazione al tavolo e seguono i suoi limiti. Le immagini costano sempre crediti. La chiave di un fornitore che non usiamo resta inutilizzata. Ricerca e indicizzazione usano le nostre chiavi e restano gratis. Una chiave di testo viene provata con una piccola chiamata quando la salvi. Una chiamata fallita sulla tua chiave non è addebitata. Una chiave di testo rifiutata, o che abbiamo dovuto sostituire con la nostra, non viene usata finché non la sostituisci o la provi; tre chiamate così in un giorno mettono in pausa le chiavi di testo.',
 			infoPara2Off:
-				' immagini e suoni con la tua chiave Replicate o ElevenLabs non consumano quota inclusa né preparazione al tavolo. Le chiamate di testo usano ancora le nostre chiavi e consumano la tua quota, anche con una chiave attiva.',
+				' i suoni con la tua chiave ElevenLabs non consumano quota inclusa né preparazione al tavolo. Testo e immagini usano ancora le nostre chiavi e consumano la tua quota, anche con una chiave attiva.',
 			infoPara3Bold: 'Cosa non cambia:',
 			infoPara3After:
-				' la tua chiave non cambia il modello; le chiamate di testo passano dal nostro gateway, che riceve la chiave a ogni richiesta (immagini e suoni vanno direttamente al fornitore); i giocatori vedono le stesse cose. Il fornitore tratta le richieste secondo le condizioni del tuo account.',
+				' la tua chiave non cambia il modello; le chiamate di testo passano dal nostro gateway, che riceve la chiave a ogni richiesta (i suoni vanno direttamente al fornitore; le immagini partono sempre dal nostro account e costano crediti); i giocatori vedono le stesse cose. Il fornitore tratta le richieste secondo le condizioni del tuo account.',
 			infoPara3Off:
 				' ricerca, indicizzazione e chiamate di testo. La chiave salvata è cifrata, se ne vedono solo gli ultimi quattro caratteri e puoi eliminarla.',
 			infoPara3Link: 'Informativa completa',
@@ -1071,6 +1069,9 @@ export const it: Messages = {
 			onlyYou: 'Solo tu',
 			unrevealed: 'Nascosta ai giocatori',
 			known: 'I giocatori la conoscono',
+			unrevealedShort: 'Nascosta',
+			knownShort: 'La conoscono',
+			knownInPartShort: 'In parte',
 			knownInPart: 'I giocatori la conoscono in parte',
 			about: 'Su questa voce',
 			players: 'Giocatori',
@@ -1434,31 +1435,24 @@ export const it: Messages = {
 				notice: 'Questo mondo non ha uno stile immagine.',
 				link: 'Impostane uno nelle impostazioni'
 			},
-			candidatesSummary: (reusedFromCache, multiple) => {
-				const lead = reusedFromCache ? 'Riutilizzata, nessun addebito.' : 'Generata:';
-				return multiple ? `${lead} scegline una da inserire.` : lead;
-			},
+			candidatesSummary: (reusedFromCache) =>
+				reusedFromCache ? 'Riutilizzata, nessun addebito.' : 'Generata.',
 			insert: 'Inserisci',
 			inserting: 'Inserimento in corso\u2026',
 			discard: 'Scarta',
-			styleOverrideLabel: 'Stile di questa voce (vuoto: quello del mondo)',
-			save: 'Salva',
 			cancel: 'Annulla',
 			genericGenerationFailedWithStatus: (status) => `Generazione non riuscita (${status})`,
 			genericGenerationFailed: 'Generazione non riuscita',
 			genericInsertFailedWithStatus: (status) => `Inserimento non riuscito (${status})`,
 			genericInsertFailed: 'Inserimento non riuscito',
-			styleSaveFailedWithStatus: (status) => `Salvataggio dello stile non riuscito (${status})`,
-			genericStyleSaveFailed: 'Salvataggio dello stile non riuscito',
 			dialogTitle: (entityName) => `Genera immagine: ${entityName}`,
-			howManyAriaLabel: 'Quante immagini',
-			styleLabel: (modifier) =>
-				`Stile: ${modifier && modifier.length > 0 ? modifier : 'nessuno impostato'}`,
-			editStyle: 'modifica',
-			fourOptions: 'Quattro opzioni tra cui scegliere',
-			oneImage: 'Un\u2019immagine',
-			notConfigured: 'non configurato',
-			suggestedForCharacter: 'consigliato per un personaggio',
+			notConfigured: 'Nessun modello di immagini configurato.',
+			pictureRefused:
+				'Il modello delle immagini ha rifiutato la richiesta. Cambia le parole e riprova. Non hai speso crediti.',
+			pictureTimedOut:
+				'Il modello delle immagini non ha risposto in tempo. Riprova. Non hai speso crediti.',
+			pictureTooLarge: 'Questa immagine è troppo grande per il ritocco. Non hai speso crediti.',
+			pictureFailed: 'L’immagine non è riuscita. Riprova. Non hai speso crediti.',
 			privateHint: 'I giocatori non vedono niente finché non la inserisci.',
 			generateAction: 'Genera',
 			generating: 'Generazione in corso\u2026',
@@ -1480,8 +1474,6 @@ export const it: Messages = {
 				existingHeading: 'Le immagini di questa voce',
 				emptyExisting: 'Nessuna immagine. Caricane o generane una qui sotto.',
 				generateHeading: 'Generane una nuova',
-				sceneCost: 'Un’immagine panoramica della scena di questa voce.',
-				sceneNotConfigured: 'Nessun modello di immagini per le scene.',
 				generateButton: 'Genera',
 				insertThisImage: 'Inserisci questa immagine',
 				useThisOne: 'Usa questa',
@@ -1498,18 +1490,15 @@ export const it: Messages = {
 					full: 'Intera'
 				}
 			},
-			/** Issue #255: affina un candidato con un'istruzione invece di un tiro nuovo. */
-			regenerate: {
-				trigger: "Affina con un'istruzione",
-				dialogTitle: (entityName) => `Rigenera: ${entityName}`,
+			retouch: {
+				trigger: 'Ritocca',
+				dialogTitle: (entityName) => `Ritocca: ${entityName}`,
 				hint: 'Parte da questa immagine e cambia solo ciò che chiedi.',
-				instructionLabel: 'Cosa non va?',
+				instructionLabel: 'Cosa cambia?',
 				instructionPlaceholder: "più vecchio, e senza l'elmo",
-				action: 'Rigenera',
-				regenerating: 'Rigenerazione in corso\u2026',
-				instructionMustBeString: 'instruction deve essere una stringa',
-				fromAssetIdMustBeString: 'fromAssetId deve essere una stringa',
-				sourceHasNoPrompt: 'Impossibile rigenerare: il prompt non è stato salvato.'
+				action: 'Ritocca',
+				retouching: 'Ritocco in corso\u2026',
+				invalid: 'Scegli un’immagine e scrivi cosa cambiare.'
 			},
 			// #382/#385, decisioni R7/R10: l'audience di un'immagine segue la sua voce, e
 			// collegarla è l'accettazione - questo blocco si riduce all'unica eccezione che un
@@ -1636,7 +1625,7 @@ export const it: Messages = {
 				`Spostare la sessione da ${from} a ${to} cambierebbe ${count} ${count === 1 ? 'legame che inizia o finisce' : 'legami che iniziano o finiscono'} nel mezzo. Modifica prima quelli.`,
 			completeCannotRun: 'Il completamento non è disponibile. Riprova più tardi.',
 			modifierMustBeString: 'modifier deve essere una stringa',
-			featureInvalid: 'feature deve essere "portrait", "variants" o "scene"',
+			featureInvalid: 'feature deve essere "portrait" o "scene"',
 			generationOff: 'La generazione è spenta in questo mondo.',
 			notEnoughCredits: 'Crediti insufficienti.',
 			imagesNotSetUp: 'La generazione di immagini non è disponibile. Riprova più tardi.',
@@ -3510,6 +3499,8 @@ export const it: Messages = {
 				noneDescription: 'Ogni immagine parte solo dalla voce.',
 				selectedLabel: 'Selezionato',
 				previous: 'Il tuo stile di prima',
+				previousDescription: 'Resta finché non ne scegli un altro.',
+				examples: (style) => `Esempi: ${style}`,
 				pickError: 'Stile non impostato. Riprova.'
 			},
 			narration: {
@@ -3968,7 +3959,6 @@ export const it: Messages = {
 			},
 			featureLabel: {
 				portrait: "Ritratto - un'immagine per richiesta",
-				variants: 'Varianti - fino a quattro tra cui scegliere',
 				scene: 'Scena - una sola immagine panoramica per il corpo di una voce'
 			},
 			errors: {

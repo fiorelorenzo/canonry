@@ -68,12 +68,22 @@
 
 <h2>Immagini</h2>
 <p>
-	Generare un’immagine manda il testo di quella voce e lo stile del tuo mondo direttamente a
-	<strong>Replicate</strong> - non attraverso il gateway usato dal testo, perché l’AI Gateway di Vercel
-	non ha una strada verso i modelli di Replicate. L’immagine nasce privata per te: non finisce mai automaticamente
-	nella wiki dei giocatori, resta segnata in modo visibile come generata, e la generazione di immagini
-	si può spegnere del tutto per un mondo. Quella connessione a Replicate passa dal nostro account, o dal
-	tuo se hai salvato una chiave Replicate (vedi “Usare la tua chiave” più sotto).
+	Generare un’immagine manda il nome e il testo di quella voce, senza i passaggi nascosti, e lo
+	stile del tuo mondo al modello di immagini di Meta, Muse Image 2, attraverso <strong>
+		Vercel AI Gateway
+	</strong>. La descrizione di un’immagine nuova va anche, attraverso il gateway, al fornitore che
+	calcola i vettori di ricerca, per cercare un’immagine già creata. Il ritocco manda allo stesso
+	modo l’immagine che hai scelto e le parole che hai scritto. Se il gateway dice che il modello di
+	Meta non è disponibile, le stesse cose vanno invece a Seedream 5.5 di ByteDance; una richiesta che
+	il modello di Meta rifiuta non viene mai mandata a un altro. Per i modelli di immagini chiediamo
+	al gateway di usare solo fornitori che non addestrano su quello che ricevono. Vercel dichiara che
+	il suo gateway non conserva richieste né risposte e non ci addestra sopra. Per quanto tempo Meta o
+	ByteDance conservano quello che ricevono lo stabiliscono le loro condizioni.
+</p>
+<p>
+	Un’immagine nasce privata per te: non finisce mai automaticamente nella wiki dei giocatori, resta
+	segnata in modo visibile come generata, e la generazione di immagini si può spegnere del tutto per
+	un mondo.
 </p>
 
 <h2>Suoni</h2>
@@ -81,13 +91,12 @@
 	Il suono d’ambiente viene creato solo quando premi il suo pulsante nella schermata del tavolo. Il
 	nome del luogo e il testo della sua voce, senza i segreti, vanno al modello di testo per scegliere
 	i suoni, e una breve descrizione di ogni suono va direttamente a <strong>ElevenLabs</strong>, per
-	la stessa ragione per cui le immagini vanno direttamente a Replicate: il gateway di Vercel non ha
-	una strada per la generazione di suoni di ElevenLabs. Anche quella connessione passa dal nostro
-	account, o dal tuo se hai salvato una chiave ElevenLabs. La stessa descrizione va anche,
-	attraverso il gateway, al fornitore di embedding, per cercare un suono già creato: per descrizioni
-	abbastanza simili viene riusato, quindi lo stesso luogo non significa per forza una nuova chiamata
-	a ElevenLabs. Con la generazione spenta per un mondo non si creano suoni nuovi, e quelli che ha
-	già si possono ancora riprodurre.
+	la ragione che il gateway di Vercel non ha una strada per la generazione di suoni di ElevenLabs.
+	Anche quella connessione passa dal nostro account, o dal tuo se hai salvato una chiave ElevenLabs.
+	La stessa descrizione va anche, attraverso il gateway, al fornitore di embedding, per cercare un
+	suono già creato: per descrizioni abbastanza simili viene riusato, quindi lo stesso luogo non
+	significa per forza una nuova chiamata a ElevenLabs. Con la generazione spenta per un mondo non si
+	creano suoni nuovi, e quelli che ha già si possono ancora riprodurre.
 </p>
 
 <h2>Assistenti collegati</h2>
@@ -212,7 +221,7 @@
 	difficile, multimodale solo dove una pagina scansionata va davvero guardata. Ogni richiesta che
 	estrae da un documento sul nostro account rifiuta un fornitore che si addestrerebbe su quel
 	documento. Niente nel processo di importazione parla direttamente con World Anvil, Kanka,
-	Replicate o ElevenLabs. Legge soltanto il file che hai esportato e gli hai consegnato tu.
+	ElevenLabs. Legge soltanto il file che hai esportato e gli hai consegnato tu.
 </p>
 
 <h2>Che cosa non facciamo</h2>
@@ -261,24 +270,22 @@
 	nella pagina Conversazioni di quel mondo, all’indirizzo <code>/w/&lt;mondo&gt;/ask</code>, con un
 	comando per eliminare ogni conversazione lì. È un appunto nel nostro database esattamente come una
 	voce, mai inviato altrove se non attraverso la stessa chiamata al gateway che ha risposto alla
-	domanda. Replicate ed ElevenLabs, chiamati direttamente per immagini e suoni, stanno del tutto
-	fuori da questo controllo del gateway - per ora non abbiamo da nessuno dei due una garanzia
-	dichiarata di non addestramento, e questa pagina lo dirà chiaramente il giorno in cui ci sarà,
-	invece di presumerla.
+	domanda. ElevenLabs, chiamato direttamente per i suoni, sta del tutto fuori da questo controllo
+	del gateway - per ora non abbiamo da lui una garanzia dichiarata di non addestramento, e questa
+	pagina lo dirà chiaramente il giorno in cui ci sarà, invece di presumerla.
 </p>
 
 <h2>Usare la tua chiave</h2>
 {#if ownTextKeys}
 	<p>
 		Dalle Impostazioni puoi salvare una tua chiave di OpenAI, Anthropic, Google, Groq, Mistral, xAI,
-		Alibaba, Replicate o ElevenLabs. Finché una chiave è attiva, il lavoro che mandiamo a quel
-		fornitore per te (risposte, bozze, letture, controlli, importazioni, immagini e suoni) parte con
-		quella: il testo passa da Vercel AI Gateway, che riceve la tua chiave a ogni richiesta e la
-		inoltra, mentre immagini e suoni vanno direttamente a Replicate ed ElevenLabs. Queste chiamate
-		non consumano crediti, e il fornitore le riceve come richieste del tuo account, quindi sono le
-		sue condizioni con te a decidere che cosa ne fa. Una chiave viene usata solo quando instradiamo
-		un lavoro verso il suo fornitore (vedi “Testo” qui sopra): quella di un fornitore che oggi non
-		usiamo resta inutilizzata.
+		Alibaba o ElevenLabs. Finché una chiave è attiva, il lavoro che mandiamo a quel fornitore per te
+		(risposte, bozze, letture, controlli, importazioni e suoni) parte con quella: il testo passa da
+		Vercel AI Gateway, che riceve la tua chiave a ogni richiesta e la inoltra, mentre i suoni vanno
+		direttamente a ElevenLabs. Queste chiamate non consumano crediti, e il fornitore le riceve come
+		richieste del tuo account, quindi sono le sue condizioni con te a decidere che cosa ne fa. Una
+		chiave viene usata solo quando instradiamo un lavoro verso il suo fornitore (vedi “Testo” qui
+		sopra): quella di un fornitore che oggi non usiamo resta inutilizzata.
 	</p>
 	<p>
 		La chiave segue il tuo account. Quello che avvii nel mondo di qualcun altro parte con la tua
@@ -302,7 +309,8 @@
 		testo può essere arrivato al fornitore con il nostro account e non con il tuo, e l’eventuale
 		costo è nostro. Una volta confermata la chiave, le risposte compaiono mentre vengono scritte,
 		quindi una chiave che smette di funzionare può lasciarti arrivare le risposte già in corso prima
-		che la fermiamo. Per immagini e suoni non esiste un secondo tentativo di questo tipo.
+		che la fermiamo. Per i suoni non esiste un secondo tentativo di questo tipo. Una chiave
+		Replicate salvata prima non viene più usata.
 	</p>
 	<p>
 		Conserviamo la chiave cifrata e ne mostriamo solo gli ultimi quattro caratteri, insieme a se è
@@ -319,10 +327,10 @@
 		credenziali e attinge alla tua quota, che la chiave sia attivata o no.
 	</p>
 	<p>
-		Puoi salvare anche una chiave Replicate o ElevenLabs, e quella viene usata: finché è attiva, le
-		immagini o i suoni che generiamo per te partono direttamente con quella, non consumano crediti e
-		il fornitore li tratta secondo le sue condizioni con te. Se non funziona, la richiesta fallisce,
-		ti viene detto e non ti viene addebitato nulla.
+		Puoi salvare anche una chiave ElevenLabs, e quella viene usata: finché è attiva, i suoni che
+		generiamo per te partono direttamente con quella, non consumano crediti e il fornitore li tratta
+		secondo le sue condizioni con te. Se non funziona, la richiesta fallisce, ti viene detto e non
+		ti viene addebitato nulla. Una chiave Replicate salvata prima non viene più usata.
 	</p>
 	<p>
 		Una chiave salvata è conservata cifrata, se ne mostrano di nuovo solo gli ultimi quattro
@@ -332,9 +340,9 @@
 
 <h2>Dove si va</h2>
 <p>
-	Vercel AI Gateway, Replicate ed ElevenLabs sono l’assetto di oggi, non quello finale. Quando Spole
-	uscirà, un’importazione potrà girare sulla tua macchina con il tuo agente invece che con il
-	nostro: nessuna nostra credenziale nel giro, niente di tuo che lascia il tuo portatile per quel
-	lavoro. Non è la promessa di una data. È la direzione in cui punta già ogni decisione sulle
-	credenziali in questo prodotto.
+	Vercel AI Gateway ed ElevenLabs sono l’assetto di oggi, non quello finale. Quando Spole uscirà,
+	un’importazione potrà girare sulla tua macchina con il tuo agente invece che con il nostro:
+	nessuna nostra credenziale nel giro, niente di tuo che lascia il tuo portatile per quel lavoro.
+	Non è la promessa di una data. È la direzione in cui punta già ogni decisione sulle credenziali in
+	questo prodotto.
 </p>
