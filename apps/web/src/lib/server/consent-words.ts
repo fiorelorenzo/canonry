@@ -93,7 +93,7 @@ const italian = (recipients: string): ConsentWords => ({
 		no: 'No, non registrare'
 	},
 	saidAloud: {
-		gm: `Sto per registrare la serata con Canonry. L’audio viene trascritto e poi cancellato. ${recipients} Chi non vuole lo dica adesso, e non registriamo. A turno: nome, personaggio, e «accetto».`,
+		gm: `Sto per registrare la serata con Canonry. L’audio viene trascritto e poi cancellato. ${recipients} Chi non vuole lo dica adesso, e non registriamo. A turno: nome, personaggio, e “accetto”.`,
 		each: 'Sono {name}, gioco {character} e accetto di essere registrato.'
 	},
 	whileRecording: 'Stiamo registrando. Chi vuole fermare lo dica.',

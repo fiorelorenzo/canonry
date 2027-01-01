@@ -230,6 +230,19 @@ export function requireConsent(rows: readonly ConsentRow[]): void {
 	);
 }
 
+/** A yes given when the sound or the words went somewhere else is asked again before anything
+ * more is captured. */
+async function requireStillTold(db: Db, rows: readonly ConsentRow[]): Promise<void> {
+	const recipients = await currentRecipients(db);
+	if (!rows.some((row) => askAgain(row, recipients))) return;
+	throw new SessionError('consent', 'The models changed since somebody agreed: ask them again.');
+}
+
+/** The server gave up waiting for a silent device: nobody has stopped the recording, and the
+ * device takes it up again if it comes back. */
+export const givenUp = (row: Pick<RecordingRow, 'state' | 'stoppedAt'>): boolean =>
+	row.state === 'waiting_for_device' && !row.stoppedAt;
+
 /** The states in which a player may still answer. */
 const ANSWERABLE: readonly RecordingState[] = ['draft', 'awaiting_consent', ...LIVE_STATES];
 
@@ -566,7 +579,9 @@ export async function startRecording(
 	const row = await findRecording(s.db, where.universeId, where.recordingId);
 	requireState(row, ['awaiting_consent']);
 	if (row.source !== 'live') throw new SessionError('state', 'An uploaded file is not started.');
-	requireConsent(await consentsOf(s.db, row.id));
+	const consents = await consentsOf(s.db, row.id);
+	requireConsent(consents);
+	await requireStillTold(s.db, consents);
 	const prices = await hourPrices(s.db);
 	await ensureHold(s.db, row, {
 		operation: 'session.transcribe',
@@ -623,7 +638,7 @@ export interface Moment {
 export async function pauseRecording(s: SessionStore, input: Moment): Promise<void> {
 	await withRecording(s.db, input, async (tx, row) => {
 		if (row.state === 'paused') return;
-		requireState(row, ['recording', 'interrupted']);
+		if (!givenUp(row)) requireState(row, ['recording', 'interrupted']);
 		const at = deviceTime(row, s.now(), input.atMs);
 		await closeBreaks(tx, row.id, at);
 		await openBreak(tx, row.id, 'pause', at);
@@ -635,8 +650,10 @@ export async function resumeRecording(s: SessionStore, input: Moment): Promise<v
 	await requireAi(s.db, input.universeId);
 	await withRecording(s.db, input, async (tx, row) => {
 		if (row.state === 'recording') return;
-		requireState(row, ['paused', 'interrupted']);
-		requireConsent(await consentsOf(tx, row.id));
+		if (!givenUp(row)) requireState(row, ['paused', 'interrupted']);
+		const consents = await consentsOf(tx, row.id);
+		requireConsent(consents);
+		await requireStillTold(tx, consents);
 		await closeBreaks(tx, row.id, deviceTime(row, s.now(), input.atMs));
 		await moveTo(tx, row.id, 'recording', s.now(), { lastSignAt: s.now() });
 	});
@@ -661,14 +678,24 @@ export async function addMark(
 	if (text && text.length > MAX_NOTE) throw new SessionError('tooLarge', 'The note is too long.');
 	return withRecording(s.db, input, async (tx, row) => {
 		requireState(row, [...LIVE_STATES, 'finishing', 'waiting_for_device']);
+		const atMs = deviceTime(row, s.now(), input.atMs);
+		// A device that lost the answer sends the same one again.
+		const [sent] = await tx
+			.select({ id: recordingEvent.id })
+			.from(recordingEvent)
+			.where(
+				and(
+					eq(recordingEvent.recordingId, row.id),
+					eq(recordingEvent.kind, input.kind),
+					eq(recordingEvent.atMs, atMs),
+					text === null ? isNull(recordingEvent.text) : eq(recordingEvent.text, text)
+				)
+			)
+			.limit(1);
+		if (sent) return { id: sent.id };
 		const [written] = await tx
 			.insert(recordingEvent)
-			.values({
-				recordingId: row.id,
-				kind: input.kind,
-				atMs: deviceTime(row, s.now(), input.atMs),
-				text
-			})
+			.values({ recordingId: row.id, kind: input.kind, atMs, text })
 			.returning({ id: recordingEvent.id });
 		return { id: written!.id };
 	});
@@ -687,7 +714,8 @@ function checkExpected(expected: readonly ExpectedChunks[]): ExpectedChunks[] {
 
 /**
  * The GM closes the recording, with what the device says it captured: queued when it all arrived,
- * `finishing` while the device still sends.
+ * `finishing` while the device still sends. With no list, from the GM and not the device, a
+ * recording the server is still waiting on is written out from what arrived.
  */
 export async function stopRecording(
 	s: SessionStore,
@@ -695,12 +723,18 @@ export async function stopRecording(
 ): Promise<RecordingState> {
 	const expected = input.expected ? checkExpected(input.expected) : null;
 	return withRecording(s.db, input, async (tx, row) => {
-		if (row.state === 'finishing' || row.state === 'queued') return row.state;
-		requireState(row, LIVE_STATES);
-		await closeBreaks(tx, row.id, deviceTime(row, s.now(), input.atMs));
-		const missing = await missingChunks(tx, row.id, expected);
+		// Without the device's list: the GM writes out what arrived from a device not coming back.
+		const gone = !expected && row.state === 'waiting_for_device';
+		if (!gone && !givenUp(row)) {
+			if (['finishing', 'waiting_for_device', 'queued'].includes(row.state)) return row.state;
+			requireState(row, LIVE_STATES);
+		}
+		const stoppedAt = row.stoppedAt ?? (gone ? row.lastSignAt : s.now());
+		const end = gone && input.atMs === undefined ? sinceStart(row, stoppedAt) : input.atMs;
+		await closeBreaks(tx, row.id, deviceTime(row, s.now(), end));
+		const missing = gone ? [] : await missingChunks(tx, row.id, expected);
 		const state = missing.length > 0 ? 'finishing' : 'queued';
-		await moveTo(tx, row.id, state, s.now(), { expected, stoppedAt: s.now() });
+		await moveTo(tx, row.id, state, s.now(), { expected, stoppedAt });
 		return state;
 	});
 }
@@ -1081,6 +1115,7 @@ export async function recordingStatus(
 	return {
 		id: row.id,
 		sessionEntityId: row.sessionEntityId,
+		planId: row.planId,
 		source: row.source,
 		state,
 		language: row.language,

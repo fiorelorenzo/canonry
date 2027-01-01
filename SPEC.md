@@ -415,7 +415,8 @@ the evening, holds the work until the GM settles it, and a request to remove som
 voice is not known asks the GM which it is before anything is read. The words of consent name who
 gets the sound and who gets the text, and a yes given when either went elsewhere holds the work
 until it is asked again. The device sends sound in
-chunks, safe to send again; a whole file, a transcript (TXT, VTT, SRT, DOCX) or a zip with one file
+chunks, safe to send again, and keeps what the network has not taken, sending it in order; the server
+waits for a device that goes quiet before it writes out what arrived. A whole file, a transcript (TXT, VTT, SRT, DOCX) or a zip with one file
 per voice can be uploaded instead. Sound is encrypted at rest, served by no route, kept out of
 backups and deleted once written out, within 7 days at the latest. The transcript and the GM's
 marks and notes are read into proposals only (guardrail 1), each with its quoted words (guardrail

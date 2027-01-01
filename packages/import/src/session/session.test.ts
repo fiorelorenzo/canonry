@@ -15,6 +15,7 @@ import {
 	recording,
 	recordingChunk,
 	recordingConsent,
+	recordingEvent,
 	recordingTranscript,
 	universe,
 	userBilling
@@ -31,13 +32,16 @@ import {
 } from './audio.js';
 import { putChunk } from './ingest.js';
 import {
+	addMark,
 	answerConsent,
+	askConsent,
 	consentPage,
 	createRecording,
 	deleteRecording,
 	deleteTranscript,
 	discardRecording,
 	finishUpload,
+	interruptRecording,
 	nameVoices,
 	pauseRecording,
 	readTranscript,
@@ -168,7 +172,7 @@ describe('chunks (LOR-1265)', () => {
 		// Out of order, then again.
 		await chunk(f.deps, where, 2, third);
 		await chunk(f.deps, where, 0, first);
-		await expect(chunk(f.deps, where, 0, first)).resolves.toEqual({ duplicate: true });
+		await expect(chunk(f.deps, where, 0, first)).resolves.toMatchObject({ duplicate: true });
 		await expect(chunk(f.deps, where, 0, third)).rejects.toMatchObject({ code: 'conflict' });
 		await expect(
 			putChunk(f.deps, {
@@ -220,9 +224,9 @@ describe('chunks (LOR-1265)', () => {
 			chunk(f.deps, where, 0, SOUND, { segment: 1, startMs: 15_000 })
 		).rejects.toMatchObject({ code: 'paused' });
 		await resumeRecording(f.deps, { ...where, atMs: 20_000 });
-		await expect(chunk(f.deps, where, 0, SOUND, { segment: 1, startMs: 20_000 })).resolves.toEqual({
-			duplicate: false
-		});
+		await expect(
+			chunk(f.deps, where, 0, SOUND, { segment: 1, startMs: 20_000 })
+		).resolves.toMatchObject({ duplicate: false });
 	});
 });
 
@@ -1015,6 +1019,147 @@ describe('remove what I said, after it was written out', () => {
 		await deleteTranscript(f.deps, where);
 		await cleo.withdraw();
 		expect(await waiting()).toBe('[]');
+	});
+});
+
+describe('a yes that has to be asked again', () => {
+	const recipientsAre = (recordingId: string, recipients: string) =>
+		db
+			.update(recordingConsent)
+			.set({ recipients })
+			.where(eq(recordingConsent.recordingId, recordingId));
+
+	it('stops a start and a resume until it is given again', async () => {
+		const world = await seedWorld(db);
+		const f = await fakes(db);
+		const row = await createRecording(f.deps, {
+			universeId: world.universeId,
+			userId: world.userId,
+			source: 'live',
+			language: 'en',
+			sessionEntityId: world.sessionId
+		});
+		const where = { universeId: world.universeId, recordingId: row.id };
+		await askConsent(f.deps, where);
+		await attest(f, where);
+		await recipientsAre(row.id, 'somebody/else');
+		await expect(startRecording(f.deps, where)).rejects.toMatchObject({ code: 'consent' });
+		const live = await started(f.deps, world);
+		await pauseRecording(f.deps, live);
+		await recipientsAre(live.recordingId, 'somebody/else');
+		await expect(resumeRecording(f.deps, live)).rejects.toMatchObject({ code: 'consent' });
+	});
+
+	it('wakes the work set aside when the models are put back', async () => {
+		const world = await seedWorld(db);
+		let recordingId = '';
+		let first = '';
+		let change = true;
+		const f = await fakes(db, {
+			transcribe: async () => {
+				// The models change while the sound is being written out.
+				if (change) {
+					change = false;
+					await recipientsAre(recordingId, 'somebody/else');
+				}
+				return { words: [{ text: 'Hello.', start: 0.1, end: 0.4, speaker: '0' }], costUsd: 0 };
+			}
+		});
+		const where = await started(f.deps, world);
+		recordingId = where.recordingId;
+		await chunk(f.deps, where, 0, SOUND);
+		await chunk(f.deps, where, 0, SOUND, { track: 1 });
+		await stopRecording(f.deps, {
+			...where,
+			expected: [...expected(1), { track: 1, segment: 0, chunks: 1 }]
+		});
+		const [consent] = await db
+			.select()
+			.from(recordingConsent)
+			.where(eq(recordingConsent.recordingId, recordingId));
+		first = consent!.recipients;
+		// Set aside between the first track and the second.
+		await expect(work(f.deps, recordingId)).resolves.toBe('queued');
+		expect(f.calls).toHaveLength(1);
+		await recipientsAre(recordingId, first);
+		// One microphone, two tracks: written out, it now asks whose the voices are.
+		await expect(work(f.deps, recordingId)).resolves.toBe('naming_speakers');
+	});
+});
+
+describe('a network that goes away (LOR-2284)', () => {
+	const events = (recordingId: string) =>
+		db.select().from(recordingEvent).where(eq(recordingEvent.recordingId, recordingId));
+
+	it('takes the sound a device kept through an outage longer than the idle close', async () => {
+		const world = await seedWorld(db);
+		const f = await fakes(db);
+		const where = await started(f.deps, world);
+		await chunk(f.deps, where, 0, SOUND);
+		later(f, 45);
+		await sweepRecordings(f.deps);
+		expect((await recordingStatus(f.deps, where)).state).toBe('waiting_for_device');
+		await expect(chunk(f.deps, where, 1, SOUND)).resolves.toMatchObject({ state: 'recording' });
+		await chunk(f.deps, where, 2, SOUND);
+		await expect(stopRecording(f.deps, { ...where, expected: expected(3) })).resolves.toBe(
+			'queued'
+		);
+	});
+
+	it('lets the GM write out what arrived from a device that never came back', async () => {
+		const world = await seedWorld(db);
+		const f = await fakes(db);
+		const where = await started(f.deps, world);
+		await chunk(f.deps, where, 0, SOUND);
+		later(f, 45);
+		await sweepRecordings(f.deps);
+		await expect(stopRecording(f.deps, where)).resolves.toBe('queued');
+	});
+
+	it('writes out what arrived when the GM gives up on pieces never sent', async () => {
+		const world = await seedWorld(db);
+		const f = await fakes(db);
+		const where = await started(f.deps, world);
+		await chunk(f.deps, where, 0, SOUND);
+		await stopRecording(f.deps, { ...where, expected: expected(3) });
+		later(f, 11);
+		await sweepRecordings(f.deps);
+		await expect(stopRecording(f.deps, where)).resolves.toBe('queued');
+	});
+
+	it('records no gap where the device went on recording', async () => {
+		const world = await seedWorld(db);
+		const f = await fakes(db);
+		const where = await started(f.deps, world);
+		await chunk(f.deps, where, 0, SOUND);
+		later(f, 5);
+		await sweepRecordings(f.deps);
+		expect(await events(where.recordingId)).toMatchObject([{ kind: 'gap' }]);
+		await expect(chunk(f.deps, where, 1, SOUND)).resolves.toMatchObject({ state: 'recording' });
+		expect(await events(where.recordingId)).toEqual([]);
+	});
+
+	it('ends a gap where the sound starts again, however late it arrives', async () => {
+		const world = await seedWorld(db);
+		const f = await fakes(db);
+		const where = await started(f.deps, world);
+		await chunk(f.deps, where, 0, SOUND);
+		await interruptRecording(f.deps, { ...where, atMs: 10_000 });
+		later(f, 5);
+		await chunk(f.deps, where, 0, SOUND, { segment: 1, startMs: 25_000 });
+		expect(await events(where.recordingId)).toMatchObject([
+			{ kind: 'gap', atMs: 10_000, endMs: 25_000 }
+		]);
+	});
+
+	it('keeps one mark when the device sends it twice', async () => {
+		const world = await seedWorld(db);
+		const f = await fakes(db);
+		const where = await started(f.deps, world);
+		const mark = { ...where, kind: 'note' as const, text: 'The innkeeper lied.', atMs: 4000 };
+		const first = await addMark(f.deps, mark);
+		await expect(addMark(f.deps, mark)).resolves.toEqual(first);
+		expect(await events(where.recordingId)).toHaveLength(1);
 	});
 });
 
