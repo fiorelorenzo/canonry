@@ -196,6 +196,10 @@ and a `--record` cut at its budget leaves the last recording as it was. Two call
 through the gateway: the images `scene-images` asks of Replicate, and `audio-throttle`, which calls
 ElevenLabs.
 
+`speech-bench` (the speech study, `docs/models.md`) keeps a ledger of its own in `--out`
+(`spend.jsonl`): it stops at 8 USD in all, gateway and Replicate, and at a gateway balance of 12
+USD. It is outside the day's total, and asks only for what is not on disk.
+
 ## Running
 
 A run creates and drops its own database, so two can run at once. `--keep-db` keeps it and prints

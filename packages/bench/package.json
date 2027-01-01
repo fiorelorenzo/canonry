@@ -37,6 +37,7 @@
 		"derived-claims": "tsx src/derived-claims.ts",
 		"scene-images": "tsx src/media/scene.ts",
 		"audio-throttle": "tsx src/media/elevenlabs-throttle.ts",
+		"speech-bench": "tsx src/media/speech-bench/run.ts",
 		"search-quiet-sweep": "tsx src/search-quiet-sweep.ts"
 	},
 	"dependencies": {

@@ -10,7 +10,8 @@ Beside it are the scripts that answer one question each and are not part of a ru
 runs a purpose (`models`, `docs/models.md`), where a decision threshold sits (`retrieval-sweep`,
 `table-search-sweep`, `matching-sweep`, `relation-label-sweep`), what a document's steps cost
 (`loop-cost`, `docs/loop-cost.md`), what the merge engine drops of a OneNote notebook's
-relations, replayed (`onenote-relations`), and the Loremaster end to end. The import end to end is
+relations, replayed (`onenote-relations`), which model transcribes a played evening and writes its
+recap (`speech-bench`, `docs/models.md`), and the Loremaster end to end. The import end to end is
 the `import` suite of a run.
 
 ## The generated corpus
