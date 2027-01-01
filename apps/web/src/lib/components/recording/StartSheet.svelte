@@ -233,7 +233,7 @@
 				<legend class="sr-only">{s.how}</legend>
 				{#each ways as option (option.value)}
 					<label
-						class="flex min-h-11 cursor-pointer gap-3 rounded-surface bg-panel p-4 has-checked:bg-primary has-checked:text-primary-foreground has-focus-visible:outline-2 has-focus-visible:outline-focus sm:flex-col sm:gap-2"
+						class="flex min-h-11 cursor-pointer gap-3 rounded-surface bg-paper p-4 has-checked:bg-primary has-checked:text-primary-foreground has-focus-visible:outline-2 has-focus-visible:outline-focus sm:flex-col sm:gap-2"
 					>
 						<input type="radio" class="sr-only" name="way" value={option.value} bind:group={way} />
 						<option.icon class="size-6 shrink-0" aria-hidden="true" />
@@ -259,7 +259,7 @@
 					<Notice tone="warn" role="alert">{s.wrongFile}</Notice>
 				{/if}
 			{:else}
-				<div class="grid gap-3 rounded-surface bg-panel p-4">
+				<div class="grid gap-3 rounded-surface bg-paper p-4">
 					<div class="flex flex-wrap items-center gap-3">
 						<label class="flex min-w-0 flex-1 items-center gap-2">
 							<span class="font-semibold">{s.microphone}</span>
@@ -311,7 +311,8 @@
 			<p role="status" class="text-body text-ink-2">{s.uploading(progress)}</p>
 		{/if}
 
-		<div class="flex flex-wrap items-center gap-3">
+		<!-- The press that starts stays in reach however long the list of answers grows. -->
+		<div class="sticky -bottom-7 -mb-7 flex flex-wrap items-center gap-3 bg-popover py-4">
 			<p class="flex min-w-0 flex-1 items-center gap-1.5 text-meta text-ink-2">
 				<Cost credits={perHour} what={s.priceWhat} gate needs={perHour} />
 				<span>{s.perHour}</span>

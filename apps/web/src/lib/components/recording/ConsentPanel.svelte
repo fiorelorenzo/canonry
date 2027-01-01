@@ -99,13 +99,13 @@
 				</Button>
 			</div>
 		</div>
-		<div class="rounded-surface bg-panel p-4">
+		<div class="rounded-surface bg-paper p-4">
 			<p class="text-meta font-semibold text-ink-2">{t.aloud}</p>
 			<p class="mt-1 font-serif text-body text-ink">{status.wording.words.saidAloud.gm}</p>
 		</div>
 	{/if}
 
-	<ul class="grid gap-1" aria-live="polite">
+	<ul class="grid gap-x-4 gap-y-1 sm:grid-cols-2" aria-live="polite">
 		{#each answers as answer (answer.id)}
 			<li class="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1">
 				<span
@@ -140,7 +140,7 @@
 				{/if}
 			</li>
 		{:else}
-			<li class="text-meta text-ink-2">{t.nobody}</li>
+			<li class="text-meta text-ink-2 sm:col-span-2">{t.nobody}</li>
 		{/each}
 	</ul>
 
