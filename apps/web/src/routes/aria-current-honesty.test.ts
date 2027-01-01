@@ -214,7 +214,7 @@ describe('aria-current says only what is true (#724)', () => {
 			'routes/docs/import/[source]/+page.svelte',
 			'routes/w/[universe]/campaign/+page.svelte'
 		]);
-		expect(ALL_USES.length).toBe(22);
+		expect(ALL_USES.length).toBe(23);
 	});
 
 	it('reads a value out of every shape the attribute is written in', () => {

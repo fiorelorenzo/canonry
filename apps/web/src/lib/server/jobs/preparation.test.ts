@@ -152,7 +152,9 @@ describe('a preparation job', () => {
 		await declareSessionContext(db, { universeId: world!.id, placeEntityId: inn.id });
 		const event = {
 			params: { universe: world!.slug },
-			locals: { user: { id: gm!.id }, locale: 'en' }
+			locals: { user: { id: gm!.id }, locale: 'en' },
+			cookies: { get: () => undefined },
+			url: new URL('http://localhost/w/x/table')
 		} as never;
 		const parent = await layout(event);
 		const screen = JSON.stringify(
