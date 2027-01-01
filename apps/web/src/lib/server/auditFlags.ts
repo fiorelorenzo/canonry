@@ -183,7 +183,7 @@ export function flagView(flag: OpenFlag, locale: Locale): FlagView {
 		return {
 			id: flag.proposal.id,
 			source: 'audit',
-			reason: flag.proposal.rationale,
+			reason: stripMentionSyntax(flag.proposal.rationale),
 			sides: flag.statements.map((statement, index) => ({
 				key: `${index}`,
 				entityName: flag.entities[index]!.name,
@@ -214,7 +214,7 @@ export function flagView(flag: OpenFlag, locale: Locale): FlagView {
 	return {
 		id: flag.proposal.id,
 		source: 'rules',
-		reason: renderFlagReason(evidence, locale),
+		reason: stripMentionSyntax(renderFlagReason(evidence, locale)),
 		sides: evidence.claims.map((claim) => {
 			const entityId = claim.quote?.entityId ?? claim.subject.id;
 			const entry = flag.entities.get(entityId);

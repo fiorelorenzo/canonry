@@ -1,6 +1,6 @@
 <script lang="ts">
 	/**
-	 * LOR-1594 (RD8, RD9): the top of the entry's pane, about change. After a save it waits for
+	 * LOR-1594 (RD8, RD9): what an entry's change touches, under its text. After a save it waits for
 	 * the background read of that save, lists what the change touches with the reason and the
 	 * sentence for each, lets the GM drop any of them, and drafts only from the button that
 	 * carries the price. Then one decision at a time (`InlineProposalReview`), with what other
@@ -22,7 +22,7 @@
 	import ModelRunning from '#lib/components/copilot/ModelRunning.svelte';
 	import { citedSentence } from '#lib/components/proposals/sentence.js';
 	import { Button } from '#lib/components/ui/button/index.ts';
-	import { EvidenceQuote } from '#lib/components/ui/evidence-quote/index.ts';
+	import { plainQuote } from '@canonry/lang';
 	import { InlineLink } from '#lib/components/ui/link/index.ts';
 	import { Notice } from '#lib/components/ui/notice/index.ts';
 	import XIcon from '@lucide/svelte/icons/x';
@@ -87,6 +87,7 @@
 				polled = found;
 				void refreshLoremaster(universeSlug);
 			},
+			progress: () => refreshAll(),
 			gaveUp: () => (gaveUp = true)
 		});
 	});
@@ -138,13 +139,6 @@
 		}
 	}
 
-	let nothing = $derived(
-		saved !== null &&
-			job?.state === 'done' &&
-			review.undrafted.length === 0 &&
-			!decisionsShown &&
-			unchanged === 0
-	);
 	let failed = $derived(saved !== null && job?.state === 'failed');
 
 	function onDecided(action: 'accept' | 'reject' | 'undo', candidate: DiffCandidateView): void {
@@ -162,24 +156,22 @@
 	});
 </script>
 
-{#if waiting || review.undrafted.length > 0 || dropped.length > 0 || decisionsShown || review.awaitingElsewhere.count > 0 || unchanged > 0 || nothing || failed}
+{#if waiting || review.undrafted.length > 0 || dropped.length > 0 || decisionsShown || review.awaitingElsewhere.count > 0 || unchanged > 0 || failed}
 	<!-- A held Enter presses nothing twice (guardrail 1). -->
 	<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 	<section
 		id="entry-review"
 		aria-label={t.entry.review.regionLabel}
-		class="scroll-mt-(--page-band-h) space-y-4"
+		class="scroll-mt-(--page-band-h) space-y-3"
 		onkeydown={swallowHeldDecision}
 	>
 		{#if waiting}
-			<div class="rounded-lg bg-panel p-3">
-				<LoremasterFace
-					face="reading"
-					sentence={gaveUp ? t.entry.review.stillReading : t.entry.review.reading}
-					size={44}
-					announce
-				/>
-			</div>
+			<LoremasterFace
+				face="reading"
+				sentence={gaveUp ? t.entry.review.stillReading : t.entry.review.reading}
+				size={32}
+				announce
+			/>
 		{/if}
 
 		<!-- Where the draft button was: the entries paid for that needed nothing. -->
@@ -205,12 +197,9 @@
 
 		{#if review.undrafted.length > 0}
 			<div class="space-y-3 outline-none" tabindex="-1" bind:this={touched} data-touch-plan>
-				<div>
-					<h2 class="text-title font-semibold text-ink">
-						{t.entry.review.touches(review.undrafted.length)}
-					</h2>
-					<p class="mt-0.5 text-meta text-muted">{t.entry.review.hint}</p>
-				</div>
+				<h2 class="text-body font-semibold text-ink">
+					{t.entry.review.touches(review.undrafted.length)}
+				</h2>
 
 				{#if !aiEnabled}
 					<LoremasterFace face="asleep" sentence={t.entry.complete.aiOff} size={32} />
@@ -267,10 +256,10 @@
 					<Notice tone="danger">{failure}</Notice>
 				{/if}
 
-				<ul class="divide-y divide-line rounded-surface bg-panel px-1">
+				<ul class="space-y-1">
 					{#each review.undrafted as candidate (candidate.id)}
-						<li class="flex items-start gap-2 p-3" data-touch-row={candidate.name}>
-							<div class="min-w-0 flex-1 space-y-1.5">
+						<li class="flex items-start gap-2" data-touch-row={candidate.name}>
+							<div class="min-w-0 flex-1">
 								<p class="text-body font-semibold text-ink">
 									{#if candidate.slug}
 										<InlineLink href={resolve(`w/${universeSlug}/e/${candidate.slug}`)}>
@@ -280,12 +269,18 @@
 										{candidate.name}
 									{/if}
 								</p>
-								{#if candidate.rationale}
-									<p class="text-meta text-ink-2">{candidate.rationale}</p>
-								{/if}
+								<!-- The sentence that reaches it is why (guardrail 3); a plan with none says
+								     its reason. -->
 								{#if candidate.sentence}
 									{@const shown = citedSentence(t, candidate.sentence)}
-									<EvidenceQuote quote={shown.quote}>{shown.cite}</EvidenceQuote>
+									<q class="line-clamp-2 font-serif text-meta text-ink-2 italic" title={shown.cite}>
+										{plainQuote(shown.quote)}
+									</q>
+									{#if candidate.sentence.from === 'mentions'}
+										<p class="text-meta text-muted">{shown.cite}</p>
+									{/if}
+								{:else}
+									<p class="line-clamp-2 text-meta text-ink-2">{candidate.rationale}</p>
 								{/if}
 							</div>
 							<form
@@ -317,7 +312,7 @@
 									type="submit"
 									variant="ghost"
 									size="icon"
-									class="size-8"
+									class="size-11"
 									disabled={dropping !== null || drafting}
 									aria-label={t.entry.review.drop(candidate.name)}
 								>
@@ -355,9 +350,6 @@
 			</p>
 		{/if}
 
-		{#if nothing}
-			<p class="text-meta text-muted" role="status">{t.entry.review.nothing}</p>
-		{/if}
 		{#if failed}
 			<Notice tone="warn">{t.entry.review.failed}</Notice>
 		{/if}

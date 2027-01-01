@@ -13,7 +13,7 @@
 
 export type Platform = 'mac' | 'other';
 
-export type ModifierToken = 'mod' | 'shift';
+export type ModifierToken = 'mod' | 'shift' | 'alt';
 
 /** The slice of `KeyboardEvent` this module actually reads, so `matchesShortcut` and
  * `isDismissKey` stay testable without a DOM and any real `KeyboardEvent` still
@@ -55,6 +55,14 @@ export const SHORTCUTS: readonly Shortcut[] = [
 		description: 'Open or close the rail',
 		modifiers: ['mod'],
 		key: '.',
+		scope: 'global'
+	},
+	// LOR-2260: the choice on an underlined name, with the caret in it.
+	{
+		id: 'name',
+		description: 'Open an underlined name',
+		modifiers: ['alt'],
+		key: 'Enter',
 		scope: 'global'
 	},
 	{
@@ -128,15 +136,15 @@ export function detectPlatform(): Platform {
 }
 
 const MODIFIER_LABEL: Record<Platform, Record<ModifierToken, string>> = {
-	mac: { mod: '⌘', shift: '⇧' },
-	other: { mod: 'Ctrl', shift: 'Shift' }
+	mac: { mod: '⌘', shift: '⇧', alt: '⌥' },
+	other: { mod: 'Ctrl', shift: 'Shift', alt: 'Alt' }
 };
 
 /** Human-readable chord for a hint or a tooltip, e.g. "⌘+K" on macOS and "Ctrl+K"
  * elsewhere. A bare review-surface shortcut renders as just the key. */
 export function formatShortcut(shortcut: Shortcut, platform: Platform = detectPlatform()): string {
 	const parts = shortcut.modifiers.map((token) => MODIFIER_LABEL[platform][token]);
-	parts.push(shortcut.key.toUpperCase());
+	parts.push(shortcut.key.length === 1 ? shortcut.key.toUpperCase() : shortcut.key);
 	return parts.join('+');
 }
 
@@ -158,6 +166,7 @@ export function matchesShortcut(
 	const wantsShift = shortcut.modifiers.includes('shift');
 	const modHeld = platform === 'mac' ? event.metaKey : event.ctrlKey;
 	if (wantsMod !== modHeld || wantsShift !== event.shiftKey) return false;
+	if (shortcut.modifiers.includes('alt') && !event.altKey) return false;
 
 	if (shortcut.modifiers.length === 0 && (event.metaKey || event.ctrlKey || event.altKey)) {
 		return false;

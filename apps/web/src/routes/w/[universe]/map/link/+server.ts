@@ -5,7 +5,9 @@
 import { claimsBetween, eq, inArray, and, predicateWords, proposedLinks } from '@canonry/db';
 import { entity } from '@canonry/db/schema';
 import { normalizeEvidence } from '#lib/components/proposals/evidence.ts';
-import type { LinkDetail } from '#lib/map/link-detail.ts';
+import { MENTION_KEY, type LinkDetail } from '#lib/map/link-detail.ts';
+import { namings } from '#lib/server/entry-mentions.ts';
+import { messages } from '#lib/i18n/index.ts';
 import { db } from '#lib/server/db.ts';
 import { memberUniverse } from '../_member.js';
 import type { RequestHandler } from './$types';
@@ -71,5 +73,27 @@ export const GET: RequestHandler = async ({ params, url, locals }) => {
 			chain: null
 		}))
 	];
+	if (links.length === 0) {
+		// A line that is only a name in a text: the sentence that says it (guardrail 3).
+		const label = messages(locals.locale).entry.page.names;
+		for (const { from, to, sentence } of await namings(conn, universe.id, new Set([a.id, b.id]))) {
+			links.push({
+				id: `${from} ${to}`,
+				subject: named(from),
+				object: named(to),
+				key: MENTION_KEY,
+				label,
+				style: 'derived',
+				sourceKind: null,
+				byModel: false,
+				from: null,
+				to: null,
+				validLabel: null,
+				sentence: sentence ? { entry: named(from), text: sentence } : null,
+				evidence: null,
+				chain: null
+			});
+		}
+	}
 	return Response.json({ links });
 };

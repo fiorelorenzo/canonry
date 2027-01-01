@@ -14,13 +14,14 @@
 </script>
 
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	/**
 	 * The editor (B2 = C, G4 = A, LOR-2264): the text stays Markdown, and it is drawn as it will
 	 * read while it is typed (`live-editor.ts`): names as chips, a hidden passage as a block, a
 	 * table as a table. One quiet toolbar sticks over it. The same editor writes an entry, a new
 	 * one, a rules page and a scene.
 	 */
-	import { onDestroy, onMount, untrack } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { toast } from '#lib/components/ui/toast/index.ts';
@@ -31,7 +32,6 @@
 	import { Popover } from 'bits-ui';
 	import LinkIcon from '@lucide/svelte/icons/link';
 	import { mentionKey } from '@canonry/lang';
-	import type { Paused } from '#lib/pause.ts';
 	import type { KindedTarget } from '#lib/markdown.ts';
 	import type { ImageWidthPercent } from '#lib/markdown.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
@@ -60,7 +60,13 @@
 	} from './editorState.ts';
 	import type * as Live from './live-editor.ts';
 	import type { EditorContext } from './live-editor.ts';
-	import { buildNameIndex, linkableAt, linksAt, nameMarks, pausedAt } from './live-links.ts';
+	import {
+		buildNameIndex,
+		linkableAt,
+		linksAt,
+		nameMarks,
+		type PressedName
+	} from './live-links.ts';
 
 	let {
 		value = $bindable(''),
@@ -70,7 +76,11 @@
 		imageInsert,
 		room = false,
 		selfSlug = null,
-		onpause,
+		ended = new Set<string>(),
+		refused: notEntries = new Set<string>(),
+		choice,
+		linking = $bindable(true),
+		ambiguous = $bindable(false),
 		tint,
 		plain = false,
 		label
@@ -85,8 +95,16 @@
 		room?: boolean;
 		/** The entry being written, which its own text does not link to (LOR-1254). */
 		selfSlug?: string | null;
-		/** LOR-1317: told what the GM paused on, and `null` when typing resumes. */
-		onpause?: (paused: Paused | null) => void;
+		/** Slugs of the entries that are over, underlined where they are named. */
+		ended?: ReadonlySet<string>;
+		/** Names the GM has said are no entries, lower case: not underlined. */
+		refused?: ReadonlySet<string>;
+		/** What pressing an underlined name opens. */
+		choice?: Snippet<[PressedName, () => void]>;
+		/** Whether a finished name is linked as it is typed. */
+		linking?: boolean;
+		/** Set while the text holds a name two entries go by. */
+		ambiguous?: boolean;
 		/** LOR-1276: the sentences something does not add up in. */
 		tint?: (text: string) => readonly { start: number; end: number }[];
 		/** LOR-2092: text that is not canon, a rules page: no names marked or linked. */
@@ -119,6 +137,8 @@
 		names: plain || namesLoading ? null : names,
 		mentions,
 		tint,
+		ended,
+		refused: notEntries,
 		words: {
 			...t.editor,
 			width: t.editor.imageWidth.ariaLabel,
@@ -136,15 +156,14 @@
 	let mounted = $state(false);
 	let pressed = $state({ heading: false, list: false, hide: false });
 	/** Which marks the text has, for the words under it that say what they mean. */
-	let marked = $state({ unknown: false, ambiguous: false });
+	let marked = $state({ unknown: false });
 
 	// ------------------------------------------------------------------ linking names
 
 	// LOR-1254 (B400): whether a finished name is linked as it is typed. The GM's own text is what
 	// changes, so it can be turned off, and stays off on this device.
 	const LINKING_KEY = 'canonry.linkNames';
-	let linking = $state(true);
-	function setLinking(on: boolean): void {
+	export function setLinking(on: boolean): void {
 		linking = on;
 		localStorage.setItem(LINKING_KEY, on ? 'on' : 'off');
 	}
@@ -242,20 +261,39 @@
 		else wanted = true;
 	}
 
-	// ------------------------------------------------------------------ pauses
+	// ------------------------------------------------------------------ pressing a name
 
-	const PAUSE_MS = 2000;
-	let pauseTimer: ReturnType<typeof setTimeout> | undefined;
-	function waitForPause(): void {
-		if (!onpause) return;
-		clearTimeout(pauseTimer);
-		onpause(null);
-		pauseTimer = setTimeout(() => {
-			if (!view || view.composing) return;
-			const text = view.state.doc.toString();
-			const marks = context.names ? nameMarks(text, context.names) : [];
-			onpause(pausedAt(text, view.state.selection.main.head, names, marks));
-		}, PAUSE_MS);
+	let pressedName = $state.raw<{ found: PressedName; at: string } | null>(null);
+
+	/** Opened by a key, the choice takes the focus; a press leaves the caret in the text. */
+	function openName(editor: EditorView, position: number, byKey = false): boolean {
+		if (!choice) return false;
+		const text = editor.state.doc.toString();
+		const found = cm
+			.pressedIn(text, context)
+			.find(({ start, end }) => position >= start && position <= end);
+		const coords = found && editor.coordsAtPos(found.start);
+		const box = wrapper?.getBoundingClientRect();
+		if (!found || !coords || !box) return false;
+		const left = Math.max(0, Math.min(coords.left - box.left, box.width - 320));
+		const height = window.visualViewport?.height ?? window.innerHeight;
+		const where =
+			coords.bottom + 260 < height
+				? `top: ${coords.bottom - box.top + 6}px`
+				: `bottom: ${box.bottom - coords.top + 6}px`;
+		pressedName = { found, at: `left: ${left}px; ${where}` };
+		if (byKey) {
+			void tick().then(() => {
+				const box = wrapper?.querySelector<HTMLElement>('[role="dialog"]');
+				(box?.querySelector<HTMLElement>('select, button, a') ?? box)?.focus();
+			});
+		}
+		return true;
+	}
+
+	function closeName(): void {
+		pressedName = null;
+		view?.focus();
 	}
 
 	// ------------------------------------------------------------------ the mention menu
@@ -524,10 +562,8 @@
 			hide: hiddenBlockAt(text, from, to) !== undefined
 		};
 		const marks = context.names ? nameMarks(text, context.names) : [];
-		marked = {
-			unknown: marks.some((mark) => mark.kind === 'unknown'),
-			ambiguous: marks.some((mark) => mark.kind === 'ambiguous')
-		};
+		marked = { unknown: marks.some((mark) => mark.kind === 'unknown') };
+		ambiguous = marks.some((mark) => mark.kind === 'ambiguous');
 		const next = findActiveTrigger(text, head);
 		if (next?.query !== trigger?.query || next?.start !== trigger?.start) highlighted = 0;
 		trigger = next;
@@ -546,10 +582,23 @@
 						context,
 						label: label ?? t.editor.bodyAriaLabel,
 						placeholder: t.editor.placeholder,
-						keys: (['ArrowDown', 'ArrowUp', 'Enter', 'Tab', 'Escape'] as const).map((key) => ({
-							key,
-							run: () => menuKey(key)
-						})),
+						keys: [
+							...(['ArrowDown', 'ArrowUp', 'Enter', 'Tab', 'Escape'] as const).map((key) => ({
+								key,
+								run: () => {
+									if (key === 'Escape' && pressedName) {
+										closeName();
+										return true;
+									}
+									return menuKey(key);
+								}
+							})),
+							// The underlined name under the caret, for a keyboard (`SHORTCUTS` `name`).
+							{
+								key: 'Alt-Enter',
+								run: (editor) => openName(editor, editor.state.selection.main.head, true)
+							}
+						],
 						scrollTop: () => (toolbar?.offsetHeight ?? 0) + 8,
 						onPictures: (files, left) => void takePictures(files, left)
 					}),
@@ -569,7 +618,7 @@
 							}
 							follow(update);
 							value = update.state.doc.toString();
-							waitForPause();
+							pressedName = null;
 						}
 						if (update.docChanged || update.selectionSet) read(update.view);
 						const typed = update.transactions.some(
@@ -581,10 +630,12 @@
 					}),
 					EditorView.domEventHandlers({
 						compositionend: () => {
-							setTimeout(() => {
-								linkFinished();
-								waitForPause();
-							});
+							setTimeout(linkFinished);
+						},
+						click: (event, editor) => {
+							const name = (event.target as Element).closest('.name-unknown, .name-ended');
+							if (name) openName(editor, editor.posAtDOM(name));
+							else pressedName = null;
 						}
 					})
 				]
@@ -626,7 +677,6 @@
 			stop?.();
 		};
 	});
-	onDestroy(() => clearTimeout(pauseTimer));
 
 	$effect(() => {
 		const next = context;
@@ -748,6 +798,25 @@
 				<div class="font-serif whitespace-pre-wrap text-ink" aria-busy="true">{value}</div>
 			{/if}
 		</div>
+		{#if pressedName && choice}
+			<div
+				class="absolute z-20 w-80 max-w-full rounded-lg bg-popover p-4 float-edge"
+				style={pressedName.at}
+				role="dialog"
+				tabindex="-1"
+				aria-label={pressedName.found.name}
+				onkeydown={(event) => {
+					if (event.key !== 'Escape') return;
+					// The room's own Escape would leave it.
+					event.preventDefault();
+					closeName();
+				}}
+			>
+				{#key `${pressedName.found.kind} ${pressedName.found.start}`}
+					{@render choice(pressedName.found, closeName)}
+				{/key}
+			</div>
+		{/if}
 		{#if menuOpen && trigger}
 			<div class="absolute z-20 w-80 max-w-full" style={menuAt}>
 				<MentionMenu
@@ -762,7 +831,8 @@
 		{/if}
 	</div>
 
-	{#if !plain}
+	<!-- In the writing room these are in its menu, and a name says what it is when pressed. -->
+	{#if !plain && !room}
 		<div class="mt-6 flex flex-wrap items-center gap-x-4 gap-y-1 text-meta text-muted">
 			<label class="flex min-h-11 items-center gap-2">
 				<input
@@ -776,7 +846,7 @@
 			{#if marked.unknown}
 				<p><span class="name-unknown">{t.editor.names.sample}</span> {t.editor.names.unknown}</p>
 			{/if}
-			{#if marked.ambiguous}
+			{#if ambiguous}
 				<p>
 					<span class="name-ambiguous">{t.editor.names.sample}</span>
 					{t.editor.names.ambiguous}

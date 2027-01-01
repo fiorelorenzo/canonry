@@ -21,6 +21,7 @@
 		busy = false,
 		keys,
 		headingLevel = 3,
+		compact = false,
 		onLeave,
 		onReadingWrong
 	}: {
@@ -32,6 +33,8 @@
 		/** The key that leaves it, shown on the button where a keyboard queue points at it. */
 		keys?: { reject: string };
 		headingLevel?: 2 | 3;
+		/** Under an entry's text: a row of it, not a card of its own. */
+		compact?: boolean;
 		/** Absent for a viewer, who reads the two sentences and is offered nothing. */
 		onLeave?: () => void;
 		onReadingWrong?: (claimId: string) => void;
@@ -49,7 +52,7 @@
 <section
 	tabindex="-1"
 	aria-labelledby={titleId}
-	class="@container scroll-mt-40 rounded-surface bg-panel p-5"
+	class={['@container scroll-mt-40', !compact && 'rounded-surface bg-panel p-5']}
 	data-flag-id={flag.id}
 	data-flag-source={flag.source}
 >
@@ -59,21 +62,36 @@
 	<svelte:element
 		this={`h${headingLevel}`}
 		id={titleId}
-		class="font-serif text-title font-semibold text-ink"
+		class={['font-semibold text-ink', compact ? 'text-body' : 'font-serif text-title']}
 	>
 		{t.title(flag.sides.length)}
 	</svelte:element>
-	<p class="mt-1 text-body text-ink-2">{flag.reason}</p>
+	{#if !compact}
+		<p class="mt-1 text-body text-ink-2">{flag.reason}</p>
+	{/if}
 
-	<div class="mt-3 grid grid-cols-1 gap-2 @md:grid-cols-2">
+	<div class={['grid grid-cols-1 gap-2 @md:grid-cols-2', compact ? 'mt-2' : 'mt-3']}>
 		{#each flag.sides as side (side.key)}
-			<div class="flex flex-col gap-1.5 rounded-lg bg-panel-2 p-3" data-flag-side>
-				<p class="text-body font-semibold text-ink">{side.entityName}</p>
+			<div
+				class={['flex flex-col rounded-lg bg-panel-2 p-3', compact ? 'gap-0.5' : 'gap-1.5']}
+				data-flag-side
+			>
+				<!-- Under an entry the name is the way to it. -->
+				{#if compact && side.entitySlug}
+					<InlineLink
+						class="text-meta font-semibold"
+						href={resolve(`w/${universeSlug}/e/${side.entitySlug}`)}
+					>
+						{side.entityName}
+					</InlineLink>
+				{:else}
+					<p class="text-body font-semibold text-ink">{side.entityName}</p>
+				{/if}
 				{#if side.line}
 					<p class="text-meta text-ink-2">{side.line}</p>
 				{/if}
 				{#if side.quote !== null}
-					<blockquote class="font-serif text-prose text-ink italic">
+					<blockquote class={['font-serif text-ink italic', compact ? 'text-body' : 'text-prose']}>
 						&ldquo;{plainQuote(side.quote)}&rdquo;
 					</blockquote>
 				{/if}
@@ -86,7 +104,7 @@
 					<p class="text-meta text-ink-2">{side.saidBy}</p>
 				{/if}
 				<div class="mt-auto flex flex-wrap items-center gap-x-3 gap-y-2 pt-1">
-					{#if side.entitySlug}
+					{#if side.entitySlug && !compact}
 						<InlineLink href={resolve(`w/${universeSlug}/e/${side.entitySlug}`)}>
 							{t.open(side.entityName)}
 						</InlineLink>

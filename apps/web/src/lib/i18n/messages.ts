@@ -269,6 +269,7 @@ export interface Messages {
 			open: string;
 			accept: string;
 			reject: string;
+			name: string;
 			undo: string;
 		};
 		/** The one field: search, create, ask. */
@@ -1126,9 +1127,10 @@ export interface Messages {
 			players: string;
 			seeAsPlayers: string;
 			whatWasRead: string;
-			toDecide: (count: number) => string;
 			/** LOR-2263: the entries whose text names this one. */
 			citedIn: string;
+			namedBy: string;
+			names: string;
 		};
 		/** LOR-2263: the name and kind, changed where they are read. */
 		identity: {
@@ -1188,13 +1190,18 @@ export interface Messages {
 			reading: string;
 			touches: (count: number) => string;
 			noChange: (count: number) => string;
-			hint: string;
 			draft: (count: number) => string;
 			drafting: string;
 			drop: (name: string) => string;
 			sentenceChanged: (entryName: string) => string;
 			sentenceMentions: (entryName: string) => string;
 			nothing: string;
+			namesTitle: string;
+			createNamed: (name: string, kind: string) => string;
+			refuse: (name: string) => string;
+			leave: string;
+			closed: (count: number) => string;
+			left: (count: number) => string;
 			failed: string;
 			stillReading: string;
 			cannotDraft: string;
@@ -1645,14 +1652,10 @@ export interface Messages {
 			};
 		};
 		pause: {
-			heading: string;
-			newName: (name: string) => string;
 			kind: string;
 			ended: (name: string, status: string, session: number) => string;
 			quoted: string;
 			unquoted: string;
-			wouldRead: string;
-			announce: (names: string) => string;
 			failed: string;
 		};
 		editor: {
