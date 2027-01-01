@@ -117,6 +117,7 @@ export {
 	inSecret,
 	keepHidden,
 	keepPlot,
+	secretLines,
 	stillOpen,
 	pointsAt,
 	plotUnits,

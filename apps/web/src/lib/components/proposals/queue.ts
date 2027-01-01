@@ -55,11 +55,14 @@ export interface QueueItem {
 	/** D4's type chip: a shipped kind, `relation` or `relation_type`. */
 	filterType: string;
 	outcome: string;
-	/** A link or link type shown on the card of a new entry that still waits: those entries.
-	 * While one of them is pending it has no line of its own (LOR-2258). */
+	/** A row shown on another's card: a link or link type on a new entry's (LOR-2258), a change to
+	 * an entry on the card of the first change of it. While one of those is pending it has no
+	 * line of its own. */
 	within?: string[];
 	/** How many links a new entry's card holds. */
 	links?: number;
+	/** How many changes to its entry this card holds, when more than one. */
+	changes?: number;
 }
 
 /** What one waiting thing is, in the queue's words: the list and the overview say it alike. */
@@ -101,6 +104,36 @@ export const sameLink = (link: {
 	label: string;
 	type: string | null;
 }): string => JSON.stringify([link.fromEnd, link.toEnd, link.label, link.type]);
+
+/** One of the changes on an entry's card, as far as its tick goes. */
+export interface Tickable {
+	candidate: { id: string; currentText: string | null };
+	/** The changes listed before it that it cannot go with. */
+	clashes: string[];
+}
+
+/**
+ * The changes an entry's card has ticked. Until the GM says otherwise: every one that can be
+ * accepted and does not rewrite what a ticked one before it rewrites. One the entry no longer
+ * takes has no tick.
+ */
+export function tickedChanges(
+	changes: readonly Tickable[],
+	chosen: ReadonlyMap<string, boolean>
+): string[] {
+	const on: string[] = [];
+	for (const { candidate, clashes } of changes) {
+		if (candidate.currentText !== null) continue;
+		if (chosen.get(candidate.id) ?? !clashes.some((id) => on.includes(id))) on.push(candidate.id);
+	}
+	return on;
+}
+
+/** Whether two ticked changes rewrite the same sentence: the GM keeps one. */
+export const ticksClash = (changes: readonly Tickable[], on: readonly string[]): boolean =>
+	changes.some(
+		({ candidate, clashes }) => on.includes(candidate.id) && clashes.some((id) => on.includes(id))
+	);
 
 /**
  * The rows with a line of their own (LOR-2258): a link whose new entry still waits is on that

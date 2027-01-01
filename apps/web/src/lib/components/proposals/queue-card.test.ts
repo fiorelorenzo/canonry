@@ -124,11 +124,12 @@ describe('the card of a new entry on the queue', () => {
 		}).body;
 	};
 
-	it('keeps reject, edit and accept under the scroll, once each', () => {
+	it('keeps its buttons under the scroll, and offers no accept before it is read', () => {
 		const body = drawn();
 		const [scrolled, foot] = body.split('data-card-foot');
 		expect(scrolled).not.toMatch(/<button[^>]*>[^<]*(<!--[^>]*-->)*\s*(Accept|Reject|Edit)\b/);
-		for (const word of ['Reject', 'Edit', 'Accept']) expect(foot).toContain(word);
+		for (const word of ['Reject', 'Edit', 'See the rest']) expect(foot).toContain(word);
+		expect(foot).not.toContain('Accept');
 	});
 
 	it('draws its link as a row that is off until the GM turns it on', () => {

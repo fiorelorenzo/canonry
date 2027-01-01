@@ -991,10 +991,17 @@ others; a sentence left out, or written later, is not yet revealed rather than a
 version. A tap at the table still gives the whole entry. A sentence in a secret block is
 revealed only after it is taken out of the block.
 
-**What an import finds may give the plot away is pointed at, never hidden** by the model that
-reads it. The card marks those sentences and the GM keeps them back or leaves them. An accepted
-one still in the open, word for word and not yet shown, is marked again before a reveal, with no
-model call. Only the GM's screens carry the mark.
+**What may give the plot away is pointed at, never hidden** by the model that reads it. A card
+marks those sentences, and every line that opens with "Segreto", "Solo GM", "Secret" or "GM
+only", and says that players will not read them: accepting writes them under the entry's
+secrets unless the GM opens them on the card first. An accepted one still in the open, word for
+word and not yet shown, is marked again before a reveal, with no model call. Only the GM's
+screens carry the mark.
+
+**Several changes that wait on one entry are one card**, each with its own tick and source, and
+one accept takes the ticked ones. A change that only adds is put on the text the entry holds
+then, in any order, and says nothing the entry already says; two that rewrite the same sentence
+are shown together and one of them goes in.
 
 **The wiki is the campaign diary, lists and a search**, made for a phone: the sessions; people
 and factions; places, with a small map; objects and events; and a search over names and text

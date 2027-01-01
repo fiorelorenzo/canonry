@@ -14,7 +14,9 @@
  */
 import { error, redirect } from '@sveltejs/kit';
 import {
+	and,
 	editPendingProposal,
+	eq,
 	inArray,
 	markReadingWrong,
 	ProposalNameTakenError,
@@ -210,12 +212,11 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 				// the refusal of a plain accept showed the GM (guardrail 1).
 				return await accept({ widen: true });
 			case 'reject': {
-				// The links that fall with a new entry, so the queue can take them off and say so.
-				const falling =
+				// The links, and link types, that may fall with a new entry, so the queue can take
+				// them off and say so.
+				const held =
 					row.kind === 'create' || row.kind === 'draft_entity'
-						? (await pendingLinkRows(conn, universeId, proposalId))
-								.filter((link) => link.kind === 'relation')
-								.map((link) => link.id)
+						? (await pendingLinkRows(conn, universeId, proposalId)).map((link) => link.id)
 						: [];
 				const rejected = await rejectProposal(conn, {
 					universeId,
@@ -223,10 +224,17 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 					reason: null,
 					decidedBy: userId
 				});
+				const dropped =
+					held.length > 0
+						? await conn
+								.select({ id: proposal.id })
+								.from(proposal)
+								.where(and(inArray(proposal.id, held), eq(proposal.outcome, 'superseded')))
+						: [];
 				return Response.json({
 					id: rejected.id,
 					outcome: rejected.outcome,
-					...(falling.length > 0 ? { dropped: falling } : {})
+					...(dropped.length > 0 ? { dropped: dropped.map((one) => one.id) } : {})
 				});
 			}
 			case 'reason': {
@@ -305,7 +313,7 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 				}
 				const card = await decisionCard(conn, universeId, proposalId, locals.locale);
 				if (card?.type !== 'change') error(404, t.proposals.errors.proposalNotFound);
-				return Response.json({ diff: card.candidate.diff });
+				return Response.json({ diff: card.candidate.diff, marks: card.candidate.marks });
 			}
 		}
 	} catch (err) {

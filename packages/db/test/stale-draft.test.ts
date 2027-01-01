@@ -17,6 +17,7 @@ import {
 	undoAcceptedProposal,
 	type Db
 } from '../src/index.js';
+import { splitSecretBlocks } from '@canonry/lang';
 import {
 	entity,
 	proposalTriggerEnum,
@@ -36,8 +37,10 @@ describe('rebaseBody', () => {
 		expect(rebaseBody(BEFORE, AFTER, BEFORE.replace('the Gilded Rat', 'home'))).toBe(
 			AFTER.replace('the Gilded Rat', 'home')
 		);
-		// The paragraph next to the change is its context: blank lines are not.
-		expect(rebaseBody(BEFORE, AFTER, BEFORE.replace('forty', 'fifty'))).toBeNull();
+		// The sentence next to the one rewritten may have changed too: only that one is asked about.
+		expect(rebaseBody(BEFORE, AFTER, BEFORE.replace('forty', 'fifty'))).toBe(
+			AFTER.replace('forty', 'fifty')
+		);
 	});
 
 	it('never lands a change under another heading', () => {
@@ -46,9 +49,11 @@ describe('rebaseBody', () => {
 		const swapped = '## Corvin\n\nStatus: alive.\n\n## Aldric\n\nStatus: alive.';
 		expect(rebaseBody(two, dead, swapped)).toBeNull();
 		expect(rebaseBody(two, dead, two.replace('## Aldric', '## Aldric the Grey'))).toBeNull();
-		// A section added after the one the draft appends to would take the sentence with it.
+		// A section added after the one the draft appends to does not take the sentence with it.
 		const one = '## Aldric\n\nHe sails.';
-		expect(rebaseBody(one, `${one}\n\nHe is gone.`, `${one}\n\n## Corvin\n\nHe stays.`)).toBeNull();
+		expect(rebaseBody(one, `${one}\n\nHe is gone.`, `${one}\n\n## Corvin\n\nHe stays.`)).toBe(
+			`${one}\n\nHe is gone.\n\n## Corvin\n\nHe stays.`
+		);
 	});
 
 	it('refuses a place that identical lines make ambiguous', () => {
@@ -66,7 +71,20 @@ describe('rebaseBody', () => {
 	it('refuses a passage that is no longer word for word the same', () => {
 		expect(rebaseBody(BEFORE, AFTER, BEFORE.replace('leads', 'led'))).toBeNull();
 		expect(rebaseBody(BEFORE, AFTER, 'Something else entirely.')).toBeNull();
-		expect(rebaseBody('', 'A first line.', 'The GM wrote first.')).toBeNull();
+	});
+
+	it('adds to a text that was empty when drafted, whatever it says by now', () => {
+		expect(rebaseBody('', 'A first line.', 'The GM wrote first.')).toBe(
+			'The GM wrote first.\n\nA first line.'
+		);
+	});
+
+	it('takes two rewrites of two sentences of one paragraph', () => {
+		const one = 'Aldric leads the watch. It is forty strong. He drinks.';
+		const first = one.replace('leads the watch', 'was discharged');
+		const second = one.replace('forty', 'fifty');
+		expect(rebaseBody(one, second, first)).toBe(first.replace('forty', 'fifty'));
+		expect(rebaseBody(one, one.replace('leads', 'quit'), first)).toBeNull();
 	});
 
 	it('keeps both of two additions in the same place, the later draft after', () => {
@@ -106,6 +124,389 @@ describe('rebaseBody', () => {
 		const after = `${about}\n\n:::secret\n\nA secret.\n\n:::`;
 		expect(rebaseBody(about, appended, after)).toBe(`${after}\n\nHe killed Bo at sea.`);
 	});
+});
+
+describe('an addition stays where it was written', () => {
+	const add = (before: string, after: string, current = `${before}\n\nSince added.`) =>
+		rebaseBody(before, after, current);
+
+	it.each(['secret', 'gmnote'])('at the start of a %s block, inside it', (kind) => {
+		const before = `He is kind.\n\n:::${kind}\nHe sails.\n:::`;
+		const inside = before.replace('He sails.', 'He lies. He sails.');
+		expect(add(before, inside)).toBe(`${inside}\n\nSince added.`);
+		const own = before.replace('He sails.', 'He lies.\n\nHe sails.');
+		expect(add(before, own)).toBe(`${own}\n\nSince added.`);
+	});
+
+	it('at the start of a paragraph, on its line and under its heading', () => {
+		const before = 'He is kind.\n\n## Aldric\n\nHe sails.';
+		const after = before.replace('He sails.', 'He lies. He sails.');
+		expect(add(before, after)).toBe(`${after}\n\nSince added.`);
+		const second = 'He is kind.\n\nHe sails.';
+		expect(add(second, second.replace('He sails.', 'He lies. He sails.'))).toBe(
+			'He is kind.\n\nHe lies. He sails.\n\nSince added.'
+		);
+	});
+
+	it('says again what only another section says, and a rule or a line of code again', () => {
+		const before = '## Aldric\n\nHe sails.\n\n## Corvin\n\nHe stays.';
+		const after = before.replace('He stays.', 'He stays. He sails.');
+		expect(add(before, after)).toBe(`${after}\n\nSince added.`);
+		const ruled = 'He sails.\n\n---\n\n```\ngo\n```';
+		const more = `${ruled}\n\n---\n\n\`\`\`\ngo\n\`\`\``;
+		expect(rebaseBody(ruled, more, ruled.replace('He sails.', 'He swims.'))).toBe(
+			more.replace('He sails.', 'He swims.')
+		);
+	});
+
+	it('adds a row to its table', () => {
+		const before = '| Who | What |\n|---|---|\n| Ada | rope |';
+		const after = `${before}\n| Bo | salt |`;
+		expect(add(before, after)).toBe(`${after}\n\nSince added.`);
+		const bare = 'Who | What\n--- | ---\nAda | rope';
+		expect(add(bare, `${bare}\nBo | salt`)).toBe(`${bare}\nBo | salt\n\nSince added.`);
+	});
+});
+
+/** A small seeded generator, so a failure names the case that reproduces it. */
+function random(seed: number): () => number {
+	let state = seed;
+	return () => {
+		state = (state + 0x6d2b79f5) | 0;
+		let t = Math.imul(state ^ (state >>> 15), 1 | state);
+		t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+		return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+	};
+}
+
+type Block =
+	| { type: 'heading'; text: string }
+	| { type: 'para'; sentences: string[] }
+	| { type: 'list'; items: string[] }
+	| { type: 'table'; rows: string[] }
+	| { type: 'code'; lines: string[] }
+	| { type: 'rule' }
+	| { type: 'fenced'; kind: 'secret' | 'gmnote'; blocks: Block[] };
+
+const lineOf: { [K in Block['type']]: (block: Extract<Block, { type: K }>) => string } = {
+	heading: (b) => `## ${b.text}`,
+	para: (b) => b.sentences.join(' '),
+	list: (b) => b.items.map((item) => `- ${item}`).join('\n'),
+	table: (b) => ['| Who | What |', '|---|---|', ...b.rows.map((r) => `| ${r} | x |`)].join('\n'),
+	code: (b) => ['```', ...b.lines, '```'].join('\n'),
+	rule: () => '---',
+	fenced: (b) => `:::${b.kind}\n${render(b.blocks)}\n:::`
+};
+function render(blocks: readonly Block[]): string {
+	return blocks.map((block) => lineOf[block.type](block as never)).join('\n\n');
+}
+
+/** Each line of `body` with the heading it is under and whether a secret block holds it, as the
+ * players' side of the product reads it. */
+function read(body: string) {
+	const lines: { line: string; section: string; hidden: boolean }[] = [];
+	let section = '';
+	for (const segment of splitSecretBlocks(body)) {
+		for (const line of segment.text.split('\n')) {
+			if (line.startsWith('## ')) section = line;
+			else lines.push({ line, section, hidden: segment.kind !== 'body' });
+		}
+	}
+	return lines;
+}
+
+const saidIn = (body: string) =>
+	read(body).flatMap(({ line, section, hidden }) =>
+		[...line.matchAll(/[A-Z][a-z]+ \d+ is so\./g)].map(([text]) => ({ text, section, hidden }))
+	);
+
+const count = (body: string, line: RegExp) => body.split('\n').filter((l) => line.test(l)).length;
+
+describe('a draft that rewrites, on an entry the GM has added to', () => {
+	const note = (text: string) => `:::gmnote\n${text}\n:::`;
+
+	it('keeps a sentence it moves out of a rewritten line, whatever the entry gained', () => {
+		const result = rebaseBody(
+			note('- Alpha stays.'),
+			note('Bravo stays.\n- Charlie stays. Alpha stays.'),
+			note('- Alpha stays.\nDelta stays.')
+		);
+		for (const name of ['Alpha', 'Bravo', 'Charlie', 'Delta']) {
+			expect(result).toContain(`${name} stays.`);
+		}
+		// Added inside the rewritten line, there is no telling which of the new lines it is on.
+		expect(
+			rebaseBody(
+				note('- Alpha stays.'),
+				note('Bravo stays.\n- Charlie stays. Alpha stays.'),
+				note('- Alpha stays. Delta stays.')
+			)
+		).toBeNull();
+	});
+
+	it("refuses rather than carry the GM's sentence to a paragraph the draft adds", () => {
+		const before = 'He sails.\n\nThe port is cold.';
+		const now = 'He sails. He owes me.\n\nThe port is cold.';
+		const after = 'A new start.\n\nHe sails at night.\n\nThe port is cold.';
+		expect(rebaseBody(before, after, now)).toBeNull();
+		// Rewritten on its own line alone, the GM's sentence stays beside it.
+		expect(rebaseBody(before, before.replace('sails.', 'sails at night.'), now)).toBe(
+			'He sails at night. He owes me.\n\nThe port is cold.'
+		);
+	});
+
+	// A rewrite, a line added above, a sentence moved to another item, one added at a line's end.
+	it("keeps every sentence, and the GM's beside the one it followed", () => {
+		type Line = { item: boolean; hidden: boolean; sentences: string[] }[];
+		const write = (blocks: Line[]) =>
+			blocks
+				.map((block) => {
+					const lines = block.map((line) => (line.item ? '- ' : '') + line.sentences.join(' '));
+					return block[0]!.hidden ? note(lines.join('\n')) : lines.join('\n');
+				})
+				.join('\n\n');
+		let made = 0;
+		for (let seed = 1; seed <= 3000; seed++) {
+			const next = random(seed);
+			const upTo = (n: number) => Math.floor(next() * n);
+			let said = 0;
+			const sentence = (word: string) => `${word} ${said++} is so.`;
+			const base: Line[] = Array.from({ length: 1 + upTo(4) }, () => {
+				const item = upTo(2) === 0;
+				const hidden = upTo(3) === 0;
+				return Array.from({ length: item ? 1 + upTo(3) : 1 }, () => ({
+					item,
+					hidden,
+					sentences: Array.from({ length: 1 + upTo(2) }, () => sentence('Base'))
+				}));
+			});
+			const copy = () =>
+				base.map((block) => block.map((l) => ({ ...l, sentences: [...l.sentences] })));
+			const lineOfSentence = (blocks: Line[], text: string) =>
+				blocks.flat().find((l) => l.sentences.includes(text));
+			const some = () => {
+				const block = base[upTo(base.length)]!;
+				const line = block[upTo(block.length)]!;
+				return line.sentences[upTo(line.sentences.length)]!;
+			};
+
+			const gm = copy();
+			const followed = new Map<string, string>();
+			for (let i = 1 + upTo(2); i > 0; i--) {
+				const after = some();
+				const line = lineOfSentence(gm, after)!;
+				const mine = sentence('Gm');
+				line.sentences.splice(line.sentences.indexOf(after) + 1, 0, mine);
+				followed.set(mine, after);
+			}
+
+			const draft = copy();
+			const became = new Map<string, string>();
+			for (let i = 1 + upTo(3); i > 0; i--) {
+				const target = some();
+				const line = lineOfSentence(draft, target);
+				const what = upTo(4);
+				if (what === 0 && line) {
+					const text = sentence('Draft');
+					line.sentences[line.sentences.indexOf(target)] = text;
+					became.set(target, text);
+				} else if (what === 1) {
+					const block = { item: false, hidden: false, sentences: [sentence('New')] };
+					draft.splice(upTo(draft.length + 1), 0, [block]);
+				} else if (what === 2 && line?.item) {
+					const block = draft.find((b) => b.includes(line))!;
+					const { hidden } = line;
+					block.splice(
+						block.indexOf(line),
+						1,
+						{ item: false, hidden, sentences: [sentence('Bravo')] },
+						{ item: true, hidden, sentences: [sentence('Charlie'), ...line.sentences] }
+					);
+				} else line?.sentences.push(sentence('More'));
+			}
+
+			const [before, after, current] = [write(base), write(draft), write(gm)];
+			const result = rebaseBody(before, after, current);
+			if (result === null) continue;
+			made++;
+			const what = `seed ${seed}\n--- before\n${before}\n--- draft\n${after}\n--- now\n${current}\n--- result\n${result}`;
+			const got = saidIn(result);
+			for (const { text, hidden } of [...saidIn(after), ...saidIn(current)]) {
+				const here = got.filter((one) => one.text === text);
+				// What the draft rewrote is gone; everything else is there.
+				if (!became.has(text) || saidIn(after).some((one) => one.text === text)) {
+					expect(here.length, `${text}\n${what}`).toBeGreaterThan(0);
+				}
+				if (hidden)
+					expect(
+						here.every((one) => one.hidden),
+						`${text}\n${what}`
+					).toBe(true);
+			}
+			const lines = read(result).map((one) => one.line);
+			for (const [mine, first] of followed) {
+				const now = became.get(first) ?? first;
+				expect(
+					lines.some((line) => line.includes(mine) && line.includes(now)),
+					`${mine} beside ${now}\n${what}`
+				).toBe(true);
+			}
+		}
+		// Refusing everything would keep every sentence too.
+		expect(made).toBeGreaterThan(900);
+	}, 60_000);
+});
+
+describe('several additions to one entry', () => {
+	it('all go in, in any order, each where it was written', () => {
+		for (let seed = 1; seed <= 3000; seed++) {
+			const next = random(seed);
+			const upTo = (n: number) => Math.floor(next() * n);
+			const pick = <T>(from: readonly T[]) => from[upTo(from.length)]!;
+			let said = 0;
+			const sentence = (word = 'Base') => `${word} ${said++} is so.`;
+			// A few lines said by several lists, and several times.
+			const common = ['Rope 900 is so.', 'Salt 901 is so.'];
+
+			const leaf = (): Block => {
+				switch (upTo(6)) {
+					case 0:
+						return { type: 'list', items: [pick(common), ...(upTo(2) ? [pick(common)] : [])] };
+					case 1:
+						return { type: 'table', rows: [sentence('Row')] };
+					case 2:
+						return { type: 'code', lines: [`code ${said++}`, ...(upTo(2) ? ['go'] : [])] };
+					case 3:
+						return { type: 'rule' };
+					default:
+						return {
+							type: 'para',
+							sentences: Array.from({ length: 1 + upTo(3) }, () => sentence())
+						};
+				}
+			};
+			const base: Block[] = [];
+			for (let i = upTo(6); i > 0; i--) {
+				if (!upTo(4)) base.push({ type: 'heading', text: `Part ${said++}` });
+				if (!upTo(4)) {
+					const blocks = Array.from({ length: 1 + upTo(2) }, leaf).filter((b) => b.type !== 'rule');
+					if (blocks.length)
+						base.push({ type: 'fenced', kind: upTo(2) ? 'secret' : 'gmnote', blocks });
+				} else base.push(leaf());
+			}
+			const before = render(base);
+
+			/** Sentences two drafts may both say. */
+			const shared = ['Twin 800 is so.', 'Twin 801 is so.'];
+			const drafts = Array.from({ length: 2 + upTo(3) }, () => {
+				const blocks = structuredClone(base);
+				const fresh = () => (upTo(5) ? sentence('New') : pick(shared));
+				/** Lines this draft wrote that must stand whole, and sentences with the one they
+				 * were written beside. */
+				const whole: string[] = [];
+				const beside: [string, string][] = [];
+				const every = (list: Block[]): { list: Block[]; block: Block }[] =>
+					list.flatMap((block) => [
+						{ list, block },
+						...(block.type === 'fenced' ? every(block.blocks) : [])
+					]);
+				const added = sentence('Own');
+				const places = every(blocks);
+				const place = places.length ? pick(places) : null;
+				const shape = upTo(6);
+				if (place?.block.type === 'para' && shape < 3) {
+					const { sentences } = place.block;
+					const at = shape === 0 ? 0 : upTo(sentences.length + 1);
+					beside.push([added, sentences[at === 0 ? 0 : at - 1]!]);
+					sentences.splice(at, 0, added);
+				} else if (place?.block.type === 'list' && shape < 4) {
+					const item = fresh();
+					place.block.items.splice(upTo(place.block.items.length + 1), 0, item);
+					whole.push(`- ${item}`);
+				} else if (place?.block.type === 'table' && shape < 4) {
+					const row = fresh();
+					place.block.rows.splice(1 + upTo(place.block.rows.length), 0, row);
+					whole.push(`| ${row} | x |`);
+				} else if (place?.block.type === 'code' && shape < 4) {
+					const line = `code ${said++}`;
+					place.block.lines.push(line);
+					whole.push(line);
+				} else {
+					const paragraph: Block = { type: 'para', sentences: [fresh()] };
+					whole.push(lineOf.para(paragraph as never));
+					const kind = shape === 4 ? (upTo(2) ? 'secret' : 'gmnote') : null;
+					const block: Block = kind ? { type: 'fenced', kind, blocks: [paragraph] } : paragraph;
+					if (place && upTo(2)) {
+						// Before any block, at the start of a secret one included.
+						const at = place.list.indexOf(place.block) + upTo(2);
+						place.list.splice(at, 0, kind && place.list !== blocks ? paragraph : block);
+					} else if (!upTo(4)) {
+						blocks.push({ type: 'heading', text: `Part ${said++}` }, block);
+					} else blocks.push(block);
+				}
+				return { after: render(blocks), whole, beside };
+			});
+
+			const order = drafts.map((draft) => ({ draft, at: next() })).sort((a, b) => a.at - b.at);
+			let current = before;
+			for (const { draft } of order) {
+				const result = rebaseBody(before, draft.after, current);
+				const what = `seed ${seed}\n--- before\n${before}\n--- draft\n${draft.after}\n--- current\n${current}`;
+				expect(result, what).not.toBeNull();
+				current = result!;
+			}
+			const what = `seed ${seed}\n--- before\n${before}\n--- drafts\n${drafts.map((d) => d.after).join('\n=====\n')}\n--- result\n${current}`;
+
+			// Every sentence is there, under its heading, and nothing hidden has come out.
+			const meant = [before, ...drafts.map((draft) => draft.after)].flatMap(saidIn);
+			const got = saidIn(current);
+			for (const { text, section } of meant) {
+				const here = got.filter((one) => one.text === text && one.section === section);
+				expect(here.length, `${text} under "${section}"\n${what}`).toBeGreaterThan(0);
+				const open = meant.some((m) => m.text === text && m.section === section && !m.hidden);
+				if (!open) {
+					expect(
+						here.every((one) => one.hidden),
+						`${text} in the open\n${what}`
+					).toBe(true);
+				}
+			}
+			for (const one of got) {
+				if (/^(Own|New)/.test(one.text)) {
+					expect(
+						got.filter((g) => g.text === one.text && g.section === one.section),
+						what
+					).toEqual([one]);
+				}
+			}
+			// The structure still parses, and no line is fused with another.
+			expect(count(current, /^:::(secret|gmnote)$/), what).toBe(count(current, /^:::$/));
+			expect(count(current, /^```$/) % 2, what).toBe(0);
+			const lines = current.split('\n');
+			const known = new Set([before, ...drafts.map((d) => d.after)].join('\n').split('\n'));
+			for (const [i, line] of lines.entries()) {
+				const prose = /^([A-Z][a-z]+ \d+ is so\.)( [A-Z][a-z]+ \d+ is so\.)*$/.test(line);
+				expect(line === '' || prose || known.has(line), `fused: "${line}"\n${what}`).toBe(true);
+				if (line.startsWith('| ') && line !== '| Who | What |') {
+					expect(lines[i - 1]!.startsWith('|'), `a row left its table: ${line}\n${what}`).toBe(
+						true
+					);
+				}
+			}
+			for (const draft of drafts) {
+				// A line two drafts share is said once, by whichever came first.
+				for (const line of draft.whole.filter((one) => !one.includes('Twin'))) {
+					expect(lines, what).toContain(line);
+				}
+				for (const [added, neighbour] of draft.beside) {
+					expect(
+						lines.some((line) => line.includes(added) && line.includes(neighbour)),
+						`${added} left ${neighbour}\n${what}`
+					).toBe(true);
+				}
+			}
+		}
+	}, 60_000);
 });
 
 describe('accepting a drafted update over a later save', () => {

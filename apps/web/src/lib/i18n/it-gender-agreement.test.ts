@@ -144,7 +144,8 @@ const REFERENT_IS_FIXED: Record<string, string> = {
 	// is "la lingua", which the surface fixes: the language prefix names a language and
 	// nothing else. `acceptedToast` had no such referent, because the value there was the
 	// subject.
-	'entry.language.detectedPrefix': 'the referent is "la lingua", not the language name'
+	'entry.language.detectedPrefix': 'the referent is "la lingua", not the language name',
+	'proposals.queue.rejectCount': '"Rifiuta" is an imperative, and the value a number'
 };
 
 /**

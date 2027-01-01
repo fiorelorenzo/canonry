@@ -6,6 +6,7 @@ import {
 	stillOpen,
 	keepPlot,
 	plotUnits,
+	secretLines,
 	keepsAll,
 	namedOnlyInSecret,
 	openKept,
@@ -325,5 +326,40 @@ describe('pointsAt', () => {
 		expect(pointsAt('At dusk. She secretly pays the wardens.', sentences)).toBe(true);
 		expect(pointsAt('She pays the wardens.', sentences)).toBe(false);
 		expect(pointsAt('', sentences)).toBe(false);
+	});
+});
+
+describe('secretLines', () => {
+	it('marks every sentence of a line that calls itself a secret, and no other', () => {
+		const body = [
+			'## Segreti della casa',
+			'',
+			'SEGRETO, solo per il GM: fu lui. Nessuno lo sa.',
+			'- Solo GM: the key is under the sill.',
+			'**Secret:** she is his sister.',
+			'GM only: the well is dry.',
+			'GM only. The duke is dead.',
+			'Segreto. La chiave è sua.',
+			'',
+			'Segretamente la ama. A secretary keeps the log.',
+			'Segreto di Pulcinella, the old tale.',
+			'Secret passages connect the towers.',
+			'Secret-keeper of the order. Solo GM e giocatori esperti.',
+			'',
+			':::secret',
+			'Segreto: già nascosto.',
+			':::'
+		].join('\n');
+		expect(secretLines(body)).toEqual([
+			'SEGRETO, solo per il GM: fu lui.',
+			'Nessuno lo sa.',
+			'- Solo GM: the key is under the sill.',
+			'**Secret:** she is his sister.',
+			'GM only: the well is dry.',
+			'GM only.',
+			'The duke is dead.',
+			'Segreto.',
+			'La chiave è sua.'
+		]);
 	});
 });

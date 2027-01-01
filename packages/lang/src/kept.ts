@@ -313,10 +313,26 @@ const tidy = (body: string): string =>
 
 const OPENER = /^[ \t]*:::(?:secret|gmnote)[ \t]*$/gm;
 
+/** `word` in either case: a pattern that also reads capital letters takes no `i` flag. */
+const anyCase = (word: string) =>
+	word.replace(/[a-z]/g, (letter) => `[${letter}${letter.toUpperCase()}]`);
+
+/** A line the writer opened as a secret: "Segreto:", "SEGRETO,", "Solo GM:", "Secret:", "GM
+ * only:", "GM only.", after any mark of a list, a quote or emphasis. The word is set off by a mark: "Secret
+ * passages connect the towers" is a sentence like any other. */
+const SECRET_OPENING = `[ \\t]*(?:>[ \\t]*)?(?:(?:[-*+]|\\d+[.)])[ \\t]+)?[*_]{0,2}(?:${anyCase(
+	'segreto'
+)}|${anyCase('solo')}[ \\t]+(?:${anyCase('per')}[ \\t]+(?:${anyCase('il')}[ \\t]+)?)?${anyCase(
+	'gm'
+)}|${anyCase('secret')}|${anyCase('gm')}[ \\t-]${anyCase('only')})(?=[*_]{0,2}(?:[ \\t]*(?:[:,;!]|\\.(?![\\p{L}\\p{N}]))|[ \\t]+[-\u2013\u2014]|[\u2013\u2014]))`;
+const SECRET_LINE = new RegExp(`^${SECRET_OPENING}`, 'u');
+
 /** Where one sentence ends for LOR-2085 that `splitIntoSentences` does not tell apart: before an
- * item of a list, and before a bracketed aside. */
-const UNIT_BREAK =
-	/\n(?=[ \t]*(?:[-*+|]|\d+[.)])[ \t])|(?<=[.!?])\s+(?=\()|(?<=[.!?][)\]])\s+(?=\p{Lu})/gu;
+ * item of a list, before a line that calls itself a secret, and before a bracketed aside. */
+const UNIT_BREAK = new RegExp(
+	`\\n(?=[ \\t]*(?:[-*+|]|\\d+[.)])[ \\t])|\\n(?=${SECRET_OPENING})|(?<=[.!?])\\s+(?=\\()|(?<=[.!?][)\\]])\\s+(?=\\p{Lu})`,
+	'gu'
+);
 /** A short capitalised word with a full stop ("Fr.", "Dr.") ends no sentence. */
 const ABBREVIATION = /(?<!\p{L})\p{Lu}\p{Ll}{0,2}\.$/u;
 /** The number of a list's item, which the splitter takes for a sentence of its own. */
@@ -348,6 +364,17 @@ function unitSpans(body: string): SentenceSpan[] {
 	}
 	return units;
 }
+
+/** The open sentences on a line that calls itself a secret: marked whatever any model says. */
+export const secretLines = (body: string): string[] =>
+	unitSpans(body)
+		.filter(
+			(span) =>
+				span.block === 'body' &&
+				!HEADING.test(span.text) &&
+				SECRET_LINE.test(body.slice(body.lastIndexOf('\n', span.start) + 1, span.end))
+		)
+		.map((span) => span.text);
 
 /** The open sentences of `body` that may be kept from the players one by one. A heading stays
  * where it is. */

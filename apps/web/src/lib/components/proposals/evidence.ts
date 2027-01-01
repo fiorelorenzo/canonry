@@ -6,6 +6,8 @@
  * confidence score" is enforced here: nothing below ever surfaces a raw number on its own,
  * only a plain-word reason a quote can sit beside.
  *
+ * `similarEntry` is an import's: an entry told to be the same by how alike the texts read.
+ *
  * The forced-open rule is the one guardrail-load-bearing piece: a candidate with no graph
  * relation and no textual mention behind it - reached only by embedding similarity, or
  * drafted from nothing but the GM's own request in Ask - is exactly the case guardrail 3
@@ -177,7 +179,9 @@ function viewForImportEvidence(evidence: ImportEvidenceShape): {
 	view: EvidenceView;
 	weak: boolean;
 } {
-	const path = typeof evidence.sourceRef?.path === 'string' ? evidence.sourceRef.path : null;
+	// A GM knows a file by its name, not by the folders an export put it in.
+	const source = evidence.sourceRef?.path;
+	const path = typeof source === 'string' ? source.slice(source.lastIndexOf('/') + 1) : null;
 	// A quote is shown only where it names its page: an older import kept other things under it,
 	// a `--- page N ---` marker or a file's own syntax among them.
 	const paged = typeof evidence.page === 'number';
@@ -188,8 +192,9 @@ function viewForImportEvidence(evidence: ImportEvidenceShape): {
 		: 0;
 	if (typeof evidence.similarity === 'number' && ambiguousCount > 0) {
 		return {
+			// The card asks whether it is the same at its top.
 			view: { quote, reason: { kind: 'importAmbiguous', path, count: ambiguousCount, ...page } },
-			weak: true
+			weak: false
 		};
 	}
 	if (typeof evidence.similarity === 'number') {
@@ -202,7 +207,8 @@ function viewForImportEvidence(evidence: ImportEvidenceShape): {
  * similar wording reached this candidate. `instructionOnly`: an Ask-originated draft whose
  * strongest link is the GM's own request (issue #270) - a retrieved sentence may still ride
  * along beside it, labelled for what it is, but no relation and no mention back it. */
-export type EvidenceCaveat = 'embeddingOnly' | 'instructionOnly' | 'sourceUnchecked';
+export type EvidenceCaveat =
+	'embeddingOnly' | 'similarEntry' | 'instructionOnly' | 'sourceUnchecked';
 
 export interface NormalizedEvidence {
 	views: EvidenceView[];
@@ -215,7 +221,7 @@ export function normalizeEvidence(trigger: string, evidence: unknown): Normalize
 	if (trigger === 'import') {
 		if (!isImportEvidence(evidence)) return { views: [], caveat: null };
 		const { view, weak } = viewForImportEvidence(evidence);
-		return { views: [view], caveat: weak ? 'embeddingOnly' : null };
+		return { views: [view], caveat: weak ? 'similarEntry' : null };
 	}
 
 	// A played session's near name holds its quotes under `items`, beside the question (LOR-1321).

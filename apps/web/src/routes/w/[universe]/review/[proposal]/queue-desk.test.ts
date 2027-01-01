@@ -16,13 +16,15 @@ import {
 	type Db
 } from '@canonry/db';
 import {
+	entity,
 	proposal,
 	proposalPlan,
 	relationType,
 	revision,
 	universe,
 	universeMember,
-	user
+	user,
+	SHIPPED_ENTITY_KIND_ID
 } from '@canonry/db/schema';
 import { isHttpError } from '@sveltejs/kit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -406,5 +408,101 @@ describe('the queue card (LOR-2258)', () => {
 			isFrom: true,
 			otherKind: 'faction'
 		});
+	});
+
+	/** An entry with two sentences, and a drafted update of it per body in `after`. */
+	async function changesOf(name: string, ...after: string[]) {
+		const before = 'She keeps the ferry. It is old.';
+		const [row] = await db
+			.insert(entity)
+			.values({
+				universeId,
+				kindId: SHIPPED_ENTITY_KIND_ID.character,
+				name,
+				slug: `${name}-${randomUUID()}`,
+				body: before
+			})
+			.returning();
+		const ids: string[] = [];
+		for (const [at, text] of after.entries()) {
+			const [draft] = await db
+				.insert(proposal)
+				.values({
+					universeId,
+					planId,
+					trigger: 'import',
+					kind: 'update',
+					targetEntityId: row!.id,
+					patch: { before, after: text },
+					rationale: 'r',
+					evidence: { sourceRef: { path: `notes/${name}-${at}.md` } },
+					createdAt: new Date(Date.now() + at)
+				})
+				.returning();
+			ids.push(draft!.id);
+		}
+		const body = async () =>
+			(await db.select().from(entity).where(eq(entity.id, row!.id)))[0]!.body;
+		return { ids, body, before };
+	}
+
+	it('puts every change of one entry on one card, and takes them in any order', async () => {
+		const ferry = 'She keeps the ferry. It is old.';
+		const { ids, body } = await changesOf(
+			'Brina',
+			`${ferry}\n\nShe sings.`,
+			`${ferry}\n\nShe has a dog.`,
+			ferry.replace('It is old', 'It is new'),
+			ferry.replace('It is old', 'It leaks')
+		);
+		const [sings, dog, renewed, leaks] = ids as [string, string, string, string];
+
+		const queue = await decisionQueue(db, universeId);
+		expect(queue.items.find((item) => item.id === sings)?.changes).toBe(4);
+		for (const id of [dog, renewed, leaks]) {
+			expect(queue.items.find((item) => item.id === id)?.within).toEqual([sings]);
+		}
+		const shown = await card(dog);
+		expect(shown.changes?.map((one) => one.candidate.id)).toEqual(ids);
+		// The two rewrites of one sentence cannot both go.
+		expect(shown.changes?.map((one) => one.clashes)).toEqual([[], [], [], [renewed]]);
+		expect(shown.changes?.[0]!.candidate.evidenceViews[0]!.reason).toMatchObject({
+			path: 'Brina-0.md'
+		});
+
+		for (const id of [renewed, dog, sings]) {
+			expect(await post(id, { action: 'accept', version: 0 })).toMatchObject({
+				outcome: 'accepted'
+			});
+		}
+		expect(await body()).toBe('She keeps the ferry. It is new.\n\nShe has a dog.\n\nShe sings.');
+
+		// Only the clash is left, alone, and it says what the entry reads now.
+		const last = await card(leaks);
+		expect(last.changes).toBeUndefined();
+		expect(last.candidate.currentText).toBe(await body());
+	});
+
+	it('takes the link type that fell with a rejected entry off the queue with it', async () => {
+		const ada = await newEntry('Ada');
+		const bo = await newEntry('Bo', 'faction');
+		const [type] = await db
+			.insert(proposal)
+			.values({
+				universeId,
+				planId,
+				trigger: 'import',
+				kind: 'relation_type_new',
+				patch: {
+					kind: 'relation_type_new',
+					label: 'owes',
+					relations: [{ fromProposalId: ada, toProposalId: bo, rationale: 'r', evidence: {} }]
+				},
+				rationale: 'r',
+				evidence: {}
+			})
+			.returning();
+
+		expect(await post(bo, { action: 'reject' })).toMatchObject({ dropped: [type!.id] });
 	});
 });

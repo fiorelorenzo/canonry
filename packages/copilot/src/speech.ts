@@ -269,8 +269,12 @@ const tieName = (reason: { key: string | null; type: string }, locale: Locale) =
 	(reason.key === null ? undefined : RELATION_TYPE_CATALOGUE[locale][reason.key]?.label) ??
 	reason.type;
 
-export function importRationale(reason: ImportReason, path: string, locale: Locale): string {
+/** A file as a GM knows it: its name, without the folders the export put it in. */
+const fileName = (path: string) => path.slice(path.lastIndexOf('/') + 1);
+
+export function importRationale(reason: ImportReason, source: string, locale: Locale): string {
 	const it = locale === 'it';
+	const path = fileName(source);
 	switch (reason.code) {
 		case 'newTie':
 			return it
@@ -287,22 +291,22 @@ export function importRationale(reason: ImportReason, path: string, locale: Loca
 		case 'extracted':
 			return it
 				? `Estratto da "${path}" come nuova voce.`
-				: `Extracted from "${path}" as a new entity.`;
+				: `Extracted from "${path}" as a new entry.`;
 		case 'ambiguous': {
 			const { count } = reason;
 			return it
-				? `Estratto da "${path}": corrispondenza ambigua con ${count} ${count === 1 ? 'voce' : 'voci'}, serve una decisione umana.`
-				: `Extracted from "${path}" - ambiguous match against ${count} ${count === 1 ? 'entry' : 'entries'}, needs a human decision.`;
+				? `Da "${path}". Forse è ${count === 1 ? 'una voce che hai già' : 'una di voci che hai già'}.`
+				: `From "${path}". It may be ${count === 1 ? 'an entry' : 'one of the entries'} you already have.`;
 		}
 		case 'matched':
 			if (reason.again) {
 				return it
-					? `Reimportato da "${path}": corrisponde a una voce già esistente.`
-					: `Re-imported from "${path}" - matched an existing entity.`;
+					? `Reimportato da "${path}", per una voce che hai già.`
+					: `Re-imported from "${path}", for an entry you already have.`;
 			}
 			return it
-				? `Importato da "${path}": corrisponde a una voce già esistente.`
-				: `Imported from "${path}" - matched an existing entity.`;
+				? `Importato da "${path}", per una voce che hai già.`
+				: `Imported from "${path}", for an entry you already have.`;
 		case 'addition':
 			return it
 				? `"${path}" dice di questa voce qualcosa che la voce non dice.`
@@ -356,7 +360,8 @@ export function leftOffNotice(before: unknown, after: unknown, locale: Locale): 
 }
 
 /** What another page adds to a card, in its own words (LOR-2011). */
-function additionLine(path: string, sentences: string[], locale: Locale): string {
+function additionLine(source: string, sentences: string[], locale: Locale): string {
+	const path = fileName(source);
 	const said = sentences.join(' ');
 	return locale === 'it' ? `"${path}" dice anche: "${said}"` : `"${path}" also says: "${said}"`;
 }

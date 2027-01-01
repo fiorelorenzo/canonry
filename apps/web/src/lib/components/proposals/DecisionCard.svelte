@@ -28,8 +28,9 @@
 	import FlagCard from '#lib/components/audit/FlagCard.svelte';
 	import CardPictures from './CardPictures.svelte';
 	import CardStack from './CardStack.svelte';
+	import EntryChanges from './EntryChanges.svelte';
 	import Cost from '#lib/components/credits/Cost.svelte';
-	import { sameLink } from './queue.js';
+	import { sameLink, tickedChanges, ticksClash } from './queue.js';
 	import EditCard from './EditCard.svelte';
 	import LinkRows from './LinkRows.svelte';
 	import { swipeable } from './swipe.ts';
@@ -103,11 +104,36 @@
 				reject: t.proposals.diffCard.mention.leave
 			};
 		}
-		return { accept: t.proposals.diffCard.accept, reject: t.proposals.diffCard.reject };
+		const picked =
+			card?.type === 'change' && card.changes && stack && row?.outcome === 'pending'
+				? tickedChanges(card.changes, decisions.ticks).length
+				: 0;
+		if (picked > 1) {
+			return {
+				accept: t.proposals.queue.acceptCount(picked),
+				reject: t.proposals.queue.rejectCount(picked)
+			};
+		}
+		// Accepting a card that asks "is it one you have?" answers that it is not.
+		const asks = card?.type === 'change' && (card.candidate.sameAs?.length ?? 0) > 0;
+		return {
+			accept: asks ? t.proposals.diffCard.sameAs.create : t.proposals.diffCard.accept,
+			reject: t.proposals.diffCard.reject
+		};
 	});
 
 	let change = $derived(card?.type === 'change' ? card : null);
 	let links = $derived(change?.links ?? []);
+	/** Several changes to one entry are one card, in the queue. */
+	let changes = $derived(stack && open ? change?.changes : undefined);
+	let ticked = $derived(changes ? tickedChanges(changes, decisions.ticks) : []);
+	// What is on screen, so a card that has only just appeared is not decided unread. The same
+	// card read again (a reload) is not a new one.
+	let seen = $derived(row && card ? `${row.id}\n${JSON.stringify(card)}` : null);
+	/** What there is to read on a card of the queue, as it reads now: a changed text is unread. */
+	let holds = $derived(stack && open && decides ? (seen ?? undefined) : undefined);
+	/** A card with more under the cut is read to its end before it is accepted. */
+	let unread = $derived(holds !== undefined && !decisions.seenEnd.has(holds));
 	let chosen = $derived(
 		new Set(
 			row
@@ -115,9 +141,9 @@
 				: []
 		).size
 	);
-	let editable = $derived(stack && open && decides ? change?.editable : undefined);
+	let editable = $derived(stack && open && decides && !changes ? change?.editable : undefined);
 	let draft = $derived(
-		row && decisions.editing === row.id ? decisions.drafts.get(row.id) : undefined
+		row && decisions.editing ? decisions.drafts.get(decisions.editing) : undefined
 	);
 	const editFormId = $props.id();
 	let keyboard = $state(0);
@@ -130,10 +156,23 @@
 		if (!card) return false;
 		if (card.type === 'name') return true;
 		if (card.type !== 'change' || row?.card === 'undrafted') return false;
+		if (changes) return ticked.length > 0 && !ticksClash(changes, ticked);
 		const candidate = card.candidate;
 		if (candidate.mention) return candidate.mention.linked;
 		return candidate.waitingOnEntries.length === 0 && candidate.currentText === null;
 	});
+
+	/** The reasons are asked for on the queue's line, which keeps one height
+	 * once it speaks. */
+	let asking = $state<string | null>(null);
+
+	/** The entries a new one may be: "it is that one" and "it is new" are two answers to one
+	 * question, and neither is the safer press. */
+	let doubles = $derived(open ? (change?.candidate.sameAs ?? []) : []);
+	/** The queue's line about the last decision has something to say. */
+	let told = $derived(
+		Boolean(decisions.last) || (asking !== null && asking === decisions.rejectChipsFor)
+	);
 
 	/** RD3: dashed amber while proposed, a plain line for the GM's own, ink once accepted. */
 	const frame = $derived.by(() => {
@@ -164,12 +203,13 @@
 			.join(' · ');
 	}
 
-	/** The reasons are asked for on the queue's line, which keeps one height. */
-	let asking = $state<string | null>(null);
+	let stackView = $state<CardStack | null>(null);
 
-	// What is on screen, so a card that has only just appeared is not decided unread. The same
-	// card read again (a reload) is not a new one.
-	let seen = $derived(row && card ? `${row.id}\n${JSON.stringify(card)}` : null);
+	// Set before the card is drawn as read: the button, the key and the swipe all ask here.
+	$effect(() => {
+		decisions.cut = unread ? { id: row!.id, show: () => stackView?.seeRest() } : null;
+	});
+
 	$effect(() => {
 		if (seen) untrack(() => decisions.arrived());
 	});
@@ -189,7 +229,7 @@
 						formId={editFormId}
 						{draft}
 						{locale}
-						onSave={(edit) => void decisions.edit(row!.id, edit)}
+						onSave={(edit) => void decisions.edit(decisions.editing!, edit)}
 						onCancel={() => decisions.cancelEdit()}
 					/>
 				{:else if card.type === 'flag'}
@@ -268,6 +308,31 @@
 							{/if}
 						</div>
 					</ProposalFrame>
+				{:else if changes}
+					<EntryChanges
+						{changes}
+						{ticked}
+						entryText={card.entryText}
+						{universeSlug}
+						{locale}
+						{headingLevel}
+						decided={!open}
+						picturesOff={(id, picture) => decisions.picturesOff.has(linkOnKey(id, picture))}
+						onTick={decides ? (id, on) => decisions.ticks.set(id, on) : undefined}
+						onPicture={decides
+							? (id, picture, on) =>
+									on
+										? decisions.picturesOff.delete(linkOnKey(id, picture))
+										: decisions.picturesOff.add(linkOnKey(id, picture))
+							: undefined}
+						onReject={decides
+							? (id, version) => void decisions.rejectChange(id, version)
+							: undefined}
+						onEdit={decides ? (id, from) => decisions.startEdit(id, from) : undefined}
+						onSettlePlot={decides
+							? (id, choice, version) => void decisions.settlePlot(id, choice, version)
+							: undefined}
+					/>
 				{:else}
 					<ProposalDiffCard
 						candidate={{
@@ -413,7 +478,7 @@
 				{/if}
 			{:else}
 				<Button
-					variant="secondary"
+					variant={doubles.length > 0 ? 'ghost' : 'secondary'}
 					class={['min-h-12 whitespace-normal max-sm:px-3', !acceptable && 'flex-1']}
 					disabled={!card || decisions.busy}
 					hint={KEYS.reject}
@@ -432,21 +497,46 @@
 						{t.proposals.queue.edit}
 					</Button>
 				{/if}
-				{#if acceptable}
-					<Button
-						class="h-auto min-h-12 flex-1 whitespace-normal"
-						disabled={decisions.busy}
-						hint={KEYS.accept}
-						onclick={() => void decisions.decide('accept')}
+				{#if unread || acceptable}
+					<!-- The two answers to "is it one you have?" stand side by side, alike: which is right
+					     only the GM knows. One button is "see the rest" and then the accept, so the
+					     keyboard stays on it when the card has been read. -->
+					{@const asks = doubles.length > 0}
+					<div
+						class={['flex min-w-0 flex-1 flex-wrap gap-2', asks && 'basis-72']}
+						data-answers={asks || undefined}
 					>
-						{#if chosen > 0}
-							<!-- A phone has room for the number, not the words. -->
-							<span class="sm:hidden">{words.accept} +{chosen}</span>
-							<span class="max-sm:hidden">{t.proposals.queue.acceptWith(chosen)}</span>
-						{:else}
-							{words.accept}
+						{#if asks && !unread}
+							{#each doubles as other (other.id)}
+								<Button
+									variant="secondary"
+									class="h-auto min-h-12 flex-1 basis-36 whitespace-normal"
+									disabled={decisions.busy}
+									onclick={() => void decisions.decide('sameAs', { sameAsId: other.id })}
+								>
+									{t.proposals.diffCard.sameAs.same(other.name)}
+								</Button>
+							{/each}
 						{/if}
-					</Button>
+						<Button
+							variant={asks && !unread ? 'secondary' : 'default'}
+							class={['h-auto min-h-12 flex-1 whitespace-normal', asks && 'basis-36']}
+							data-see-rest={unread || undefined}
+							disabled={!unread && decisions.busy}
+							hint={asks && !unread ? undefined : KEYS.accept}
+							onclick={() => (unread ? stackView?.seeRest() : void decisions.decide('accept'))}
+						>
+							{#if unread}
+								{t.proposals.queue.seeRest}
+							{:else if chosen > 0 && !asks}
+								<!-- A phone has room for the number, not the words. -->
+								<span class="sm:hidden">{words.accept} +{chosen}</span>
+								<span class="max-sm:hidden">{t.proposals.queue.acceptWith(chosen)}</span>
+							{:else}
+								{words.accept}
+							{/if}
+						</Button>
+					</div>
 				{/if}
 			{/if}
 		</div>
@@ -462,17 +552,20 @@
 	>
 		{#if stack && row && can && !finished}
 			<CardStack
+				bind:this={stackView}
 				id={row.id}
 				title={row.title ?? t.proposals.diffCard.newEntry}
 				{behind}
 				behindLabel={t.proposals.queue.behind(behind)}
 				{frame}
 				foot={decides ? foot : undefined}
-				view={draft ? 'edit' : 'read'}
+				view={draft ? 'edit' : card ? 'read' : 'wait'}
+				moreLabel={t.proposals.queue.moreBelow}
+				onEnd={holds && !draft ? () => decisions.seenEnd.add(holds!) : undefined}
 				leaving={decisions.leaving?.id === row.id ? decisions.leaving.side : null}
 				returned={decisions.returned?.id === row.id ? decisions.returned.side : null}
 				{can}
-				{words}
+				words={unread ? { ...words, accept: t.proposals.queue.seeRest } : words}
 				settled={() => !decisions.busy && !draft && decisions.settled()}
 				onSwipe={(side) => void decisions.decide(side === 'right' ? 'accept' : 'reject')}
 			>
@@ -498,14 +591,21 @@
 	</div>
 
 	<!-- Said only when the write takes long enough to be noticed: keys too are waiting. -->
-	<p class="saving text-center text-meta font-semibold text-ink-2" role="status">
+	<p
+		class={['saving text-center text-meta font-semibold text-ink-2', stack && 'order-first']}
+		role="status"
+	>
 		{decisions.busy ? t.proposals.queue.saving : ''}
 	</p>
 
-	<!-- One line for what was just decided, and its way back. In the queue it holds its height,
-	     so the card and its buttons never move. -->
+	<!-- One line for what was just decided, and its way back. In the queue it stands above the
+	     card and takes no height until it speaks; then it holds it, and a tall card gives it up
+	     at its top, so the buttons never move. -->
 	<div
-		class={['flex items-center gap-2', stack ? 'h-14 shrink-0' : 'mt-2 flex-wrap']}
+		class={[
+			'flex items-center gap-2',
+			stack ? ['order-first shrink-0', told ? 'h-14' : 'h-0 overflow-hidden'] : 'mt-2 flex-wrap'
+		]}
 		data-done-line
 		role="status"
 	>

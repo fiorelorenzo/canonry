@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { messages } from '#lib/i18n/index.ts';
 import type { EntryLink } from '#lib/server/entry-links.ts';
 import { Decisions, linkOnKey, queueEnd, SETTLE_MS, type DecisionRow } from './decisions.svelte.ts';
+import { tickedChanges, ticksClash } from './queue.js';
 
 describe('Decisions', () => {
 	const posted: { url: string; action: string }[] = [];
@@ -43,6 +44,19 @@ describe('Decisions', () => {
 		await decisions.decide('accept');
 		expect(posted).toEqual([{ url: '/w/world/review/a', action: 'accept' }]);
 		expect(decisions.currentId).toBe('b');
+	});
+
+	it('shows the rest of a card not read to its end instead of accepting it (LOR-2274)', async () => {
+		const decisions = controller([row('a', 'change'), row('b', 'change')]);
+		const show = vi.fn();
+		decisions.cut = { id: 'a', show };
+		await decisions.decide('accept');
+		await decisions.decide('sameAs', { sameAsId: 'x' });
+		expect(posted).toEqual([]);
+		expect(show).toHaveBeenCalledTimes(2);
+		decisions.cut = null;
+		await decisions.decide('accept');
+		expect(posted.map((one) => one.action)).toEqual(['accept']);
 	});
 
 	it('accepts without the pictures unticked on that card alone (LOR-2259)', async () => {
@@ -512,5 +526,63 @@ describe('Decisions', () => {
 
 		expect(decisions.drafts.get('a')).toMatchObject({ body: 'Mine.', newer: 'Newer.', version: 2 });
 		expect(decisions.failure).toBeNull();
+	});
+
+	it('accepts each ticked change of a card by its own request, and undoes them together', async () => {
+		const decisions = new Decisions(
+			[row('a', 'change'), row('b', 'change', { within: ['a'] }), row('z', 'change')],
+			{
+				universeSlug: () => 'world',
+				locale: () => 'en',
+				ticked: (current) =>
+					current.id === 'a'
+						? [
+								{ id: 'a', version: 0 },
+								{ id: 'c', version: 2 }
+							]
+						: null
+			}
+		);
+
+		await decisions.decide('accept');
+
+		expect(posted).toEqual([
+			{ url: '/w/world/review/a', action: 'accept' },
+			{ url: '/w/world/review/c', action: 'accept' }
+		]);
+		expect(decisions.last).toMatchObject({ id: 'a', changes: 2 });
+		// What was not ticked stays, and is next.
+		expect(decisions.rows.find((found) => found.id === 'b')?.outcome).toBe('pending');
+		posted.length = 0;
+
+		await decisions.undoLast();
+
+		expect(posted.map((one) => [one.url.split('/').at(-1), one.action])).toEqual([
+			['c', 'undo'],
+			['a', 'undo']
+		]);
+	});
+});
+
+describe('tickedChanges', () => {
+	const change = (id: string, clashes: string[] = [], currentText: string | null = null) => ({
+		candidate: { id, currentText },
+		clashes
+	});
+
+	it('ticks every change that can go with the ones before it, until the GM chooses', () => {
+		const changes = [change('a'), change('b', ['a']), change('c', [], 'moved on')];
+
+		expect(tickedChanges(changes, new Map())).toEqual(['a']);
+		const other = tickedChanges(
+			changes,
+			new Map([
+				['a', false],
+				['c', true]
+			])
+		);
+		expect(other).toEqual(['b']);
+		expect(ticksClash(changes, ['a', 'b'])).toBe(true);
+		expect(ticksClash(changes, other)).toBe(false);
 	});
 });

@@ -68,6 +68,7 @@ export async function waitingRows(db: Db, universeId: string) {
 			createdAt: proposal.createdAt,
 			rank: proposal.rank,
 			planId: proposal.planId,
+			targetEntityId: proposal.targetEntityId,
 			planTrigger: proposalPlan.trigger,
 			planCreatedAt: proposalPlan.createdAt,
 			triggerEntityId: proposalPlan.triggerEntityId,

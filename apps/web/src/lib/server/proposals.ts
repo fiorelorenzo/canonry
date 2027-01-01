@@ -71,7 +71,8 @@ import {
 	type AcceptProposalInput,
 	type RejectProposalInput,
 	type RelationTypeVocabPatch,
-	cardPlot
+	cardMarks,
+	goneEndpoints
 } from '@canonry/db';
 import {
 	entity,
@@ -405,6 +406,8 @@ export async function resolveCandidates(db: Db, rows: ProposalRow[]): Promise<Pr
 				.where(inArray(proposal.id, [...endpointProposalIds]))
 		: [];
 	const endpointNameById = new Map(endpointRows.map((row) => [row.id, patchName(row.patch)]));
+	// A link whose entry was turned down is not asked about again.
+	const gone = await goneEndpoints(db, [...endpointProposalIds]);
 
 	const bases = new Map<string, DraftBase | null>();
 	const mentions = new Map<string, MentionView>();
@@ -442,7 +445,7 @@ export async function resolveCandidates(db: Db, rows: ProposalRow[]): Promise<Pr
 			: null;
 		const relationVocab = isRelationTypeProposalKind(row.kind)
 			? relationVocabFor(
-					row.patch as RelationTypeVocabPatch,
+					livingLinks(row.patch as RelationTypeVocabPatch, gone),
 					relTypeRow ?? null,
 					entityById,
 					endpointNameById
@@ -472,6 +475,18 @@ export async function resolveCandidates(db: Db, rows: ProposalRow[]): Promise<Pr
 			filterType
 		};
 	});
+}
+
+function livingLinks(
+	patch: RelationTypeVocabPatch,
+	gone: ReadonlySet<string>
+): RelationTypeVocabPatch {
+	return {
+		...patch,
+		relations: patch.relations.filter(
+			(link) => !gone.has(link.fromProposalId ?? '') && !gone.has(link.toProposalId ?? '')
+		)
+	};
 }
 
 /** While it waits, the sentences shown are those listed that the entry still holds: the ones an
@@ -681,6 +696,23 @@ function draftAfterAccept(candidate: ProposalCandidate): DraftText | null {
 	});
 }
 
+/** Of each change to one entry, the ones listed before it that it cannot follow: one of the two
+ * rewrites what the other rewrites, so the GM keeps one. */
+export function clashesOf(changes: readonly ProposalCandidate[]): string[][] {
+	const apply = (change: ProposalCandidate, current: DraftText) =>
+		change.draftBase &&
+		applyDraft(change.draftBase, readEntityUpdatePatch(change.proposal.patch), current);
+	const now = changes.map((change) => draftAfterAccept(change));
+	return changes.map((change, at) =>
+		now[at] === null
+			? []
+			: changes.slice(0, at).flatMap((earlier, i) => {
+					const then = now[i];
+					return then && !apply(change, then) ? [earlier.proposal.id] : [];
+				})
+	);
+}
+
 /** The names an accept would change, so a card shows them before it is taken. */
 function namesChanged(
 	target: { name: string; aliases: string[] },
@@ -755,8 +787,9 @@ export interface DiffCandidate {
 	diff: ProseDiff;
 	/** Sentences the draft keeps under the entry's secrets can be written in the open (LOR-1979). */
 	openable: boolean;
-	/** LOR-2085: sentences of the draft that may give the plot away, in the open text. */
-	plot: string[];
+	/** Guardrail 6: sentences of the draft that accepting keeps from players, and those the GM
+	 * has opened to them. */
+	marks: { hidden: string[]; shown: string[] };
 	evidenceViews: EvidenceView[];
 	evidenceCaveat: EvidenceCaveat | null;
 	relationVocab: DiffCandidateRelationVocab | null;
@@ -944,7 +977,7 @@ export function enrichCandidate(candidate: ProposalCandidate): DiffCandidate {
 		relationKey: candidate.relationType?.key ?? null,
 		diff,
 		openable: ((p.patch as { kept?: unknown[] } | null)?.kept?.length ?? 0) > 0,
-		plot: cardPlot(p.patch),
+		marks: p.outcome === 'pending' ? cardMarks(p.patch) : { hidden: [], shown: [] },
 		evidenceViews: views,
 		evidenceCaveat: caveat,
 		relationVocab,

@@ -388,12 +388,15 @@ describe('LOR-2085: what gives a plot away is not in the open text of an import'
 		expect(cardPlot(again!.patch)).toEqual([]);
 	});
 
-	it('marks an accepted sentence again until it is edited or shown to players', async () => {
+	it('keeps a marked sentence under the secrets on accept, and marks it again once in the open', async () => {
 		const at = await world();
 		await importVault(at, [odile], /secretly/);
 		await acceptAll(at.universeId);
 		const { id, slug } = await theEntry(at.universeId);
 
+		expect(await marks(at.universeId)).toEqual([]);
+		// The GM takes it out of its secret block.
+		await db.update(entity).set({ body: summary }).where(eq(entity.id, id));
 		expect(await marks(at.universeId)).toEqual([secret]);
 
 		await db
@@ -697,6 +700,12 @@ describe('LOR-2085: what gives a plot away is not in the open text of an import'
 		await revealEntityLive(db, { universeId: at.universeId, entityId: id, sessionEntityId: null });
 		await importVault(at, [changed], /dog/);
 		await acceptAll(at.universeId, true);
+		// The accept kept it under the secrets; the GM takes it out.
+		const [entry] = await db.select({ body: entity.body }).from(entity).where(eq(entity.id, id));
+		await db
+			.update(entity)
+			.set({ body: entry!.body.replace(/^:::(secret)?\n/gm, '').replace(/^:::$/gm, '') })
+			.where(eq(entity.id, id));
 
 		expect(await marks(at.universeId)).toEqual(['She keeps a dog.']);
 		expect((await plotMarks(db, at.universeId, [id], { atTable: true })).size).toBe(0);

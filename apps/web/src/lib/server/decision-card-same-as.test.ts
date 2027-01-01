@@ -84,7 +84,7 @@ describe('the question on a new entry (LOR-2002)', () => {
 	it('counts the entries it offers, not those the import once had in mind', async () => {
 		const card = await newEntry([known, randomUUID()]);
 		expect(card.sameAs?.map((other) => other.name)).toEqual(['Aldric Vane']);
-		expect(card.rationale).toContain('against 1 entry,');
+		expect(card.rationale).toContain('It may be an entry you already have.');
 		expect(card.evidenceViews.map((view) => view.reason)).toEqual([
 			{ kind: 'importExtracted', path: 'notes.md' }
 		]);
@@ -93,6 +93,6 @@ describe('the question on a new entry (LOR-2002)', () => {
 	it('speaks of no other entry once none is left to offer', async () => {
 		const card = await newEntry([randomUUID()]);
 		expect(card.sameAs).toEqual([]);
-		expect(card.rationale).toBe('Extracted from "notes.md" as a new entity.');
+		expect(card.rationale).toBe('Extracted from "notes.md" as a new entry.');
 	});
 });
