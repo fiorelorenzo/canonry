@@ -78,7 +78,8 @@ export function placesMap(locale: Locale): MapData {
 			...node(each, i, locale),
 			slug: each.id,
 			depth: 0,
-			since: each.since
+			since: each.since,
+			cover: null
 		})),
 		predicates: [
 			{ key: 'part_of', label: WORDS[locale].within, where: 'within' },
@@ -87,6 +88,8 @@ export function placesMap(locale: Locale): MapData {
 		links,
 		whole: true,
 		total: ENTRIES.length,
+		// Only the app's map filters by kind.
+		counts: {},
 		sessions: SESSIONS[locale].map((name, i) => ({ ordinal: i + 1, name })),
 		dated: []
 	};

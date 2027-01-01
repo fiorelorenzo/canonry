@@ -5,11 +5,24 @@ import MapView from './MapView.svelte';
 
 const map: MapData = {
 	center: 0,
-	nodes: [{ id: 'a', slug: 'inn', name: 'Inn', kind: 'place', x: 0, y: 0, depth: 0, since: null }],
+	nodes: [
+		{
+			id: 'a',
+			slug: 'inn',
+			name: 'Inn',
+			kind: 'place',
+			x: 0,
+			y: 0,
+			depth: 0,
+			since: null,
+			cover: null
+		}
+	],
 	predicates: [],
 	links: [],
 	whole: true,
 	total: 1,
+	counts: { place: 1 },
 	sessions: [1, 2, 3].map((ordinal) => ({ ordinal, name: `Session ${ordinal}` })),
 	dated: []
 };
@@ -47,7 +60,17 @@ const linked: MapData = {
 	...map,
 	nodes: [
 		...map.nodes,
-		{ id: 'b', slug: 'ann', name: 'Ann', kind: 'character', x: 1, y: 0, depth: 1, since: null }
+		{
+			id: 'b',
+			slug: 'ann',
+			name: 'Ann',
+			kind: 'character',
+			x: 1,
+			y: 0,
+			depth: 1,
+			since: null,
+			cover: null
+		}
 	],
 	total: 2,
 	predicates: [{ key: 'lives_in', label: 'lives in' }] as MapData['predicates'],
@@ -73,8 +96,8 @@ describe('the list says what the canvas shows (LV5)', () => {
 	}).body;
 
 	it('names the kind of each entry it draws as a shape', () => {
-		expect(body).toMatch(/aria-label="Place"/);
-		expect(body).toMatch(/aria-label="Character"/);
+		expect(body).toMatch(/<h3[^>]*>.*?Place\s*<\/h3>/s);
+		expect(body).toMatch(/<h3[^>]*>.*?Character\s*<\/h3>/s);
 	});
 
 	it('says in words that a change is only proposed', () => {

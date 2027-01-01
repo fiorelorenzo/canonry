@@ -161,11 +161,11 @@ describe('the layout the map rests on', () => {
 });
 
 describe('the entrance', () => {
-	it('brings everything home and draws the lines in under 900 ms', () => {
+	it('draws the lines from the first frame and brings everything home in under 900 ms', () => {
 		const engine = new MapEngine();
 		engine.setData([0, 1, 2].map(node), [link(0, 1), link(1, 2)], { enter: true });
 		const home = engine.tokens.map((t) => [t.hx, t.hy]);
-		expect(engine.lines.every((l) => l.on === 0)).toBe(true);
+		expect(engine.lines.every((l) => l.on === 1)).toBe(true);
 		let seconds = 0;
 		while (engine.busy) {
 			engine.step(STEP);

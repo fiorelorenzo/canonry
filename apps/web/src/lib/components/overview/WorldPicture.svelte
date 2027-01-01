@@ -10,6 +10,7 @@
 	import MiniMap from '#lib/components/map/MiniMap.svelte';
 	import type { EngineLink } from '@canonry/map';
 	import { getKindCatalogue } from '#lib/kinds-context.ts';
+	import { coverUrl } from '#lib/map/cover-url.ts';
 
 	let {
 		slug,
@@ -18,7 +19,7 @@
 		label
 	}: {
 		slug: string;
-		entries: Array<{ id: string; slug: string; name: string; type: string }>;
+		entries: Array<{ id: string; slug: string; name: string; type: string; cover: string | null }>;
 		links: EngineLink[];
 		/** What the picture shows, for a reader who cannot see it. */
 		label: string;
@@ -26,12 +27,23 @@
 
 	const kinds = getKindCatalogue();
 	const nodes = $derived(
-		entries.map((entry) => ({ id: entry.id, name: entry.name, kind: kinds().root(entry.type) }))
+		entries.map((entry) => ({
+			id: entry.id,
+			name: entry.name,
+			kind: kinds().root(entry.type),
+			picture: coverUrl(slug, entry.slug, entry.cover)
+		}))
 	);
+	/** A phone has room to read this many of them, the most linked first. */
+	const FEW = 7;
+	let narrow = $state(false);
+	const drawn = $derived(narrow ? nodes.slice(0, FEW) : nodes);
+	const lines = $derived(narrow ? links.filter((link) => link.a < FEW && link.b < FEW) : links);
 	const href = (entry: { slug: string }) => resolve(`w/${slug}/e/${entry.slug}`);
 
 	let mounted = $state(false);
 	onMount(() => {
+		narrow = window.matchMedia('(max-width: 767px)').matches;
 		mounted = true;
 	});
 </script>
@@ -55,10 +67,10 @@
 
 <div class="relative min-h-96 flex-1 md:min-h-72" data-map-slot>
 	<!-- The map reads what it is given once: another world is another map. -->
-	{#key entries}
+	{#key drawn}
 		<MiniMap
-			entries={nodes}
-			{links}
+			entries={drawn}
+			links={lines}
 			{label}
 			ground="panel"
 			onopen={(index) => void goto(href(entries[index]!))}

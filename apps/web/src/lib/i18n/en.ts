@@ -2843,7 +2843,15 @@ export const en: Messages = {
 		close: 'Close',
 		read: 'read',
 		canvasLabel:
-			'Map of links. Arrow keys move, plus and minus zoom, 0 recentres. The same links are in the list.',
+			'Map of links. Arrows go from entry to entry, Enter takes one, Shift and arrows move the map, plus and minus zoom, 0 recentres. The list says the same.',
+		filterByKind: 'Filter by kind',
+		filter: (off) => (off ? `Filter (${off} off)` : 'Filter'),
+		howToRead: 'How to read it',
+		inside: (place) => `in ${place}`,
+		kindCount: (kind, count) => `${kind}: ${count}`,
+		allEntries: 'Every entry',
+		stepped: (name, kind, links) =>
+			`${name}, ${kind}, ${links === 1 ? '1 link' : `${links} links`}`,
 		zoomIn: 'Zoom in',
 		zoomOut: 'Zoom out',
 		recentre: 'Back to the centre',

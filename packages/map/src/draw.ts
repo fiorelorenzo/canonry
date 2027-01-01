@@ -10,6 +10,7 @@
  * under its token, over it and to either side, the side the fewest lines cross first, and left
  * out when none is free.
  */
+import type { Covers } from './covers.ts';
 import { RING_SECONDS, type Line, type MapEngine, type Token } from './engine.ts';
 import { occupancy, type Box } from './labels.ts';
 import {
@@ -21,7 +22,6 @@ import {
 	SHAPE_RADIUS,
 	TINY_RADIUS,
 	TINY_SHAPE,
-	drawnRadius,
 	glyphDrop,
 	type MapKind
 } from './shapes.ts';
@@ -72,43 +72,142 @@ export function readPalette(element: Element, ground: 'frame' | 'paper' | 'panel
 /** Half the side of a token's picture, in shape units: room for the halo round the widest. */
 const HALF = 30;
 const SIZES = [48, 96, 192] as const;
+/** Half the side of the square a cover fills, which reaches past every shape. */
+const COVER_HALF = 24;
+/** The outline of a cover in shape units, heavier on the smaller pictures, so that it stays
+ * about 2.5 to 5 pixels wide on screen. One composed picture per size, not per zoom. */
+const RIM = { 48: 5, 96: 3.5, 192: 2.5 } as const;
+
+/** A token this many pixels across its radius is too small for a picture: it is the still
+ * token, and the picture comes in over the next few pixels of zoom. */
+const COVER_FROM = 7;
+const COVER_FULL = 9;
+/** Composed pictures kept, the oldest let go first. */
+const KEPT_COVERS = 900;
 
 export interface Sprites {
-	get(kind: MapKind, pixels: number, glyph: boolean): HTMLCanvasElement;
+	/**
+	 * One token on `context`, centred on (x, y) with its shape `radius` wide there. `screen` is
+	 * that radius in CSS pixels and `pixels` its picture's side in device pixels. With a
+	 * `picture` and room for it, the entry's cover stands inside the shape of its kind, outlined
+	 * in the kind's colour.
+	 */
+	draw(
+		context: CanvasRenderingContext2D,
+		token: { kind: MapKind; picture?: string | null },
+		x: number,
+		y: number,
+		radius: number,
+		screen: number,
+		ratio: number,
+		glyph: boolean
+	): void;
 }
 
 /** Each kind drawn once at a few sizes: a token is then one `drawImage`. */
-export function sprites(palette: Palette): Sprites {
+export function sprites(palette: Palette, covers?: Covers): Sprites {
 	const made = new Map<string, HTMLCanvasElement>();
+	const composed = new Map<string, HTMLCanvasElement>();
+
+	function blank(size: number) {
+		const image = document.createElement('canvas');
+		image.width = image.height = size;
+		const context = image.getContext('2d')!;
+		context.setTransform(size / (2 * HALF), 0, 0, size / (2 * HALF), size / 2, size / 2);
+		context.lineJoin = 'round';
+		return { image, context };
+	}
+
+	/** The halo parts a token from the lines that run into it. */
+	function ground(context: CanvasRenderingContext2D, shape: Path2D, kind: MapKind) {
+		context.strokeStyle = palette.ground;
+		context.lineWidth = 4.5;
+		context.stroke(shape);
+		context.fillStyle = palette.kinds[kind];
+		context.fill(shape);
+	}
+
+	function still(kind: MapKind, size: number, glyph: boolean): HTMLCanvasElement {
+		const key = `${kind} ${size} ${glyph}`;
+		let image = made.get(key);
+		if (image) return image;
+		const drawn = blank(size);
+		const { context } = drawn;
+		const shape = new Path2D(KIND_SHAPE[kind]);
+		ground(context, shape, kind);
+		if (glyph) {
+			const scale = GLYPH_SIZE / 24;
+			context.translate(-GLYPH_SIZE / 2, -GLYPH_SIZE / 2 + glyphDrop(kind));
+			context.scale(scale, scale);
+			context.strokeStyle = palette.onKind;
+			context.lineWidth = GLYPH_STROKE;
+			context.lineCap = 'round';
+			context.stroke(new Path2D(KIND_GLYPH[kind]));
+		}
+		made.set(key, (image = drawn.image));
+		return image;
+	}
+
+	/** The picture cut to the shape, with an outline `rim` shape units wide. */
+	function covered(
+		kind: MapKind,
+		url: string,
+		picture: HTMLImageElement,
+		size: (typeof SIZES)[number]
+	): HTMLCanvasElement | null {
+		const key = `${kind} ${size} ${url}`;
+		let image = composed.get(key);
+		if (image) return image;
+		if (covers!.budget === 0) {
+			covers!.fading = true;
+			return null;
+		}
+		covers!.budget--;
+		const drawn = blank(size);
+		const { context } = drawn;
+		const shape = new Path2D(KIND_SHAPE[kind]);
+		ground(context, shape, kind);
+		context.clip(shape);
+		// A square of the picture over the widest of the shapes.
+		const side = Math.min(picture.naturalWidth, picture.naturalHeight);
+		context.drawImage(
+			picture,
+			(picture.naturalWidth - side) / 2,
+			(picture.naturalHeight - side) / 2,
+			side,
+			side,
+			-COVER_HALF,
+			-COVER_HALF,
+			2 * COVER_HALF,
+			2 * COVER_HALF
+		);
+		context.strokeStyle = palette.kinds[kind];
+		// Half of the line is outside the clip.
+		context.lineWidth = 2 * RIM[size];
+		context.stroke(shape);
+		composed.set(key, (image = drawn.image));
+		if (composed.size > KEPT_COVERS) composed.delete(composed.keys().next().value!);
+		return image;
+	}
+
 	return {
-		get(kind, pixels, glyph) {
+		draw(context, { kind, picture }, x, y, radius, screen, ratio, glyph) {
+			const side = (2 * HALF * radius) / SHAPE_RADIUS;
+			const pixels = ((2 * HALF * screen) / SHAPE_RADIUS) * ratio;
 			const size = SIZES.find((each) => each >= pixels) ?? SIZES[2];
-			const key = `${kind} ${size} ${glyph}`;
-			let image = made.get(key);
-			if (image) return image;
-			image = document.createElement('canvas');
-			image.width = image.height = size;
-			const context = image.getContext('2d')!;
-			context.setTransform(size / (2 * HALF), 0, 0, size / (2 * HALF), size / 2, size / 2);
-			const shape = new Path2D(KIND_SHAPE[kind]);
-			// The halo parts a token from the lines that run into it.
-			context.strokeStyle = palette.ground;
-			context.lineWidth = 4.5;
-			context.lineJoin = 'round';
-			context.stroke(shape);
-			context.fillStyle = palette.kinds[kind];
-			context.fill(shape);
-			if (glyph) {
-				const scale = GLYPH_SIZE / 24;
-				context.translate(-GLYPH_SIZE / 2, -GLYPH_SIZE / 2 + glyphDrop(kind));
-				context.scale(scale, scale);
-				context.strokeStyle = palette.onKind;
-				context.lineWidth = GLYPH_STROKE;
-				context.lineCap = 'round';
-				context.stroke(new Path2D(KIND_GLYPH[kind]));
-			}
-			made.set(key, image);
-			return image;
+			const left = x - side / 2;
+			const top = y - side / 2;
+			const cover = picture && covers && screen > COVER_FROM ? covers.get(picture) : (null as null);
+			const alpha = cover
+				? cover.alpha * Math.min(1, (screen - COVER_FROM) / (COVER_FULL - COVER_FROM))
+				: 0;
+			const ready = cover ? covered(kind, picture!, cover.image, size) : null;
+			if (!ready || alpha < 1) context.drawImage(still(kind, size, glyph), left, top, side, side);
+			if (!ready) return;
+			const before = context.globalAlpha;
+			context.globalAlpha = before * alpha;
+			context.drawImage(ready, left, top, side, side);
+			context.globalAlpha = before;
 		}
 	};
 }
@@ -133,6 +232,8 @@ export interface Scene {
 	session: number | null;
 	/** What floats over the canvas, in its pixels: no name goes under it. */
 	obstacles: readonly Box[];
+	/** The line under the pointer, which says its words. */
+	line?: Line | null;
 }
 
 /** Where a name sits by its token. */
@@ -200,6 +301,7 @@ type Style = 'written' | 'derived' | 'model' | 'person';
 /** One name over whatever is drawn there, solid enough to be read across anything. */
 export function drawName(
 	context: CanvasRenderingContext2D,
+	engine: MapEngine,
 	token: Token,
 	camera: Camera,
 	palette: Palette,
@@ -215,13 +317,9 @@ export function drawName(
 		width - half - 4,
 		Math.max(half + 4, (token.rx - camera.x) * camera.zoom + width / 2)
 	);
-	const under =
-		(token.ry - camera.y) * camera.zoom +
-		height / 2 +
-		drawnRadius(token.r, camera.zoom) * camera.zoom +
-		16;
-	const y =
-		under > height - 16 ? under - 2 * drawnRadius(token.r, camera.zoom) * camera.zoom - 32 : under;
+	const radius = engine.radius(token, camera.zoom) * camera.zoom;
+	const under = (token.ry - camera.y) * camera.zoom + height / 2 + radius + 16;
+	const y = under > height - 16 ? under - 2 * radius - 32 : under;
 	pill(context, token.name, x, y, half, palette.panel, palette.ink);
 }
 
@@ -266,7 +364,8 @@ export function draw(
 	const top = camera.y - (height / 2 + margin) / zoom;
 	const bottom = camera.y + (height / 2 + margin) / zoom;
 	const inView = (t: Token) => t.rx >= left && t.rx <= right && t.ry >= top && t.ry <= bottom;
-	const radiusOf = (token: Token) => drawnRadius(token.r, zoom);
+	engine.inSight = tokens.reduce((count, token) => count + (inView(token) ? 1 : 0), 0);
+	const radiusOf = (token: Token) => engine.radius(token, zoom);
 
 	const focus = engine.focused ?? (engine.calm > 0 ? engine.spot : null);
 	const near = focus === null ? null : new Set([focus, ...engine.neighbours(focus)]);
@@ -541,9 +640,16 @@ export function draw(
 			context.stroke(shape);
 			context.restore();
 		}
-		const side = 2 * HALF * unit;
-		const image = scene.sprites.get(token.kind, side * zoom * ratio, screen * big >= 8 || special);
-		context.drawImage(image, -side / 2, -side / 2, side, side);
+		scene.sprites.draw(
+			context,
+			token,
+			0,
+			0,
+			radius,
+			radius * zoom,
+			ratio,
+			screen * big >= 8 || special
+		);
 		context.restore();
 	}
 
@@ -555,16 +661,14 @@ export function draw(
 
 	const room = occupancy();
 	for (const box of scene.obstacles) room.add(box);
-	// Every symbol is in the way of every name, where there are few enough to matter.
-	if (shown.length <= DENSE) {
-		for (const i of shown) {
-			const token = tokens[i]!;
-			const r = radiusOf(token) * zoom * bigOf(i) * (i === scene.selected ? 1.3 : 0.94);
-			if (r < 4) continue;
-			const x = sx(token.rx);
-			const y = sy(token.ry);
-			room.add({ x0: x - r, y0: y - r, x1: x + r, y1: y + r });
-		}
+	// Every symbol is in the way of every name and every word.
+	for (const i of shown) {
+		const token = tokens[i]!;
+		const r = radiusOf(token) * zoom * bigOf(i) * (i === scene.selected ? 1.3 : 1);
+		if (r < 2) continue;
+		const x = sx(token.rx);
+		const y = sy(token.ry);
+		room.add({ x0: x - r, y0: y - r, x1: x + r, y1: y + r });
 	}
 	/** The lines in view as short straight pieces, to count what a name would lie across. */
 	const pieces: number[] = [];
@@ -634,18 +738,18 @@ export function draw(
 		const x = sx(token.rx);
 		const y = sy(token.ry) - token.lift * 4;
 		const reach =
-			Math.max(radiusOf(token) * zoom, main ? 9 : 2) * bigOf(i) * (i === scene.selected ? 1.3 : 1) +
+			Math.max(radiusOf(token) * zoom, main ? 9 : 2) * bigOf(i) * (i === scene.selected ? 1.5 : 1) +
 			3;
 		// Over or under, a name may slide in from the edge of the canvas.
 		const inside = Math.min(width - half - 10, Math.max(half + 10, x));
-		const at = (side: Side): [number, number] =>
+		const at = (side: Side, off = 0): [number, number] =>
 			side === 'under'
-				? [inside, y + reach + tall]
+				? [inside, y + reach + off + tall]
 				: side === 'over'
-					? [inside, y - reach - tall]
+					? [inside, y - reach - off - tall]
 					: side === 'right'
-						? [x + reach + half + 2, y]
-						: [x - reach - half - 2, y];
+						? [x + reach + off + half + 2, y]
+						: [x - reach - off - half - 2, y];
 		// A name already there holds on a little harder, so drifting does not make it blink.
 		// Among very many, names keep further apart, or they read as a list.
 		const slack = shown.length > DENSE ? 12 : kept.named.has(i) ? -1.5 : 1;
@@ -655,8 +759,8 @@ export function draw(
 			x1: cx + half + slack,
 			y1: cy + tall + slack
 		});
-		const fits = (side: Side) => {
-			const b = box(at(side));
+		const fits = (side: Side, off = 0) => {
+			const b = box(at(side, off));
 			return b.x0 >= 8 && b.x1 <= width - 8 && b.y0 >= 4 && b.y1 <= height - 4 && room.free(b);
 		};
 		/** Whether a name there would sit close enough to another symbol to read as its own. */
@@ -692,8 +796,18 @@ export function draw(
 		}
 		context.globalAlpha = alphaOf(i) * Math.min(1, (token.s - 0.6) / 0.4);
 		if (side === undefined) {
-			// The one in hand or under the pointer is named all the same, where it covers least.
+			// The one in hand or under the pointer is named all the same: further out where
+			// there is room, and where it covers least only when there is none anywhere.
 			if (!must) return;
+			for (const off of [14, 30, 48]) {
+				const further = sides.find((candidate) => fits(candidate, off));
+				if (!further) continue;
+				const [cx, cy] = at(further, off);
+				room.add(box([cx, cy]));
+				named.set(i, further);
+				write(value, cx, cy, weight, size);
+				return;
+			}
 			const [under, ...others] = sides.map((candidate) => ({
 				candidate,
 				hides: shown.filter(beside(box(at(candidate)), 0)).length
@@ -723,27 +837,38 @@ export function draw(
 	if (engine.hovered !== null) name(engine.hovered, true);
 	if (near && calm > 0.3) for (const i of near) name(i, false);
 
-	const words = (worded: number) => {
-		const size = engine.roomy ? 14 : 12;
-		for (const line of engine.linesAt(worded).slice(0, NAMED_LINES)) {
-			if (line.on < 0.9) continue;
-			const link = (line.written ?? line.derived ?? line.proposed)!;
-			const half = measure(link.words, 600, size) / 2 + 8;
-			const proposedOnly = !line.written && !line.derived;
-			// Nearer the neighbour than the entry in hand, where there is room.
-			for (const u of [0.56, 0.68, 0.44, 0.34]) {
-				const [wx, wy] = engine.along(line, line.a === worded ? u : 1 - u);
-				const x = sx(wx);
-				const y = sy(wy);
-				if (!room.claim({ x0: x - half - 2, y0: y - 13, x1: x + half + 2, y1: y + 13 })) continue;
-				context.globalAlpha = 1;
-				context.font = `600 ${size}px ${palette.font}`;
-				const ink = proposedOnly && link.byModel ? palette.lore : palette.ink2;
-				pill(context, link.words, x, y, half, palette.panel, ink);
-				break;
-			}
+	/** The lines that already say their words in this frame. */
+	const said = new Set<Line>();
+	const size = engine.roomy ? 14 : 12;
+	/** A line's words beside it, nearer its far end from `from`, where there is room. */
+	const say = (line: Line, from: number) => {
+		if (line.on < 0.9 || said.has(line)) return;
+		const link = (line.written ?? line.derived ?? line.proposed)!;
+		if (!link?.words) return;
+		const half = measure(link.words, 600, size) / 2 + 8;
+		const proposedOnly = !line.written && !line.derived;
+		for (const u of [0.56, 0.68, 0.44, 0.34]) {
+			const [wx, wy] = engine.along(line, line.a === from ? u : 1 - u);
+			const x = sx(wx);
+			const y = sy(wy);
+			if (!room.claim({ x0: x - half - 2, y0: y - 13, x1: x + half + 2, y1: y + 13 })) continue;
+			said.add(line);
+			context.globalAlpha = 1;
+			context.font = `600 ${size}px ${palette.font}`;
+			const ink = proposedOnly && link.byModel ? palette.lore : palette.ink2;
+			pill(context, link.words, x, y, half, palette.panel, ink);
+			break;
 		}
 	};
+	const words = (worded: number) => {
+		for (const line of engine.linesAt(worded).slice(0, NAMED_LINES)) say(line, worded);
+	};
+	if (scene.line) say(scene.line, scene.line.a);
+	// Under the pointer, and the entry the reader is on: what its links say.
+	if (engine.focused === null && engine.hub === null) {
+		if (engine.hovered !== null) words(engine.hovered);
+		if (scene.selected !== null && scene.selected !== engine.hovered) words(scene.selected);
+	} else if (engine.hovered !== null && engine.hovered !== engine.focused) words(engine.hovered);
 	// Round the entry in hand the words come before the other names; on a map about one entry
 	// the names come first and the words take the room that is left.
 	if (engine.focused !== null) words(engine.focused);

@@ -1,8 +1,9 @@
 /** The entries and lines a small map draws (LV1, LV6). */
-import { strongestEntries, type Db } from '@canonry/db';
+import { inArray, strongestEntries, type Db } from '@canonry/db';
+import { entity } from '@canonry/db/schema';
 
 export interface MapPicture {
-	entries: Array<{ id: string; slug: string; name: string; type: string }>;
+	entries: Array<{ id: string; slug: string; name: string; type: string; cover: string | null }>;
 	links: Array<{
 		/** The link's predicate, to tell two links of the same pair apart. */
 		predicate: string;
@@ -24,8 +25,29 @@ export async function mapPicture(
 ): Promise<MapPicture> {
 	const rows = await strongestEntries(db, universeId, limit, around);
 	const at = new Map(rows.map((row, index) => [row.id, index]));
+	const covers = new Map(
+		rows.length === 0
+			? []
+			: (
+					await db
+						.select({ id: entity.id, cover: entity.coverAssetId })
+						.from(entity)
+						.where(
+							inArray(
+								entity.id,
+								rows.map((row) => row.id)
+							)
+						)
+				).map((row) => [row.id, row.cover])
+	);
 	return {
-		entries: rows.map(({ id, slug, name, kind }) => ({ id, slug, name, type: kind })),
+		entries: rows.map(({ id, slug, name, kind }) => ({
+			id,
+			slug,
+			name,
+			type: kind,
+			cover: covers.get(id) ?? null
+		})),
 		links: rows.flatMap((row, a) =>
 			row.links.map(({ to, predicate, style, read }) => ({
 				predicate,

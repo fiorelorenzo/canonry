@@ -14,7 +14,7 @@
  */
 import { buckets, near, type Buckets } from './grid.ts';
 import { NAME_GAP, settle, type Area, type Body } from './settle.ts';
-import type { MapKind } from './shapes.ts';
+import { drawnRadius, type MapKind } from './shapes.ts';
 import type { LineStyle } from './types.ts';
 
 export interface EngineNode {
@@ -25,6 +25,8 @@ export interface EngineNode {
 	y: number;
 	/** A session's number, on the session's own entry. */
 	order?: number | null;
+	/** The url of a small picture of the entry's cover. */
+	picture?: string | null;
 }
 
 export interface EngineLink {
@@ -67,6 +69,7 @@ export interface Token {
 	marked: boolean;
 	phase: number;
 	order: number | null;
+	picture: string | null;
 	/** Standing in the row of sessions that nothing links, this much room for its name; 0
 	 * anywhere else. */
 	shelf: number;
@@ -130,6 +133,10 @@ export interface WaveOptions {
 	onEnd?: (marked: number[]) => void;
 }
 
+/** Up to this many entries, in the world or in sight, there is room for a token with a picture
+ * to be larger, so that a face is a face. The growth is gone by `CROWDED_SIGHT` in sight. */
+export const FEW_ENTRIES = 40;
+const CROWDED_SIGHT = 50;
 /** How long a ring lasts, in seconds. */
 export const RING_SECONDS = 0.9;
 /** More tokens in view than this and they rest: nothing drifts and no pulse runs. */
@@ -141,9 +148,6 @@ export const ENTRANCE_SECONDS = 0.88;
 /** How long one token takes to arrive, and the longest one waits to set off. */
 const ARRIVE = 0.48;
 const STAGGER = 0.2;
-/** When the lines start to draw, and how long they take. */
-const DRAW_AT = 0.44;
-const DRAW_FOR = ENTRANCE_SECONDS - DRAW_AT;
 /** Where a token sets off from, as a share of its way out, and how large it already is. */
 const OUTSET = 0.34;
 const SPARK = 0.3;
@@ -219,6 +223,10 @@ export class MapEngine {
 	tokens: Token[] = [];
 	lines: Line[] = [];
 	particles: Particle[] = [];
+	/** How much larger a token with a picture is drawn where there is room, as a share. */
+	bigger = 0;
+	/** Tokens in sight at the last drawing, which says whether there is room. */
+	inSight = 0;
 	rings: Ring[] = [];
 	focused: number | null = null;
 	/** The entry the whole map is about, in the middle with the rest round it; null for a map
@@ -368,9 +376,10 @@ export class MapEngine {
 			const r = radiusFor(node.kind, degree) * size;
 			const old = before.get(node.id);
 			const order = node.order ?? null;
+			const picture = node.picture ?? null;
 			if (old) {
 				held.add(index);
-				return Object.assign(old, { name: node.name, kind: node.kind, order, degree, r });
+				return Object.assign(old, { name: node.name, kind: node.kind, order, picture, degree, r });
 			}
 			const x = node.x * stretch;
 			const y = node.y / stretch;
@@ -396,11 +405,13 @@ export class MapEngine {
 				marked: false,
 				phase: this.rng() * Math.PI * 2,
 				order,
+				picture,
 				shelf: 0,
 				lift: 0
 			};
 		});
 
+		this.inSight = this.tokens.length;
 		this.hub = hub;
 		this.roomy = hub !== null && size > 1;
 		if (layout && held.size < this.tokens.length) {
@@ -442,6 +453,18 @@ export class MapEngine {
 		if (this.quiet) this.land();
 	}
 
+	/** How many times its size a token is, for its picture. */
+	grown(token: Token): number {
+		if (!token.picture) return 1;
+		const room = (CROWDED_SIGHT - this.inSight) / (CROWDED_SIGHT - FEW_ENTRIES);
+		return 1 + this.bigger * Math.min(1, Math.max(0, room));
+	}
+
+	/** The radius a token is drawn at, in world units, when a unit is `zoom` pixels. */
+	radius(token: Token, zoom: number): number {
+		return drawnRadius(token.r, zoom) * this.grown(token);
+	}
+
 	/** Puts the new tokens where the layout has them: sessions that nothing links stand in a
 	 * row in their order along the bottom, and everything else fills what is above it. */
 	private lay(
@@ -460,7 +483,7 @@ export class MapEngine {
 		const line = label('M').h;
 		let rowHeight = 0;
 		if (row.length > 0) {
-			const radius = this.tokens[row[0]!]!.r;
+			const radius = Math.max(...row.map((i) => this.tokens[i]!.r * this.grown(this.tokens[i]!)));
 			const across = Math.min(row.length, Math.max(1, Math.floor(area.width / (radius * 2 + 14))));
 			const rows = Math.ceil(row.length / across);
 			const high = radius * 2 + NAME_GAP + line + 14;
@@ -484,7 +507,13 @@ export class MapEngine {
 			const size = named || i === centre ? label(token.name) : { w: 0, h: 0 };
 			// Its ring and its heavier, larger name take more room than the others'.
 			const more = i === centre ? 1.35 : 1;
-			return { x: token.hx, y: token.hy, r: token.r * more, w: size.w * more, h: size.h * more };
+			return {
+				x: token.hx,
+				y: token.hy,
+				r: token.r * this.grown(token) * more,
+				w: size.w * more,
+				h: size.h * more
+			};
 		});
 		const inner = { width: area.width, height: Math.max(100, area.height - rowHeight) };
 		const up = rowHeight / 2;
@@ -644,7 +673,8 @@ export class MapEngine {
 		if (this.quiet) this.land();
 	}
 
-	/** Everything sets off from the middle, the nearest first; the lines draw after. */
+	/** Everything sets off from the middle, the nearest first; the lines are there from the
+	 * first frame and follow. */
 	private enter(): void {
 		this.entering = 0;
 		let farthest = 1;
@@ -655,7 +685,7 @@ export class MapEngine {
 			token.x = token.rx = token.hx * OUTSET;
 			token.y = token.ry = token.hy * OUTSET;
 		}
-		for (const line of this.lines) line.on = 0;
+		for (const line of this.lines) line.on = line.shown ? 1 : 0;
 		this.scaling.clear();
 		this.awake.clear();
 		this.changing.clear();
@@ -672,8 +702,7 @@ export class MapEngine {
 			token.y = token.ry = token.hy * (OUTSET + (1 - OUTSET) * e);
 			token.s = token.shown ? Math.max(0, SPARK + (1 - SPARK) * e) : 0;
 		}
-		const drawn = done ? 1 : clamp01((t - DRAW_AT) / DRAW_FOR);
-		for (const line of this.lines) line.on = line.shown ? drawn : 0;
+		for (const line of this.lines) line.on = line.shown ? 1 : 0;
 		if (done) this.entering = null;
 	}
 
@@ -1333,7 +1362,7 @@ export class MapEngine {
 			const token = this.tokens[i]!;
 			if (!token.shown) continue;
 			const d = Math.hypot(token.rx - x, token.ry - y);
-			if (d < closest && d <= Math.max(token.r, reach)) {
+			if (d < closest && d <= Math.max(token.r * this.grown(token), reach)) {
 				closest = d;
 				best = i;
 			}

@@ -19,6 +19,8 @@ export interface MapNode {
 	/** The first session anything says it: a session's own entry from its session, any other
 	 * from the earliest start of its links. Null when it holds from the beginning. */
 	since: number | null;
+	/** The asset id of the entry's cover, where it has one. */
+	cover: string | null;
 }
 
 export interface MapLink {
@@ -59,6 +61,8 @@ export interface MapData {
 	whole: boolean;
 	/** Entries in the world, sent or not. */
 	total: number;
+	/** How many entries of each kind the world has, sent or not. */
+	counts: Partial<Record<MapKind, number>>;
 	sessions: Array<{ ordinal: number; name: string }>;
 	dated: DatedLink[];
 }

@@ -2919,7 +2919,15 @@ export const it: Messages = {
 		close: 'Chiudi',
 		read: 'letto',
 		canvasLabel:
-			'Mappa dei legami. Frecce per spostare, più e meno per lo zoom, 0 per centrare. Gli stessi legami sono nell’elenco.',
+			'Mappa dei legami. Le frecce passano da una voce all’altra, Invio la sceglie, Maiusc e frecce spostano la mappa, più e meno cambiano lo zoom, 0 ricentra. L’elenco dice le stesse cose.',
+		filterByKind: 'Filtra per tipo',
+		filter: (off) => (off ? `Filtra (${off === 1 ? '1 tolto' : `${off} tolti`})` : 'Filtra'),
+		howToRead: 'Come si legge',
+		inside: (place) => `in ${place}`,
+		kindCount: (kind, count) => `${kind}: ${count}`,
+		allEntries: 'Tutte le voci',
+		stepped: (name, kind, links) =>
+			`${name}, ${kind}, ${links === 1 ? '1 legame' : `${links} legami`}`,
 		zoomIn: 'Ingrandisci',
 		zoomOut: 'Rimpicciolisci',
 		recentre: 'Torna al centro',

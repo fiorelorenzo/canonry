@@ -5,8 +5,10 @@
  * portrait at the same moment never collide on a name.
  */
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import sharp from 'sharp';
+import { MAX_SOURCE_PIXELS, PictureTooLargeError } from './region.js';
 import type { MediaKind } from '@canonry/db/schema';
 
 export interface StoredFile {
@@ -26,6 +28,9 @@ export interface SaveMediaInput {
 export interface MediaStorage {
 	save(input: SaveMediaInput): Promise<StoredFile>;
 	read(relativePath: string): Promise<Uint8Array>;
+	/** A small square webp of a stored picture, cut round its subject. Made the first time it is
+	 * asked for and kept beside the file. */
+	thumbnail(relativePath: string): Promise<Uint8Array>;
 	/** Issue #385: the file half of a real delete. Idempotent on a file that is
 	 * already gone (ENOENT) - the desired end state (this path has no stored bytes)
 	 * already holds, and a caller that already checked the row exists should not have
@@ -48,6 +53,11 @@ function extensionFor(mimeType: string): string {
 	return EXTENSION_BY_MIME[mimeType] ?? 'bin';
 }
 
+/** Twice the widest token of the map, for a screen with two pixels to one. */
+export const THUMBNAIL_SIDE = 160;
+
+const thumbnailPath = (relativePath: string) => `${relativePath}.thumb.webp`;
+
 export class PathEscapeError extends Error {
 	constructor(relativePath: string) {
 		super(`media path "${relativePath}" resolves outside the storage root`);
@@ -56,6 +66,9 @@ export class PathEscapeError extends Error {
 }
 
 export class FilesystemMediaStorage implements MediaStorage {
+	/** Thumbnails being made, so that a hundred askers cost one. */
+	private readonly making = new Map<string, Promise<Uint8Array>>();
+
 	constructor(private readonly root: string) {}
 
 	async save(input: SaveMediaInput): Promise<StoredFile> {
@@ -74,8 +87,50 @@ export class FilesystemMediaStorage implements MediaStorage {
 		return readFile(this.resolve(relativePath));
 	}
 
+	async thumbnail(relativePath: string): Promise<Uint8Array> {
+		const kept = this.resolve(thumbnailPath(relativePath));
+		try {
+			return await readFile(kept);
+		} catch (cause) {
+			if ((cause as NodeJS.ErrnoException)?.code !== 'ENOENT') throw cause;
+		}
+		let job = this.making.get(relativePath);
+		if (!job) {
+			job = this.shrink(relativePath, kept).finally(() => this.making.delete(relativePath));
+			this.making.set(relativePath, job);
+		}
+		return job;
+	}
+
+	private async shrink(relativePath: string, kept: string): Promise<Uint8Array> {
+		const source = await this.read(relativePath);
+		// The header is read without opening the picture, which is what costs.
+		const { width, height } = await sharp(source, { limitInputPixels: false }).metadata();
+		if (width * height > MAX_SOURCE_PIXELS) throw new PictureTooLargeError();
+		const bytes = await sharp(source, { limitInputPixels: MAX_SOURCE_PIXELS })
+			.rotate()
+			.resize(THUMBNAIL_SIDE, THUMBNAIL_SIDE, {
+				fit: 'cover',
+				position: sharp.strategy.attention
+			})
+			.webp({ quality: 80 })
+			.toBuffer();
+		// Written aside and moved into place, so nobody reads half of it. Keeping it only saves
+		// work, so a full or read-only disk still serves the picture.
+		const draft = `${kept}.${randomUUID()}`;
+		try {
+			await writeFile(draft, bytes);
+			await rename(draft, kept);
+		} catch (cause) {
+			await rm(draft, { force: true }).catch(() => {});
+			console.warn(`the thumbnail of ${relativePath} was not kept`, cause);
+		}
+		return bytes;
+	}
+
 	async delete(relativePath: string): Promise<void> {
 		await rm(this.resolve(relativePath), { force: true });
+		await rm(this.resolve(thumbnailPath(relativePath)), { force: true });
 	}
 
 	/** Rejects a stored path that would resolve outside the root - media_asset.path is
