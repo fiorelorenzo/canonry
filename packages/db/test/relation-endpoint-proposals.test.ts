@@ -22,6 +22,7 @@ import {
 	getProposal,
 	recordProposalDiff,
 	rejectProposal,
+	reopenProposal,
 	undoAcceptedProposal,
 	RelationEndpointNotAcceptedError,
 	RELATION_ENDPOINT_REJECTED,
@@ -29,6 +30,7 @@ import {
 	type ProposalRow
 } from '../src/index.js';
 import { entity } from '../src/schema/entity.js';
+import { proposal } from '../src/schema/proposal.js';
 import { claim } from '../src/schema/claim.js';
 import { relationType } from '../src/schema/relation.js';
 import { insertHomebrewUniverse, testDb, unique } from './helpers.js';
@@ -344,5 +346,58 @@ describe('a relation proposal whose endpoint is another proposal (issue #613)', 
 		if (!link) throw new Error('plan did not return a relation proposal');
 		expect(link.outcome).toBe('superseded');
 		expect(link.rejectReason).toBe(RELATION_ENDPOINT_REJECTED);
+	});
+});
+
+describe('taking a "no" back on an entry a link waits for', () => {
+	let db: Db;
+
+	beforeAll(() => {
+		db = testDb();
+	});
+
+	it('leaves the link settled while its other end is still refused', async () => {
+		const u = await insertHomebrewUniverse(db);
+		const create = (name: string, rank: number) => ({
+			kind: 'create' as const,
+			targetEntityId: null,
+			rationale: name,
+			evidence: [],
+			rank
+		});
+		const { proposals } = await createProposalPlan(db, {
+			universeId: u.id,
+			trigger: 'save',
+			summary: 'two entries and their link',
+			candidateCap: 10,
+			estimatedCredits: 0,
+			candidates: [create('parent', 0), create('child', 1)]
+		});
+		const [parent, child] = proposals;
+		const [link] = await db
+			.insert(proposal)
+			.values({
+				universeId: u.id,
+				trigger: 'save',
+				kind: 'relation',
+				patch: {},
+				rationale: 'r',
+				evidence: [],
+				targetEntityProposalId: child!.id,
+				relatedEntityProposalId: parent!.id,
+				provider: 'test',
+				modelId: 'm',
+				credits: 0
+			})
+			.returning();
+		const ref = (id: string) => ({ universeId: u.id, proposalId: id });
+		const outcome = async () => (await getProposal(db, u.id, link!.id))!.outcome;
+
+		await rejectProposal(db, ref(parent!.id));
+		await rejectProposal(db, ref(child!.id));
+		await reopenProposal(db, ref(parent!.id));
+		expect(await outcome()).toBe('superseded');
+		await reopenProposal(db, ref(child!.id));
+		expect(await outcome()).toBe('pending');
 	});
 });

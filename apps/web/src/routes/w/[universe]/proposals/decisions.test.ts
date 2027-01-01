@@ -166,6 +166,29 @@ describe('proposal decisions (LOR-1387)', () => {
 		expect(row?.outcome).toBe('accepted');
 	});
 
+	it('undoes only the decision the client says it is undoing', async () => {
+		const proposalId = await mkProposal();
+		const post = (body: object) =>
+			reviewPost({
+				params: { universe: slug, proposal: proposalId },
+				locals: gmLocals,
+				request: new Request('http://localhost/r', {
+					method: 'POST',
+					headers: { 'content-type': 'application/json' },
+					body: JSON.stringify(body)
+				})
+			} as never);
+		const outcome = async () =>
+			(await db.select().from(proposal).where(eq(proposal.id, proposalId)))[0]!.outcome;
+
+		await post({ action: 'reject' });
+		// An accept taken back, asked of what was since turned down.
+		expect(await statusOf(post({ action: 'undo' }))).toBe(409);
+		expect(await outcome()).toBe('rejected');
+		await post({ action: 'undo', undoing: 'rejected' });
+		expect(await outcome()).toBe('pending');
+	});
+
 	it('answers 409, not 500, when a vocabulary accept finds its label taken meanwhile', async () => {
 		const label = unique('hunts');
 		const propose = () =>

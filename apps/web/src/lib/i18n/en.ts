@@ -97,7 +97,8 @@ export const en: Messages = {
 			includedPopoverBody: 'Used for drafts, answers, images and imports.',
 			warmPopoverBody:
 				'Used to prepare drafts before a session. It never draws on the included quota.',
-			nearlySpent: (heading, ratio) => `${heading} nearly spent: ${ratio} left`
+			nearlySpent: (heading, ratio) => `${heading} nearly spent: ${ratio} left`,
+			spent: (heading) => `${heading} spent`
 		},
 		door: {
 			title: 'Every choice has consequences',
@@ -1033,6 +1034,8 @@ export const en: Messages = {
 			noChange: (count) =>
 				count === 1 ? '1 entry needed no change.' : `${count} entries needed no change.`,
 			cannotDrop: 'Not removed: it changed in the meantime.',
+			droppedFromList: (name) => `${name} is no longer among the entries to change.`,
+			notBecomingEntry: (name) => `${name} will not be an entry.`,
 			newName: (name, kind) => `Is ${name} a new entry (${kind})?`,
 			createEntry: 'Create the entry',
 			notAnEntry: 'No',
@@ -1134,10 +1137,14 @@ export const en: Messages = {
 
 		complete: {
 			button: 'Complete entry',
-			hint: (credits) =>
-				`Drafts the whole entry, ${credits} ${credits === 1 ? 'credit' : 'credits'}.`,
+			buttonPriced: (credits) =>
+				`Complete entry \u00b7 ${credits} ${credits === 1 ? 'credit' : 'credits'}`,
 			running: 'The Loremaster is drafting this entry',
-			empty: 'Nothing to complete.',
+			empty: 'Nothing to complete. Nothing was charged.',
+			emptyCharged: (credits) =>
+				`Nothing to complete. ${credits} ${credits === 1 ? 'credit' : 'credits'} charged.`,
+			emptyNowCharged: (credits) =>
+				`After 5 empty drafts in a day, an empty draft costs ${credits} ${credits === 1 ? 'credit' : 'credits'} too.`,
 			genericFailure: 'Could not complete the entry',
 			aiOff: 'Writing is off in this world.',
 			notReadYet: 'Not read yet.'
@@ -1220,7 +1227,8 @@ export const en: Messages = {
 			readBadge: 'read',
 			readNote: 'Read from an entry’s text. You did not set it.',
 			empty: 'No facts yet.',
-			explanation: 'Facts are read from the entry’s text. This entry has not been read yet.'
+			explanation: 'Facts are read from the entry’s text. This entry has not been read yet.',
+			noneRead: 'The text of this entry has been read and states no facts.'
 		},
 
 		history: {
@@ -1256,6 +1264,14 @@ export const en: Messages = {
 				`Restore \u00b7 up to ${credits} ${credits === 1 ? 'credit' : 'credits'}`,
 			opensSecret:
 				'Restoring puts text you now keep secret back in the open. Check it before revealing.',
+			restoreHeading: (n) => `Restore version ${n}?`,
+			sameText: 'The text does not change.',
+			restoreNames: (now, then) => `Also restore the other names: now ${now}, then ${then}`,
+			onlyNames: (now, then) => `Only the other names change: now ${now}, then ${then}.`,
+			cancelRestore: 'Cancel',
+			undoRestore: 'Undo the restore',
+			undoRestoreFor: (credits) =>
+				`Undo the restore \u00b7 up to ${credits} ${credits === 1 ? 'credit' : 'credits'}`,
 			restoreNote:
 				'Restoring adds a new version. Players keep what they read until you reveal again.',
 			restored: (version, as) => `Version ${version} is back, as version ${as}.`,
@@ -1269,6 +1285,8 @@ export const en: Messages = {
 			left: 'Left as it is',
 			open: (entryName) => `Open ${entryName}`,
 			empty: 'No flags on this entry.',
+			leftAsIs: 'Flag closed: the entry stays as it is.',
+			readingRemoved: 'Reading removed. The sentence will not be read that way again.',
 			disclaimer: 'Worth checking, not necessarily wrong.',
 			toCheck: (count) => (count === 1 ? '1 to check' : `${count} to check`),
 			ruleKicker: 'From a rule',
@@ -1283,7 +1301,8 @@ export const en: Messages = {
 				numbered: (label, n, total) => `${label} (${n} of ${total})`,
 				label: 'Does not add up'
 			},
-			readingCorrectionRefused: 'This cannot be corrected from here.'
+			readingCorrectionRefused: 'This cannot be corrected from here.',
+			readingUndoTooLate: 'The entry has been saved since, so the reading cannot be put back.'
 		},
 
 		media: {
@@ -1442,9 +1461,9 @@ export const en: Messages = {
 			names: {
 				linkAsYouType: 'Link names as you type',
 				linked: (name) => `Linked ${name}. Undo takes the link back.`,
-				sample: 'Name',
-				unknown: 'No entry goes by it yet.',
-				ambiguous: 'Two entries go by it: pick one with [[.'
+				sample: 'Underlined',
+				unknown: 'a name with no entry yet.',
+				ambiguous: 'a name of two entries: pick one with [[.'
 			},
 			view: {
 				ariaLabel: 'Editor view',
@@ -1503,11 +1522,14 @@ export const en: Messages = {
 			ordinalTaken: (ordinal, sessionName) => `Number ${ordinal} already belongs to ${sessionName}`,
 			ordinalCrossesClaims: (from, to, count) =>
 				`Moving this session from ${from} to ${to} would change ${count} ${count === 1 ? 'link' : 'links'} that start or end in between. Change those first.`,
-			completeCannotRun: (message) => `Could not complete the entry: ${message}`,
+			completeCannotRun: 'Completing is not available. Try again later.',
 			modifierMustBeString: 'modifier must be a string',
 			featureInvalid: 'feature must be "portrait", "variants" or "scene"',
 			generationOff: 'Generation is off in this world.',
-			notEnoughCredits: 'Not enough credits to generate this image.',
+			notEnoughCredits: (required, available) =>
+				`This takes ${required} ${required === 1 ? 'credit' : 'credits'} and you have ${available}.`,
+			imagesNotSetUp: 'Image generation is not available. Try again later.',
+			imageServiceFailed: 'The image service did not answer. Try again or change the instruction.',
 			mediaAssetIdMustBeString: 'mediaAssetId must be a string',
 			noSuchGeneratedImage: 'Generated image not found',
 			alreadyAttached: 'That image is already attached to an entry, or does not exist.',
@@ -1737,10 +1759,19 @@ export const en: Messages = {
 			embeddingOnly: 'Embedding similarity only',
 			instructionOnly: 'Your request to the Loremaster, not a canon link',
 			close: 'Close',
-			reasonRelation: (path, hops) => `link ${path}, ${hops}-hop`,
+			reasonRelation: (path, hops) => {
+				const labels = path
+					.split(' → ')
+					.map((key) => `"${RELATION_TYPE_CATALOGUE_EN[key]?.label ?? key}"`)
+					.join(' → ');
+				return `${hops > 1 ? 'indirect link' : 'link'}: ${labels}`;
+			},
 			reasonRelationRead: 'through a link read from the text',
 			reasonRelationDerived: 'through a link derived by a rule',
-			reasonMention: (direction, matchedText) => `${direction} mention ("${matchedText}")`,
+			reasonMention: (direction, matchedText) =>
+				direction === 'forward'
+					? `the sentence you wrote names "${matchedText}"`
+					: `its text names "${matchedText}"`,
 			reasonEmbedding: 'similar wording only, no link',
 			reasonInstruction: 'drafted from your request to the Loremaster',
 			reasonEntryQuote: (entryName) => `a sentence of "${entryName}"`,

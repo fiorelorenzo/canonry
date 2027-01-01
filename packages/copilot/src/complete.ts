@@ -18,6 +18,7 @@ import {
 	and,
 	createProposalPlan,
 	eq,
+	gt,
 	loremasterVoiceClauseForUniverse,
 	openLinks,
 	recordProposalDiff,
@@ -25,7 +26,7 @@ import {
 	setProposalPlanStatus
 } from '@canonry/db';
 import type { ProposalRow } from '@canonry/db';
-import { entity } from '@canonry/db/schema';
+import { entity, modelCall } from '@canonry/db/schema';
 import {
 	canonLanguageFor,
 	fenceSafeSentences,
@@ -40,6 +41,7 @@ import {
 import { generateObject } from 'ai';
 import { z } from 'zod';
 import { mentionsIn } from './candidates.js';
+import { semanticDiff } from './diff.js';
 import type { CandidateEvidence, GraphEntity, GraphRelationEdge } from './candidates.js';
 import { loadNeighbourhood } from './db-graph.js';
 import { routeModel } from './models.js';
@@ -156,6 +158,26 @@ const SECRET_SYSTEM =
 	'two are held to different language rules, stated separately below. ' +
 	MATERIAL_RULE;
 
+/** Drafts that find nothing an account gets for free in 24 hours. */
+const FREE_EMPTY_COMPLETIONS = 5;
+
+/** Whether this account's next completion is free if it finds nothing, from the calls recorded. */
+export async function emptyCompletionIsFree(db: Db, userId: string): Promise<boolean> {
+	const free = await db
+		.select({ id: modelCall.id })
+		.from(modelCall)
+		.where(
+			and(
+				eq(modelCall.userId, userId),
+				eq(modelCall.operation, 'entry.complete'),
+				eq(modelCall.credits, 0),
+				gt(modelCall.createdAt, new Date(Date.now() - 24 * 60 * 60 * 1000))
+			)
+		)
+		.limit(FREE_EMPTY_COMPLETIONS);
+	return free.length < FREE_EMPTY_COMPLETIONS;
+}
+
 /** SPEC.md §5, issue #54: drafts the missing content for a thin entry from what the rest
  * of the universe already says about it, and writes it as a normal pending `update`
  * proposal (`createProposalPlan` then `recordProposalDiff`, the same two-step write
@@ -165,6 +187,7 @@ const SECRET_SYSTEM =
  * the model sees only the entity's current body plus the evidence gathered here. */
 export async function completeEntry(input: CompleteEntryInput): Promise<CompleteEntryResult> {
 	await requireAiEnabled(input.db, input.universeId);
+	const emptyIsFree = await emptyCompletionIsFree(input.db, input.userId);
 
 	const [graph, relationTypes, loremasterVoiceClause, gmOnlyRows, links] = await Promise.all([
 		loadNeighbourhood(input.db, input.universeId, input.entityId),
@@ -299,10 +322,17 @@ export async function completeEntry(input: CompleteEntryInput): Promise<Complete
 					: {})
 			},
 			draft,
-			{ extractUsage: (r) => r.usage }
+			// A draft that adds nothing is no completion: it is not charged for, up to a few a day.
+			{
+				extractUsage: (r) => r.usage,
+				billable: (r) => !emptyIsFree || semanticDiff(target.body, r.after).length > 0
+			}
 		),
 		priceForUser(input.db, input.userId, 'entry.complete', premiumModel.resolved.provider)
 	]);
+
+	const credits =
+		!emptyIsFree || semanticDiff(target.body, result.after).length > 0 ? price.credits : 0;
 
 	const { plan, proposals } = await createProposalPlan(input.db, {
 		universeId: input.universeId,
@@ -310,7 +340,7 @@ export async function completeEntry(input: CompleteEntryInput): Promise<Complete
 		triggerEntityId: target.id,
 		summary: result.summary,
 		candidateCap: 1,
-		estimatedCredits: price.credits,
+		estimatedCredits: credits,
 		locale: input.locale,
 		candidates: [
 			{
@@ -335,7 +365,7 @@ export async function completeEntry(input: CompleteEntryInput): Promise<Complete
 		},
 		provider: premiumModel.resolved.provider,
 		modelId: premiumModel.resolved.modelId,
-		credits: price.credits
+		credits
 	});
 
 	// Issue #345: this plan's one diff exists the moment the line above returns, so the plan

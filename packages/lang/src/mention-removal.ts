@@ -8,7 +8,7 @@
  * blank line, so removing one takes nothing that was only next to it, and the lines that make
  * the structure (fences, rules, a table's rows) are never cut.
  */
-import { sentenceKey, SENTENCE_SPLIT_RE } from './sentences.js';
+import { isDelimiterRow, sentenceKey, SENTENCE_SPLIT_RE } from './sentences.js';
 
 /** A `[[Name]]` mention, the name captured. */
 const MENTION_RE = /\[\[([^\]\n]+)\]\]/g;
@@ -22,8 +22,6 @@ const CODE_FENCE_RE = /^\s*(?:```|~~~)/;
 /** A thematic break or a heading's underline: structure that a paragraph does not run into. */
 const RULE_RE = /^\s*(?:([-*_])(?:\s*\1){2,}|=+|-+)\s*$/;
 const HEADING_RE = /^\s*#{1,6}\s+/;
-/** The row under a table's header. */
-const DELIMITER_RE = /^\s*\|?(?=[^-]*-)[\s:|-]*\|[\s:|-]*$/;
 /** The quote and list markers a line opens with, which are not part of its first sentence. */
 const MARKER_RE = /^\s*(?:(?:>\s*)+)?(?:(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?)?/;
 const QUOTE_RE = /^\s*(?:>\s*)+/;
@@ -75,9 +73,9 @@ function blocksOf(body: string): { blocks: Block[]; prose: string } {
 		table =
 			!code &&
 			line.includes('|') &&
-			(table || /^\s*\|/.test(line) || DELIMITER_RE.test(lines[index + 1] ?? ''));
+			(table || /^\s*\|/.test(line) || isDelimiterRow(lines[index + 1] ?? ''));
 		if (table) {
-			if (!DELIMITER_RE.test(line)) blocks.push(...cellsOf(line, from));
+			if (!isDelimiterRow(line)) blocks.push(...cellsOf(line, from));
 			open = null;
 			continue;
 		}

@@ -10,7 +10,7 @@ import type { LanguageModel } from 'ai';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { ResolvedModel } from '@canonry/ai';
 import { AiDisabledError } from './propagate.js';
-import { completeEntry } from './complete.js';
+import { completeEntry, emptyCompletionIsFree } from './complete.js';
 import type { GatewayWrapper, ModelFactory } from './models.js';
 import {
 	insertEntity,
@@ -158,6 +158,62 @@ describe('completeEntry (issue #54, SPEC.md §5)', () => {
 			.from(proposalPlan)
 			.where(eq(proposalPlan.id, result.proposal.planId ?? ''));
 		expect(plan?.status).toBe('spent');
+	});
+
+	it('charges nothing for a draft that adds nothing, and records the call', async () => {
+		const owner = await insertUser(db);
+		const universe = await insertHomebrewUniverse(db, { ownerUserId: owner.id });
+		const full = await insertEntity(db, universe.id, {
+			type: 'character',
+			name: 'Corvin Ashe',
+			body: 'He keeps the ledger.'
+		});
+
+		const result = await completeEntry({
+			db,
+			userId: owner.id,
+			universeId: universe.id,
+			entityId: full.id,
+			locale: 'en',
+			modelFactory: modelFactoryFor(
+				scriptedModel({ summary: 'Nothing to add.', after: 'He keeps the ledger.' })
+			),
+			gateway: IDENTITY_GATEWAY
+		});
+
+		expect(result.proposal.credits).toBe(0);
+		const calls = await db.select().from(modelCall).where(eq(modelCall.userId, owner.id));
+		expect(calls.map((call) => [call.operation, call.credits])).toEqual([['entry.complete', 0]]);
+	});
+
+	it('gives five empty drafts a day for free, then charges the price said before pressing', async () => {
+		const owner = await insertUser(db);
+		const universe = await insertHomebrewUniverse(db, { ownerUserId: owner.id });
+		const full = await insertEntity(db, universe.id, {
+			type: 'character',
+			name: 'Corvin Ashe',
+			body: 'He keeps the ledger.'
+		});
+		const input = {
+			db,
+			userId: owner.id,
+			universeId: universe.id,
+			entityId: full.id,
+			locale: 'en' as const,
+			modelFactory: modelFactoryFor(
+				scriptedModel({ summary: 'Nothing to add.', after: 'He keeps the ledger.' })
+			),
+			gateway: IDENTITY_GATEWAY
+		};
+
+		const charged: number[] = [];
+		for (let run = 0; run < 6; run++) {
+			expect(await emptyCompletionIsFree(db, owner.id)).toBe(run < 5);
+			charged.push((await completeEntry(input)).proposal.credits);
+		}
+
+		expect(charged.slice(0, 5)).toEqual([0, 0, 0, 0, 0]);
+		expect(charged[5]).toBeGreaterThan(0);
 	});
 
 	it('issue #559: a mention sentence quoted as completion evidence never carries a :::secret marker', async () => {

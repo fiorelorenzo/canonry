@@ -3,7 +3,14 @@
 // block is being taken back, so it leaves the copy at once.
 import { stripMentionSyntax } from './mentions.js';
 import { splitSecretBlocks } from './secret-blocks.js';
-import { contentTokens, functionTokens, sentenceKey, sentenceSpans } from './sentences.js';
+import {
+	contentTokens,
+	functionTokens,
+	isDelimiterRow,
+	sentenceKey,
+	sentenceSpans,
+	tableLines
+} from './sentences.js';
 
 const FUNCTION_WORDS = new Set([...functionTokens('en'), ...functionTokens('it')]);
 
@@ -134,8 +141,26 @@ export function redactWithdrawn(revealed: string, live: string): string {
 	const withdrawn = withdrawnFrom(revealed, live);
 	const gone = unitsOf(revealed).filter((unit) => !unit.fenced && withdrawn(unit.text));
 	if (gone.length === 0) return revealed;
+	const lines = revealed.split('\n');
+	const rows = tableLines(lines);
+	/** The sentence's own words, or its whole line where it is a table row: a blank line left in a
+	 * table would end it there. The header keeps its cells, empty, or the rows under it would
+	 * stop being a table. */
+	const cut = (unit: { start: number; end: number }) => {
+		const line = revealed.slice(0, unit.start).split('\n').length - 1;
+		if (!rows[line]) return { ...unit, put: '' };
+		const start = revealed.lastIndexOf('\n', unit.start) + 1;
+		const end = start + lines[line]!.length;
+		if (!isDelimiterRow(lines[line + 1] ?? '')) return { start, end: end + 1, put: '' };
+		const cells = lines[line]!.trim()
+			.replace(/^\||\|$/g, '')
+			.split(/(?<!\\)\|/).length;
+		return { start, end, put: `|${'  |'.repeat(cells)}` };
+	};
 	let text = revealed;
-	for (const unit of gone.reverse()) text = text.slice(0, unit.start) + text.slice(unit.end);
+	for (const { start, end, put } of gone.reverse().map(cut)) {
+		text = text.slice(0, start) + put + text.slice(end);
+	}
 	return (
 		text
 			// What a removed sentence leaves behind: an empty list item or quote, then blank runs.

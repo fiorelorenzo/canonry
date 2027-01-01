@@ -15,6 +15,8 @@
 import { error, redirect } from '@sveltejs/kit';
 import {
 	markReadingWrong,
+	unmarkReadingWrong,
+	READING_WRONG_REASON,
 	ReadingCorrectionError,
 	RelationTypeInvalidError,
 	RelationTypeInverseUnavailableError,
@@ -37,6 +39,7 @@ import {
 	acceptAnyProposalForUniverse,
 	getProposal,
 	rejectProposal,
+	reopenProposal,
 	setRejectReason,
 	undoAcceptedProposal,
 	ProposalAlreadyDecidedError,
@@ -198,7 +201,15 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 				return Response.json({ id: updated.id, reason: updated.rejectReason });
 			}
 			case 'undo': {
-				const undone = await undoAcceptedProposal(conn, { universeId, proposalId });
+				// A "no" taken back too: a rejection, a dropped candidate, a corrected reading.
+				const decided = row.rejectReason === READING_WRONG_REASON ? 'readingWrong' : row.outcome;
+				if (decided !== (body.undoing ?? 'accepted')) error(409, t.proposals.errors.cannotUndo);
+				if (decided === 'readingWrong') {
+					await unmarkReadingWrong(conn, { universeId, flagProposalId: proposalId });
+					return Response.json({ id: proposalId, outcome: 'pending' });
+				}
+				const undo = row.outcome === 'accepted' ? undoAcceptedProposal : reopenProposal;
+				const undone = await undo(conn, { universeId, proposalId });
 				return Response.json({ id: undone.id, outcome: undone.outcome });
 			}
 			case 'readingWrong': {
@@ -252,7 +263,12 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 			error(409, t.import.review.errors.relationEndpointNotAccepted);
 		}
 		if (err instanceof ReadingCorrectionError) {
-			error(409, t.entry.audit.readingCorrectionRefused);
+			error(
+				409,
+				err.code === 'textChanged'
+					? t.entry.audit.readingUndoTooLate
+					: t.entry.audit.readingCorrectionRefused
+			);
 		}
 		if (err instanceof UndoNotPossibleError && err.reason === 'typeInUse') {
 			error(409, t.proposals.errors.undoTypeInUse);

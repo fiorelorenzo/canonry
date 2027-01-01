@@ -27,6 +27,8 @@
 	import XIcon from '@lucide/svelte/icons/x';
 	import type { EntryReview } from '#lib/server/entry-review.ts';
 	import type { SaveJob } from '#lib/server/jobs/store.ts';
+	import { decideProposal, InlineReviewError } from '#lib/proposals/inline.ts';
+	import SettledLine from './SettledLine.svelte';
 
 	let {
 		review,
@@ -113,6 +115,27 @@
 	let dropping = $state<string | null>(null);
 	let touched = $state<HTMLElement | null>(null);
 	let failure = $state<string | null>(null);
+	/** Entries taken off the list here, each with the candidates that made it, until the next save. */
+	let dropped = $state<{ name: string; ids: string[] }[]>([]);
+	let restoring = $state(false);
+	let droppedList = $state<HTMLElement | null>(null);
+
+	async function restore(taken: { name: string; ids: string[] }): Promise<void> {
+		restoring = true;
+		failure = null;
+		try {
+			for (const id of taken.ids)
+				await decideProposal(universeSlug, id, 'undo', { undoing: 'superseded' });
+			dropped = dropped.filter((other) => other !== taken);
+			await refreshAll();
+			touched?.focus({ preventScroll: true });
+			void refreshLoremaster(universeSlug);
+		} catch (err) {
+			failure = err instanceof InlineReviewError ? err.message : t.entry.review.cannotDrop;
+		} finally {
+			restoring = false;
+		}
+	}
 
 	let nothing = $derived(
 		saved !== null &&
@@ -133,11 +156,12 @@
 		untrack(() => {
 			failure = null;
 			unchanged = 0;
+			dropped = [];
 		});
 	});
 </script>
 
-{#if waiting || review.undrafted.length > 0 || decisionsShown || review.awaitingElsewhere.count > 0 || unchanged > 0 || nothing || failed}
+{#if waiting || review.undrafted.length > 0 || dropped.length > 0 || decisionsShown || review.awaitingElsewhere.count > 0 || unchanged > 0 || nothing || failed}
 	<!-- A held Enter presses nothing twice (guardrail 1). -->
 	<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 	<section
@@ -160,6 +184,22 @@
 		<!-- Where the draft button was: the entries paid for that needed nothing. -->
 		{#if unchanged > 0}
 			<Notice role="status">{t.entry.review.noChange(unchanged)}</Notice>
+		{/if}
+
+		{#if dropped.length > 0}
+			<div class="space-y-2 outline-none" tabindex="-1" bind:this={droppedList}>
+				{#each dropped as taken (taken)}
+					<SettledLine
+						words={t.entry.review.droppedFromList(taken.name)}
+						busy={restoring}
+						{locale}
+						onUndo={() => void restore(taken)}
+					/>
+				{/each}
+				{#if failure && review.undrafted.length === 0}
+					<Notice tone="danger" role="alert">{failure}</Notice>
+				{/if}
+			</div>
 		{/if}
 
 		{#if review.undrafted.length > 0}
@@ -253,10 +293,18 @@
 									failure = null;
 									return async ({ result, update }) => {
 										if (result.type === 'failure') failure = String(result.data?.dropError ?? '');
+										if (result.type === 'success') {
+											dropped = [
+												...dropped,
+												{ name: candidate.name, ids: result.data?.dropped as string[] }
+											];
+										}
 										await update({ reset: false });
 										dropping = null;
 										// The pressed button went with its row.
-										touched?.focus({ preventScroll: true });
+										(review.undrafted.length > 0 ? touched : droppedList)?.focus({
+											preventScroll: true
+										});
 										void refreshLoremaster(universeSlug);
 									};
 								}}

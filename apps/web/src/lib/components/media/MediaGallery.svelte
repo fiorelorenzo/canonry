@@ -92,6 +92,8 @@
 	import type { ImageFeature } from '@canonry/db/schema';
 	import { IMAGE_WIDTH_PERCENTS, type ImageWidthPercent } from '#lib/markdown.ts';
 	import GenerateDialog from './GenerateDialog.svelte';
+	import { refusalSentence } from '#lib/utils/refusal.ts';
+	import RefusedNotice from './RefusedNotice.svelte';
 
 	interface Candidate {
 		id: string;
@@ -138,6 +140,8 @@
 	// Full mode only: the nested confirm-first generate dialog (portrait/variants), and
 	// the style override editor beside it.
 	let dialogOpen = $state(false);
+	/** Why the last generation was refused, said inside the dialog on top. */
+	let refused = $state<{ words: string; outOfCredits: boolean } | null>(null);
 	let generating = $state(false);
 	let regenerateSourceId = $state<string | null>(null);
 	let reusedFromCache = $state(false);
@@ -175,6 +179,7 @@
 	$effect(() => {
 		if (open && !wasOpen) {
 			error = null;
+			refused = null;
 			candidates = [];
 			selectedCandidateId = null;
 			confirmingDeleteId = null;
@@ -196,6 +201,7 @@
 	 * sourced from any existing asset id (attached or a fresh candidate alike). */
 	async function handleGenerate(feature: ImageFeature, instruction?: string): Promise<void> {
 		error = null;
+		refused = null;
 		generating = true;
 		const fromAssetId = regenerateSourceId;
 		try {
@@ -209,8 +215,14 @@
 				})
 			});
 			if (!res.ok) {
-				const text = await res.text();
-				throw new Error(text || t.entry.media.genericGenerationFailedWithStatus(res.status));
+				refused = {
+					words: await refusalSentence(
+						res,
+						t.entry.media.genericGenerationFailedWithStatus(res.status)
+					),
+					outOfCredits: res.status === 402
+				};
+				return;
 			}
 			const responseData = (await res.json()) as { reusedFromCache: boolean; assets: Candidate[] };
 			if (fromAssetId) {
@@ -223,8 +235,8 @@
 			reusedFromCache = responseData.reusedFromCache;
 			dialogOpen = false;
 			regenerateSourceId = null;
-		} catch (err) {
-			error = err instanceof Error ? err.message : t.entry.media.genericGenerationFailed;
+		} catch {
+			refused = { words: t.entry.media.genericGenerationFailed, outOfCredits: false };
 		} finally {
 			generating = false;
 		}
@@ -233,6 +245,7 @@
 	/** Pick mode: always `scene`, never a radio - a body image is a scene, not a cover. */
 	async function generateScene(): Promise<void> {
 		error = null;
+		refused = null;
 		generating = true;
 		try {
 			const res = await fetch(`${base}/generate`, {
@@ -241,20 +254,27 @@
 				body: JSON.stringify({ feature: 'scene' })
 			});
 			if (!res.ok) {
-				const text = await res.text();
-				throw new Error(text || t.entry.media.inBody.generateFailedWithStatus(res.status));
+				refused = {
+					words: await refusalSentence(
+						res,
+						t.entry.media.inBody.generateFailedWithStatus(res.status)
+					),
+					outOfCredits: res.status === 402
+				};
+				return;
 			}
 			const responseData = (await res.json()) as { assets: Candidate[] };
 			candidates = responseData.assets;
 			selectedCandidateId = responseData.assets[0]?.id ?? null;
-		} catch (err) {
-			error = err instanceof Error ? err.message : t.entry.media.inBody.generateFailed;
+		} catch {
+			refused = { words: t.entry.media.inBody.generateFailed, outOfCredits: false };
 		} finally {
 			generating = false;
 		}
 	}
 
 	function startRefine(assetId: string): void {
+		refused = null;
 		regenerateSourceId = assetId;
 		dialogOpen = true;
 	}
@@ -271,14 +291,14 @@
 				body: JSON.stringify({ mediaAssetId: selectedCandidateId })
 			});
 			if (!res.ok) {
-				const text = await res.text();
-				throw new Error(text || t.entry.media.genericInsertFailedWithStatus(res.status));
+				error = await refusalSentence(res, t.entry.media.genericInsertFailedWithStatus(res.status));
+				return;
 			}
 			candidates = [];
 			selectedCandidateId = null;
 			await refreshAll();
-		} catch (err) {
-			error = err instanceof Error ? err.message : t.entry.media.genericInsertFailed;
+		} catch {
+			error = t.entry.media.genericInsertFailed;
 		} finally {
 			inserting = false;
 		}
@@ -296,15 +316,15 @@
 				body: JSON.stringify({ mediaAssetId: candidateId })
 			});
 			if (!res.ok) {
-				const text = await res.text();
-				throw new Error(text || t.entry.media.inBody.attachFailedWithStatus(res.status));
+				error = await refusalSentence(res, t.entry.media.inBody.attachFailedWithStatus(res.status));
+				return;
 			}
 			const url = imageUrl(candidateId);
 			await refreshAll();
 			onPick?.(url, Number(widthChoice) as ImageWidthPercent);
 			close();
-		} catch (err) {
-			error = err instanceof Error ? err.message : t.entry.media.inBody.attachFailed;
+		} catch {
+			error = t.entry.media.inBody.attachFailed;
 		} finally {
 			inserting = false;
 		}
@@ -330,10 +350,11 @@
 			body.set('file', chosen);
 			const res = await fetch(`${base}/upload`, { method: 'POST', body });
 			if (!res.ok) {
-				const refused = (await res.json().catch(() => null)) as { message?: string } | null;
-				throw new Error(
-					refused?.message ?? t.entry.media.upload.genericUploadFailedWithStatus(res.status)
+				error = await refusalSentence(
+					res,
+					t.entry.media.upload.genericUploadFailedWithStatus(res.status)
 				);
+				return;
 			}
 			const asset = (await res.json()) as { id: string };
 			await refreshAll();
@@ -341,8 +362,8 @@
 				onPick?.(imageUrl(asset.id), Number(widthChoice) as ImageWidthPercent);
 				close();
 			}
-		} catch (err) {
-			error = err instanceof Error ? err.message : t.entry.media.upload.genericUploadFailed;
+		} catch {
+			error = t.entry.media.upload.genericUploadFailed;
 		} finally {
 			uploading = false;
 			if (uploadInput) uploadInput.value = '';
@@ -358,11 +379,14 @@
 				headers: { 'content-type': 'application/json' },
 				body: JSON.stringify({ modifier: styleDraft })
 			});
-			if (!res.ok) throw new Error(t.entry.media.styleSaveFailedWithStatus(res.status));
+			if (!res.ok) {
+				error = await refusalSentence(res, t.entry.media.styleSaveFailedWithStatus(res.status));
+				return;
+			}
 			styleEditorOpen = false;
 			await refreshAll();
-		} catch (err) {
-			error = err instanceof Error ? err.message : t.entry.media.genericStyleSaveFailed;
+		} catch {
+			error = t.entry.media.genericStyleSaveFailed;
 		} finally {
 			savingStyle = false;
 		}
@@ -378,12 +402,15 @@
 				body: JSON.stringify({ mediaAssetId: asset.id, gmOnly })
 			});
 			if (!res.ok) {
-				const text = await res.text();
-				throw new Error(text || t.entry.media.publish.genericUpdateFailedWithStatus(res.status));
+				error = await refusalSentence(
+					res,
+					t.entry.media.publish.genericUpdateFailedWithStatus(res.status)
+				);
+				return;
 			}
 			await refreshAll();
-		} catch (err) {
-			error = err instanceof Error ? err.message : t.entry.media.publish.genericUpdateFailed;
+		} catch {
+			error = t.entry.media.publish.genericUpdateFailed;
 		} finally {
 			updatingGmOnlyId = null;
 		}
@@ -399,12 +426,15 @@
 				body: JSON.stringify({ mediaAssetId: data.coverAssetId === asset.id ? null : asset.id })
 			});
 			if (!res.ok) {
-				const text = await res.text();
-				throw new Error(text || t.entry.media.cover.genericCoverFailedWithStatus(res.status));
+				error = await refusalSentence(
+					res,
+					t.entry.media.cover.genericCoverFailedWithStatus(res.status)
+				);
+				return;
 			}
 			await refreshAll();
-		} catch (err) {
-			error = err instanceof Error ? err.message : t.entry.media.cover.genericCoverFailed;
+		} catch {
+			error = t.entry.media.cover.genericCoverFailed;
 		} finally {
 			coveringId = null;
 		}
@@ -425,12 +455,15 @@
 		try {
 			const res = await fetch(`${base}/${asset.id}`, { method: 'DELETE' });
 			if (!res.ok) {
-				const text = await res.text();
-				throw new Error(text || t.entry.media.delete.genericDeleteFailedWithStatus(res.status));
+				error = await refusalSentence(
+					res,
+					t.entry.media.delete.genericDeleteFailedWithStatus(res.status)
+				);
+				return;
 			}
 			await refreshAll();
-		} catch (err) {
-			error = err instanceof Error ? err.message : t.entry.media.delete.genericDeleteFailed;
+		} catch {
+			error = t.entry.media.delete.genericDeleteFailed;
 		} finally {
 			deletingId = null;
 			confirmingDeleteId = null;
@@ -484,6 +517,9 @@
 
 			{#if error}
 				<Notice tone="danger" class="mt-3" role="alert">{error}</Notice>
+			{/if}
+			{#if pickMode && refused}
+				<RefusedNotice {refused} {locale} />
 			{/if}
 
 			{#if pickMode}
@@ -579,6 +615,7 @@
 								size="sm"
 								disabled={!selectedCandidateId || !data.aiEnabled || !data.hasImageStyle}
 								onclick={() => {
+									refused = null;
 									regenerateSourceId = selectedCandidateId;
 									dialogOpen = true;
 								}}
@@ -627,7 +664,7 @@
 					/>
 				</div>
 			{:else if data.assets.length > 0}
-				<div class="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
+				<div class="mt-3 grid grid-cols-1 gap-3 min-[28rem]:grid-cols-2 sm:grid-cols-3">
 					{#each data.assets as asset (asset.id)}
 						<div class="overflow-hidden rounded-lg bg-panel-2">
 							<div class="relative">
@@ -754,6 +791,7 @@
 							type="button"
 							disabled={!data.aiEnabled || !data.hasImageStyle}
 							onclick={() => {
+								refused = null;
 								regenerateSourceId = null;
 								dialogOpen = true;
 							}}
@@ -852,6 +890,7 @@
 		regenerateSource={regenerateSourceId
 			? { id: regenerateSourceId, imageUrl: imageUrl(regenerateSourceId) }
 			: null}
+		{refused}
 		onGenerate={handleGenerate}
 		onEditStyle={() => {
 			styleDraft = data.entityImagePromptModifier ?? '';

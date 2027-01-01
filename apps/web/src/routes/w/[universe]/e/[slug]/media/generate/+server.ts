@@ -139,7 +139,10 @@ export const POST: RequestHandler = async ({ request, params, locals }) => {
 		const keyFailed = ownKeyMessage(locals.locale, err);
 		if (keyFailed) error(502, keyFailed);
 		if (err instanceof InsufficientCreditsError) {
-			error(402, messages(locals.locale).entry.errors.notEnoughCredits);
+			error(
+				402,
+				messages(locals.locale).entry.errors.notEnoughCredits(err.required, err.available)
+			);
 		}
 		if (err instanceof MediaAssetNotOwnedError) {
 			error(404, messages(locals.locale).entry.errors.noSuchGeneratedImage);
@@ -149,16 +152,15 @@ export const POST: RequestHandler = async ({ request, params, locals }) => {
 		}
 		// All three are misconfiguration a GM cannot fix and must not be told to retry: the
 		// feature has no row, no priced operation, or (#332) a shape the configured model does
-		// not accept. The message goes through rather than a generic 500 because it names the
-		// row and the value, which is the whole point of refusing instead of generating at the
-		// model's default.
+		// not accept. The error names the row and the value for the log; the GM reads words.
+		console.error(err);
 		if (
 			err instanceof ImageModelNotConfiguredError ||
 			err instanceof UnsupportedImageFeatureError ||
 			err instanceof ImageAspectRatioUnsupportedError
 		) {
-			error(500, err.message);
+			error(503, messages(locals.locale).entry.errors.imagesNotSetUp);
 		}
-		throw err;
+		error(502, messages(locals.locale).entry.errors.imageServiceFailed);
 	}
 };

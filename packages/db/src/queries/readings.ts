@@ -1040,9 +1040,14 @@ export async function forgetSentencesNaming(
 	}
 }
 
+/** The text a new entry starts with when a name in `sentence` asks for it: that sentence, and
+ * nothing when it is a row of a table, which is no text of its own. */
+const draftText = (sentence: string): string =>
+	sentence.trimStart().startsWith('|') ? '' : sentence;
+
 /** One planless `draft_entity` proposal per new name, unless an entry goes by it by now or the GM
  * has already been asked (and has not answered, or said no). Its body is the sentence it came
- * from, fenced as it was. Runs under the derivation lock, so two readings cannot both ask. */
+ * from, fenced as it was, or empty when that is a table row. Runs under the derivation lock, so two readings cannot both ask. */
 async function fileDrafts(
 	tx: Pick<Db, 'select' | 'insert'>,
 	input: ApplyReadingInput,
@@ -1108,7 +1113,10 @@ async function fileDrafts(
 				name: draft.name,
 				slug,
 				aliases: [],
-				body: span.block === 'body' ? span.text : `:::${span.block}\n${span.text}\n:::`,
+				body:
+					span.block === 'body' || !draftText(span.text)
+						? draftText(span.text)
+						: `:::${span.block}\n${span.text}\n:::`,
 				// LOR-1979: a name a secret gave is one the players must not meet.
 				...(span.block === 'body' ? {} : { visibility: 'gm_only' })
 			},
@@ -1165,7 +1173,10 @@ export async function draftNamedEntry(
 				name,
 				slug,
 				aliases: [],
-				body: secret ? inSecret(input.sentence) : input.sentence,
+				body:
+					secret && draftText(input.sentence)
+						? inSecret(input.sentence)
+						: draftText(input.sentence),
 				...(secret ? { visibility: 'gm_only' } : {})
 			},
 			rationale: input.rationale,

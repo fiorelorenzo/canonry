@@ -19,6 +19,22 @@ const HEADING_RE = /^#{1,6}\s+/;
 // this reads.
 export const SENTENCE_SPLIT_RE = /(?<=[.!?])\s+(?=[\p{Lu}\p{Lt}\p{Nd}[])/u;
 
+/** The rule under a table's header: structure, which says nothing. */
+export const isDelimiterRow = (line: string): boolean =>
+	/^[ \t\r:|-]*$/.test(line) && line.includes('|') && line.includes('-');
+
+/** Which of `lines` belong to a table: a line with a pipe that opens with one, follows a row or
+ * stands over the rule under a header. */
+export function tableLines(lines: readonly string[]): boolean[] {
+	let table = false;
+	return lines.map((line, i) => {
+		table =
+			line.includes('|') &&
+			(table || line.trimStart().startsWith('|') || isDelimiterRow(lines[i + 1] ?? ''));
+		return table;
+	});
+}
+
 function splitParagraphIntoSentences(paragraph: string): string[] {
 	return paragraph
 		.split(SENTENCE_SPLIT_RE)
@@ -26,10 +42,10 @@ function splitParagraphIntoSentences(paragraph: string): string[] {
 		.filter((part) => part.length > 0);
 }
 
-/** Splits a markdown body into fact-sized units: one per heading line, one per sentence
- * inside every other paragraph. Blank lines separate paragraphs; a heading is never
- * merged with the paragraph around it, since it is a structural marker, not a fact. */
-export function splitIntoSentences(body: string): string[] {
+/** Splits a markdown body into fact-sized units: one per heading line, one per table row, one
+ * per sentence inside every other paragraph. Blank lines separate paragraphs; a heading or a
+ * table is never merged with the paragraph around it. */
+export function splitIntoSentences(body: string, rowsApart = true): string[] {
 	const units: string[] = [];
 	let paragraph: string[] = [];
 
@@ -40,8 +56,15 @@ export function splitIntoSentences(body: string): string[] {
 		paragraph = [];
 	};
 
-	for (const rawLine of body.split(/\r?\n/)) {
+	const lines = body.split(/\r?\n/);
+	const rows = rowsApart ? tableLines(lines) : [];
+	for (const [index, rawLine] of lines.entries()) {
 		const line = rawLine.trim();
+		if (rows[index]) {
+			flush();
+			if (!isDelimiterRow(line)) units.push(line);
+			continue;
+		}
 		if (line === '') {
 			flush();
 			continue;
@@ -104,14 +127,21 @@ const SPACE_RE = /\s/;
  * line break included, so each one is walked to from where the last ended. Searching the body
  * for a unit's text instead finds a later copy of a hard-wrapped one first and loses every
  * sentence between the two. */
-export function sentenceSpans(body: string): SentenceSpan[] {
+export function sentenceSpans(body: string, rowsApart = true): SentenceSpan[] {
 	const spans: SentenceSpan[] = [];
 	for (const segment of splitSecretBlocks(body)) {
+		// The rule under a table's header is no unit, so the walk from word to word steps over
+		// it as over space.
+		const lines = segment.text.split('\n');
+		const rows = rowsApart ? tableLines(lines) : [];
+		const walked = lines
+			.map((line, i) => (rows[i] && isDelimiterRow(line) ? ' '.repeat(line.length) : line))
+			.join('\n');
 		let at = segment.start;
-		for (const sentence of splitIntoSentences(segment.text)) {
+		for (const sentence of splitIntoSentences(segment.text, rowsApart)) {
 			let start = -1;
 			for (const word of sentence.split(/\s+/)) {
-				while (SPACE_RE.test(body[at]!)) at++;
+				while (SPACE_RE.test(walked[at - segment.start]!)) at++;
 				if (start < 0) start = at;
 				at += word.length;
 			}
@@ -119,6 +149,56 @@ export function sentenceSpans(body: string): SentenceSpan[] {
 		}
 	}
 	return spans;
+}
+
+/** The sentences that held table rows before a row was a sentence of its own, as readings kept
+ * them: a whole table, or a stretch of one cut at a full stop. */
+export function wholeTableSpans(body: string): SentenceSpan[] {
+	const lines = body.split('\n');
+	const rows = tableLines(lines);
+	let at = 0;
+	const ranges = lines.flatMap((line, i) => {
+		const start = at;
+		at += line.length + 1;
+		return rows[i] ? [{ start, end: start + line.length }] : [];
+	});
+	if (ranges.length === 0) return [];
+	return sentenceSpans(body, false).filter((span) =>
+		ranges.some((row) => span.start < row.end && span.end > row.start)
+	);
+}
+
+/** The marks a line opens with: a heading's, a quote's, a list item's. */
+const LINE_MARKS = /^\s*(?:(?:#{1,6}|>|[-*+]|\d+[.)])(?:\s+|$))*/;
+/** A cell of the rule under a header, as a quote joined onto one line carries it. */
+const RULE_CELL = /^:?-+:?$/;
+
+/** A quoted sentence as a reader is shown it: the words, never the Markdown they are stored in.
+ * A table row reads as its cells, a list cut out as one sentence as its items. */
+export function plainQuote(quote: string): string {
+	const lines = stripMentionSyntax(quote).split(/\r?\n/);
+	const rows = tableLines(lines);
+	return lines
+		.map((line, i) => {
+			if (line.trimStart().startsWith(':::')) return '';
+			if (rows[i]) {
+				return line
+					.split(/(?<!\\)\|/)
+					.map((cell) => cell.trim())
+					.filter((cell) => cell && !RULE_CELL.test(cell))
+					.join(' \u00b7 ');
+			}
+			const said = line.replace(LINE_MARKS, '');
+			// A list joined onto one line keeps the marks between its items.
+			return /^\s*[-*+] /.test(line) ? said.replace(/ [-*+] (?=[\p{Lu}\p{Nd}[])/gu, '; ') : said;
+		})
+		.filter(Boolean)
+		.join(' ')
+		.replace(/!?\[([^\]\n]*)\]\([^)\n]*\)/g, '$1')
+		.replace(/\*\*|__|~~|`/g, '')
+		.replace(/(^|[\s(])[*_](?=\S)([^*_\n]+)[*_](?=$|[\s).,;:!?])/g, '$1$2')
+		.replace(/\s+/g, ' ')
+		.trim();
 }
 
 /** What makes two sentences the same sentence: their words, whatever the wrapping. */

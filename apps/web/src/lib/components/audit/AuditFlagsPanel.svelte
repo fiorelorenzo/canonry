@@ -11,6 +11,8 @@
 	import { swallowRepeatClick } from '#lib/components/proposals/decision-keys.js';
 	import { Decisions } from '#lib/components/proposals/decisions.svelte.ts';
 	import FlagCard from './FlagCard.svelte';
+	import SettledLine from '../entry/SettledLine.svelte';
+	import { decideProposal, InlineReviewError } from '#lib/proposals/inline.ts';
 	import type { FlagView } from './flag-view.js';
 
 	let {
@@ -37,20 +39,66 @@
 		locale: () => locale,
 		decided: () => void refreshAll()
 	});
+	/** Flags answered here, which the reload no longer lists. */
+	let settled = $state<{ id: string; action: 'reject' | 'readingWrong' }[]>([]);
+	let undoing = $state(false);
+	let undoFailure = $state<string | null>(null);
+
+	async function undo({ id, action }: (typeof settled)[number]): Promise<void> {
+		undoing = true;
+		undoFailure = null;
+		try {
+			await decideProposal(universeSlug, id, 'undo', {
+				undoing: action === 'reject' ? 'rejected' : 'readingWrong'
+			});
+			settled = settled.filter((other) => other.id !== id);
+			await refreshAll();
+		} catch (err) {
+			undoFailure = err instanceof InlineReviewError ? err.message : String(err);
+		} finally {
+			undoing = false;
+		}
+	}
 	$effect(() => {
 		const rows = asRows(flags);
 		untrack(() => decisions.sync(rows));
 	});
 
-	function act(id: string, action: 'reject' | 'readingWrong', claimId?: string): void {
+	async function act(
+		id: string,
+		action: 'reject' | 'readingWrong',
+		claimId?: string
+	): Promise<void> {
 		decisions.select(id);
-		void decisions.decide(action, claimId ? { claimId } : {});
+		await decisions.decide(action, claimId ? { claimId } : {});
+		if (!decisions.failure) settled = [...settled, { id, action }];
 	}
 </script>
 
 <p class="sr-only" aria-live="polite">{decisions.announcement}</p>
+{#if settled.length > 0}
+	<ul class="mb-3 space-y-2">
+		{#each settled as answered (answered.id)}
+			<li>
+				<SettledLine
+					words={answered.action === 'reject'
+						? t.entry.audit.leftAsIs
+						: t.entry.audit.readingRemoved}
+					busy={undoing}
+					{locale}
+					onUndo={() => void undo(answered)}
+				/>
+			</li>
+		{/each}
+	</ul>
+{/if}
+{#if undoFailure}
+	<Notice tone="danger" class="mb-3" role="alert">{t.proposals.inline.failed(undoFailure)}</Notice>
+{/if}
 {#if flags.length === 0}
-	<EmptyState kind="settled" message={t.entry.audit.empty} />
+	{#if settled.length === 0}
+		<EmptyState kind="settled" message={t.entry.audit.empty} />
+	{/if}
 {:else}
 	<!-- A double click on the last flag's button must not reach the one that moves up. -->
 	<ul class="space-y-3" onclickcapture={swallowRepeatClick}>

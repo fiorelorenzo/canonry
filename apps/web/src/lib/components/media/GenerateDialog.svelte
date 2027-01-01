@@ -21,6 +21,7 @@
 	import { Dialog, DialogContent, DialogTitle } from '#lib/components/ui/dialog/index.ts';
 	import { Textarea } from '#lib/components/ui/textarea/index.ts';
 	import type { ImageFeature } from '@canonry/db/schema';
+	import RefusedNotice from './RefusedNotice.svelte';
 
 	type ModelSummary = { provider: string; modelId: string } | null;
 
@@ -37,7 +38,8 @@
 		onGenerate,
 		onEditStyle,
 		locale,
-		regenerateSource = null
+		regenerateSource = null,
+		refused = null
 	}: {
 		open?: boolean;
 		entityName: string;
@@ -53,6 +55,8 @@
 		locale: Locale;
 		/** #255: the candidate being refined, or null for a fresh generation. */
 		regenerateSource?: { id: string; imageUrl: string } | null;
+		/** Why the last generation was refused. */
+		refused?: { words: string; outOfCredits: boolean } | null;
 	} = $props();
 	let t = $derived(messages(locale));
 
@@ -206,6 +210,10 @@
 				<p class="mt-3 text-meta text-muted">
 					{t.entry.media.privateHint}
 				</p>
+			{/if}
+
+			{#if refused}
+				<RefusedNotice {refused} {locale} />
 			{/if}
 
 			<div class="mt-4 flex gap-2">

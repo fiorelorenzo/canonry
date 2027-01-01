@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	fenceSafeSentences,
+	plainQuote,
 	sentenceKey,
 	sentenceSpans,
 	splitIntoSentences,
@@ -102,5 +103,52 @@ describe('sentenceSpans', () => {
 			for (let n = run % 40; n >= 0; n--) body += pick(pieces) + pick(gaps);
 			expectEveryUnit(body);
 		}
+	});
+});
+
+const TABLE = `The takings:
+| Risorsa | Quantit\u00e0 |
+|---|---|
+| Monete | 1200 |
+| [[Corvin Ashe]] | 7 |
+After the table. A last one.`;
+
+describe('a table', () => {
+	it('gives one unit per row, apart from the prose around it', () => {
+		expect(splitIntoSentences(TABLE)).toEqual([
+			'The takings:',
+			'| Risorsa | Quantit\u00e0 |',
+			'| Monete | 1200 |',
+			'| [[Corvin Ashe]] | 7 |',
+			'After the table.',
+			'A last one.'
+		]);
+	});
+
+	it('anchors every row where it is written, past the rule under the header', () => {
+		const spans = sentenceSpans(TABLE);
+		expect(spans.map((span) => TABLE.slice(span.start, span.end))).toEqual(
+			splitIntoSentences(TABLE)
+		);
+	});
+});
+
+describe('plainQuote', () => {
+	it('reads a table row as its cells, and a table joined onto one line the same way', () => {
+		expect(plainQuote('| [[Corvin Ashe]] | 7 |')).toBe('Corvin Ashe \u00b7 7');
+		expect(plainQuote('| Risorsa | Custode | |---|---| | Monete | Corvin |')).toBe(
+			'Risorsa \u00b7 Custode \u00b7 Monete \u00b7 Corvin'
+		);
+	});
+
+	it('takes the marks off headings, lists, quotes and emphasis', () => {
+		expect(plainQuote('## The **Watch**')).toBe('The Watch');
+		expect(plainQuote('- Aldric Vane, captain - Corvin Ashe, treasurer')).toBe(
+			'Aldric Vane, captain; Corvin Ashe, treasurer'
+		);
+		expect(plainQuote('- One\n- Two\n> said')).toBe('One Two said');
+		expect(plainQuote('See [the map](/m) and a well-known *pier*.')).toBe(
+			'See the map and a well-known pier.'
+		);
 	});
 });

@@ -4,19 +4,65 @@
 	 * `proseDiff` cuts it. Both sides are canon, so nothing wears the proposed amber: what left is
 	 * struck through and what arrived is underlined, and a screen reader is told in words.
 	 */
-	import type { ProseDiff } from '#lib/components/proposals/proseDiff.ts';
+	import type { ProseDiff, ProseDiffRow } from '#lib/components/proposals/proseDiff.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
+	import { tableRows, type TableRow } from './table-rows.ts';
 
 	let { diff, locale }: { diff: ProseDiff; locale: Locale } = $props();
 	let t = $derived(messages(locale).proposals.diffCard);
+	/** The rows as drawn: a run of table rows is one table. */
+	let blocks = $derived(
+		diff.rows.reduce<(Exclude<ProseDiffRow, { kind: 'gap' }>[] | ProseDiffRow)[]>((all, row) => {
+			if (row.kind === 'gap' || !row.text.startsWith('|')) all.push(row);
+			else if (Array.isArray(all.at(-1))) (all.at(-1) as (typeof row)[]).push(row);
+			else all.push([row]);
+			return all;
+		}, [])
+	);
+	const marked = (row: TableRow) =>
+		row.kind === 'removed' ? REMOVED : row.kind === 'added' ? ADDED : undefined;
 
 	const REMOVED = 'text-muted line-through decoration-[1.5px]';
 	const ADDED = 'underline decoration-[1.5px] underline-offset-4';
 </script>
 
 <div class="max-w-measure font-serif text-prose text-ink-2">
-	{#each diff.rows as row, i (i)}
-		{#if row.kind === 'gap'}
+	{#each blocks as row, i (i)}
+		{#if Array.isArray(row)}
+			<div
+				class="md-table border-l-2 pl-3 {row.some((line) => line.kind !== 'kept')
+					? 'border-ink'
+					: 'border-transparent'}"
+			>
+				<table>
+					<tbody>
+						{#each tableRows(row) as line, l (l)}
+							<tr>
+								{#each line.cells as cell, c (c)}
+									<td>
+										{#if line.kind === 'kept'}
+											{cell}
+										{:else}
+											{#if c === 0}
+												<span class="sr-only">
+													{line.kind === 'removed' ? t.removedLabel : t.addedLabel}&#32;
+												</span>
+											{/if}
+											<svelte:element
+												this={line.kind === 'removed' ? 'del' : 'ins'}
+												class={marked(line)}
+											>
+												{cell}
+											</svelte:element>
+										{/if}
+									</td>
+								{/each}
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+			</div>
+		{:else if row.kind === 'gap'}
 			<p class="my-2 flex items-center gap-2 pl-3 font-mono text-meta text-muted">
 				<span aria-hidden="true" class="h-px w-4 bg-line-2"></span>
 				{t.unchangedUnits(row.units)}

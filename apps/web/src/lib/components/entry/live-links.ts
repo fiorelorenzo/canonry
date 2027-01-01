@@ -8,6 +8,7 @@
  */
 import {
 	functionWords,
+	isDelimiterRow,
 	mentionKey,
 	sentenceSpans,
 	splitSecretBlocks,
@@ -225,7 +226,8 @@ function joined(source: string, start: number, end: number): boolean {
 /**
  * The names the character just typed, the one before `caret`, has finished: each known under one
  * entry that is not `self`, in reading order. A name that a longer one begins with waits until the
- * text goes another way.
+ * text goes another way, and so does a name inside one that is still being written ("Valdoria" in
+ * "The Valdoria Watch").
  */
 export function linksAt(
 	source: string,
@@ -245,19 +247,23 @@ export function linksAt(
 
 	const found: (Range & { slugs: string[] })[] = [];
 	let excluded: Range[] | null = null;
+	/** The paths walked from earlier words, which may still hold a later name inside them. */
+	const paths: { stopped: number; open: boolean; ended: boolean }[] = [];
 	for (let from = Math.max(0, words.length - index.longest - 1); from < words.length; from += 1) {
 		const { node, match, stopped } = walk(index, line, offset, words, from);
-		if (!match) continue;
-		let ready: boolean;
-		if (stopped < words.length) {
-			// The word just finished is the one that left the path.
-			ready = since.length === 1 && stopped === words.length - 1;
-		} else {
-			const goesOn = (tail: string) =>
-				[...(node.next?.keys() ?? [])].some((k) => k.startsWith(tail));
-			ready = !goesOn(since) && (since.length === 1 || goesOn(since.slice(0, -1)));
-		}
-		if (!ready) continue;
+		const goesOn = (tail: string) => [...(node.next?.keys() ?? [])].some((k) => k.startsWith(tail));
+		// `open`: a longer name may still follow. `ended`: that stopped being so on this keystroke,
+		// by the word just finished leaving the path or by what follows it.
+		const open = stopped === words.length && goesOn(since);
+		const ended =
+			!open &&
+			(stopped < words.length
+				? since.length === 1 && stopped === words.length - 1
+				: since.length === 1 || goesOn(since.slice(0, -1)));
+		const around = paths.filter((path) => path.stopped > from);
+		paths.push({ stopped, open, ended });
+		if (!match || open || around.some((path) => path.open)) continue;
+		if (!ended && !around.some((path) => path.ended)) continue;
 		const range = { start: words[from]!.start, end: words[match.to]!.end, slugs: match.slugs };
 		if (found.length > 0 && range.start < found.at(-1)!.end) continue;
 		excluded ??= excludedRanges(source.slice(0, caret));
@@ -271,11 +277,12 @@ export function linksAt(
 		.map(({ start, end }) => ({ start, end }));
 }
 
-/** Whether a word at `start` opens its line or a sentence, where a capital says nothing. */
+/** Whether a word at `start` opens its line, its table cell or a sentence, where a capital says
+ * nothing. */
 function opens(source: string, start: number): boolean {
 	let at = start - 1;
 	while (at >= 0 && /[ \t"'“‘«([*_]/.test(source[at]!)) at -= 1;
-	if (at < 0 || /[.!?…:\n]/.test(source[at]!)) return true;
+	if (at < 0 || /[.!?…:|\n]/.test(source[at]!)) return true;
 	const before = source.slice(source.lastIndexOf('\n', at) + 1, at + 1);
 	return /^\s*(?:#{1,6}|>|[-+*]|\d+[.)])$/.test(before);
 }
@@ -286,10 +293,11 @@ export function nameMarks(source: string, index: NameIndex): NameMark[] {
 	const excluded = excludedRanges(source);
 	let next = 0;
 	let offset = 0;
-	for (const line of source.split('\n')) {
+	const lines = source.split('\n');
+	for (const [row, line] of lines.entries()) {
 		const words = wordsOf(line, offset);
-		// A heading's capitals are its own.
-		const heading = /^\s*#{1,6}\s/.test(line);
+		// A heading's capitals are its own, and so are a table's column names.
+		const heading = /^\s*#{1,6}\s/.test(line) || isDelimiterRow(lines[row + 1] ?? '');
 		for (let from = 0; from < words.length; from += 1) {
 			const first = words[from]!;
 			while (next < excluded.length && excluded[next]!.end <= first.start) next += 1;

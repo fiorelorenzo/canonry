@@ -75,3 +75,32 @@ describe('what the GM takes back from a revealed text (LOR-1583)', () => {
 		).toBe('- He drinks.');
 	});
 });
+
+describe('a table row taken back from a revealed text', () => {
+	const rows = [
+		'| Item | Count |',
+		'| --- | --- |',
+		'| Rigged lanterns | 7 |',
+		'| Salt barrels | 12 |',
+		'| Old maps | 3 |'
+	];
+	const text = (lines: string[]) => `The stores.\n\n${lines.join('\n')}\n\nHe counts them.`;
+	const fencing = (line: string) =>
+		`${text(rows.filter((row) => row !== line))}\n\n:::secret\n${line}\n:::`;
+
+	it.each([
+		['first', rows[2]!],
+		['middle', rows[3]!],
+		['last', rows[4]!]
+	])('takes the whole line of the %s row, and the table stands', (_, line) => {
+		expect(redactWithdrawn(text(rows), fencing(line))).toBe(
+			text(rows.filter((row) => row !== line))
+		);
+	});
+
+	it('empties the header and keeps the rows under it', () => {
+		expect(redactWithdrawn(text(rows), fencing(rows[0]!))).toBe(
+			text(['|  |  |', ...rows.slice(1)])
+		);
+	});
+});

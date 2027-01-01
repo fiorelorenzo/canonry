@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { isRuleFlagEvidence } from '@canonry/canon';
-import { sentenceKey, sentenceSpans, type SentenceSpan } from '@canonry/lang';
-import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { sentenceKey, sentenceSpans, wholeTableSpans, type SentenceSpan } from '@canonry/lang';
+import { and, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
 import type { Db } from '../client.js';
 import { claim, type ClaimLiteral } from '../schema/claim.js';
 import { proposal } from '../schema/proposal.js';
@@ -27,7 +27,13 @@ import { lockDerivation, refreshDerivedClaims } from './derived-claims.js';
 // now. A lapsed correction holds again only where one of its sentences stands word for word.
 
 export type ReadingCorrectionRefusal =
-	'flagNotFound' | 'flagNotOpen' | 'claimNotInFlag' | 'claimNotFound' | 'notAReading';
+	| 'flagNotFound'
+	| 'flagNotOpen'
+	| 'claimNotInFlag'
+	| 'claimNotFound'
+	| 'notAReading'
+	| 'notCorrected'
+	| 'textChanged';
 
 /** Why a correction was refused, a code and not a sentence because the message belongs to the
  * reader's language. */
@@ -123,20 +129,22 @@ export async function markReadingWrong(db: Db, input: MarkReadingWrongInput): Pr
 			throw new ReadingCorrectionError('claimNotFound', 'That claim is no longer there.');
 
 		// Answered before the claim goes, so that the run below, which settles every flag that no
-		// longer applies, finds this one decided and leaves it as the GM's answer.
+		// longer applies, finds this one decided and leaves it as the GM's answer. The claims and
+		// the flag carry the same instant, which is how `unmarkReadingWrong` finds them again.
+		const now = new Date();
 		await tx
 			.update(proposal)
 			.set({
 				outcome: 'rejected',
 				rejectReason: READING_WRONG_REASON,
-				decidedAt: new Date(),
+				decidedAt: now,
 				decidedBy: input.decidedBy ?? null
 			})
 			.where(eq(proposal.id, flag.id));
 		// Every sentence of that entry that was read into the same triple goes with it.
 		const retracted = await tx
 			.update(claim)
-			.set({ status: 'retracted', updatedAt: new Date() })
+			.set({ status: 'retracted', updatedAt: now })
 			.where(
 				and(
 					eq(claim.status, 'active'),
@@ -156,38 +164,8 @@ export async function markReadingWrong(db: Db, input: MarkReadingWrongInput): Pr
 				)
 			)
 			.returning({ revisionId: claim.sourceRevisionId, spanStart: claim.spanStart });
-		const bodies = new Map(
-			(
-				await tx
-					.select({ id: revision.id, body: revision.body })
-					.from(revision)
-					.where(inArray(revision.id, [...new Set(retracted.map((r) => r.revisionId!))]))
-			).map((r) => [r.id, sentenceSpans(r.body)])
-		);
-		const sentences = retracted.flatMap((r) => {
-			const span = bodies
-				.get(r.revisionId!)!
-				.find((s) => r.spanStart! >= s.start && r.spanStart! < s.end);
-			return span ? [sentenceHash(span.text)] : [];
-		});
-
-		const [known] = await tx
-			.select({ id: readingCorrection.id, sentenceHash: readingCorrection.sentenceHash })
-			.from(readingCorrection)
-			.where(
-				and(
-					eq(readingCorrection.entityId, source.entityId),
-					eq(readingCorrection.subjectEntityId, row.subjectEntityId),
-					eq(readingCorrection.predicateId, row.predicateId),
-					row.objectEntityId === null
-						? isNull(readingCorrection.objectEntityId)
-						: eq(readingCorrection.objectEntityId, row.objectEntityId),
-					row.objectLiteral === null
-						? isNull(readingCorrection.objectLiteral)
-						: sql`${readingCorrection.objectLiteral} = ${JSON.stringify(row.objectLiteral)}::text::jsonb`
-				)
-			)
-			.limit(1);
+		const sentences = await claimSentenceHashes(tx, retracted);
+		const known = await findCorrection(tx, source.entityId, row);
 		if (known) {
 			await setCorrection(
 				tx,
@@ -212,6 +190,132 @@ export async function markReadingWrong(db: Db, input: MarkReadingWrongInput): Pr
 			entityIds: row.objectEntityId
 				? [row.subjectEntityId, row.objectEntityId]
 				: [row.subjectEntityId]
+		});
+	});
+}
+
+/** The hashes of the sentences these claims were read from. */
+async function claimSentenceHashes(
+	tx: Pick<Db, 'select'>,
+	claims: readonly { revisionId: string | null; spanStart: number | null }[]
+): Promise<string[]> {
+	const revisions = await tx
+		.select({ id: revision.id, body: revision.body })
+		.from(revision)
+		.where(inArray(revision.id, [...new Set(claims.map((c) => c.revisionId!))]));
+	const bodies = new Map(revisions.map((r) => [r.id, sentenceSpans(r.body)]));
+	return claims.flatMap((c) => {
+		const span = bodies
+			.get(c.revisionId!)!
+			.find((s) => c.spanStart! >= s.start && c.spanStart! < s.end);
+		return span ? [sentenceHash(span.text)] : [];
+	});
+}
+
+/** The correction an entry holds for one triple, if any. */
+async function findCorrection(
+	tx: Pick<Db, 'select'>,
+	entityId: string,
+	triple: Omit<ReadingTriple, 'entityId'>
+): Promise<{ id: string; sentenceHash: string } | undefined> {
+	const [known] = await tx
+		.select({ id: readingCorrection.id, sentenceHash: readingCorrection.sentenceHash })
+		.from(readingCorrection)
+		.where(
+			and(
+				eq(readingCorrection.entityId, entityId),
+				eq(readingCorrection.subjectEntityId, triple.subjectEntityId),
+				eq(readingCorrection.predicateId, triple.predicateId),
+				triple.objectEntityId === null
+					? isNull(readingCorrection.objectEntityId)
+					: eq(readingCorrection.objectEntityId, triple.objectEntityId),
+				triple.objectLiteral === null
+					? isNull(readingCorrection.objectLiteral)
+					: sql`${readingCorrection.objectLiteral} = ${JSON.stringify(triple.objectLiteral)}::text::jsonb`
+			)
+		)
+		.limit(1);
+	return known;
+}
+
+/**
+ * Takes "the reading is wrong" back: the claims it retracted hold again, the sentences leave the
+ * correction, and the flag waits. Refused once the entry has been saved since, because the text
+ * has been read again without them.
+ */
+export async function unmarkReadingWrong(
+	db: Db,
+	input: { universeId: string; flagProposalId: string }
+): Promise<void> {
+	await db.transaction(async (tx) => {
+		await lockDerivation(tx, input.universeId);
+
+		const [flag] = await tx
+			.select()
+			.from(proposal)
+			.where(and(eq(proposal.id, input.flagProposalId), eq(proposal.universeId, input.universeId)))
+			.for('update')
+			.limit(1);
+		if (!flag) throw new ReadingCorrectionError('flagNotFound', 'There is no such flag.');
+		if (
+			flag.outcome !== 'rejected' ||
+			flag.rejectReason !== READING_WRONG_REASON ||
+			!flag.decidedAt
+		) {
+			throw new ReadingCorrectionError('notCorrected', 'No reading was corrected on that flag.');
+		}
+
+		const restored = await tx
+			.update(claim)
+			.set({ status: 'active', updatedAt: new Date() })
+			.where(
+				and(
+					eq(claim.universeId, input.universeId),
+					eq(claim.status, 'retracted'),
+					eq(claim.sourceKind, 'reading'),
+					eq(claim.updatedAt, flag.decidedAt)
+				)
+			)
+			.returning();
+		if (restored.length === 0) {
+			throw new ReadingCorrectionError('claimNotFound', 'That claim is no longer there.');
+		}
+		const [source] = await tx
+			.select({ entityId: revision.entityId })
+			.from(revision)
+			.where(eq(revision.id, restored[0]!.sourceRevisionId!));
+		const [later] = await tx
+			.select({ id: revision.id })
+			.from(revision)
+			.where(and(eq(revision.entityId, source!.entityId), gt(revision.createdAt, flag.decidedAt)))
+			.limit(1);
+		if (later) {
+			throw new ReadingCorrectionError('textChanged', 'The entry has been saved since.');
+		}
+
+		const known = await findCorrection(tx, source!.entityId, restored[0]!);
+		if (known) {
+			const back = new Set(
+				await claimSentenceHashes(
+					tx,
+					restored.map((c) => ({ revisionId: c.sourceRevisionId, spanStart: c.spanStart }))
+				)
+			);
+			const stored = parseSentences(known.sentenceHash);
+			const sentences = stored.sentences.filter((hash) => !back.has(hash));
+			if (sentences.length > 0) {
+				await setCorrection(tx, known.id, sentences, stored.lapsed);
+			} else {
+				await tx.delete(readingCorrection).where(eq(readingCorrection.id, known.id));
+			}
+		}
+		await tx
+			.update(proposal)
+			.set({ outcome: 'pending', rejectReason: null, decidedAt: null, decidedBy: null })
+			.where(eq(proposal.id, flag.id));
+		const { subjectEntityId, objectEntityId } = restored[0]!;
+		await refreshDerivedClaims(tx, input.universeId, {
+			entityIds: objectEntityId ? [subjectEntityId, objectEntityId] : [subjectEntityId]
 		});
 	});
 }
@@ -262,7 +366,45 @@ export async function readingCorrections(
 		})
 		.from(readingCorrection)
 		.where(eq(readingCorrection.entityId, entityId));
-	return rows.map(({ sentenceHash: stored, ...row }) => ({ ...row, ...parseSentences(stored) }));
+	const corrections = rows.map(({ sentenceHash: stored, ...row }) => ({
+		...row,
+		...parseSentences(stored)
+	}));
+	return corrections.length === 0 ? corrections : coveringRows(db, entityId, corrections);
+}
+
+/**
+ * A correction written when a whole table was one sentence covers its rows too. Found in the
+ * entry's versions and added as it is read, so nothing stored is rewritten for it.
+ */
+async function coveringRows(
+	db: Pick<Db, 'select'>,
+	entityId: string,
+	corrections: ReadingCorrection[]
+): Promise<ReadingCorrection[]> {
+	const versions = await db
+		.select({ body: revision.body })
+		.from(revision)
+		.where(eq(revision.entityId, entityId));
+	const rowsOf = new Map<string, string[]>();
+	for (const { body } of versions) {
+		const tables = wholeTableSpans(body);
+		if (tables.length === 0) continue;
+		const spans = sentenceSpans(body);
+		for (const table of tables) {
+			const rows = spans.filter((span) => span.start < table.end && span.end > table.start);
+			const hashes = rows.map((span) => sentenceHash(span.text));
+			for (const old of sentenceHashes([table])) {
+				rowsOf.set(old, [...new Set([...(rowsOf.get(old) ?? []), ...hashes])]);
+			}
+		}
+	}
+	return corrections.map((correction) => ({
+		...correction,
+		sentences: [
+			...new Set(correction.sentences.flatMap((hash) => [hash, ...(rowsOf.get(hash) ?? [])]))
+		]
+	}));
 }
 
 /** What a body's sentences are known by. A correction written before LOR-1301 hashed its

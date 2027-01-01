@@ -144,14 +144,18 @@ export {
 	fenceSafeSentences,
 	functionTokens,
 	jaccard,
+	isDelimiterRow,
 	locateSpan,
+	plainQuote,
 	quotedSentenceFromChunk,
 	boundedMarks,
 	SENTENCE_SPLIT_RE,
 	sentenceKey,
 	sentenceSpans,
+	wholeTableSpans,
 	sharedWithQuestion,
 	splitIntoSentences,
+	tableLines,
 	tokenize,
 	type SentenceSpan
 } from './sentences.js';

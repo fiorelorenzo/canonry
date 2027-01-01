@@ -15,6 +15,7 @@
 	 * scripting to open**, like the relations panel's interval form, so there is no no-script
 	 * path to promise. A refusal is said in the GM's language where the form is.
 	 */
+	import { tick } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { LOCALES, type EntityAlias } from '@canonry/lang';
 	import PencilIcon from '@lucide/svelte/icons/pencil';
@@ -49,6 +50,16 @@
 	let submitting = $state(false);
 	let failure = $state<string | null>(null);
 
+	let list = $state<HTMLElement | null>(null);
+
+	async function focusLast(): Promise<void> {
+		await tick();
+		const input = list?.querySelector<HTMLInputElement>('li:last-child input');
+		input?.focus({ preventScroll: true });
+		// Centred, since the Loremaster's bar floats over the foot of the page.
+		input?.scrollIntoView({ block: 'center' });
+	}
+
 	function open(): void {
 		rows = aliases.map((alias) => ({
 			key: nextKey++,
@@ -57,10 +68,13 @@
 		}));
 		failure = null;
 		editing = true;
+		// With no name yet, there is nothing to do but write one.
+		if (rows.length === 0) add();
 	}
 
 	function add(): void {
 		rows.push({ key: nextKey++, text: '', language: '' });
+		void focusLast();
 	}
 
 	const options = $derived([
@@ -124,7 +138,7 @@
 			{#if rows.length === 0}
 				<p class="text-meta text-muted">{a.empty}</p>
 			{/if}
-			<ul class="space-y-2">
+			<ul class="space-y-2" bind:this={list}>
 				{#each rows as row, index (row.key)}
 					<li class="flex flex-wrap items-center gap-2">
 						<Input
@@ -139,7 +153,7 @@
 							<Select.Trigger
 								size="sm"
 								aria-label={`${a.languageLabel} ${index + 1}`}
-								class="w-32 shrink-0"
+								class="min-w-32 shrink-0"
 								disabled={submitting}
 							>
 								{labelOf(row.language)}

@@ -51,14 +51,15 @@ export const load: PageServerLoad = async ({ params, url, locals }) => {
 		const n = Number(url.searchParams.get(name) ?? fallback);
 		return Number.isInteger(n) && n >= 1 && n <= count ? n : fallback;
 	};
+	const picked = numbered.find((row) => String(row.n) === url.searchParams.get('restore'));
 	const to = asked('to', count);
 	const from = asked('from', Math.max(1, to - 1));
 	const at = (n: number) => numbered[count - n]!;
 
 	const current = words(entry);
-	// Each version's words are written out once, and matched from the oldest up: at each, the two
-	// nearest older versions that read the same are enough to skip the one just before.
-	const said = history.map(words);
+	// Texts are matched from the oldest up: at each, the two nearest older versions with the same
+	// one are enough to skip the one just before.
+	const said = history.map((row) => row.body);
 	const sameAs = new Array<number | null>(count).fill(null);
 	const older = new Map<string, number[]>();
 	for (let index = count - 1; index >= 0; index--) {
@@ -83,10 +84,24 @@ export const load: PageServerLoad = async ({ params, url, locals }) => {
 			// back, or an edit returned to it.
 			sameAs: sameAs[index]!,
 			/** Reads as the entry does now, so there is nothing to restore. */
-			isCurrent: said[index] === current,
+			isCurrent: words(row) === current,
 			/** Bringing it back would put a sentence the GM now keeps secret in the open. */
 			opensSecret: opensFenced(entry.body, row.body)
 		})),
+		// What bringing the picked version back would change, said before it is done.
+		restore:
+			picked && words(picked) !== current
+				? {
+						n: picked.n,
+						id: picked.id,
+						diff: proseDiff(stripMentionSyntax(entry.body), stripMentionSyntax(picked.body)),
+						aliases:
+							names(entry.aliases) === names(picked.aliases)
+								? null
+								: [names(entry.aliases), names(picked.aliases)],
+						opensSecret: opensFenced(entry.body, picked.body)
+					}
+				: null,
 		// RD9: a restore is read like a save. Nothing with generation off.
 		savePrice: world.aiEnabled ? await savePriceCeiling(conn, locals.user!.id) : 0,
 		// Whether the entry's newest version is what the page was drawn from.
@@ -109,7 +124,8 @@ export const load: PageServerLoad = async ({ params, url, locals }) => {
 };
 
 export const actions: Actions = {
-	/** A version brought back as the newest one. The entry keeps its current name. */
+	/** A version's text brought back as the newest one. The entry keeps its name, and its other
+	 * names unless `aliases` asks for the version's too. */
 	restore: async ({ request, params, locals }) => {
 		const { conn, world, entry, history, userId } = await loadHistory(locals, params);
 		const data = await request.formData();
@@ -117,23 +133,30 @@ export const actions: Actions = {
 		if (index < 0) return fail(400, { changed: true });
 		if (history[0]!.id !== data.get('latest')) return fail(409, { changed: true });
 		const source = history[index]!;
-		if (words(source) === words(entry)) return fail(400, { changed: true });
+		const restored = {
+			body: source.body,
+			aliases: data.get('aliases') ? source.aliases : entry.aliases
+		};
+		if (words(restored) === words(entry)) return fail(400, { changed: true });
 		try {
 			await writeEntryText(conn, {
 				universeId: world.id,
 				entry,
 				parentRevisionId: history[0]!.id,
-				body: source.body,
+				body: restored.body,
 				base: entry.body,
 				userId,
 				locale: locals.locale,
 				authorKind: source.authorKind,
-				aliases: normalizeAliases(source.aliases, entry.name)
+				aliases: normalizeAliases(restored.aliases, entry.name)
 			});
 		} catch (err) {
 			if (err instanceof EntityBodyChangedError) return fail(409, { changed: true });
 			throw err;
 		}
-		return { restored: { version: history.length - index, as: history.length + 1 } };
+		// `before` is the version to bring back to undo this.
+		return {
+			restored: { version: history.length - index, as: history.length + 1, before: history[0]!.id }
+		};
 	}
 };

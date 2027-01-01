@@ -456,7 +456,11 @@ export function draftRefusal(refused: DraftRefusal, locale: Locale) {
  * Drops an undrafted candidate. The row on screen stands for every undrafted candidate of its
  * entry's saves that touches the same entry, so they go together.
  */
-export async function dropUndrafted(db: Db, universeId: string, proposalId: string): Promise<void> {
+export async function dropUndrafted(
+	db: Db,
+	universeId: string,
+	proposalId: string
+): Promise<string[]> {
 	const [mine] = await db
 		.select({ triggerEntityId: proposalPlan.triggerEntityId, trigger: proposalPlan.trigger })
 		.from(proposal)
@@ -468,9 +472,11 @@ export async function dropUndrafted(db: Db, universeId: string, proposalId: stri
 					(rows) => rows.some((c) => c.row.id === proposalId)
 				)
 			: undefined;
-	for (const id of group?.map((c) => c.row.id) ?? [proposalId]) {
+	const ids = group?.map((c) => c.row.id) ?? [proposalId];
+	for (const id of ids) {
 		await dropCandidateFromPlan(db, { universeId, proposalId: id });
 	}
+	return ids;
 }
 
 /** The entries whose saves made the listed candidates. */

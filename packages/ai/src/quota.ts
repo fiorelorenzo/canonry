@@ -115,7 +115,11 @@ export async function withQuota<T>(
 	model: ResolvedModel,
 	meta: WithQuotaMeta,
 	fn: () => Promise<T>,
-	options: WithUsageOptions<T>
+	options: WithUsageOptions<T> & {
+		/** Whether the result is worth its price, asked once it is in. A run that found nothing
+		 * is recorded and not charged, and its hold goes back. */
+		billable?: (result: T) => boolean;
+	}
 ): Promise<T> {
 	const log = options.logger ?? defaultLogger;
 	const requestId = meta.requestId ?? null;
@@ -144,7 +148,10 @@ export async function withQuota<T>(
 		const result = await runForAccount(db, meta.userId, used, fn, calls);
 		const latencyMs = Math.round(performance.now() - startedAt);
 		const usage = normalizeUsage(options.extractUsage(result));
-		const credits = used.has(model.provider) && ours.size === 0 ? 0 : priceCredits;
+		const credits =
+			(used.has(model.provider) && ours.size === 0) || options.billable?.(result) === false
+				? 0
+				: priceCredits;
 		const { costEur } = computeCost(model.params, usage);
 
 		await recordAndCharge(db, {

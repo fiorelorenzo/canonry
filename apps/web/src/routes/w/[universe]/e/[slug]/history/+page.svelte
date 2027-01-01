@@ -24,7 +24,14 @@
 	const when = (date: Date) =>
 		dateFormat(data.locale, { dateStyle: 'long', timeStyle: 'short' }).format(date);
 
-	let restoring = $state<string | null>(null);
+	let restoring = $state(false);
+	const restoreSubmit = () => {
+		restoring = true;
+		return async ({ update }: { update: () => Promise<void> }) => {
+			await update();
+			restoring = false;
+		};
+	};
 
 	/** Who a version is by: the writer, or for accepted text who brought it back or accepted it. */
 	const byWhom = (version: PageData['versions'][number]) =>
@@ -57,15 +64,72 @@
 	<div class="flex flex-col gap-8 pb-6 lg:flex-row-reverse lg:items-start">
 		<div class="flex min-w-0 flex-1 flex-col gap-4">
 			{#if form && 'restored' in form && form.restored}
-				<Notice tone="ok" role="status">
+				<Notice tone="ok" role="status" id="restore" class="scroll-mt-(--page-band-h)">
 					{t.restored(form.restored.version, form.restored.as)}
 					<a class="ml-1 underline" href={entryHref}>{t.back}</a>
+					<form method="POST" action="?/restore#restore" use:enhance={restoreSubmit} class="mt-2">
+						<input type="hidden" name="version" value={form.restored.before} />
+						<input type="hidden" name="latest" value={data.latest} />
+						<input type="hidden" name="aliases" value="on" />
+						<Button type="submit" variant="secondary" size="sm" busy={restoring}>
+							{data.savePrice ? t.undoRestoreFor(data.savePrice) : t.undoRestore}
+						</Button>
+					</form>
 				</Notice>
 			{:else if form && 'changed' in form}
 				<Notice tone="warn" role="alert">{t.changed}</Notice>
 			{/if}
 
-			{#if data.compare}
+			{#if data.restore && !(form && 'restored' in form)}
+				{@const restore = data.restore}
+				<section
+					id="restore"
+					aria-labelledby="restore-heading"
+					class="flex scroll-mt-(--page-band-h) flex-col gap-3 rounded-surface bg-panel p-5 md:p-7"
+				>
+					<h2 id="restore-heading" class="font-display text-head text-ink">
+						{t.restoreHeading(restore.n)}
+					</h2>
+					{#if restore.diff.rows.length > 0}
+						<VersionDiff diff={restore.diff} locale={data.locale} />
+					{:else}
+						<p class="text-body text-muted">{t.sameText}</p>
+					{/if}
+					{#if restore.opensSecret}
+						<Notice tone="warn">{t.opensSecret}</Notice>
+					{/if}
+					<form
+						method="POST"
+						action="?/restore#restore"
+						use:enhance={restoreSubmit}
+						class="flex flex-col gap-3"
+					>
+						<input type="hidden" name="version" value={restore.id} />
+						<input type="hidden" name="latest" value={data.latest} />
+						{#if restore.aliases}
+							{@const now = restore.aliases[0] || t.none}
+							{@const then = restore.aliases[1] || t.none}
+							{#if restore.diff.rows.length > 0}
+								<label class="flex min-h-11 items-center gap-2 text-body text-ink">
+									<input type="checkbox" name="aliases" class="size-4 accent-current" />
+									{t.restoreNames(now, then)}
+								</label>
+							{:else}
+								<!-- The names are all that differs. -->
+								<input type="hidden" name="aliases" value="on" />
+								<p class="text-body text-ink">{t.onlyNames(now, then)}</p>
+							{/if}
+						{/if}
+						<p class="text-meta text-muted">{t.restoreNote}</p>
+						<div class="flex flex-wrap gap-2">
+							<Button type="submit" busy={restoring}>
+								{data.savePrice ? t.restoreFor(data.savePrice) : t.restore}
+							</Button>
+							<Button variant="ghost" href={historyHref}>{t.cancelRestore}</Button>
+						</div>
+					</form>
+				</section>
+			{:else if data.compare}
 				{@const compare = data.compare}
 				<section
 					aria-labelledby="compare-heading"
@@ -172,39 +236,20 @@
 									</a>
 								{/if}
 								{#if !version.isCurrent}
-									<form
-										method="POST"
-										action="?/restore"
-										use:enhance={() => {
-											restoring = version.id;
-											return async ({ update }) => {
-												await update();
-												restoring = null;
-											};
-										}}
+									<Button
+										variant="secondary"
+										size="sm"
+										class="min-h-11"
+										href="{historyHref}?restore={version.n}#restore"
+										aria-label={t.restoreOf(version.n)}
 									>
-										<input type="hidden" name="version" value={version.id} />
-										<input type="hidden" name="latest" value={data.latest} />
-										<Button
-											type="submit"
-											variant="secondary"
-											size="sm"
-											class="min-h-11"
-											busy={restoring === version.id}
-											disabled={restoring !== null}
-											aria-label={data.savePrice
-												? `${t.restoreFor(data.savePrice)}, ${t.version(version.n)}`
-												: t.restoreOf(version.n)}
-										>
-											{data.savePrice ? t.restoreFor(data.savePrice) : t.restore}
-										</Button>
-									</form>
+										{t.restore}
+									</Button>
 								{/if}
 							</div>
 						</li>
 					{/each}
 				</ol>
-				<p class="mt-2 text-meta text-muted">{t.restoreNote}</p>
 			{/if}
 		</section>
 	</div>

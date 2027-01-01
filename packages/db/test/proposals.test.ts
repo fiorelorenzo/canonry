@@ -6,6 +6,7 @@ import {
 	closeDb,
 	createProposalPlan,
 	dropCandidateFromPlan,
+	reopenProposal,
 	getProposalPlan,
 	getProposal,
 	listProposalsForPlan,
@@ -117,7 +118,7 @@ describe('proposals', () => {
 	});
 
 	describe('dropCandidateFromPlan', () => {
-		it('deletes the candidate and reduces the plan estimate by the propagate.diff price', async () => {
+		it('takes the candidate off the plan and its estimate, until the drop is undone', async () => {
 			const { plan, proposal } = await planWithOneUpdateCandidate();
 			const before = plan.estimatedCredits;
 
@@ -128,7 +129,32 @@ describe('proposals', () => {
 
 			expect(result.plan.estimatedCredits).toBeLessThan(before);
 			expect(result.dropped.id).toBe(proposal.id);
-			expect(await getProposal(db, proposal.universeId, proposal.id)).toBeNull();
+			const ref = { universeId: proposal.universeId, proposalId: proposal.id };
+			expect((await getProposal(db, ref.universeId, ref.proposalId))?.outcome).toBe('superseded');
+
+			expect((await reopenProposal(db, ref)).outcome).toBe('pending');
+			expect((await getProposalPlan(db, ref.universeId, plan.id))?.estimatedCredits).toBe(before);
+		});
+
+		it('reopens a rejection, and refuses to reopen what was accepted', async () => {
+			const { target, proposal } = await planWithOneUpdateCandidate();
+			const ref = { universeId: proposal.universeId, proposalId: proposal.id };
+			await rejectProposal(db, ref);
+			expect(await reopenProposal(db, ref)).toMatchObject({
+				outcome: 'pending',
+				rejectReason: null,
+				decidedAt: null
+			});
+
+			await recordProposalDiff(db, {
+				proposalId: proposal.id,
+				patch: { summary: 's', before: target.body, after: 'b' },
+				provider: 'test',
+				modelId: 'test-premium',
+				credits: 1
+			});
+			await acceptProposal(db, { proposalId: proposal.id });
+			await expect(reopenProposal(db, ref)).rejects.toBeInstanceOf(UndoNotPossibleError);
 		});
 
 		it('never drops the estimate below zero', async () => {

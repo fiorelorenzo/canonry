@@ -15,6 +15,7 @@ import {
 	readingCorrections,
 	lockDerivation,
 	markReadingWrong,
+	unmarkReadingWrong,
 	ReadingCorrectionError,
 	refreshConstraintFlags,
 	refreshDerivedClaims,
@@ -699,6 +700,38 @@ describe('constraint flags (LOR-1306)', () => {
 				claimId: w.read
 			});
 			expect(await code(w.read)).toBe('flagNotOpen');
+		});
+
+		it('is undone whole: the claim holds, the correction goes and the question is asked again', async () => {
+			const w = await readingWorld();
+			const answer = { universeId: w.universeId, flagProposalId: w.flag.id };
+			await markReadingWrong(db, { ...answer, claimId: w.read });
+			await unmarkReadingWrong(db, answer);
+
+			const [restored] = await db.select().from(claim).where(eq(claim.id, w.read));
+			expect(restored!.status).toBe('active');
+			expect(await readingCorrections(db, w.aldric.id)).toEqual([]);
+			expect((await flagsOf(w.universeId, 'pending')).map((flag) => flag.id)).toEqual([w.flag.id]);
+			await expect(unmarkReadingWrong(db, answer)).rejects.toMatchObject({ code: 'notCorrected' });
+		});
+
+		it('cannot be undone once the entry was saved without the reading', async () => {
+			const w = await readingWorld();
+			const answer = { universeId: w.universeId, flagProposalId: w.flag.id };
+			await markReadingWrong(db, { ...answer, claimId: w.read });
+			await db.insert(revision).values({
+				universeId: w.universeId,
+				entityId: w.aldric.id,
+				authorKind: 'human',
+				authorUserId: w.ownerId,
+				name: 'Aldric Vane',
+				aliases: [],
+				body: 'Aldric holds the harbour.'
+			});
+
+			await expect(unmarkReadingWrong(db, answer)).rejects.toMatchObject({ code: 'textChanged' });
+			const [claimRow] = await db.select().from(claim).where(eq(claim.id, w.read));
+			expect(claimRow!.status).toBe('retracted');
 		});
 	});
 });

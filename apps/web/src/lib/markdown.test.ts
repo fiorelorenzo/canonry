@@ -466,3 +466,11 @@ describe('imageUrlsIn (#385)', () => {
 		expect(imageUrlsIn(source)).toEqual(['/w/w1/e/rat/media/a1', '/w/w1/e/rat/media/a1']);
 	});
 });
+
+describe('a table in an entry', () => {
+	it('stands in the wrapper every surface styles', () => {
+		expect(
+			renderMarkdown('| a | b |\n| - | - |\n| 1 | 2 |', 'valdoria-reach', TARGETS, 'gm')
+		).toMatch(/^<div class="md-table">\s*<table>[\s\S]*<\/table>\s*<\/div>/);
+	});
+});

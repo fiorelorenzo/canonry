@@ -81,6 +81,7 @@ import {
 } from './type-writes.js';
 import { widenWithPartner } from './relation-types.js';
 import { releaseKeptCopies, syncKeptCopies } from './link-marks.js';
+import { READING_WRONG_REASON } from './reading-corrections.js';
 
 export type ProposalRow = typeof proposal.$inferSelect;
 export type ProposalPlanRow = typeof proposalPlan.$inferSelect;
@@ -804,7 +805,12 @@ export interface DropCandidateResult {
 	dropped: ProposalRow;
 }
 
+/** `reject_reason` of a candidate the GM took off a plan before it was drafted. */
+const DROPPED_FROM_PLAN = 'dropped_from_plan';
+
 /** decision C3: the GM can drop an entry from the plan before any diff is generated.
+ * Settled `superseded` and not `rejected`, since nothing was proposed for the GM to turn down,
+ * and kept so the drop can be undone (`reopenProposal`).
  * Issue #508: takes the dropped candidate's own worth off `proposal_plan.estimated_credits`
  * at the price its plan's trigger implies, which for an audit plan is `audit.flag` and not
  * `propagate.diff`. That distinction was invisible while both rows read 1 credit, and an
@@ -830,9 +836,98 @@ export async function dropCandidateFromPlan(
 
 		const updatedPlan = await shiftPlanEstimate(tx, existing.planId, -1);
 
-		await tx.delete(proposal).where(eq(proposal.id, proposalId));
+		await tx
+			.update(proposal)
+			.set({ outcome: 'superseded', rejectReason: DROPPED_FROM_PLAN, decidedAt: new Date() })
+			.where(eq(proposal.id, proposalId));
 
 		return { plan: updatedPlan, dropped: existing };
+	});
+}
+
+/**
+ * Takes a "no" back: a proposal the GM rejected, or a candidate they dropped from a plan, waits
+ * again, with the links that were waiting on it. A corrected reading is undone by
+ * `unmarkReadingWrong`, and an import's card is decided in the import, where a rejection also
+ * moves names between cards.
+ */
+export async function reopenProposal(
+	db: Db,
+	input: { universeId: string; proposalId: string }
+): Promise<ProposalRow> {
+	return db.transaction(async (tx) => {
+		const [existing] = await tx
+			.select()
+			.from(proposal)
+			.where(and(eq(proposal.id, input.proposalId), eq(proposal.universeId, input.universeId)))
+			.for('update')
+			.limit(1);
+		if (!existing) throw new ProposalNotFoundError(input.proposalId);
+		if (existing.outcome === 'pending') return existing;
+		const undoable =
+			existing.trigger !== 'import' &&
+			(existing.outcome === 'rejected'
+				? existing.rejectReason !== READING_WRONG_REASON
+				: existing.outcome === 'superseded' && existing.rejectReason === DROPPED_FROM_PLAN);
+		/** Which of these proposed ends are turned down, so that nothing will ever make them. */
+		const refusedEnds = async (ids: (string | null)[]): Promise<Set<string>> => {
+			const asked = ids.filter((id) => id !== null);
+			if (asked.length === 0) return new Set();
+			const rows = await tx
+				.select({ id: proposal.id })
+				.from(proposal)
+				.where(
+					and(inArray(proposal.id, asked), inArray(proposal.outcome, ['rejected', 'superseded']))
+				);
+			return new Set(rows.map((row) => row.id));
+		};
+		const ownEnds = await refusedEnds([
+			existing.targetEntityProposalId,
+			existing.relatedEntityProposalId
+		]);
+		// A link whose end is still turned down would wait for good.
+		if (!undoable || ownEnds.size > 0) throw new UndoNotPossibleError(existing.id, 'cannotUndo');
+
+		const [updated] = await tx
+			.update(proposal)
+			.set({ outcome: 'pending', rejectReason: null, decidedAt: null, decidedBy: null })
+			.where(eq(proposal.id, existing.id))
+			.returning();
+		if (!updated) throw new Error('reopenProposal: update returned no row');
+		const waiting = await tx
+			.select({
+				id: proposal.id,
+				target: proposal.targetEntityProposalId,
+				related: proposal.relatedEntityProposalId
+			})
+			.from(proposal)
+			.where(
+				and(
+					eq(proposal.outcome, 'superseded'),
+					eq(proposal.rejectReason, RELATION_ENDPOINT_REJECTED),
+					or(
+						eq(proposal.targetEntityProposalId, existing.id),
+						eq(proposal.relatedEntityProposalId, existing.id)
+					)
+				)
+			);
+		const refused = await refusedEnds(waiting.flatMap((row) => [row.target, row.related]));
+		const back = waiting.filter(
+			(row) => !refused.has(row.target ?? '') && !refused.has(row.related ?? '')
+		);
+		if (back.length > 0) {
+			await tx
+				.update(proposal)
+				.set({ outcome: 'pending', rejectReason: null, decidedAt: null })
+				.where(
+					inArray(
+						proposal.id,
+						back.map((row) => row.id)
+					)
+				);
+		}
+		if (existing.planId) await shiftPlanEstimate(tx, existing.planId, 1);
+		return updated;
 	});
 }
 

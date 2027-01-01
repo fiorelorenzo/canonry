@@ -15,6 +15,7 @@
 	 * propagation lands, a pending row belongs in this same panel, not a new one.
 	 */
 	import { resolve } from '$app/paths';
+	import { plainQuote } from '@canonry/lang';
 	import { InlineLink } from '#lib/components/ui/link/index.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import { EmptyState } from '#lib/components/ui/empty-state/index.ts';
@@ -163,7 +164,7 @@
 									<InlineLink href={resolve(`w/${universeSlug}/e/${sentence.entry.slug}`)}>
 										{sentence.entry.name}
 									</InlineLink>:
-									<span class="italic">&ldquo;{sentence.text}&rdquo;</span>
+									<span class="italic">&ldquo;{plainQuote(sentence.text)}&rdquo;</span>
 								</li>
 							{/each}
 						</ul>

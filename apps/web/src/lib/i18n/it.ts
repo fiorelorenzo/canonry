@@ -104,7 +104,8 @@ export const it: Messages = {
 			includedPopoverBody: 'Si usano per bozze, risposte, immagini e importazioni.',
 			warmPopoverBody:
 				'Serve a preparare le bozze prima di una sessione. Non intacca la quota inclusa.',
-			nearlySpent: (heading, ratio) => `${heading}: quasi finita, restano ${ratio}`
+			nearlySpent: (heading, ratio) => `${heading}: quasi finita, restano ${ratio}`,
+			spent: (heading) => `${heading}: finita`
 		},
 		door: {
 			title: 'Ogni scelta ha conseguenze',
@@ -1008,8 +1009,8 @@ export const it: Messages = {
 			fewerLinks: 'Mostra meno',
 			onlyYou: 'Solo tu',
 			unrevealed: 'Nascosta ai giocatori',
-			known: 'Nota ai giocatori',
-			knownInPart: 'Nota in parte ai giocatori',
+			known: 'I giocatori la conoscono',
+			knownInPart: 'I giocatori la conoscono in parte',
 			about: 'Su questa voce',
 			otherNames: 'Altri nomi',
 			players: 'Giocatori',
@@ -1041,6 +1042,8 @@ export const it: Messages = {
 					? '1 voce non aveva bisogno di modifiche.'
 					: `${count} voci non avevano bisogno di modifiche.`,
 			cannotDrop: 'Non tolta: nel frattempo è cambiata.',
+			droppedFromList: (name) => `${name} non è più tra le voci da modificare.`,
+			notBecomingEntry: (name) => `${name} non diventerà una voce.`,
 			newName: (name, kind) => `Creare una voce per ${name} (${kind})?`,
 			createEntry: 'Crea la voce',
 			notAnEntry: 'No',
@@ -1143,10 +1146,14 @@ export const it: Messages = {
 
 		complete: {
 			button: 'Completa la voce',
-			hint: (credits) =>
-				`Prepara una bozza di tutta la voce, ${credits} ${credits === 1 ? 'credito' : 'crediti'}.`,
+			buttonPriced: (credits) =>
+				`Completa la voce \u00b7 ${credits} ${credits === 1 ? 'credito' : 'crediti'}`,
 			running: 'Il Loremaster prepara la bozza',
-			empty: 'Niente da completare.',
+			empty: 'Niente da completare. Nessun addebito.',
+			emptyCharged: (credits) =>
+				`Niente da completare. Addebitati ${credits} ${credits === 1 ? 'credito' : 'crediti'}.`,
+			emptyNowCharged: (credits) =>
+				`Dopo 5 bozze vuote in un giorno, anche una bozza vuota costa ${credits} ${credits === 1 ? 'credito' : 'crediti'}.`,
 			genericFailure: 'Voce non completata',
 			aiOff: 'La scrittura è spenta in questo mondo.',
 			notReadYet: 'Non ancora letta.'
@@ -1238,7 +1245,8 @@ export const it: Messages = {
 			readBadge: 'letto',
 			readNote: 'Letto dal testo di una voce. Non l’hai impostato tu.',
 			empty: 'Ancora nessun fatto.',
-			explanation: 'I fatti vengono letti dal testo. Questa voce non è ancora stata letta.'
+			explanation: 'I fatti vengono letti dal testo. Questa voce non è ancora stata letta.',
+			noneRead: 'Il testo di questa voce è stato letto e non dice fatti.'
 		},
 
 		history: {
@@ -1274,6 +1282,14 @@ export const it: Messages = {
 				`Ripristina \u00b7 fino a ${credits} ${credits === 1 ? 'credito' : 'crediti'}`,
 			opensSecret:
 				'Il ripristino riporta in chiaro un testo ora segreto. Controllalo prima di rivelare.',
+			restoreHeading: (n) => `Ripristinare la versione ${n}?`,
+			sameText: 'Il testo non cambia.',
+			restoreNames: (now, then) => `Ripristina anche gli altri nomi: ora ${now}, poi ${then}`,
+			onlyNames: (now, then) => `Cambiano solo gli altri nomi: ora ${now}, poi ${then}.`,
+			cancelRestore: 'Annulla',
+			undoRestore: 'Annulla il ripristino',
+			undoRestoreFor: (credits) =>
+				`Annulla il ripristino \u00b7 fino a ${credits} ${credits === 1 ? 'credito' : 'crediti'}`,
 			restoreNote:
 				'Il ripristino crea una nuova versione. I giocatori leggono il testo di prima finché non riveli di nuovo.',
 			restored: (version, as) => `La versione ${version} \u00e8 tornata, come versione ${as}.`,
@@ -1286,6 +1302,8 @@ export const it: Messages = {
 			left: 'Lasciata cos\u00ec',
 			open: (entryName) => `Apri ${entryName}`,
 			empty: 'Nessuna segnalazione su questa voce.',
+			leftAsIs: 'Segnalazione chiusa: la voce resta com’è.',
+			readingRemoved: 'Lettura tolta. La frase non verrà più letta così.',
 			disclaimer: 'Da controllare, non necessariamente sbagliato.',
 			toCheck: (count) => (count === 1 ? '1 da controllare' : `${count} da controllare`),
 			ruleKicker: 'Da una regola',
@@ -1301,7 +1319,8 @@ export const it: Messages = {
 				numbered: (label, n, total) => `${label} (${n} di ${total})`,
 				label: 'Non torna'
 			},
-			readingCorrectionRefused: 'Non si può correggere da qui.'
+			readingCorrectionRefused: 'Non si può correggere da qui.',
+			readingUndoTooLate: 'La voce è stata salvata di nuovo: la lettura non si può rimettere.'
 		},
 
 		media: {
@@ -1420,7 +1439,7 @@ export const it: Messages = {
 				replaceLabel: 'Sostituisci copertina',
 				saving: 'Salvataggio in corso\u2026',
 				explanation:
-					'Compare sopra il titolo. I giocatori la vedono con la voce, se non è Solo GM.',
+					'La copertina compare sopra il titolo. I giocatori la vedono con la voce, se non è Solo GM.',
 				mediaAssetIdMustBeStringOrNull: 'mediaAssetId deve essere una stringa oppure null',
 				mustBeAnImage: 'Solo un\u2019immagine può essere una copertina',
 				genericCoverFailedWithStatus: (status) =>
@@ -1464,9 +1483,9 @@ export const it: Messages = {
 			names: {
 				linkAsYouType: 'Collega i nomi mentre scrivi',
 				linked: (name) => `Collegamento ${withArticle('a', name)}. Annulla per toglierlo.`,
-				sample: 'Nome',
-				unknown: 'Nessuna voce ha ancora questo nome.',
-				ambiguous: 'Due voci hanno questo nome: scegli con [[.'
+				sample: 'Sottolineato',
+				unknown: 'un nome che non ha ancora una voce.',
+				ambiguous: 'un nome di due voci: scegli con [[.'
 			},
 			view: {
 				ariaLabel: 'Vista editor',
@@ -1527,11 +1546,14 @@ export const it: Messages = {
 				`${sessionName} \u00e8 gi\u00e0 la sessione ${ordinal}`,
 			ordinalCrossesClaims: (from, to, count) =>
 				`Spostare la sessione da ${from} a ${to} cambierebbe ${count} ${count === 1 ? 'legame che inizia o finisce' : 'legami che iniziano o finiscono'} nel mezzo. Modifica prima quelli.`,
-			completeCannotRun: (message) => `Voce non completata: ${message}`,
+			completeCannotRun: 'Il completamento non è disponibile. Riprova più tardi.',
 			modifierMustBeString: 'modifier deve essere una stringa',
 			featureInvalid: 'feature deve essere "portrait", "variants" o "scene"',
 			generationOff: 'La generazione è spenta in questo mondo.',
-			notEnoughCredits: 'Crediti insufficienti per generare questa immagine.',
+			notEnoughCredits: (required, available) =>
+				`${required === 1 ? 'Serve 1 credito' : `Servono ${required} crediti`}, ne hai ${available}.`,
+			imagesNotSetUp: 'La generazione di immagini non è disponibile. Riprova più tardi.',
+			imageServiceFailed: 'Il servizio di immagini non ha risposto. Riprova o cambia istruzione.',
 			mediaAssetIdMustBeString: 'mediaAssetId deve essere una stringa',
 			noSuchGeneratedImage: 'Immagine generata non trovata',
 			alreadyAttached: 'Quell\u2019immagine è già allegata a una voce, oppure non esiste.',
@@ -1579,7 +1601,7 @@ export const it: Messages = {
 			assistants: 'Assistenti',
 			fromEdit: (entryName) =>
 				entryName
-					? `Dalla tua modifica ${/^[aA\u00e0\u00c0]/.test(entryName) ? 'ad' : 'a'} ${entryName}`
+					? `Dalla tua modifica ${withArticle('a', entryName).replace(/^a (?=[aA\u00e0\u00c0])/, 'ad ')}`
 					: 'Da una tua modifica',
 			flagsGroup: 'Contraddizioni',
 			fromDeletion: (name) => `Dopo aver eliminato ${name}`,
@@ -1772,13 +1794,18 @@ export const it: Messages = {
 			instructionOnly: 'La tua richiesta al Loremaster, non un legame nel canone',
 			close: 'Chiudi',
 			reasonRelation: (path, hops) => {
-				const form = pluralRules('it').select(hops);
-				return `legame ${path}, ${hops} ${form === 'one' ? 'salto' : 'salti'}`;
+				const labels = path
+					.split(' → ')
+					.map((key) => `«${RELATION_TYPE_CATALOGUE_IT[key]?.label ?? key}»`)
+					.join(' → ');
+				return `${hops > 1 ? 'legame indiretto' : 'legame'}: ${labels}`;
 			},
 			reasonRelationRead: 'tramite un legame letto dal testo',
 			reasonRelationDerived: 'tramite un legame dedotto da una regola',
 			reasonMention: (direction, matchedText) =>
-				`menzione ${direction === 'forward' ? 'in avanti' : "all'indietro"} ("${matchedText}")`,
+				direction === 'forward'
+					? `la frase che hai scritto nomina «${matchedText}»`
+					: `il suo testo nomina «${matchedText}»`,
 			reasonEmbedding: 'solo testo simile, nessun legame',
 			reasonInstruction: 'scritta dalla tua richiesta al Loremaster',
 			reasonEntryQuote: (entryName) => `una frase di "${entryName}"`,
