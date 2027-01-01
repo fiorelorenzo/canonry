@@ -3,7 +3,7 @@ import {
 	entityWithKindBySlug,
 	gmMentionTargets,
 	historyFor,
-	latestEntityRevelation,
+	firstEntityRevelation,
 	revealedDrift,
 	mediaAssetsForEntity,
 	factsForEntity,
@@ -160,7 +160,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		// when" - the aside's own one-liner (S5), not the prose. `undefined` when this
 		// entity has no confirmed 'entity' revelation at all, which the page below reads
 		// as "not yet revealed".
-		latestEntityRevelation(conn, current.id),
+		firstEntityRevelation(conn, current.id),
 		// LOR-1234: the sessions an interval can start or end at, in table order, for the
 		// relations panel's form.
 		sessionsForUniverse(conn, world.id),
@@ -312,7 +312,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 			coverAssetId: current.coverAssetId,
 			visibility: current.visibility,
 			updatedAt: current.updatedAt,
-			// Issue #530 (round eighteen, GM half): `latestEntityRevelation`'s own answer,
+			// Issue #530 (round eighteen, GM half): `firstEntityRevelation`'s own answer,
 			// passed straight through - `null`, not `undefined`, so it survives SvelteKit's
 			// devalue serialization the same way every other optional field on this object
 			// already does.

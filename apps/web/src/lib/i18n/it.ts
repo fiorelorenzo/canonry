@@ -1,6 +1,6 @@
 import { RELATION_TYPE_CATALOGUE } from '@canonry/lang';
 import { numberFormat, pluralRules } from './intl.js';
-import type { Messages } from './messages.js';
+import type { Messages, RevealCount } from './messages.js';
 import { capitalized, withArticle } from './italian.js';
 
 // Written thinking in Italian, not translated word-for-word from en.ts (issue #121's own
@@ -28,15 +28,17 @@ const PROPOSAL_REJECT_REASON_LABELS_IT: Record<string, string> = {
 const RELATION_TYPE_CATALOGUE_IT = RELATION_TYPE_CATALOGUE.it;
 
 /** "2 frasi, 1 legame", leaving out what there is none of. */
-function revealedThings(sentences: number, links: number, facts: number, headings: number): string {
-	return [
-		headings && `${headings} ${headings === 1 ? 'titolo' : 'titoli'}`,
-		sentences && `${sentences} ${sentences === 1 ? 'frase' : 'frasi'}`,
-		links && `${links} ${links === 1 ? 'legame' : 'legami'}`,
-		facts && `${facts} ${facts === 1 ? 'fatto' : 'fatti'}`
-	]
-		.filter(Boolean)
-		.join(', ');
+/** "1 frase e 1 immagine". */
+function countedThings(count: RevealCount): string {
+	const words = [
+		count.headings && `${count.headings} ${count.headings === 1 ? 'titolo' : 'titoli'}`,
+		count.sentences && `${count.sentences} ${count.sentences === 1 ? 'frase' : 'frasi'}`,
+		count.pictures && `${count.pictures} ${count.pictures === 1 ? 'immagine' : 'immagini'}`,
+		count.names && `${count.names} ${count.names === 1 ? 'nome' : 'nomi'}`,
+		count.links && `${count.links} ${count.links === 1 ? 'legame' : 'legami'}`,
+		count.facts && `${count.facts} ${count.facts === 1 ? 'fatto' : 'fatti'}`
+	].filter(Boolean);
+	return words.length > 1 ? `${words.slice(0, -1).join(', ')} e ${words.at(-1)}` : words.join('');
 }
 
 export const it: Messages = {
@@ -879,70 +881,107 @@ export const it: Messages = {
 	},
 	reveal: {
 		headTitle: (name) => `Rivela ${name}`,
-		title: (name) => `Cosa scoprono ${withArticle('di', name)}`,
-		intro: 'Spunta ciò che i giocatori possono leggere. Il resto resta nascosto.',
+		title: (name) => `Cosa imparano su ${name}`,
+		intro: 'Spunta cosa leggono i giocatori.',
 		session: 'Sessione',
 		noSession: 'Nessuna sessione',
-		diaryName:
-			'Il diario dei giocatori mostra il nome della sessione. Il testo compare solo se riveli la sua voce.',
-		diaryKept: 'La sessione è solo tua: non compare nel diario dei giocatori.',
+		diaryName: 'Il diario mostra il nome della sessione, non il testo.',
+		diaryKept: 'Questa sessione è solo tua: non compare nel diario dei giocatori.',
 		diaryText: 'Le frasi che riveli compaiono anche nel diario dei giocatori.',
 		sentences: 'Frasi',
 		noSentences: 'Questa voce non ha frasi da scegliere.',
 		heading: 'Titolo',
 		links: 'Legami',
 		facts: 'Fatti',
-		claimsNote:
-			'Legami e fatti si scelgono a parte. I giocatori non vedono la frase da cui vengono.',
-		known: (session) => (session ? `Lo sanno gi\u00e0 \u00b7 ${session}` : 'Lo sanno gi\u00e0'),
-		secret: 'Segreto: non arriva ai giocatori. Toglilo dal blocco segreto per rivelarlo.',
+		claimsNote: 'I giocatori non vedono la frase da cui viene un legame o un fatto.',
+		known: (session) => (session ? `Rivelata in ${session}` : 'Rivelata'),
+		secret: 'Segreto: i giocatori non lo ricevono. Togli il blocco segreto per rivelarlo.',
 		gmNotes: (count) =>
 			count === 1
-				? '1 nota del GM non compare qui: non va mai ai giocatori.'
-				: `${count} note del GM non compaiono qui: non vanno mai ai giocatori.`,
+				? '1 nota del GM non è in elenco: non arriva ai giocatori.'
+				: `${count} note del GM non sono in elenco: non arrivano ai giocatori.`,
 		picture: 'Immagine',
-		media: 'La copertina e le immagini non solo GM diventano visibili con le frasi.',
-		stale: 'Leggono ancora queste frasi, non più nella voce. Se riveli altro, spariscono:',
-		kept: 'Questa voce è solo tua. Per rivelarla, restituiscila prima ai giocatori dalla voce.',
-		preview: 'Come lo leggono',
+		stale: 'Leggono ancora queste frasi, che la voce non ha più. Rivelando le togli:',
+		kept: 'Questa voce è solo tua. Per rivelarla, rendila di nuovo rivelabile dalla voce.',
+		preview: 'Come la leggono',
 		previewWhere: 'Wiki dei giocatori',
-		previewClaims: 'Scoprono anche:',
-		count: (sentences, links, facts, headings) =>
-			sentences + links + facts + headings === 0
-				? 'Niente da rivelare.'
-				: `${sentences + links + facts + headings === 1 ? 'Diventa visibile' : 'Diventano visibili'}: ${revealedThings(sentences, links, facts, headings)}.`,
+		previewClaims: 'Imparano anche:',
+		previewNothing: 'Non vedono ancora nulla.',
+		previewNames: (names) => `Altri nomi: ${names}`,
+		things: countedThings,
+		revealThings: (things) => `Rivela ${things}`,
+		revealName: 'Rivela il nome',
+		updateRead: 'Aggiorna ciò che leggono',
+		reveal: 'Rivela',
+		tickAll: 'Spunta tutto',
+		tickAllLeaves: (count) =>
+			count === 1
+				? '“Spunta tutto” lascia fuori la frase che può svelare la trama.'
+				: `“Spunta tutto” lascia fuori le ${count} frasi che possono svelare la trama.`,
+		markedToo: (count) =>
+			count === 1 ? ', una segnata come segreto' : `, ${count} segnate come segreto`,
 		immediate: 'Visibile subito a chiunque abbia l’indirizzo della wiki.',
-		reveal: 'Rivela al gruppo',
-		revealWhole: 'Rivela tutta la voce',
 		names: {
-			heading: 'Nomi che vanno con la voce',
-			why: 'Partono solo da questa pagina, con ciò che riveli. Se uno deve restare tuo, toglilo: sparisce dalla voce.',
+			heading: 'Nomi',
+			why: 'I giocatori ricevono anche i nomi spuntati.',
 			title: 'il titolo',
-			unseen: 'i giocatori non l’hanno mai visto',
-			remove: 'Togli',
-			removeNamed: (name) => `Togli "${name}" dai nomi della voce`,
-			removed: (name) => `"${name}" non è più un nome di questa voce.`,
-			undo: 'Annulla',
-			undoNamed: (name) => `Rimetti "${name}"`,
-			failed: 'Non è andata. Riprova.'
+			newTitle: (former) => `il nuovo titolo: la conoscono come ${former}`,
+			unseen: 'mai mostrato ai giocatori'
 		},
-		pickOne: 'Spunta almeno una frase.',
-		done: 'Rivelato.',
-		see: 'Guarda come lo leggono',
+		pictures: { heading: 'Immagini', label: (n) => `Immagine ${n}`, cover: 'Copertina' },
+		changes: {
+			heading: 'Cosa cambia per loro',
+			removed: 'Non leggeranno più',
+			added: 'Ora leggeranno',
+			link: (written, from, to) =>
+				from === null
+					? `Il link “${written}” porterà a ${to}.`
+					: to === null
+						? `Il link “${written}” non porterà più a ${from}.`
+						: `Il link “${written}”: ${from} → ${to}`,
+			name: (from, to) => `Nome: ${from} → ${to}`,
+			kind: (from, to) => `Tipo: ${from} → ${to}`,
+			aliases: (from, to) => `Altri nomi: ${from || 'nessuno'} → ${to || 'nessuno'}`,
+			cover: 'Cambia l’immagine di copertina.',
+			sessions: (from, to) =>
+				from === null
+					? `fino alla sessione ${to}`
+					: to === null
+						? `dalla sessione ${from}`
+						: `sessioni da ${from} a ${to}`
+		},
+		hide: {
+			action: 'Nascondi',
+			named: (what) => `Nascondi ai giocatori: ${what}`,
+			title: 'Nascondere ai giocatori?',
+			body: 'Un giocatore potrebbe averlo già letto.',
+			confirm: 'Nascondi ai giocatori',
+			done: 'Nascosto ai giocatori.',
+			page: 'Nascondi tutta la voce',
+			pageTitle: (name) => `Nascondere ${name} ai giocatori?`,
+			pageBody: 'La sua pagina lascia la wiki dei giocatori. Potrebbero averla già letta.'
+		},
+		done: (things) => `Rivelato: ${things}.`,
+		doneName: 'Rivelato il nome.',
+		updated: 'Aggiornato ciò che leggono.',
+		undo: 'Annulla',
+		undone: 'Annullato.',
+		undoFailed: 'Non annullato: nel frattempo è cambiato. Nascondilo.',
+		see: 'Vedi come la leggono',
 		back: 'Torna ai giocatori',
-		changed: 'Qualcosa è cambiato mentre sceglievi. Ricontrolla cosa leggeranno.',
-		failed: 'Non è stato rivelato niente. Riprova.',
+		changed: 'Qualcosa è cambiato mentre sceglievi. Controlla cosa leggeranno.',
+		failed: 'Non è stato rivelato nulla. Riprova.',
 		previewFailed: 'Anteprima non disponibile. Ricarica la pagina.',
 		choose: 'Scegli cosa leggono',
 		knownHeading: 'Voci che conoscono',
-		whole: 'Intera',
+		whole: 'Testo rivelato',
 		part: 'In parte',
-		left: (sentences, links, facts, headings) =>
-			sentences + links + facts + headings === 0
-				? 'Non resta niente da dire'
-				: `Restano da dire: ${revealedThings(sentences, links, facts, headings)}`,
+		left: (count) => {
+			const things = countedThings(count);
+			return things === '' ? 'Niente da rivelare' : `Da rivelare: ${things}`;
+		},
 		chooseShort: 'Scegli',
-		chooseFor: (name) => `Scegli cosa scoprono ${withArticle('di', name)}`
+		chooseFor: (name) => `Scegli cosa imparano su ${name}`
 	},
 
 	mentionPreview: {
@@ -1182,7 +1221,7 @@ export const it: Messages = {
 			kept: 'La vedi solo tu. Non si può rivelare.',
 			keptRevealed:
 				'La vedi solo tu. Se la restituisci, i giocatori rileggono ciò che leggevano prima.',
-			keep: 'Tienila solo per me',
+			keep: 'Nascondi ai giocatori',
 			allow: 'Rendila rivelabile',
 			giveBack: 'Restituiscila ai giocatori',
 			failed: 'Non è stato possibile cambiarlo. Ricarica la pagina e riprova.'
@@ -1190,35 +1229,12 @@ export const it: Messages = {
 		older: {
 			title: 'I giocatori leggono ancora una versione precedente di questa voce.',
 			titleClaims:
-				'I giocatori leggono ancora una versione precedente di ciò che hanno saputo su questa voce.',
+				'I giocatori leggono ancora una versione precedente di ciò che sanno di questa voce.',
 			fenced:
-				'Da allora hai nascosto del testo. Una frase riscritta può restare visibile ai giocatori finché non riveli questa versione.',
+				'I giocatori leggono ancora un testo che hai nascosto. Rivela la nuova versione per toglierlo.',
 			see: 'Guarda cosa cambia',
-			removed: 'Non leggeranno più',
-			added: 'Leggeranno',
-			whole: 'Tutto il testo che leggeranno',
-			reveal: 'Rivela questa versione',
-			changed: 'La voce è cambiata. Ricontrolla le differenze.',
-			failed: 'Versione non rivelata. Ricarica la pagina e riprova.',
-			link: (written, from, to) =>
-				from === null
-					? `Il link “${written}” porterà a ${to}.`
-					: to === null
-						? `Il link “${written}” non porterà più a ${from}.`
-						: `Il link “${written}”: ${from} \u2192 ${to}`,
-			name: (from, to) => `Nome: ${from} \u2192 ${to}`,
-			kind: (from, to) => `Tipo: ${from} \u2192 ${to}`,
-			aliases: (from, to) => `Altri nomi: ${from || 'nessuno'} \u2192 ${to || 'nessuno'}`,
-			pictures: (added, removed) => `Immagini: ${added} aggiunte, ${removed} tolte.`,
-			cover: 'Cambia l’immagine di copertina.',
-			sessions: (from, to) =>
-				from === null
-					? `fino alla sessione ${to}`
-					: to === null
-						? `dalla sessione ${from}`
-						: `dalla sessione ${from} alla ${to}`
+			newPictures: (count) => (count === 1 ? '1 immagine aggiunta' : `${count} immagini aggiunte`)
 		},
-
 		prose: {
 			gmView: 'Vista GM',
 			playersView: 'Vista giocatori',
@@ -1522,8 +1538,8 @@ export const it: Messages = {
 					draft: 'Bozza: la vedi solo tu.',
 					hidden: 'La vedi solo tu.',
 					seen: 'I giocatori la vedono.',
-					later: 'I giocatori la vedranno quando sveli la voce.',
-					next: 'La vedranno alla prossima rivelazione.'
+					later: 'I giocatori la vedono quando riveli la voce.',
+					next: 'I giocatori non la vedono ancora.'
 				},
 				reveal: 'Rivela',
 				reused: 'Era già disegnata. Non hai speso crediti.',
@@ -2662,13 +2678,21 @@ export const it: Messages = {
 			revealedInPart: 'I giocatori ne conoscono una parte',
 			known: (name) => `I giocatori conoscono già ${name}`,
 			keptFromPlayers: (name) => `Solo tu vedi ${name}`,
-			namesHeld: (count) =>
-				count === 1 ? 'Un altro nome resta a te.' : 'Altri nomi restano a te.',
 			confirmRevealRest: (name) =>
-				`I giocatori conoscono una parte ${withArticle('di', name)}. Così ricevono anche tutto ciò che avevi lasciato fuori. Rivelare tutto?`,
-			diaryKept: 'La sessione \u00e8 solo tua: il diario non ne mostra niente.',
-			diaryName: 'Nel diario entra il nome della sessione, non il suo testo.',
-			confirm: 'Rivela',
+				`I giocatori conoscono una parte ${withArticle('di', name)}. Rivelare il resto?`,
+			gets: (things) => `I giocatori leggono subito ${things}.`,
+			held: (things) => `Non ricevono ${things}.`,
+			addPictures: (count) =>
+				count === 1 ? 'Mostra anche la sua immagine' : `Mostra anche le sue ${count} immagini`,
+			addMarked: (count) =>
+				count === 1
+					? 'Includi la frase che può svelare la trama'
+					: `Includi le ${count} frasi che possono svelare la trama`,
+			choose: 'Scegli nella pagina di rivelazione',
+			checking: 'Controllo cosa leggerebbero',
+			unreachable: 'Nessuna connessione: non è stato rivelato nulla.',
+			revealedToast: (name) => `Rivelato ai giocatori: ${name}.`,
+			diaryKept: 'La sessione è solo tua: il diario non ne mostra nulla.',
 			cancel: 'Annulla',
 			note: (name) => `Nota ${withArticle('su', name)}`,
 			proposalWaiting: 'Proposta in attesa',
@@ -2706,7 +2730,7 @@ export const it: Messages = {
 
 		quickNoteForm: {
 			formLabel: 'Prendi una nota rapida',
-			disclaimer: 'Diventa una proposta che decidi dopo la sessione.',
+			disclaimer: 'La decidi dopo la sessione.',
 			about: 'Riguardo a',
 			note: 'Nota',
 			notePlaceholder: 'es. Aldric ha esitato quando ho nominato il registro',
@@ -2832,6 +2856,7 @@ export const it: Messages = {
 			knownInPart: (name) =>
 				`I giocatori conoscono solo una parte ${withArticle('di', name)}. Tocca di nuovo Rivela per il resto.`,
 			noteEmpty: 'la nota è vuota',
+			noteLabel: (when) => `Nota al tavolo, ${when}`,
 			pickNoteTarget: 'scegli a quale voce si riferisce questa nota',
 			entryNotFound: 'quella voce non esiste in questo mondo',
 			gmOnly: (name) => `${name} è solo GM: i giocatori non possono vederla`,
@@ -3962,7 +3987,8 @@ export const it: Messages = {
 		},
 		players: {
 			heading: 'Giocatori',
-			olderHeading: 'Versioni vecchie nella wiki dei giocatori',
+			notesHeading: 'Note dal tavolo che i giocatori leggono',
+			olderHeading: 'Voci cambiate dopo la rivelazione',
 			wikiLinkLabel: 'La wiki dei giocatori',
 			openWikiLink: 'Apri la wiki dei giocatori',
 			// Issue #791: nome accessibile della pillola dell'indirizzo, dato che l'etichetta

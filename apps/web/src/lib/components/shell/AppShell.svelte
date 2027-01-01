@@ -176,8 +176,14 @@
 	const hasField = $derived(!page.route.id?.startsWith('/w/[universe]/ask'));
 	// A page to write on keeps a phone's height for the writing: the closed pill leaves it.
 	const isWriting = $derived(/\/(new|edit)$/.test(page.route.id ?? ''));
-	// LOR-2258, O3: the queue's buttons and the table's dock stand at the foot, so no pill does.
-	const pill = $derived(hasField && !isTableMode && page.route.id !== '/w/[universe]/proposals');
+	// LOR-2258, O3: the queue's buttons and the table's dock stand at the foot, so no pill does, nor
+	// beside the reveal page's own action (LOR-2272).
+	const pill = $derived(
+		hasField &&
+			!isTableMode &&
+			page.route.id !== '/w/[universe]/proposals' &&
+			page.route.id !== '/w/[universe]/players/reveal/[slug]'
+	);
 
 	/** LOR-2234: the map is the page. It runs to every edge of `main`, under the Loremaster's
 	 * launcher, and keeps its own controls clear of it. */

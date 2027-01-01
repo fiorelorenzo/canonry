@@ -533,16 +533,16 @@ export {
 export {
 	ClaimSentenceHiddenError,
 	EntryHiddenError,
-	EntryNamesChangedError,
-	EntryRevealedInPartError,
-	namesHeldBack,
-	revealAgain,
+	hideFromPlayers,
+	restorePlayers,
 	revealedDrift,
+	undoable,
 	type PlayersFact,
 	type PlayersLink,
 	type PlayersReading,
 	type PlayersRelation,
-	type RevealAgainOutcome,
+	type PlayersSnapshot,
+	type PlayersThing,
 	type RevealedDrift
 } from './queries/revealed.js';
 export {
@@ -563,7 +563,7 @@ export {
 	publicSessionDiary,
 	sessionDiscoveries,
 	revelationLogForUniverse,
-	latestEntityRevelation,
+	firstEntityRevelation,
 	revealedImageIds,
 	type RevelationRow,
 	type RevelationLogEntry,
@@ -896,7 +896,10 @@ export {
 export {
 	entriesRevealedInPart,
 	knownEntries,
+	newText,
 	revealChosen,
+	revealTapped,
+	tapOffer,
 	revealOffer,
 	type KnownEntry,
 	type RevealChosenInput,
@@ -905,6 +908,7 @@ export {
 	type RevealOfferClaim,
 	type RevealOfferPart
 } from './queries/reveal-choice.js';
+export { entriesWithOpenNotes, hideOldTableNotes } from './queries/table-notes.js';
 export type { ImportDocumentPages } from './schema/source.js';
 export {
 	createRulesPage,

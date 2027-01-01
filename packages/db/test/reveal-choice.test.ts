@@ -3,11 +3,9 @@ import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
 	closeDb,
-	EntryRevealedInPartError,
 	knownEntries,
 	namesPlayersHaveSeen,
 	publicEntityBySlug,
-	revealAgain,
 	revealChosen,
 	revealClaimLive,
 	revealedDrift,
@@ -23,7 +21,7 @@ import { SHIPPED_ENTITY_KIND_ID } from '../src/schema/entity-kind.js';
 import { revelation } from '../src/schema/players.js';
 import { relationType } from '../src/schema/relation.js';
 import { revision } from '../src/schema/revision.js';
-import { insertHomebrewUniverse, testDb, unique } from './helpers.js';
+import { insertHomebrewUniverse, testDb, unique, revealUpdate } from './helpers.js';
 
 const BODY = `Aldric was a captain. He serves [[The Ledger]].
 
@@ -152,11 +150,10 @@ describe('revealing part of an entry (LOR-1601)', () => {
 
 		const [drift] = await revealedDrift(db, w.u.id);
 		expect([drift!.partial, drift!.before.text.includes('captain')]).toEqual([true, true]);
-		expect((await w.offer()).stale).toEqual(['Aldric was a captain.']);
-		await revealAgain(db, {
+		expect((await w.offer()).stale.map((part) => part.text)).toEqual(['Aldric was a captain.']);
+		await revealUpdate(db, {
 			universeId: w.u.id,
-			entityId: w.aldric.id,
-			fingerprint: drift!.fingerprint
+			entityId: w.aldric.id
 		});
 
 		const read = await w.page();
@@ -208,10 +205,9 @@ describe('revealing part of an entry (LOR-1601)', () => {
 		await w.save(BODY.replace('## Habits', '## Habits of a traitor'));
 		const [drift] = await revealedDrift(db, w.u.id);
 		expect(drift!.after.text).not.toContain('traitor');
-		await revealAgain(db, {
+		await revealUpdate(db, {
 			universeId: w.u.id,
-			entityId: w.aldric.id,
-			fingerprint: drift!.fingerprint
+			entityId: w.aldric.id
 		});
 		expect((await w.page()).body).not.toContain('traitor');
 		expect((await w.offer()).parts).toContainEqual(
@@ -305,18 +301,6 @@ describe('revealing part of an entry (LOR-1601)', () => {
 		await noteClaimSuccessor(db, fact!.id, next!.id);
 
 		expect(await revealedDrift(db, w.u.id)).toEqual([]);
-	});
-
-	it('leaves a part alone for a reveal that asks before the whole', async () => {
-		const w = await world();
-		await w.choose(w.one, ['He counts']);
-		const tap = { universeId: w.u.id, entityId: w.aldric.id, sessionEntityId: w.two.id };
-
-		await expect(revealEntityLive(db, { ...tap, keepPart: true })).rejects.toBeInstanceOf(
-			EntryRevealedInPartError
-		);
-
-		expect((await w.page()).body).not.toContain('captain');
 	});
 
 	it('counts an entry as whole once every sentence is told', async () => {

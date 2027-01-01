@@ -344,7 +344,8 @@ export async function publishWorld(
 				universeId: world.id,
 				entityId,
 				sessionEntityId,
-				note
+				note,
+				pictures: true
 			});
 		}
 		for (const row of relationsToReveal) {

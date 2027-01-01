@@ -6,7 +6,7 @@
  * exactly what this module refuses to do). "Mark as revealed" is the one exception, and it
  * is not a guardrail-1 exception at all: it never proposes new canon, it flips an existing,
  * already-reviewed entity's visibility to players (guardrail 6's territory, decision
- * G7/E5's live path), so it writes directly through `revealEntityLive`.
+ * G7/E5's live path), so it writes directly through `revealTapped`.
  */
 import { randomUUID } from 'node:crypto';
 import { ModelNotConfiguredError, resolveModel } from '@canonry/ai';
@@ -14,11 +14,11 @@ import type { GatewayWrapper, ModelFactory } from '@canonry/copilot';
 import {
 	createProposalPlan,
 	recordProposalDiff,
-	revealEntityLive,
+	revealTapped,
 	setProposalPlanStatus,
 	type Db,
 	type ProposalRow,
-	type RevelationRow
+	type RevealChosenOutcome
 } from '@canonry/db';
 import { SCAFFOLD_MODEL_ID } from '@canonry/db/schema';
 import {
@@ -267,23 +267,24 @@ export class NoSessionDeclaredError extends Error {
 }
 
 /** Decision E5/G7's live path: publishes one entry, the declared place or somebody there, to
- * the players' wiki the moment the GM taps it at the table. Not a proposal - the entry
- * already is canon, this only flips who may see it. An entry the players know in part needs
- * `whole`, the GM's yes to giving them the rest (LOR-1601). */
+ * the players' wiki the moment the GM confirms it at the table. Not a proposal - the entry
+ * already is canon, this only flips who may see it. Its pictures and the sentences that may give
+ * the plot away go only when ticked, and no name the players never had (LOR-2272). */
 export async function fireMarkAsRevealed(
 	ctx: QuickActionContext,
 	entityId: string,
 	confirmedBy: string,
-	whole = false
-): Promise<RevelationRow> {
+	ticked: { pictures?: boolean; marked?: boolean } = {}
+): Promise<RevealChosenOutcome> {
 	if (!ctx.sessionEntityId) {
 		throw new NoSessionDeclaredError(messages(ctx.locale).table.server.noSessionDeclared);
 	}
-	return revealEntityLive(ctx.db, {
+	return revealTapped(ctx.db, {
 		universeId: ctx.universeId,
 		entityId,
 		sessionEntityId: ctx.sessionEntityId,
 		confirmedBy,
-		keepPart: !whole
+		pictures: ticked.pictures === true,
+		marked: ticked.marked === true
 	});
 }
