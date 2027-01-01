@@ -44,21 +44,21 @@
 			};
 		}}
 	>
-		<fieldset class="flex flex-col gap-2">
+		<fieldset class="grid gap-3 sm:grid-cols-2">
 			<legend class="sr-only">{t.language.title}</legend>
 			{#each LOCALES as loc (loc)}
 				<label
-					class="flex min-h-12 items-center gap-3 rounded-lg bg-panel px-4 py-2 has-[:checked]:bg-selected"
+					class="flex min-h-20 cursor-pointer items-center gap-3 rounded-surface bg-panel px-5 py-4 transition-all active:scale-[0.98] has-[:checked]:bg-selected"
 				>
 					<input
 						type="radio"
 						name="locale"
 						value={loc}
 						checked={selected === loc}
-						class="accent-primary"
+						class="size-5 accent-primary"
 					/>
 					<Flag locale={loc} />
-					<span class="text-body text-ink">{LOCALE_NAMES[loc]}</span>
+					<span class="font-serif text-title font-semibold text-ink">{LOCALE_NAMES[loc]}</span>
 				</label>
 			{/each}
 		</fieldset>

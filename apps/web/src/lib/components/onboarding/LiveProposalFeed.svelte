@@ -17,18 +17,18 @@
 {#if proposals.length === 0}
 	<EmptyState kind="derived" message={t.empty} />
 {:else}
-	<ul class="border-t border-line">
+	<ul class="grid gap-3">
 		{#each proposals as proposal (proposal.id)}
-			<li class="grid gap-2 border-b border-line py-4">
+			<li class="grid gap-2 rounded-surface bg-panel p-5">
 				<div class="flex flex-wrap items-center gap-2">
-					<span class="min-w-0 font-serif font-semibold break-words text-ink">
+					<span class="min-w-0 font-serif text-title font-semibold break-words text-ink">
 						{proposalDisplayName(proposal, t.untitledProposal)}
 					</span>
 					<Badge>{proposalBadge(proposal, t.badge)}</Badge>
 					{#if proposal.outcome === 'accepted'}
 						<Badge variant="ok">{t.accepted}</Badge>
 					{:else if proposal.outcome !== 'pending'}
-						<span class="text-meta text-muted">{t.outcome[proposal.outcome]}</span>
+						<span class="text-meta text-ink-2">{t.outcome[proposal.outcome]}</span>
 					{/if}
 				</div>
 				{#if proposal.path}

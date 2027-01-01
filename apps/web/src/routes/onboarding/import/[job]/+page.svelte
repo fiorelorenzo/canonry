@@ -22,6 +22,7 @@
 	import LiveProposalFeed from '#lib/components/onboarding/LiveProposalFeed.svelte';
 	import LoremasterFace from '#lib/components/loremaster/LoremasterFace.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Card } from '#lib/components/ui/card/index.ts';
 	import { InlineLink } from '#lib/components/ui/link/index.ts';
 	import { Notice } from '#lib/components/ui/notice/index.ts';
 	import { Page } from '#lib/components/ui/page/index.ts';
@@ -139,7 +140,7 @@
 			</Notice>
 		{/if}
 
-		<div class="grid gap-3">
+		<Card class="grid gap-4 p-5 md:p-8">
 			{#if running && unanswered >= 3}
 				<p class="text-body text-ink-2" role="status">{t.job.unreachable}</p>
 			{:else if job.status === 'queued'}
@@ -149,10 +150,10 @@
 			{:else if running && data.byParser}
 				<p class="text-body text-ink-2" role="status">{t.job.reading}</p>
 			{:else if running}
-				<LoremasterFace face="reading" size={56} sentence={t.job.reading} announce />
+				<LoremasterFace face="reading" size={120} sentence={t.job.reading} announce />
 			{/if}
 			<div
-				class="h-2 overflow-hidden rounded-full bg-frame-2"
+				class="h-3 overflow-hidden rounded-full bg-frame-2"
 				role="progressbar"
 				aria-label={t.job.progressLabel}
 				aria-valuenow={percent}
@@ -163,7 +164,9 @@
 			</div>
 			<!-- The note of a finished job counts the same things in its own words. -->
 			{#if running || !note}
-				<p class="flex flex-wrap justify-between gap-x-4 text-meta text-muted tabular-nums">
+				<p
+					class="flex flex-wrap justify-between gap-x-4 text-title font-semibold text-ink tabular-nums"
+				>
 					<span>{t.job.processed(job.processed, job.documentCount)}</span>
 					<span>{t.existing.proposals(proposals.length)}</span>
 				</p>
@@ -174,11 +177,11 @@
 			{#if job.status === 'cancelled' || job.status === 'failed'}
 				<p class="text-body text-ink-2">{t.job.startAgainHint}</p>
 			{/if}
-		</div>
+		</Card>
 
 		{#if rules.length > 0 || unread > 0}
-			<div class="grid gap-2" data-testid="import-rules-report">
-				<h2 class="text-body font-semibold text-ink">{t.job.rules.heading}</h2>
+			<div class="grid gap-3 rounded-surface bg-panel p-5 md:p-6" data-testid="import-rules-report">
+				<h2 class="font-display text-head text-ink">{t.job.rules.heading}</h2>
 				{#each rules as group (group.did)}
 					<div>
 						<p class="text-meta text-ink-2">{t.job.rules[group.did](group.pages.length)}</p>
@@ -208,8 +211,11 @@
 		{/if}
 
 		{#if job.left.length > 0}
-			<div class="grid gap-2" data-testid="import-left-passages">
-				<h2 class="text-body font-semibold text-ink">{t.job.uncarried.heading}</h2>
+			<div
+				class="grid gap-3 rounded-surface bg-panel p-5 md:p-6"
+				data-testid="import-left-passages"
+			>
+				<h2 class="font-display text-head text-ink">{t.job.uncarried.heading}</h2>
 				<p class="text-meta text-ink-2">{t.job.uncarried.explanation}</p>
 				<!-- Two files may hold a page of one title, which their paths tell apart. -->
 				{#each job.left as page, index (index)}
@@ -227,10 +233,10 @@
 						</summary>
 						<ul class="mt-2 grid gap-2">
 							{#each page.passages as passage, at (at)}
-								<li class="border-l-2 border-line pl-3 text-body break-words text-ink-2">
+								<li class="rounded-lg bg-panel-2 px-3 py-2 text-body break-words text-ink-2">
 									{passage.text}
 									{#if passage.gm}
-										<span class="block text-meta text-muted">{t.job.uncarried.gmOnly}</span>
+										<span class="block text-meta text-ink-2">{t.job.uncarried.gmOnly}</span>
 									{/if}
 								</li>
 							{/each}
@@ -273,6 +279,7 @@
 		<div class="flex flex-wrap items-center gap-3">
 			{#if pending > 0}
 				<Button
+					class="min-h-13 px-6"
 					variant={data.resume ? 'secondary' : 'default'}
 					href={resolve(`w/${data.universe.slug}/proposals`)}
 				>
@@ -286,7 +293,7 @@
 						<input type="hidden" name="partial" value="1" />
 						<input type="hidden" name="pages" value={part.pages} />
 					{/if}
-					<Button type="submit" busy={submitting} busyLabel={t.job.resuming}>
+					<Button type="submit" class="min-h-13 px-6" busy={submitting} busyLabel={t.job.resuming}>
 						{#if part}
 							{data.resume.credits === 0
 								? t.upload.short.readFree(part.pages)
@@ -300,11 +307,15 @@
 				</form>
 			{/if}
 			{#if !running && job.status !== 'finished'}
-				<Button variant="secondary" href={resolve(`w/${data.universe.slug}/import`)}>
+				<Button
+					variant="secondary"
+					class="min-h-13 px-6"
+					href={resolve(`w/${data.universe.slug}/import`)}
+				>
 					{t.job.startAgain}
 				</Button>
 			{/if}
-			<Button variant="ghost" href={resolve(`w/${data.universe.slug}`)}>
+			<Button variant="ghost" class="min-h-13 px-6" href={resolve(`w/${data.universe.slug}`)}>
 				{t.job.goToUniverse(data.universe.name)}
 			</Button>
 		</div>
@@ -337,8 +348,7 @@
 			{:else}
 				<Button
 					variant="ghost"
-					size="sm"
-					class="self-start"
+					class="min-h-13 self-start px-6"
 					onclick={() => (confirming = true)}
 					{@attach (button: HTMLElement) => {
 						if (returned) button.focus();

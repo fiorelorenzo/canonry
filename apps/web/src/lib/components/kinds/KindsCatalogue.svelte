@@ -11,6 +11,7 @@
 	 */
 	import { EmptyState } from '#lib/components/ui/empty-state/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
+	import { KindSymbol } from '#lib/components/ui/kind-symbol/index.ts';
 	import { TableScroll } from '#lib/components/ui/table/index.ts';
 	import type { Messages } from '#lib/i18n/index.ts';
 	import { getKindCatalogue } from '#lib/kinds-context.ts';
@@ -70,22 +71,23 @@
 			<tbody class="divide-y divide-line">
 				{#each list as row (row.id)}
 					<tr class="bg-panel" data-kind-key={row.key}>
-						<td class="px-3 py-2 align-top">
+						<td class="px-3 py-3 align-middle">
 							<span
-								class="font-medium text-ink"
-								style="padding-inline-start: calc(var(--spacing) * {depth(row) * 4})"
+								class="flex items-center gap-3 font-serif text-title font-semibold text-ink"
+								style="padding-inline-start: calc(var(--spacing) * {depth(row) * 6})"
 							>
+								<KindSymbol kind={kinds().root(row.key)} />
 								{nameOf(row.key)}
 							</span>
 						</td>
-						<td class="px-3 py-2 align-top text-ink-2">
+						<td class="px-3 py-3 align-middle text-ink-2">
 							{row.parentKey ? nameOf(row.parentKey) : ''}
 						</td>
-						<td class="px-3 py-2 text-right align-top text-ink-2 tabular-nums">
+						<td class="px-3 py-3 text-right align-middle text-ink-2 tabular-nums">
 							{row.usageCount}
 						</td>
 						{#if editable}
-							<td class="px-3 py-2 align-top">
+							<td class="px-3 py-3 align-middle">
 								<div class="flex flex-wrap justify-end gap-3">
 									<Button
 										type="button"

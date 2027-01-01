@@ -163,7 +163,7 @@
 			<label
 				for="import-file"
 				class={[
-					'flex cursor-pointer flex-col items-center gap-2 rounded-surface border-[1.5px] px-6 py-10 text-center transition-colors focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus',
+					'flex cursor-pointer flex-col items-center gap-2 rounded-surface border-[1.5px] px-6 py-16 text-center transition-colors focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus',
 					dragging ? 'border-ink bg-selected' : 'border-transparent bg-panel'
 				]}
 				ondragover={(event) => {
@@ -173,8 +173,10 @@
 				ondragleave={() => (dragging = false)}
 				ondrop={onDrop}
 			>
-				<UploadIcon class="size-6 text-ink-2" aria-hidden="true" />
-				<span class="text-title font-semibold text-ink">{t.upload.dropzone.heading}</span>
+				<UploadIcon class="size-10 text-ink" aria-hidden="true" />
+				<span class="font-display text-head text-balance text-ink">
+					{t.upload.dropzone.heading}
+				</span>
 				<span class="text-body text-ink-2">{t.upload.dropzone.hint}</span>
 				<span class="max-w-measure text-meta text-ink-2">{t.upload.dropzone.formats}</span>
 				<span class="text-meta text-ink-2">{t.upload.sizeLimit(MAX_IMPORT_UPLOAD_MB)}</span>
@@ -212,7 +214,7 @@
 			<p class="text-meta text-muted">{t.upload.noLiveModelNotice}</p>
 		{/if}
 	{:else}
-		<div class="grid gap-4 rounded-surface bg-panel p-6">
+		<div class="grid gap-6 rounded-surface bg-panel p-5 md:p-8">
 			<div class="flex flex-wrap items-center justify-between gap-2">
 				<p class="min-w-0 text-body font-semibold break-words text-ink">
 					{t.upload.confirm.uploadedSummary(
@@ -227,7 +229,7 @@
 				</Button>
 			</div>
 
-			<div class="grid gap-2 border-t border-line pt-4">
+			<div class="grid gap-2">
 				<h2 class="font-display text-head text-ink">
 					{shown.confident
 						? t.upload.confirm.detected(labels[shown.playbookId])
@@ -262,11 +264,19 @@
 			</form>
 
 			{#if shown.blocked !== 'no_documents'}
-				<dl class="grid border-t border-line text-body">
+				<dl class="grid rounded-lg bg-panel-2 px-4 py-2 text-body">
 					{#each [[t.upload.estimate.sizeLabel, t.upload.estimate.documentCount(shown.documentCount)], [t.upload.estimate.timeLabel, t.upload.estimate.estimatedMinutes(shown.estimatedMinutes)], ...(shown.blocked ? [] : [[t.upload.estimate.costLabel, t.upload.estimate.estimatedCredits(shown.estimatedCredits)]])] as [term, value] (term)}
-						<div class="flex justify-between gap-3 border-b border-line py-2">
-							<dt class="text-muted">{term}</dt>
-							<dd class="font-semibold text-ink tabular-nums">{value}</dd>
+						<div class="flex items-baseline justify-between gap-3 py-2">
+							<dt class="text-ink-2">{term}</dt>
+							<!-- The cost is the figure to see before the button that spends it. -->
+							<dd
+								class={[
+									'font-semibold text-ink tabular-nums',
+									term === t.upload.estimate.costLabel && 'text-head'
+								]}
+							>
+								{value}
+							</dd>
 						</div>
 					{/each}
 				</dl>
@@ -300,13 +310,13 @@
 			{/if}
 
 			{#if rulesPages.length > 0}
-				<div class="grid gap-2 border-t border-line pt-4" data-testid="import-rules-pages">
-					<h3 class="text-body font-semibold text-ink">{t.upload.rules.heading}</h3>
+				<div class="grid gap-2" data-testid="import-rules-pages">
+					<h3 class="font-display text-head text-ink">{t.upload.rules.heading}</h3>
 					<p class="max-w-measure text-meta text-ink-2">{t.upload.rules.intro}</p>
 					{#snippet rows(pages: typeof rulesPages)}
-						<ul class="grid">
+						<ul class="grid gap-2">
 							{#each pages as page (page.id)}
-								<li class="grid justify-items-start gap-2 border-b border-line py-3">
+								<li class="grid justify-items-start gap-2 rounded-lg bg-panel-2 p-4">
 									<p id="rules-{page.id}" class="min-w-0 text-body break-words text-ink">
 										{page.title}
 										{#if repeatedTitles.has(page.title)}
@@ -439,7 +449,7 @@
 				{@render startFields?.(shown)}
 				<Button
 					type="submit"
-					class="justify-self-start"
+					class="min-h-13 justify-self-start px-7 max-sm:justify-self-stretch"
 					disabled={requoting || shown.blocked !== null || (shown.short !== null && !part)}
 					busy={submitting}
 					busyLabel={t.upload.estimate.starting}

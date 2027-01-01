@@ -119,7 +119,7 @@
 	<title>{entriesT.headTitle(data.current.name)}</title>
 </svelte:head>
 
-<Page width="wide" title={entriesT.title} description={entriesT.total(data.filterCounts.total)}>
+<Page width="wide" title={entriesT.title}>
 	{#snippet actions()}
 		<!-- RD7 and RD13: import starts here and from the world's settings. On a phone the
 		     bottom bar's plus writes the entry. -->
@@ -159,9 +159,10 @@
 					{#if data.params.direction !== defaultDirectionFor(data.params.sort)}
 						<input type="hidden" name="dir" value={data.params.direction} />
 					{/if}
-					<InputGroup.Root class="w-full">
+					<InputGroup.Root class="h-16! w-full">
 						<!-- `type="text"`, not `search`, which draws its own clear cross (#456). -->
 						<InputGroup.Input
+							class="text-title"
 							type="text"
 							name="q"
 							placeholder={t.searchPlaceholder}
@@ -266,12 +267,12 @@
 				{/if}
 			</div>
 
-			<aside
-				bind:this={previewEl}
-				aria-label={entriesT.preview.label}
-				class="hidden self-start rounded-surface bg-panel p-5 xl:sticky xl:top-[calc(var(--page-band-h,0px)+1rem)] xl:block xl:max-h-[calc(100dvh-var(--page-band-h,0px)-3rem)] xl:overflow-y-auto"
-			>
-				{#if selected}
+			{#if selected}
+				<aside
+					bind:this={previewEl}
+					aria-label={entriesT.preview.label}
+					class="hidden self-start rounded-surface bg-panel p-6 xl:sticky xl:top-[calc(var(--page-band-h,0px)+1rem)] xl:block xl:max-h-[calc(100dvh-var(--page-band-h,0px)-3rem)] xl:overflow-y-auto"
+				>
 					<EntryPreview
 						universeSlug={data.current.slug}
 						row={selected}
@@ -279,8 +280,8 @@
 						filtersT={t.filters}
 						relativeTimeT={t.relativeTime}
 					/>
-				{/if}
-			</aside>
+				</aside>
+			{/if}
 		</div>
 	{/if}
 </Page>

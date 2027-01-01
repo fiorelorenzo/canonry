@@ -107,8 +107,8 @@
 			<tbody class="divide-y divide-line">
 				{#each types as row (row.id)}
 					<tr class="bg-panel">
-						<td class="px-3 py-2 text-ink-2">
-							<span class="font-medium text-ink">
+						<td class="min-w-56 px-3 py-2 text-ink-2">
+							<span class="font-serif text-title font-semibold text-ink">
 								{relationTypeDisplayLabel(row, relationTypeLabel, locale)}
 							</span>
 							{summary(row)}
@@ -155,8 +155,8 @@
 			<tbody class="divide-y divide-line">
 				{#each types as row (row.id)}
 					<tr class="bg-panel align-top">
-						<td class="px-3 py-3 align-top">
-							<p class="font-medium text-ink">
+						<td class="min-w-56 px-3 py-3 align-top">
+							<p class="font-serif text-title font-semibold text-ink">
 								{relationTypeDisplayLabel(row, relationTypeLabel, locale)}
 							</p>
 							<p class="mt-1 max-w-measure text-body text-ink-2">{summary(row)}</p>

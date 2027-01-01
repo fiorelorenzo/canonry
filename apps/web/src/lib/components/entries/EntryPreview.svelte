@@ -100,8 +100,10 @@
 	</p>
 
 	<div class="flex flex-wrap gap-2">
-		<Button size="sm" href={entryHref}>{t.preview.open}</Button>
-		<Button size="sm" variant="secondary" href={`${entryHref}/edit`}>{t.preview.write}</Button>
+		<Button class="min-h-12 flex-1" href={entryHref}>{t.preview.open}</Button>
+		<Button class="min-h-12 flex-1" variant="secondary" href={`${entryHref}/edit`}>
+			{t.preview.write}
+		</Button>
 	</div>
 </div>
 <!-- eslint-enable svelte/no-navigation-without-resolve -->

@@ -23,10 +23,12 @@
 {:else}
 	<ul class="mt-8 flex flex-col gap-3">
 		{#each data.universes as universe (universe.id)}
-			<li class="flex items-center justify-between rounded-surface bg-panel px-5 py-4">
-				<span class="font-semibold text-ink">{universe.name}</span>
+			<li class="flex items-center justify-between gap-3 rounded-surface bg-panel p-5">
+				<span class="min-w-0 font-serif text-title font-semibold break-words text-ink">
+					{universe.name}
+				</span>
 
-				<Button href={resolve(`settings/export/${universe.slug}`)} variant="secondary" size="sm">
+				<Button href={resolve(`settings/export/${universe.slug}`)} variant="secondary">
 					{t.export.downloadButton}
 				</Button>
 			</li>

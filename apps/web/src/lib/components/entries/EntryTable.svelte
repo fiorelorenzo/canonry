@@ -198,20 +198,20 @@
 					)}
 					style={`animation-delay: ${Math.min(i, 11) * 40}ms`}
 				>
-					<td class="px-2 py-2 align-middle">
+					<td class="px-2 py-3.5 align-middle">
 						<KindSymbol
 							kind={kinds().root(row.type)}
 							label={kinds().label(row.type, filtersT.typeLabel)}
 						/>
 					</td>
-					<td class="relative w-full max-w-0 px-2 py-2 align-middle">
+					<td class="relative w-full max-w-0 px-2 py-3.5 align-middle">
 						<a
 							data-row-link
 							data-sveltekit-preload-data="off"
 							href={resolve(`w/${universeSlug}/e/${row.slug}`)}
 							title={row.name}
 							aria-current={selected ? 'true' : undefined}
-							class="block truncate font-serif font-semibold text-ink line-name after:absolute after:inset-0"
+							class="block truncate font-serif text-title font-semibold text-ink line-name after:absolute after:inset-0"
 							onfocus={() => onselect(row.id)}
 							onclick={(event) => onRowClick(event, row.id)}
 						>
@@ -270,7 +270,7 @@
 		{#if pageWindow.page > 1}
 			<a
 				href={`${base}${browseQuery(params, { page: pageWindow.page - 1 })}`}
-				class="flex min-h-11 items-center rounded-md bg-control px-3 py-1 font-medium text-ink-2 hover:text-ink sm:min-h-0"
+				class="flex min-h-11 items-center rounded-md bg-control px-4 py-1 text-body font-semibold text-ink transition-colors hover:bg-frame-2"
 			>
 				{t.previousPage}
 			</a>
@@ -278,7 +278,7 @@
 		{#if pageWindow.page < pageWindow.pages}
 			<a
 				href={`${base}${browseQuery(params, { page: pageWindow.page + 1 })}`}
-				class="flex min-h-11 items-center rounded-md bg-control px-3 py-1 font-medium text-ink-2 hover:text-ink sm:min-h-0"
+				class="flex min-h-11 items-center rounded-md bg-control px-4 py-1 text-body font-semibold text-ink transition-colors hover:bg-frame-2"
 			>
 				{t.nextPage}
 			</a>

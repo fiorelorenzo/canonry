@@ -35,9 +35,9 @@
 {#if data.supersedes.length === 0}
 	<p class="mt-3 text-body text-muted">{t.precedence.empty}</p>
 {:else}
-	<ul class="mt-3 flex flex-col divide-y divide-line">
+	<ul class="mt-3 flex flex-col gap-3">
 		{#each data.supersedes as row (row.id)}
-			<li class="flex items-center gap-3 py-2 text-body">
+			<li class="flex flex-wrap items-center gap-3 rounded-surface bg-panel p-4 text-body">
 				<span class="flex-1 text-ink-2 line-through decoration-line-2">
 					{row.dataSourceName} &middot; {row.sourceUrl}
 				</span>
@@ -81,7 +81,7 @@
 <form
 	method="POST"
 	action="?/addSupersede"
-	class="mt-4 flex flex-col gap-3 border-t border-line pt-4"
+	class="mt-4 flex flex-col gap-3 rounded-surface bg-panel p-5 md:p-6"
 	use:enhance={() => {
 		addingSupersede = true;
 		return async ({ update }) => {
@@ -90,7 +90,7 @@
 		};
 	}}
 >
-	<h3 class="text-body font-semibold text-ink">
+	<h3 class="font-display text-title text-ink">
 		{t.precedence.declareHeading}
 	</h3>
 	<div class="flex flex-col gap-1 text-body text-ink-2">

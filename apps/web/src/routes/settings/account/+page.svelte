@@ -73,7 +73,7 @@
 		{t.signInPrompt}
 	</p>
 {:else}
-	<section class="mt-8 flex max-w-md flex-col gap-6">
+	<section class="flex flex-col gap-6 rounded-surface bg-panel p-5 md:p-7 [&>*]:max-w-md">
 		<form
 			method="post"
 			action="?/saveName"
@@ -122,8 +122,8 @@
 	     `profileDescription` is guardrail 5's short version beside the control that acts, in
 	     the reader's own language, with `/privacy` carrying the same statement in full - F3 =
 	     C's pattern, the same one the import and generate surfaces use. -->
-	<section class="mt-10 max-w-md">
-		<h3 class="text-body font-semibold text-ink">{t.profileHeading}</h3>
+	<section class="mt-3 rounded-surface bg-panel p-5 md:p-7 [&>*]:max-w-md">
+		<h3 class="font-display text-title text-ink">{t.profileHeading}</h3>
 		<p class="mt-2 text-body text-ink-2">{t.profileDescription}</p>
 		<p class="mt-2 text-meta text-muted">
 			{t.profilePrivacyPrompt}
@@ -211,8 +211,8 @@
 		{/if}
 	</section>
 
-	<section class="mt-10 max-w-md">
-		<h3 class="text-body font-semibold text-ink">{t.passwordHeading}</h3>
+	<section class="mt-3 rounded-surface bg-panel p-5 md:p-7 [&>*]:max-w-md">
+		<h3 class="font-display text-title text-ink">{t.passwordHeading}</h3>
 		<form
 			method="post"
 			action="?/changePassword"
@@ -259,8 +259,8 @@
 		</form>
 	</section>
 
-	<section class="mt-10 max-w-md">
-		<h3 class="text-body font-semibold text-ink">{t.sessionsHeading}</h3>
+	<section class="mt-3 rounded-surface bg-panel p-5 md:p-7 [&>*]:max-w-md">
+		<h3 class="font-display text-title text-ink">{t.sessionsHeading}</h3>
 		<p class="mt-1 text-body text-ink-2">{t.sessionsDescription}</p>
 		<div class="mt-3">
 			<Button
