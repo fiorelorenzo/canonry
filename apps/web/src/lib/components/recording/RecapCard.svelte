@@ -11,6 +11,7 @@
 	import { Textarea } from '#lib/components/ui/textarea/index.ts';
 	import { InlineLink } from '#lib/components/ui/link/index.ts';
 	import RejectChips from '#lib/components/proposals/RejectChips.svelte';
+	import { ProposalFrame } from '#lib/components/ui/proposal-frame/index.ts';
 	import { swallowEarlyClick } from '#lib/components/proposals/decision-keys.ts';
 	import { resolve } from '$app/paths';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
@@ -65,18 +66,19 @@
 	}
 </script>
 
-<article
+<ProposalFrame
+	decided={!open}
+	role="article"
 	class={[
-		'grid gap-3 rounded-surface border-[1.5px] p-4 transition-colors',
-		open ? 'border-dashed border-lore-line bg-panel' : 'border-transparent bg-panel-2',
+		'grid gap-3 p-4 transition-colors',
+		!open && 'border-transparent bg-panel-2',
 		outcome === 'rejected' && 'opacity-60'
 	]}
-	tabindex="-1"
+	tabindex={-1}
 	data-recap-card={card.id}
 	data-current={current || undefined}
-	aria-current={current ? 'true' : undefined}
 	onfocusin={() => evening.look(card.id)}
-	onclickcapture={(event) => swallowEarlyClick(event, evening.decisions.settled())}
+	onclickcapture={(event: MouseEvent) => swallowEarlyClick(event, evening.decisions.settled())}
 >
 	<header class="flex items-center gap-3">
 		<KindSymbol kind={entry?.kind ?? card.kind} size="sm" />
@@ -201,4 +203,4 @@
 	{#if current && evening.decisions.failure}
 		<p class="text-meta text-danger" role="alert">{evening.decisions.failure}</p>
 	{/if}
-</article>
+</ProposalFrame>

@@ -35,7 +35,7 @@ import {
 import { messages, type Locale } from '#lib/i18n/index.ts';
 import type { KindCatalogue } from '#lib/kinds.ts';
 import { recordingId } from '../../recordings/_server/request.ts';
-import type { Actions, PageServerLoad } from './$types';
+import type { Actions, PageServerLoad, RequestEvent } from './$types';
 
 interface SessionRow {
 	id: string;
@@ -149,7 +149,7 @@ async function playersVersion(
 	};
 }
 
-async function recording(event: Parameters<PageServerLoad>[0]) {
+async function recording(event: Pick<RequestEvent, 'params' | 'locals'>) {
 	const access = await requireRecordingAccess(event);
 	const id = recordingId(event.params);
 	const s = sessionStore();

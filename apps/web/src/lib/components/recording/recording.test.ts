@@ -68,9 +68,9 @@ function browser() {
 		},
 		call: () => Promise.resolve(made('call')),
 		record(input, onPiece) {
-			const run = {
+			const run: { input: FakeInput; piece: (() => void) | null } = {
 				input: input as FakeInput,
-				piece: () => onPiece(new Uint8Array([1]).buffer) as void | null
+				piece: () => onPiece(new Uint8Array([1]).buffer)
 			};
 			runs.push(run);
 			return {

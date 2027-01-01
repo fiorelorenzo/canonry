@@ -21,7 +21,6 @@ const ALLOWED: Record<string, string> = {
 	'web/src/lib/components/brand/Mark.svelte': "the mark's dots, what is proposed (RD4)",
 	'web/src/lib/components/copilot/AnswerText.svelte': 'where his answer is being written',
 	'web/src/lib/components/copilot/AskField.svelte': "the send of the Loremaster's own bar",
-	'web/src/lib/components/command/FieldPill.svelte': 'the figure of what waits, on his own face',
 	'web/src/lib/components/copilot/TurnProposalCard.svelte': 'the words he proposes (RD3)',
 	'web/src/lib/components/copilot/TurnSources.svelte': 'the line beside what he was read',
 	'web/src/lib/components/copilot/TurnView.svelte': 'the dots while he looks for an answer',
@@ -37,6 +36,8 @@ const ALLOWED: Record<string, string> = {
 	'web/src/lib/components/proposals/DecisionQueue.svelte': 'the button that asks it to draft',
 	'web/src/lib/components/proposals/ImportJobNotice.svelte': 'the extraction at work',
 	'web/src/lib/components/proposals/ProposalDiffCard.svelte': 'what a proposal would change',
+	'web/src/lib/components/recording/EveningView.svelte':
+		'the dashed line under a recap he wrote, until it is kept (C1)',
 	'web/src/lib/components/shell/PhoneNav.svelte': 'the count of what is proposed (RD7)',
 	'web/src/lib/components/shell/Sidebar.svelte': 'the count of what is proposed (RD7)',
 	'web/src/lib/components/table/WhoIsHere.svelte':
