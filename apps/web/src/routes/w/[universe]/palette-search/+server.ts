@@ -18,7 +18,7 @@ import {
 	universeAccessBySlug
 } from '@canonry/db';
 import { MAX_SEARCH_CHARS } from '#lib/bounds.ts';
-import { sentenceSaying } from '#lib/command/sentence.ts';
+import { saysFromAStart, sentenceSaying } from '#lib/command/sentence.ts';
 import { db } from '#lib/server/db.ts';
 import type { RequestHandler } from './$types';
 
@@ -33,13 +33,14 @@ export const GET: RequestHandler = async ({ params, url, locals }) => {
 	if (url.searchParams.has('text')) {
 		const words = q.slice(0, MAX_SEARCH_CHARS);
 		const { entries, pages } = await findInText(conn, access.universe.id, words);
+		const said = (text: string, body: string) => ({
+			sentence: sentenceSaying(body, words),
+			starts: saysFromAStart(text, words)
+		});
 		return Response.json({
 			found: [
-				...entries.map(({ body, ...entry }) => ({
-					...entry,
-					sentence: sentenceSaying(body, words)
-				})),
-				...pages.map(({ body, ...page }) => ({ ...page, sentence: sentenceSaying(body, words) }))
+				...entries.map(({ body, ...entry }) => ({ ...entry, ...said(body, body) })),
+				...pages.map(({ body, ...page }) => ({ ...page, ...said(`${page.title} ${body}`, body) }))
 			]
 		});
 	}

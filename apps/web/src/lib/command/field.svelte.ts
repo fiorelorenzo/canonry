@@ -11,6 +11,7 @@ import type { UniverseSummary } from '#lib/components/shell/types.ts';
 import { messages, type Locale } from '#lib/i18n/index.ts';
 import { tableEntryPath, tableRulesPath } from '#lib/table-view.ts';
 import { choose, type ChoiceKind, type Chosen } from './choose.ts';
+import { Answers } from './answers.ts';
 import { arrange } from './arrange.ts';
 import { browsed } from './browse.ts';
 import { listStep } from './keys.ts';
@@ -34,10 +35,12 @@ export interface Line {
 	onlyYou?: boolean;
 	/** The sentence that says the words, on a line found in the text. */
 	sentence?: string;
+	/** The text says the words from a word's start, not only inside one. */
+	starts?: boolean;
 }
 
 /** What the text of the world says of the words, as the server answers. */
-type Found = { sentence: string } & (
+type Found = { sentence: string; starts: boolean } & (
 	{ slug: string; name: string; kind: string } | { id: string; title: string }
 );
 
@@ -72,7 +75,9 @@ const NAMES_WAIT = 4000;
 export class Field {
 	#input: () => FieldInput;
 	#names = $state.raw<{ world: string; entries: EntryLink[] } | null>(null);
-	#found = $state.raw<{ text: string; hits: Found[] } | null>(null);
+	#answers = new Answers<Found>();
+	/** Counts the answers kept, which is what draws them. */
+	#answered = $state(0);
 	#searching: Promise<void> = Promise.resolve();
 	/** The line the GM moved to, for the words as they are now. */
 	#moved = $state.raw<string | null>(null);
@@ -129,6 +134,7 @@ export class Field {
 	/** At the table only the rules pages' titles: a sentence could be one the players must not
 	 * read on that screen. */
 	async #search(world: string, text: string, onTable: boolean) {
+		const ticket = this.#answers.ask({ world, onTable, text });
 		const response = await fetch(
 			`/w/${world}/palette-search?${onTable ? '' : 'text&'}q=${encodeURIComponent(text)}`,
 			{ signal: AbortSignal.timeout(NAMES_WAIT) }
@@ -139,8 +145,9 @@ export class Field {
 					rules?: { id: string; title: string }[];
 				} | null)
 			: null;
-		const hits = body?.found ?? body?.rules?.map((page) => ({ ...page, sentence: '' })) ?? [];
-		this.#found = { text, hits };
+		const hits =
+			body?.found ?? body?.rules?.map((page) => ({ ...page, sentence: '', starts: false })) ?? [];
+		if (this.#answers.keep(ticket, hits)) this.#answered += 1;
 	}
 
 	#chosen = $derived.by((): Chosen & { lines: Line[]; line: Line | null; searched: boolean } => {
@@ -245,8 +252,12 @@ export class Field {
 			}
 		}
 
-		const searched = !universeSlug || words.length < TEXT_FROM || this.#found?.text === words;
-		const hits = universeSlug && this.#found?.text === words ? this.#found.hits : [];
+		void this.#answered;
+		const answer = universeSlug
+			? this.#answers.get({ world: universeSlug, onTable, text: words })
+			: null;
+		const searched = !universeSlug || words.length < TEXT_FROM || answer !== null;
+		const hits = answer ?? [];
 		const found = hits.flatMap((hit): Line[] => {
 			if ('slug' in hit) {
 				// Named already, by its name.
@@ -258,7 +269,8 @@ export class Field {
 						words: t.open(hit.name),
 						href: resolve(`w/${universeSlug!}/e/${hit.slug}`),
 						entryKind: hit.kind,
-						sentence: hit.sentence
+						sentence: hit.sentence,
+						starts: hit.starts
 					}
 				];
 			}
@@ -271,6 +283,7 @@ export class Field {
 						onTable ? tableRulesPath(universeSlug!, hit.id) : `w/${universeSlug}/rules/${hit.id}`
 					),
 					sentence: hit.sentence,
+					starts: hit.starts,
 					onlyYou: onTable
 				}
 			];

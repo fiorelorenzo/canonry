@@ -30,10 +30,13 @@
 	 */
 	import { onMount, type Snippet } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
+	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import LeaveTableGuard from '#lib/components/table/LeaveTableGuard.svelte';
 	import { resolve } from '$app/paths';
 	import { scopeConversation } from '#lib/components/copilot/quick-ask-state.svelte.ts';
+	import { importNews } from '#lib/components/import/ended.ts';
+	import { tell } from '#lib/components/ui/toast/index.ts';
 	import { navPending } from './nav.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import { pageSignals } from '#lib/components/loremaster/page-signals.ts';
@@ -139,6 +142,7 @@
 	let chosenHere = $state<RailChoice | null>(null);
 	// The table keeps its bottom corner for its own actions, so the Loremaster stays off it
 	// (decision O3), and it starts with the rail closed (B201).
+	const IMPORT_SAID = 'canonry:import-said';
 	const isTableMode = $derived(page.route.id?.startsWith('/w/[universe]/table') ?? false);
 	const railChoice = $derived(railFor(chosenHere ?? data.railChoice, isTableMode));
 	const wide = new MediaQuery(RAIL_WIDE, true);
@@ -185,6 +189,23 @@
 			!isTableMode &&
 			page.route.id !== '/w/[universe]/players/reveal/[slug]'
 	);
+	// An import that ended is news: said once on this device, and not over its own page.
+	$effect(() => {
+		const sign = importSign;
+		const slug = data.universeSlug;
+		if (!slug || !sign) return;
+		const key = importNews(sign, localStorage.getItem(IMPORT_SAID));
+		if (key === null) return;
+		localStorage.setItem(IMPORT_SAID, key);
+		if (page.route.id === '/w/[universe]/import/[job]') return;
+		const t = messages(data.locale).import.sign;
+		if (sign.state === 'finished') {
+			tell(t.ended, t.decide, () => void goto(resolve(`w/${slug}/proposals`)));
+		} else {
+			tell(t.stopped, t.see, () => void goto(resolve(`w/${slug}/import/${sign.jobId}`)));
+		}
+	});
+
 	/** LOR-2234: the map is the page. It runs to every edge of `main`, under the Loremaster's
 	 * launcher, and keeps its own controls clear of it. LOR-2283: so is the table's desk. */
 	const bleeds = $derived(

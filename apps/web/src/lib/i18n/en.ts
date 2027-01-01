@@ -2507,11 +2507,11 @@ export const en: Messages = {
 		},
 
 		sign: {
-			short: (count) => `Import: ${count}`,
+			ended: 'Import finished.',
+			decide: 'Decide',
+			see: 'Open',
 			running: (read, total) => `Importing ${read}/${total}`,
 			waiting: 'Import queued',
-			finished: (pending) =>
-				pending === 0 ? 'Import finished' : `Import finished: ${pending} to decide`,
 			stopped: 'Import stopped',
 			open: 'Open the import'
 		},

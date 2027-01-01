@@ -2587,11 +2587,11 @@ export const it: Messages = {
 		},
 
 		sign: {
-			short: (count) => `Importazione: ${count}`,
+			ended: 'Importazione finita.',
+			decide: 'Decidi',
+			see: 'Apri',
 			running: (read, total) => `Importazione ${read}/${total}`,
 			waiting: 'Importazione in coda',
-			finished: (pending) =>
-				pending === 0 ? 'Importazione finita' : `Importazione finita: ${pending} da decidere`,
 			stopped: 'Importazione ferma',
 			open: 'Apri l’importazione'
 		},
