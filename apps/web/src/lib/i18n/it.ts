@@ -4445,7 +4445,7 @@ export const it: Messages = {
 			writingEta: (minutes) => `Circa ${minutes} min.`,
 			leave: 'Puoi chiudere la pagina: il riassunto resta qui.',
 			sending: 'Il dispositivo sta ancora inviando l’audio.',
-			waitingDevice: 'Il dispositivo ha smesso di inviare.',
+			waitingDevice: 'Il dispositivo ha smesso di inviare. L’audio si cancella dopo 7 giorni.',
 			writeNow: 'Scrivi con quello che è arrivato',
 			failed: 'Il riassunto non è riuscito',
 			retry: 'Riprova',
