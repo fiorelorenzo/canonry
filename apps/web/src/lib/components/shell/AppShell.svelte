@@ -98,6 +98,8 @@
 
 	// One count of what waits, for the rail, the phone's bar and the Loremaster's face.
 	const pending = $derived(pageSignals(data, loremasterSignals.counts).pending);
+	// Before the desk has said, the page's data does, so the server draws it the same.
+	const eveningOnDesk = $derived(shellLayoutState.evening ?? page.data.evening != null);
 	// While an evening runs the queue says nothing (G8 = B).
 	const badge = $derived(
 		page.route.id === '/w/[universe]/table' && eveningOnDesk
@@ -144,8 +146,6 @@
 	// (decision O3), and it starts with the rail closed (B201).
 	const IMPORT_SAID = 'canonry:import-said';
 	const isTableMode = $derived(page.route.id?.startsWith('/w/[universe]/table') ?? false);
-	// Before the desk has said, the page's data does, so the server draws it the same.
-	const eveningOnDesk = $derived(shellLayoutState.evening ?? page.data.evening != null);
 	const railChoice = $derived(railFor(chosenHere ?? data.railChoice, isTableMode));
 	const wide = new MediaQuery(RAIL_WIDE, true);
 	const railOpen = $derived(isRailOpen(railChoice, wide.current));

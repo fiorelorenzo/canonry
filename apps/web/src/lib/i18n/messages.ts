@@ -2784,6 +2784,7 @@ export interface Messages {
 			nothingToUndo: string;
 			close: string;
 			closeDetail: string;
+			closeDetailRecording: string;
 			help: string;
 			hiddenHere: string;
 			whoHere: string;
@@ -2802,6 +2803,7 @@ export interface Messages {
 			onlyYou: (name: string) => string;
 			noNames: string;
 			noTurns: string;
+			covered: string;
 		};
 		peek: {
 			playersRead: string;

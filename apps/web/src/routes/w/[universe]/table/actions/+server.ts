@@ -25,8 +25,7 @@ import { messages } from '#lib/i18n/index.ts';
 import { stripMentionSyntax } from '#lib/markdown.ts';
 import { identityGateway, modelFactory } from '#lib/server/copilot.js';
 import { db } from '#lib/server/db.ts';
-import { previewReveal } from '#lib/server/reveal.ts';
-import { keepUndo, undoReveal } from '#lib/server/reveal.ts';
+import { keepUndo, previewReveal, undoReveal } from '#lib/server/reveal.ts';
 import { publishTableEvent } from '#lib/server/table-stream.ts';
 import { appendAction } from '../_server/deeds.js';
 import { requireTableAccess } from '../_server/guard.js';
@@ -42,6 +41,8 @@ import { MAX_NAME_CHARS } from '#lib/bounds.ts';
 
 interface ActionBody {
 	kind?: 'npc' | 'location' | 'reveal' | 'undo';
+	/** Who or what the GM asked the Loremaster for, in their words. */
+	hint?: string;
 	label?: string;
 	/** The place on the screen the button was pressed on. */
 	placeEntityId?: string;
@@ -66,6 +67,7 @@ function isActionBody(value: unknown): value is ActionBody {
 	return typeof value === 'object' && value !== null;
 }
 
+const NO_PLACE = '00000000-0000-0000-0000-000000000000';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** The offered sentence that says `sentence`, whatever its marks. */
@@ -162,7 +164,7 @@ export const POST: RequestHandler = async (event) => {
 	const placeRow = await conn.query.entity.findFirst({
 		where: (entity, { and, eq }) =>
 			and(
-				eq(entity.id, context.placeEntityId as string),
+				eq(entity.id, context.placeEntityId ?? NO_PLACE),
 				eq(entity.universeId, access.universe.id)
 			),
 		columns: { name: true, language: true, body: true }
@@ -174,7 +176,7 @@ export const POST: RequestHandler = async (event) => {
 		db: conn,
 		universeId: access.universe.id,
 		userId: access.userId,
-		placeEntityId: context.placeEntityId,
+		placeEntityId: context.placeEntityId ?? '',
 		placeName,
 		locale: event.locals.locale,
 		placeLanguage,
@@ -197,7 +199,7 @@ export const POST: RequestHandler = async (event) => {
 			placeEntityId: context.placeEntityId
 		});
 
-		fireNpcHere(actionContext)
+		fireNpcHere({ ...actionContext, hint: String(body.hint ?? '').slice(0, MAX_NAME_CHARS) })
 			.then((result) => {
 				const patch = result.proposal.patch as { name?: string; body?: string };
 				publishTableEvent(access.universe.id, 'proposal', {

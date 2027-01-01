@@ -26,7 +26,7 @@ const entry = (id: string, name: string, kind: string) => ({
 	onlyYou: false,
 	body: `${name} is here.`,
 	coverId: null,
-	players: 'none',
+	players: 'none' as const,
 	playersName: null,
 	playersText: null,
 	ordinal: null
