@@ -1,5 +1,6 @@
 <script lang="ts">
 	/** One source's guide, in the reader's language, with the other sources beside it. */
+	import { tabTitle } from '#lib/tab-title.ts';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import DocPage from '#lib/components/docs/DocPage.svelte';
@@ -14,7 +15,7 @@
 </script>
 
 <svelte:head>
-	<title>{t.browserTitle(data.guide.label)}: Canonry</title>
+	<title>{tabTitle(t.browserTitle(data.guide.label))}</title>
 </svelte:head>
 
 <DocPage title={data.guide.label} eyebrow={t.eyebrow}>

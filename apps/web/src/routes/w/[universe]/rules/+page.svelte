@@ -3,6 +3,7 @@
 	 * `/w/[universe]/rules` (LOR-2092): the rules the GM uses at the table, as written. Each row
 	 * is its title, one line of its text and where it came from.
 	 */
+	import { tabTitle } from '#lib/tab-title.ts';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import XIcon from '@lucide/svelte/icons/x';
@@ -63,7 +64,7 @@
 </script>
 
 <svelte:head>
-	<title>{t.headTitle(data.current.name)}</title>
+	<title>{tabTitle(t.title, data.current.name)}</title>
 </svelte:head>
 
 <Page width="working" title={t.title} description={t.description} bodyClass="@container">

@@ -422,6 +422,8 @@ export class Decisions<Row extends DecisionRow> {
 	onKeydown = (event: KeyboardEvent): void => {
 		const target = event.target as HTMLElement | null;
 		if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return;
+		// A sheet over the queue owns its keys: nothing under it may be decided.
+		if (target?.closest?.('[role="dialog"]')) return;
 		if (swallowHeldDecision(event)) return;
 		const [accept, reject, undo, next, previous] = BARE_KEYS;
 		if (matchesShortcut(event, next!)) this.move(1);

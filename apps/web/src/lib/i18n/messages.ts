@@ -225,7 +225,6 @@ export interface Messages {
 		/** RD7: the phone's top bar, bottom bar and "More" sheet (PhoneNav.svelte). */
 		phoneNav: {
 			/** Account mode's menu button. */
-			openNavLabel: string;
 			openNavDescription: string;
 			closeNavLabel: string;
 			paletteTriggerLabel: string;
@@ -252,6 +251,27 @@ export interface Messages {
 			modelKeys: string;
 			planAndCredits: string;
 			export: string;
+			shortcuts: string;
+		};
+		/** The list `?` opens (`ShortcutHelp.svelte`), grouped by where each key works. */
+		shortcuts: {
+			title: string;
+			close: string;
+			anywhere: string;
+			writing: string;
+			entries: string;
+			decide: string;
+			palette: string;
+			ask: string;
+			rail: string;
+			help: string;
+			save: string;
+			newEntry: string;
+			move: string;
+			open: string;
+			accept: string;
+			reject: string;
+			undo: string;
 		};
 		/** Issue #149 (A3 = C, G3 = B): the command palette, `CommandPalette.svelte`.
 		 * `dialogTitle`/`dialogDescription` are the sr-only `Dialog.Title`/
@@ -2113,7 +2133,6 @@ export interface Messages {
 			errors: { nameRequired: string; sentenceRequired: string };
 		};
 		upload: {
-			headTitle: (universeName: string) => string;
 			heading: string;
 			description: string;
 			noLiveModelNotice: string;
@@ -2240,7 +2259,6 @@ export interface Messages {
 			};
 		};
 		job: {
-			headTitle: (heading: string, universeName: string) => string;
 			headingRunning: string;
 			headingQueued: string;
 			waiting: string;
@@ -2700,7 +2718,6 @@ export interface Messages {
 	/** The Campaign page and the scene's "bring to the table" (LOR-1599). */
 	/** LOR-1273: the map of links. */
 	map: {
-		headTitle: (universeName: string) => string;
 		title: string;
 		/** RD3's legend, and the heading of each group of links. */
 		style: { written: string; proposed: string; derived: string };
@@ -2805,7 +2822,6 @@ export interface Messages {
 	/** LOR-2092: a world's rules pages, their list, one page and its editor. */
 	rules: {
 		title: string;
-		headTitle: (world: string) => string;
 		description: string;
 		newPage: string;
 		searchPlaceholder: string;
@@ -2880,10 +2896,12 @@ export interface Messages {
 			derivedBadge: string;
 			derivedFrom: (baseUniverseName: string) => string;
 			entryCount: (count: number) => string;
-			/** Issue #141 (I3 = B): account mode's two extra switcher rows, below the
-			 * universe list - universe mode never renders these. */
+			/** Pinned under the list. */
 			allUniverses: string;
 			newUniverse: string;
+			/** The field over a long list, and what it says when nothing matches. */
+			searchLabel: string;
+			noMatch: string;
 		};
 		/** O1 = C (#283): two surfaces, honestly split. `home` is the world home at
 		 * `/w/<slug>` (masthead, Continue, Waiting for you, Recent activity) and `entries`
@@ -2963,7 +2981,6 @@ export interface Messages {
 				bringIn: string;
 			};
 			entries: {
-				headTitle: (universeName: string) => string;
 				title: string;
 				total: (count: number) => string;
 				write: string;
@@ -3023,7 +3040,6 @@ export interface Messages {
 			};
 			/** `/w/[universe]/entries/new` (LOR-1597). */
 			newEntry: {
-				headTitle: (universeName: string) => string;
 				nameLabel: string;
 				namePlaceholder: string;
 				textLabel: string;
@@ -3132,7 +3148,6 @@ export interface Messages {
 			openDecide: string;
 			proposalLoading: string;
 			proposalFailed: string;
-			headTitle: (universeName: string) => string;
 			crumb: (universeName: string) => string;
 			placeholder: string;
 			/** Issue #455, decision U11: once the conversation already had a turn, the old
@@ -3237,7 +3252,6 @@ export interface Messages {
 			/** #290, reshaped by #437 (T10) into a conversation list. Unread since #531
 			 * (W3 = B) gave `/ask` itself this same job directly, as `history` below. */
 			kept: {
-				headTitle: (universeName: string) => string;
 				crumb: (universeName: string) => string;
 				heading: string;
 				note: string;
@@ -3257,7 +3271,6 @@ export interface Messages {
 			 * removes. `/ask/kept` redirects here (renders nothing of its own any more);
 			 * `/ask/[conversationId]` reuses every field below scoped to one conversation. */
 			history: {
-				headTitle: (universeName: string) => string;
 				/** Guardrail 5's disclosure, read once at the top of the page as a single
 				 * standing line - not the boxed two-paragraph card this page used to carry.
 				 * Ends in `keep.noteLinkBefore`/`keep.noteLink`. Issue #797 (round twenty-one):
@@ -3286,7 +3299,6 @@ export interface Messages {
 			};
 		};
 		settings: {
-			headTitle: (section: string, universeName: string) => string;
 			heading: string;
 			subtitle: (universeName: string) => string;
 			sections: {
@@ -3778,7 +3790,6 @@ export interface Messages {
 		 * yet, so `invitationsNotice` says that plainly instead of the page growing a
 		 * button that writes nothing. */
 		players: {
-			headTitle: (universeName: string) => string;
 			heading: string;
 			/** LOR-1583: heading of the entries whose players read an older version. */
 			olderHeading: string;

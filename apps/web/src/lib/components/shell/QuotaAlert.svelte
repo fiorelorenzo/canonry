@@ -1,6 +1,7 @@
 <script lang="ts">
 	/** The warning the shell shows only when a budget is nearly spent (decision RD7); the
-	 * meters themselves are on the plan page it links to. `compact` is the closed rail. */
+	 * meters themselves are on the plan page it links to. `compact` says the rail is closed, which
+	 * names the icon in a tooltip; its look is `rail-closed:`. */
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 	import { resolve } from '$app/paths';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
@@ -31,15 +32,11 @@
 			<a
 				{...props}
 				href={resolve('settings/billing')}
-				class="block rounded-md bg-warn-bg text-meta text-warn {compact
-					? 'flex justify-center py-2'
-					: 'px-2.5 py-1.5'}"
+				class="block rounded-md bg-warn-bg px-2.5 py-1.5 text-meta text-warn rail-closed:flex rail-closed:justify-center rail-closed:px-0 rail-closed:py-2"
 			>
-				{#if compact}
-					<TriangleAlertIcon class="size-4.5" aria-hidden="true" />
-				{/if}
+				<TriangleAlertIcon class="hidden size-4.5 rail-closed:block" aria-hidden="true" />
 				{#each lines as line (line)}
-					<span class={compact ? 'sr-only' : 'block'}>{line}</span>
+					<span class="block rail-closed:sr-only">{line}</span>
 				{/each}
 			</a>
 		{/snippet}

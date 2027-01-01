@@ -1,13 +1,14 @@
 <script lang="ts">
 	/**
-	 * The shell below `md` (decisions RD7 and LV1), where there is no rail. A top bar with the
-	 * mark, the world and search; a bottom bar of five places: decide, entries, write an
-	 * entry, campaign and everything else. "More" is a sheet with the rest of `nav.ts`, the
-	 * world switcher, the settings and the account. The Loremaster's own bar stands above the
+	 * The shell below `md` (decisions RD7 and LV1), where there is no rail. One frame on every
+	 * page: a top bar with the mark, the world (or Canonry) and search, and a bottom bar of
+	 * places with "More" at its end. In a world the places are decide, entries, write an entry
+	 * and campaign; without one they are the worlds, the account and the guides. "More" is a
+	 * sheet with the rest of `nav.ts`, the world switcher, the settings and the account; the
+	 * switcher, once opened, takes the sheet's room. The Loremaster's own bar stands above the
 	 * bottom one (`LoremasterPane.svelte`).
 	 *
-	 * With no universe selected there is no bottom bar: the top bar's menu opens the sheet
-	 * with the account's places.
+	 * A place is painted on its own page and on every page inside it (`currentPlace`).
 	 *
 	 * The table has it too: its own actions sit above the bar.
 	 */
@@ -30,8 +31,8 @@
 		IMPORT_ITEM,
 		NAV_GROUPS,
 		SETTINGS_ITEM,
-		placeHref,
-		type NavId
+		currentPlace,
+		placeHref
 	} from './nav.ts';
 	import QuotaAlert from './QuotaAlert.svelte';
 	import { measureDockElement, shellLayoutState } from './shell-layout-state.svelte';
@@ -67,6 +68,11 @@
 	const universeT = $derived(messages(locale).universe);
 
 	let sheetOpen = $state(false);
+	let switcherOpen = $state(false);
+	$effect(() => {
+		if (!sheetOpen) switcherOpen = false;
+	});
+	const section = $derived(currentPlace(page.route.id));
 
 	// Closes the sheet on every navigation. Reading the pathname inside the condition is what
 	// registers the dependency.
@@ -85,15 +91,19 @@
 	]);
 
 	const inUniverse = $derived(mode === 'universe' && universeSlug !== null);
+	// A page whose place is in the sheet marks "More", so the bar never paints nothing.
+	const inMore = $derived(
+		inUniverse && (section === 'settings' || rest.some((item) => item.id === section))
+	);
 </script>
 
-{#snippet tab(href: string, id: NavId, label: string, count: number)}
-	{@const active = page.url.pathname === href}
-	{@const Icon = NAV_ICONS[id]}
+{#snippet tab(href: string, id: string, Icon: typeof UserIcon, label: string, count: number)}
+	{@const exact = page.url.pathname === href}
+	{@const active = exact || section === id}
 	<!-- eslint-disable svelte/no-navigation-without-resolve -- every caller passes a resolve() result -->
 	<a
 		{href}
-		aria-current={active ? 'page' : undefined}
+		aria-current={exact ? 'page' : active ? 'true' : undefined}
 		class={cn(
 			'relative flex min-h-13 flex-col items-center justify-center gap-0.5 rounded-md text-meta font-semibold transition-transform active:scale-[0.94]',
 			active ? 'text-ink' : 'text-muted'
@@ -111,7 +121,7 @@
 				<Icon class="size-5.5" aria-hidden="true" />
 			</span>
 		</span>
-		<span>{label}</span>
+		<span class="max-w-full truncate">{label}</span>
 		{#if count > 0}
 			<span
 				class="absolute top-0 left-[calc(50%+0.5rem)] min-w-5 rounded-full bg-lore-fill px-1 text-center text-meta font-bold text-on-lore-fill tabular-nums"
@@ -123,13 +133,20 @@
 	<!-- eslint-enable svelte/no-navigation-without-resolve -->
 {/snippet}
 
-{#snippet row(href: string, Icon: typeof UserIcon, label: string, warning: string | null)}
-	{@const active = page.url.pathname === href}
+{#snippet row(
+	href: string,
+	Icon: typeof UserIcon,
+	label: string,
+	warning: string | null,
+	id: string | null
+)}
+	{@const exact = page.url.pathname === href}
+	{@const active = exact || (id !== null && section === id)}
 	<li>
 		<!-- eslint-disable svelte/no-navigation-without-resolve -- every caller passes a resolve() result -->
 		<a
 			{href}
-			aria-current={active ? 'page' : undefined}
+			aria-current={exact ? 'page' : active ? 'true' : undefined}
 			class={cn(
 				'flex min-h-11 items-center gap-3 rounded-md px-2.5 text-body font-medium',
 				active ? 'bg-primary text-primary-foreground' : 'text-ink hover:bg-panel-2'
@@ -146,16 +163,6 @@
 {/snippet}
 
 <header class="flex items-center gap-2 px-3 pt-2 md:hidden">
-	{#if !inUniverse}
-		<button
-			type="button"
-			onclick={() => (sheetOpen = true)}
-			class="flex size-11 shrink-0 items-center justify-center rounded-full text-ink hover:bg-frame"
-			aria-label={t.openNavLabel}
-		>
-			<MenuIcon class="size-5" aria-hidden="true" />
-		</button>
-	{/if}
 	<Mark size={28} />
 	<span class="min-w-0 flex-1 truncate font-serif text-title font-semibold text-ink">
 		{current?.name ?? 'Canonry'}
@@ -170,17 +177,32 @@
 	</button>
 </header>
 
-{#if inUniverse && universeSlug}
-	<!-- Issue #438, decision T11: publishes its own height so `AppShell.svelte`'s `main`
-	     reserves it. -->
-	<nav
-		data-nav-bar
-		class="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 items-center rounded-t-surface bg-panel px-2 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] md:hidden"
-		aria-label={t.tabsAriaLabel}
-		use:measureDockElement={(h) => (shellLayoutState.phoneNavHeight = h)}
-	>
-		{@render tab(resolve(`w/${universeSlug}/proposals`), 'decide', t.decide, proposalsPending)}
-		{@render tab(resolve(`w/${universeSlug}/entries`), 'entries', universeT.nav.entries, 0)}
+<!-- Issue #438, decision T11: publishes its own height so `AppShell.svelte`'s `main`
+     reserves it. -->
+<nav
+	data-nav-bar
+	class={[
+		'fixed inset-x-0 bottom-0 z-20 grid items-center rounded-t-surface bg-panel px-2 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] md:hidden',
+		inUniverse ? 'grid-cols-5' : 'grid-cols-4'
+	]}
+	aria-label={t.tabsAriaLabel}
+	use:measureDockElement={(h) => (shellLayoutState.phoneNavHeight = h)}
+>
+	{#if inUniverse && universeSlug}
+		{@render tab(
+			resolve(`w/${universeSlug}/proposals`),
+			'decide',
+			NAV_ICONS.decide,
+			t.decide,
+			proposalsPending
+		)}
+		{@render tab(
+			resolve(`w/${universeSlug}/entries`),
+			'entries',
+			NAV_ICONS.entries,
+			universeT.nav.entries,
+			0
+		)}
 		<a
 			href={resolve(`w/${universeSlug}/entries/new`)}
 			aria-label={t.write}
@@ -188,22 +210,48 @@
 		>
 			<PlusIcon class="size-6" aria-hidden="true" />
 		</a>
-		<!-- eslint-enable svelte/no-navigation-without-resolve -->
-		{@render tab(resolve(`w/${universeSlug}/campaign`), 'campaign', universeT.nav.campaign, 0)}
-		<button
-			type="button"
-			onclick={() => (sheetOpen = true)}
-			aria-haspopup="dialog"
-			aria-expanded={sheetOpen}
-			class="flex min-h-13 flex-col items-center justify-center gap-0.5 rounded-md text-meta font-semibold text-muted transition-transform active:scale-[0.94]"
-		>
-			<span class="grid h-7 place-items-center">
-				<MenuIcon class="size-5.5" aria-hidden="true" />
-			</span>
-			<span>{t.more}</span>
-		</button>
-	</nav>
-{/if}
+		{@render tab(
+			resolve(`w/${universeSlug}/campaign`),
+			'campaign',
+			NAV_ICONS.campaign,
+			universeT.nav.campaign,
+			0
+		)}
+	{:else}
+		{#each ACCOUNT_NAV_ITEMS as item (item.id)}
+			{@render tab(
+				resolve(item.href),
+				item.id,
+				ACCOUNT_NAV_ICONS[item.id],
+				shellT.sidebar.accountNav[item.id],
+				0
+			)}
+		{/each}
+	{/if}
+	<button
+		type="button"
+		onclick={() => (sheetOpen = true)}
+		aria-haspopup="dialog"
+		aria-expanded={sheetOpen}
+		aria-current={inMore ? 'true' : undefined}
+		class={cn(
+			'flex min-h-13 flex-col items-center justify-center gap-0.5 rounded-md text-meta font-semibold transition-transform active:scale-[0.94]',
+			inMore ? 'text-ink' : 'text-muted'
+		)}
+	>
+		<span class="relative grid h-7 w-14 place-items-center">
+			{#if inMore}
+				<span
+					data-nav-current
+					class="absolute inset-0 rounded-full bg-selected forced-colors:border-2"
+					aria-hidden="true"
+				></span>
+			{/if}
+			<MenuIcon class="relative size-5.5" aria-hidden="true" />
+		</span>
+		<span>{t.more}</span>
+	</button>
+</nav>
 
 <Sheet.Root bind:open={sheetOpen}>
 	<Sheet.Content
@@ -214,9 +262,9 @@
 		<Sheet.Title class="mb-2 px-2.5 text-title font-semibold text-ink">{t.more}</Sheet.Title>
 		<Sheet.Description class="sr-only">{t.openNavDescription}</Sheet.Description>
 		<Tooltip.Provider>
-			<UniverseSwitcher {current} {universes} {locale} />
+			<UniverseSwitcher {current} {universes} {locale} inline bind:open={switcherOpen} />
 
-			{#if inUniverse && universeSlug}
+			{#if inUniverse && universeSlug && !switcherOpen}
 				<nav class="mt-3" aria-label={universeT.sidebar.navAriaLabel}>
 					<ul class="flex flex-col gap-0.5">
 						{#each rest as item (item.id)}
@@ -224,49 +272,46 @@
 								resolve(placeHref(item, universeSlug, page)),
 								NAV_ICONS[item.id],
 								universeT.nav[item.id],
-								null
+								null,
+								item.id === 'import' ? null : item.id
 							)}
 						{/each}
 					</ul>
 				</nav>
-			{/if}
 
-			<nav class="mt-3" aria-label={shellT.sidebar.accountNavAriaLabel}>
-				<ul class="flex flex-col gap-0.5">
-					{#if inUniverse && universeSlug}
+				<nav class="mt-3" aria-label={shellT.sidebar.accountNavAriaLabel}>
+					<ul class="flex flex-col gap-0.5">
 						{@render row(
 							resolve(SETTINGS_ITEM.href(universeSlug)),
 							NAV_ICONS.settings,
 							t.worldSettings,
-							unsetSetupCount > 0 ? shellT.sidebar.setupWarning(unsetSetupCount) : null
+							unsetSetupCount > 0 ? shellT.sidebar.setupWarning(unsetSetupCount) : null,
+							SETTINGS_ITEM.id
 						)}
 						{@render row(
 							resolve(`w/${universeSlug}/ask`),
 							MessagesSquareIcon,
 							universeT.ask.keep.historyLink,
+							null,
 							null
 						)}
-					{:else}
-						{#each ACCOUNT_NAV_ITEMS as item (item.id)}
-							{@render row(
-								resolve(item.href),
-								ACCOUNT_NAV_ICONS[item.id],
-								shellT.sidebar.accountNav[item.id],
-								null
-							)}
-						{/each}
-					{/if}
-					{#if inUniverse}
-						{@render row(resolve('settings/account'), UserIcon, shellT.accountMenu.account, null)}
+						{@render row(
+							resolve('settings/account'),
+							UserIcon,
+							shellT.accountMenu.account,
+							null,
+							null
+						)}
 						{@render row(
 							resolve('docs'),
 							ACCOUNT_NAV_ICONS.docs,
 							messages(locale).auth.footer.docs,
+							null,
 							null
 						)}
-					{/if}
-				</ul>
-			</nav>
+					</ul>
+				</nav>
+			{/if}
 
 			{#if quota && universes.length > 0}
 				<div class="mt-2">

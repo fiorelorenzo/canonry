@@ -77,7 +77,7 @@ export const it: Messages = {
 			accountNav: {
 				universes: 'Mondi',
 				account: 'Account',
-				docs: 'Documentazione'
+				docs: 'Guide'
 			},
 			setupWarning: (count) =>
 				count === 1 ? '1 impostazione da completare' : `${count} impostazioni da completare`
@@ -118,7 +118,27 @@ export const it: Messages = {
 			appearance: 'Aspetto',
 			modelKeys: 'Chiavi modello',
 			planAndCredits: 'Piano e crediti',
-			export: 'Esportazione'
+			export: 'Esportazione',
+			shortcuts: 'Scorciatoie da tastiera'
+		},
+		shortcuts: {
+			title: 'Scorciatoie da tastiera',
+			close: 'Chiudi',
+			anywhere: 'Ovunque',
+			writing: 'Mentre scrivi',
+			entries: 'Voci',
+			decide: 'Da decidere',
+			palette: 'Cerca o crea',
+			ask: 'Chiedi al Loremaster',
+			rail: 'Apri o chiudi la barra',
+			help: 'Mostra questo elenco',
+			save: 'Salva',
+			newEntry: 'Scrivi una voce',
+			move: 'Successiva, precedente',
+			open: 'Apri la voce',
+			accept: 'Accetta',
+			reject: 'Rifiuta',
+			undo: 'Annulla'
 		},
 		// Issue #148 (I10 = B): il selettore del drawer nella barra superiore del
 		// telefono, l'icona della palette e l'avatar dell'account, più la barra di
@@ -126,7 +146,6 @@ export const it: Messages = {
 		// "Entries"/"Proposals" si leggono da `universe.nav` nel punto di chiamata,
 		// non ripetuti qui.
 		phoneNav: {
-			openNavLabel: 'Navigazione e account',
 			openNavDescription: 'Altre pagine, mondi e account.',
 			closeNavLabel: 'Chiudi',
 			paletteTriggerLabel: 'Apri la palette dei comandi',
@@ -736,7 +755,7 @@ export const it: Messages = {
 		},
 		footer: {
 			whatCanonryIs: 'Cos’è Canonry',
-			docs: 'Documentazione',
+			docs: 'Guide',
 			privacy: 'Privacy',
 			terms: 'Termini',
 			company:
@@ -1978,7 +1997,7 @@ export const it: Messages = {
 		},
 
 		start: {
-			headTitle: 'Inizia un mondo · Canonry',
+			headTitle: 'Inizia un mondo',
 			heading: 'Inizia dal tuo mondo',
 			headingFor: (worldName) => `Le prime parole per ${worldName}`,
 			intro: 'Scrivi una frase o importa i tuoi appunti.',
@@ -2010,7 +2029,6 @@ export const it: Messages = {
 		},
 
 		upload: {
-			headTitle: (universeName) => `Importazione ${withArticle('in', universeName)} · Canonry`,
 			heading: 'Importa il tuo mondo',
 			description:
 				'Carica un export di Obsidian, Kanka, World Anvil o OneNote, oppure un PDF o DOCX. Confermi prima che parta.',
@@ -2205,7 +2223,6 @@ export const it: Messages = {
 		},
 
 		job: {
-			headTitle: (heading, universeName) => `${heading} · ${universeName} · Canonry`,
 			headingRunning: 'Importazione in corso',
 			headingQueued: 'In attesa di partire',
 			waiting: 'In attesa: gira una tua importazione alla volta. Puoi lasciare la pagina.',
@@ -2654,7 +2671,6 @@ export const it: Messages = {
 		}
 	},
 	map: {
-		headTitle: (universeName) => `Mappa, ${universeName}`,
 		title: 'Mappa',
 		style: { written: 'Scritto', proposed: 'Proposto', derived: 'Dedotto da una regola' },
 		legend: { written: 'Scritto', proposed: 'Proposto', derived: 'Da una regola', read: 'Letto' },
@@ -2750,7 +2766,6 @@ export const it: Messages = {
 
 	rules: {
 		title: 'Regole',
-		headTitle: (world) => `Regole \u00b7 ${world}`,
 		description: 'I giocatori non le vedono.',
 		newPage: 'Nuova pagina',
 		searchPlaceholder: 'Cerca nelle regole',
@@ -2824,7 +2839,9 @@ export const it: Messages = {
 			derivedFrom: (baseUniverseName) => `derivato ${withArticle('da', baseUniverseName)}`,
 			entryCount: (count) => (count === 1 ? '1 voce' : `${count} voci`),
 			allUniverses: 'Tutti i mondi',
-			newUniverse: 'Nuovo mondo'
+			newUniverse: 'Nuovo mondo',
+			searchLabel: 'Cerca un mondo',
+			noMatch: 'Nessun mondo con questo nome.'
 		},
 
 		index: {
@@ -2897,7 +2914,6 @@ export const it: Messages = {
 				bringIn: 'Importa'
 			},
 			entries: {
-				headTitle: (universeName) => `Voci: ${universeName}`,
 				title: 'Voci',
 				total: (count) => {
 					const fmt = numberFormat('it', { maximumFractionDigits: 0, useGrouping: 'always' });
@@ -2959,7 +2975,6 @@ export const it: Messages = {
 				}
 			},
 			newEntry: {
-				headTitle: (universeName) => `Nuova voce: ${universeName}`,
 				nameLabel: 'Nome della voce',
 				namePlaceholder: 'Come si chiama?',
 				textLabel: 'Testo della voce',
@@ -3062,7 +3077,6 @@ export const it: Messages = {
 			openDecide: 'Apri in Da decidere',
 			proposalLoading: 'Preparo quello che propone…',
 			proposalFailed: 'La proposta non si può mostrare qui.',
-			headTitle: (universeName) => `Chiedi: ${universeName}`,
 			crumb: (universeName) => `Chiedi · ${universeName}`,
 			placeholder: 'Chiedi di questo mondo…',
 			placeholderFollowUp: 'Fai una domanda di approfondimento…',
@@ -3127,7 +3141,6 @@ export const it: Messages = {
 				historyLink: 'Conversazioni'
 			},
 			kept: {
-				headTitle: (universeName) => `Conversazioni: ${universeName}`,
 				crumb: (universeName) => `Conversazioni · ${universeName}`,
 				heading: 'Conversazioni',
 				note: 'Restano finché non le elimini. Niente entra in una voce senza il tuo consenso, e i giocatori non le vedono.',
@@ -3148,7 +3161,6 @@ export const it: Messages = {
 				deleteNotFound: 'Questa conversazione non esiste più.'
 			},
 			history: {
-				headTitle: (universeName) => `Loremaster: ${universeName}`,
 				note: 'Restano finché non le elimini. Niente entra in una voce senza il tuo consenso, e i giocatori non le vedono.',
 				noteLabel: 'Come vengono gestite le tue domande',
 				searchPlaceholder: 'Cerca cosa hai chiesto…',
@@ -3183,7 +3195,6 @@ export const it: Messages = {
 		},
 
 		settings: {
-			headTitle: (section, universeName) => `${section}: ${universeName}`,
 			heading: 'Impostazioni',
 			subtitle: (universeName) => `Per ${universeName}`,
 			sections: {
@@ -3704,7 +3715,6 @@ export const it: Messages = {
 			}
 		},
 		players: {
-			headTitle: (universeName) => `Giocatori · ${universeName}`,
 			heading: 'Giocatori',
 			olderHeading: 'Versioni vecchie nella wiki dei giocatori',
 			wikiLinkLabel: 'La wiki dei giocatori',
@@ -3752,7 +3762,7 @@ export const it: Messages = {
 		saving: 'Salvataggio…',
 
 		models: {
-			browserTitle: 'Modelli, Canonry admin',
+			browserTitle: 'Modelli',
 			textHeading: 'Modelli di testo',
 			textIntro1:
 				'Il modello attivo per ciascuno scopo vive in <code class="text-meta">model_config</code>, non nel codice, e ogni flusso - le quattro modalità del Loremaster, la propagazione, la generazione a caldo, l\'indicizzazione, l\'embedding - lo legge tramite <code class="text-meta">resolveModel</code>. Una modifica qui ha effetto dalla chiamata successiva, senza deploy né riavvio. Il provider è vincolato a ciò che <code class="text-meta">createLanguageModel</code> può effettivamente costruire; un provider fuori da questo elenco non è proposto.',
@@ -3822,7 +3832,7 @@ export const it: Messages = {
 		},
 
 		metrics: {
-			browserTitle: 'Metriche, Canonry admin',
+			browserTitle: 'Metriche',
 			heading: 'Metriche',
 			intro:
 				'I due numeri che decidono se il copilota funziona, più i tre che dicono se il resto del prodotto funziona. Solo per lo staff, e volutamente non mostrati al GM - un GM che ottimizza il proprio tasso di accettazione è un incentivo strano per entrambe le parti del rapporto.',
@@ -3892,7 +3902,7 @@ export const it: Messages = {
 		},
 
 		pricing: {
-			browserTitle: 'Prezzi delle operazioni, Canonry admin',
+			browserTitle: 'Prezzi delle operazioni',
 			title: 'Prezzi delle operazioni',
 			intro1:
 				"Il prezzo in crediti di ogni operazione a pagamento vive qui, non nel codice, e una modifica qui ha effetto immediato, non dopo la scadenza di una cache. Un prezzo pari a <b class=\"text-ink\">zero</b> significa che l'operazione è gratuita per l'utente: è l'intero meccanismo dietro alla lettura che resta gratuita, non un caso speciale aggiunto altrove.",
@@ -3923,7 +3933,7 @@ export const it: Messages = {
 		},
 
 		indexing: {
-			browserTitle: 'Recuperi di indicizzazione, amministrazione Canonry',
+			browserTitle: 'Recuperi di indicizzazione',
 			title: 'Recuperi di indicizzazione',
 			intro1:
 				'Un mondo le cui voci non hanno un punto nella propria collezione ha in sospeso un recupero: il worker elenca ciò che manca e programma un lavoro di sola indicizzazione per ogni voce. Tre situazioni lo richiedono: voci salvate mentre <code class="text-meta">model_config</code> non aveva una riga <b class="text-ink">embedding</b> attiva, la sostituzione di quella riga, e un recupero che ha rinunciato e a cui la scansione offre un altro tentativo.',
@@ -3995,7 +4005,7 @@ export const it: Messages = {
 	docs: {
 		header: { label: 'Guide', guides: 'Guide', privacy: 'Privacy', signIn: 'Accedi' },
 		hub: {
-			browserTitle: 'Documentazione',
+			browserTitle: 'Guide',
 			title: 'Guide',
 			importTitle: 'Importare i tuoi appunti',
 			importText: 'Cosa esportare da ogni strumento.',
@@ -4009,7 +4019,7 @@ export const it: Messages = {
 		},
 		importIndex: {
 			title: "Guide all'importazione",
-			eyebrow: 'Documentazione',
+			eyebrow: 'Guide',
 			intro:
 				'Canonry riconosce ciò che carichi e ti chiede conferma. Qui trovi cosa esportare da ogni strumento e cosa viene letto.',
 			sourcesHeading: 'Fonti'

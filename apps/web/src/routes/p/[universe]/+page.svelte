@@ -19,6 +19,7 @@
 	 * `name`, every revealed entry `name`/`label`, and the session's own prose are canon -
 	 * never touched by it (SPEC.md §17's third rule).
 	 */
+	import { tabTitle } from '#lib/tab-title.ts';
 	import { resolve } from '$app/paths';
 	import { dateFormat, messages } from '#lib/i18n/index.ts';
 	import { Page } from '#lib/components/ui/page/index.ts';
@@ -39,7 +40,7 @@
 	}
 </script>
 
-<svelte:head><title>{t.players.indexTitle} &middot; {data.universe.name}</title></svelte:head>
+<svelte:head><title>{tabTitle(t.players.indexTitle, data.universe.name)}</title></svelte:head>
 
 <Page width="reading" quiet bare title={t.players.indexTitle}>
 	<header class="pt-6 pb-10 md:pt-12 md:pb-14">

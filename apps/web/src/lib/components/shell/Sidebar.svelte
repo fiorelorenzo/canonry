@@ -4,7 +4,8 @@
 	 * places of `nav.ts` under their captions, and at the foot the world's settings, the
 	 * account and the control that closes it. It stands on the ground with no line round it.
 	 * Closed it is 76px of icons, each named by a tooltip on hover and on focus, and the width
-	 * it gives up goes to the page; `open` is decided by the shell (`rail.ts`).
+	 * it gives up goes to the page. What it looks like follows `data-rail` (the choice, or
+	 * `auto`) through the `rail-closed:` variant; `open` is what a script reads (`rail.ts`).
 	 *
 	 * The current item's ink is a layer of its own (`data-nav-current`), which the page
 	 * transition carries from the old item to the new one; what each item says is a layer
@@ -13,8 +14,9 @@
 	 * With no universe selected (issue #141, I3 = B) the switcher offers every universe and
 	 * the places are Universes, Settings and Docs.
 	 *
-	 * #732: every item marks itself `aria-current="page"` when its own href is the route
-	 * being displayed, and on no descendant of it, which is what the paint says too.
+	 * An item is painted as current on its place and on every page inside it
+	 * (`currentPlace`), and says `aria-current="page"` only on its own page (#724), `true` on
+	 * the others.
 	 *
 	 * Below `md` there is no rail: `PhoneNav.svelte` carries the same places.
 	 */
@@ -28,15 +30,24 @@
 	import { formatShortcut, SHORTCUTS } from '#lib/keys.ts';
 	import { cn } from '#lib/utils/cn.ts';
 	import { ACCOUNT_NAV_ICONS, NAV_ICONS } from './nav-icons.ts';
-	import { ACCOUNT_NAV_ITEMS, NAV_GROUPS, SETTINGS_ITEM, placeHref, type NavId } from './nav.ts';
+	import {
+		ACCOUNT_NAV_ITEMS,
+		NAV_GROUPS,
+		SETTINGS_ITEM,
+		currentPlace,
+		placeHref,
+		type NavId
+	} from './nav.ts';
 	import QuotaAlert from './QuotaAlert.svelte';
 	import RailTip from './RailTip.svelte';
 	import ShellUserRow from './ShellUserRow.svelte';
 	import UniverseSwitcher from './UniverseSwitcher.svelte';
+	import type { RailChoice } from './rail.ts';
 	import type { ShellQuota, UniverseSetupItem, UniverseSummary } from './types';
 
 	let {
 		open,
+		choice,
 		onToggle,
 		mode,
 		universeSlug,
@@ -50,6 +61,7 @@
 		quota
 	}: {
 		open: boolean;
+		choice: RailChoice | null;
 		onToggle: () => void;
 		mode: 'universe' | 'account';
 		universeSlug: string | null;
@@ -83,12 +95,11 @@
 
 	const toggleLabel = $derived(open ? shellT.rail.collapse : shellT.rail.expand);
 
-	const itemClass = $derived(
-		cn(
-			'relative flex min-h-11 w-full items-center gap-3 rounded-md px-3 py-1.5 text-body font-semibold transition-colors',
-			!open && 'justify-center px-0'
-		)
-	);
+	const section = $derived(currentPlace(page.route.id));
+
+	// Short screens give each row less room, so every place stays in sight; a finger keeps 44px.
+	const itemClass =
+		'relative flex min-h-11 w-full items-center gap-3 rounded-md px-3 py-1.5 text-body font-semibold transition-colors rail-closed:justify-center rail-closed:px-0 [@media(max-height:50rem)]:min-h-9 pointer-coarse:min-h-11';
 </script>
 
 {#snippet place(
@@ -100,14 +111,15 @@
 	urgent: boolean,
 	warning: string | null
 )}
-	{@const active = page.url.pathname === href}
-	<RailTip label={warning ? `${label}, ${warning}` : label} disabled={open}>
+	{@const exact = page.url.pathname === href}
+	{@const active = exact || section === id}
+	<RailTip label={warning ? `${label}, ${warning}` : label} disabled={open && !warning}>
 		{#snippet control(props)}
 			<!-- eslint-disable svelte/no-navigation-without-resolve -- every caller passes a resolve() result -->
 			<a
 				{...props}
 				{href}
-				aria-current={active ? 'page' : undefined}
+				aria-current={exact ? 'page' : active ? 'true' : undefined}
 				class={cn(itemClass, active ? 'text-primary-foreground' : 'text-ink hover:bg-frame')}
 			>
 				{#if active}
@@ -121,21 +133,29 @@
 					data-nav-item
 					style="--vtn: rail-{id}"
 					class={cn(
-						'relative flex w-full min-w-0 items-center gap-3',
+						'relative flex w-full min-w-0 items-center gap-3 rail-closed:justify-center',
 						// Closed, a count sits under its icon: beside it, three digits cover the icon.
-						!open && 'justify-center',
-						!open && urgent && count ? 'flex-col gap-0.5' : ''
+						urgent && count ? 'rail-closed:flex-col rail-closed:gap-0.5' : ''
 					)}
 				>
-					<Icon class="size-5 flex-none" aria-hidden="true" />
-					<span class={open ? 'min-w-0 flex-1 truncate' : 'sr-only'}>{label}</span>
-					{#if count !== undefined && (urgent ? count > 0 : open)}
+					<span class="relative flex-none">
+						<Icon class="size-5" aria-hidden="true" />
+						{#if warning}
+							<span
+								class="absolute -top-1 -right-1 hidden size-2.5 rounded-full bg-warn rail-closed:block"
+								aria-hidden="true"
+							></span>
+						{/if}
+					</span>
+					<span class="min-w-0 flex-1 truncate rail-closed:sr-only">{label}</span>
+					{#if count !== undefined && (!urgent || count > 0)}
 						{#key count}
 							<span
 								class={cn(
 									'animate-in text-meta tabular-nums duration-change ease-arrive fade-in-0',
-									urgent &&
-										'grid h-6 min-w-6 place-items-center rounded-full bg-lore-fill px-1.5 font-bold text-on-lore-fill',
+									urgent
+										? 'grid h-6 min-w-6 place-items-center rounded-full bg-lore-fill px-1.5 font-bold text-on-lore-fill'
+										: 'rail-closed:hidden',
 									!urgent && !active && 'text-muted'
 								)}
 							>
@@ -145,14 +165,12 @@
 					{/if}
 					{#if warning}
 						<span
-							class={cn(
-								'rounded-full bg-warn-bg text-meta font-semibold text-warn',
-								open ? 'px-1.5' : 'absolute -top-0.5 -right-0.5 size-2.5'
-							)}
+							class="rounded-full bg-warn-bg px-1.5 text-meta font-semibold text-warn rail-closed:hidden"
+							aria-hidden="true"
 						>
-							<span aria-hidden="true">{open ? unsetSetupCount : ''}</span>
-							<span class="sr-only">{warning}</span>
+							{unsetSetupCount}
 						</span>
+						<span class="sr-only">{warning}</span>
 					{/if}
 				</span>
 			</a>
@@ -164,10 +182,8 @@
 <Tooltip.Provider delayDuration={300}>
 	<aside
 		id="app-rail"
-		class={cn(
-			'hidden h-screen flex-none flex-col gap-4 pt-5 pb-4 duration-change ease-arrive motion-safe:transition-[width] md:flex',
-			open ? 'w-58 pr-1 pl-4' : 'w-19 pr-1 pl-3'
-		)}
+		data-rail={choice ?? 'auto'}
+		class="hidden h-screen w-58 flex-none flex-col gap-4 pt-5 pr-1 pb-4 pl-4 duration-change ease-arrive motion-safe:transition-[width] md:flex rail-closed:w-19 rail-closed:pl-3 [@media(max-height:50rem)]:gap-2 [@media(max-height:50rem)]:pt-3 [@media(max-height:50rem)]:pb-2"
 		aria-label={mode === 'universe' ? t.sidebar.navAriaLabel : shellT.sidebar.accountNavAriaLabel}
 	>
 		<div class="flex flex-col gap-2">
@@ -183,12 +199,11 @@
 						onclick={() => (paletteState.open = true)}
 						class={cn(
 							itemClass,
-							'bg-panel text-ink-2 hover:bg-panel-2 hover:text-ink',
-							open && 'gap-2.5 text-meta'
+							'gap-2.5 bg-panel text-meta text-ink-2 hover:bg-panel-2 hover:text-ink'
 						)}
 					>
 						<SearchIcon class="size-4.5 flex-none" aria-hidden="true" />
-						<span class={open ? 'min-w-0 flex-1 truncate text-left' : 'sr-only'}>
+						<span class="min-w-0 flex-1 truncate text-left rail-closed:sr-only">
 							{shellT.rail.search}
 						</span>
 					</button>
@@ -197,7 +212,7 @@
 		</div>
 
 		<nav
-			class="flex min-h-0 flex-1 flex-col gap-4 overflow-x-hidden overflow-y-auto"
+			class="flex min-h-0 flex-1 flex-col gap-4 overflow-x-hidden overflow-y-auto [@media(max-height:50rem)]:gap-2"
 			aria-label={t.sidebar.primaryNavAriaLabel}
 		>
 			{#if mode === 'universe' && universeSlug}
@@ -208,7 +223,7 @@
 						{#if caption}
 							<h2
 								id="rail-{group.id}"
-								class={open ? 'px-3 pb-1 text-meta font-semibold text-muted' : 'sr-only'}
+								class="px-3 pb-1 text-meta font-semibold text-muted rail-closed:sr-only [@media(max-height:50rem)]:pb-0"
 							>
 								{caption}
 							</h2>
@@ -282,7 +297,7 @@
 						class={cn(itemClass, 'text-ink hover:bg-frame')}
 					>
 						<PanelLeftIcon class="size-4.5 flex-none" aria-hidden="true" />
-						<span class={open ? 'min-w-0 flex-1 truncate text-left' : 'sr-only'}>
+						<span class="min-w-0 flex-1 truncate text-left rail-closed:sr-only">
 							{toggleLabel}
 						</span>
 					</button>

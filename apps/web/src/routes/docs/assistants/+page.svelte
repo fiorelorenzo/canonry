@@ -1,5 +1,6 @@
 <script lang="ts">
 	/** LOR-1252: connecting Claude or ChatGPT, and the pages the steps were read from. */
+	import { tabTitle } from '#lib/tab-title.ts';
 	import { ASSISTANT_SOURCES } from '#lib/components/docs/assistantGuide.ts';
 	import DocPage from '#lib/components/docs/DocPage.svelte';
 	import GuideBody from '#lib/components/docs/GuideBody.svelte';
@@ -12,7 +13,7 @@
 </script>
 
 <svelte:head>
-	<title>{guide.title}: Canonry</title>
+	<title>{tabTitle(guide.title)}</title>
 </svelte:head>
 
 <DocPage title={guide.title} eyebrow={t.title}>

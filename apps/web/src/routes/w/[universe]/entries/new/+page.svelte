@@ -11,6 +11,7 @@
 	 * A name an entry already goes by saves nothing and offers that entry. What was typed
 	 * comes back with the page (`snapshot`).
 	 */
+	import { tabTitle } from '#lib/tab-title.ts';
 	import { enhance } from '$app/forms';
 	import { beforeNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -163,7 +164,7 @@
 <svelte:window onkeydown={onKeydown} />
 
 <svelte:head>
-	<title>{t.headTitle(data.current.name)}</title>
+	<title>{tabTitle(all.universe.index.newEntryAction, data.current.name)}</title>
 </svelte:head>
 
 {#snippet picker()}

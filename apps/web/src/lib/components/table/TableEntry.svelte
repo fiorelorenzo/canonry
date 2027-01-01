@@ -4,6 +4,7 @@
 	 * the entry page's text, built from what the server let through; one press of "Show secrets"
 	 * asks for the rest, for this entry and no other, and nothing remembers it.
 	 */
+	import { tabTitle } from '#lib/tab-title.ts';
 	import { resolve } from '$app/paths';
 	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
 	import EyeIcon from '@lucide/svelte/icons/eye';
@@ -54,7 +55,7 @@
 	}
 </script>
 
-<svelte:head><title>{entry.name} &middot; {universeName}</title></svelte:head>
+<svelte:head><title>{tabTitle(entry.name, universeName)}</title></svelte:head>
 
 <Page width="working" title={entry.name}>
 	{#snippet actions()}

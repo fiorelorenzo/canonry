@@ -90,3 +90,30 @@ export const ACCOUNT_NAV_ITEMS: readonly AccountNavItem[] = [
 	{ id: 'account', href: '/settings/account' },
 	{ id: 'docs', href: '/docs' }
 ];
+
+/** The sections of a world by the first segment of their routes. An entry and an import are
+ * pages of the entries; a work is a page of the campaign. */
+const WORLD_SECTIONS: Record<string, NavId> = {
+	proposals: 'decide',
+	entries: 'entries',
+	e: 'entries',
+	import: 'entries',
+	map: 'map',
+	rules: 'rules',
+	campaign: 'campaign',
+	works: 'campaign',
+	table: 'table',
+	players: 'players',
+	settings: 'settings'
+};
+
+/** The place a route belongs to, which the rail and the phone's bar paint on the place itself
+ * and on every page inside it. `null` where no place holds the page. */
+export function currentPlace(routeId: string | null): NavId | AccountNavItem['id'] | null {
+	if (!routeId) return null;
+	const [, root, , section] = routeId.split('/');
+	if (root === 'w') return section === undefined ? 'home' : (WORLD_SECTIONS[section] ?? null);
+	if (root === '' || root === 'onboarding') return 'universes';
+	if (root === 'settings') return 'account';
+	return root === 'docs' ? 'docs' : null;
+}

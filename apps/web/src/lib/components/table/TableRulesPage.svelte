@@ -3,6 +3,7 @@
 	 * LOR-2092: a rules page opened from the table, for a screen the players may see. It opens on
 	 * its title; one press shows the text, and nothing remembers it.
 	 */
+	import { tabTitle } from '#lib/tab-title.ts';
 	import { resolve } from '$app/paths';
 	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
 	import EyeIcon from '@lucide/svelte/icons/eye';
@@ -49,7 +50,7 @@
 	}
 </script>
 
-<svelte:head><title>{rulesPage.title} &middot; {universeName}</title></svelte:head>
+<svelte:head><title>{tabTitle(rulesPage.title, universeName)}</title></svelte:head>
 
 <Page width="working" title={rulesPage.title}>
 	{#snippet actions()}

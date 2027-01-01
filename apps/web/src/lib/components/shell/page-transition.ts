@@ -5,6 +5,11 @@
  * motion tokens (`routes/layout.css`); without them, or under reduced motion, the page just
  * changes. Nothing waits for it: the navigation has already loaded when it starts, and a
  * second one skips it.
+ *
+ * `main` is the shell's own scroller and outlives the pages in it, so a page arrived at from a
+ * link starts at its top: the scroll is put back before the new page is drawn, after the old
+ * one's picture is taken. Back restores the position the page was left at (the root layout's
+ * `snapshot`).
  */
 import { onNavigate } from '$app/navigation';
 
@@ -51,16 +56,39 @@ export function navDirection(from: string, to: string, delta = 0): NavDirection 
  * page's own, so a transition under one of these would flash the page over it. */
 const OVERLAYS = '[role="dialog"], [role="alertdialog"], [role="menu"], dialog[open]';
 
+/** Whether a navigation arrives at another page by going forward, which is when the page
+ * starts at its top. A filter in the query string is the same page, a hash names its place, and
+ * Back and Forward restore theirs. */
+export function startsAtTop(navigation: {
+	type: string;
+	from: { url: URL } | null;
+	to: { url: URL } | null;
+}): boolean {
+	const { type, from, to } = navigation;
+	if (!to || type === 'popstate' || to.url.hash) return false;
+	return from?.url.pathname !== to.url.pathname;
+}
+
 /** Call once, while the shell is set up. */
 export function transitionPages(): void {
 	let running: ViewTransition | null = null;
 	onNavigate((navigation) => {
 		const { from, to } = navigation;
-		if (!document.startViewTransition || !from || !to) return;
-		// A filter or a tab in the query string is the same page.
-		if (from.url.pathname === to.url.pathname) return;
-		if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-		if (document.querySelector(OVERLAYS)) return;
+		const reset = () => {
+			if (startsAtTop(navigation)) document.getElementById('main')?.scrollTo(0, 0);
+		};
+		const animated =
+			!!document.startViewTransition &&
+			!!from &&
+			!!to &&
+			// A filter or a tab in the query string is the same page.
+			from.url.pathname !== to.url.pathname &&
+			!matchMedia('(prefers-reduced-motion: reduce)').matches &&
+			!document.querySelector(OVERLAYS);
+		if (!animated) {
+			reset();
+			return;
+		}
 
 		const root = document.documentElement;
 		root.dataset.nav = navDirection(
@@ -70,6 +98,7 @@ export function transitionPages(): void {
 		);
 		return new Promise<void>((resolve) => {
 			const transition = document.startViewTransition(async () => {
+				reset();
 				resolve();
 				await navigation.complete;
 			});

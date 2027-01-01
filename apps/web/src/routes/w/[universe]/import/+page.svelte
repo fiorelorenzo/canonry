@@ -3,6 +3,7 @@
 	 * A world's own import page: the one import (`ImportIntake`) and the runs that came before,
 	 * each leading to its progress, which can be left and come back to (LOR-1598).
 	 */
+	import { tabTitle } from '#lib/tab-title.ts';
 	import { resolve } from '$app/paths';
 	import { dateFormat, messages } from '#lib/i18n/index.ts';
 	import { Page } from '#lib/components/ui/page/index.ts';
@@ -22,7 +23,7 @@
 </script>
 
 <svelte:head>
-	<title>{t.upload.headTitle(data.universe.name)}</title>
+	<title>{tabTitle(t.upload.heading, data.universe.name)}</title>
 </svelte:head>
 
 <Page width="working" title={t.upload.heading} description={t.upload.description}>

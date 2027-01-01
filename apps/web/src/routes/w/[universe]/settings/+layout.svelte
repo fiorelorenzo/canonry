@@ -3,6 +3,7 @@
 	 * The world's settings (RD13): one page, `Settings`, with a list of sections, each its own
 	 * route. The heading lives here so it lands where every other page's does.
 	 */
+	import { tabTitle } from '#lib/tab-title.ts';
 	import type { Snippet } from 'svelte';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
@@ -94,7 +95,7 @@
 	);
 </script>
 
-<svelte:head><title>{t.headTitle(current.label, world.name)}</title></svelte:head>
+<svelte:head><title>{tabTitle(current.label, world.name)}</title></svelte:head>
 
 <Page width="working" title={t.heading} description={t.subtitle(world.name)}>
 	<SettingsShell>

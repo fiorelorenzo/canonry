@@ -873,9 +873,25 @@
 		}
 	}
 
+	/* One focus ring for every control of the product (LOR-2266): 2px of the focus colour. Round a
+	 * button it stands off, or the ring would merge with an ink button; round a field it hugs the
+	 * edge, over the field's own 1.5px border, so a focused field never shows two lines. A
+	 * component adds no ring, no outline-offset and no border colour of its own on focus. */
 	:focus-visible {
-		outline: 3px solid var(--color-focus);
+		outline: 2px solid var(--color-focus);
 		outline-offset: 2px;
+	}
+
+	:is(
+		input:not([type='checkbox'], [type='radio'], [type='range']),
+		textarea,
+		select,
+		[data-slot='select-trigger'],
+		[data-slot='combobox-trigger']
+	):focus-visible,
+	[data-slot='input-group']:has([data-slot='input-group-control']:focus-visible) {
+		outline: 2px solid var(--color-focus);
+		outline-offset: -1.5px;
 	}
 }
 

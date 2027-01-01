@@ -18,6 +18,19 @@
  *          the two rules below are imported here and not shared with the landing.
  */
 
+/* The rail is closed (`components/shell/rail.ts`): by the GM's choice, or, before there is
+ * one, below 80rem. On an element with `data-rail` or inside it. */
+@custom-variant rail-closed {
+	&:where([data-rail='closed'], [data-rail='closed'] *) {
+		@slot;
+	}
+	@media (width < 80rem) {
+		&:where([data-rail='auto'], [data-rail='auto'] *) {
+			@slot;
+		}
+	}
+}
+
 @layer base {
 	/* Tailwind 4 defaults every border/outline to currentColor rather than a fixed
 	 * gray, which the shadcn components (#147) are written expecting a token to fill
@@ -181,8 +194,8 @@ html[data-nav='back'] {
 ::view-transition-new(page) {
 	mix-blend-mode: normal;
 	animation: page-in var(--transition-duration-panel) var(--ease-arrive) both;
-	/* The old page is mostly gone before the new one shows, so the two are not read at once. */
-	animation-delay: calc(var(--transition-duration-press) / 2);
+	/* The old page is gone before the new one shows, so the two are never read at once. */
+	animation-delay: var(--transition-duration-press);
 }
 
 @keyframes page-out {

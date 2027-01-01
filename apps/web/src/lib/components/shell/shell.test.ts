@@ -4,9 +4,16 @@ import { describe, expect, it } from 'vitest';
 import { paletteActions } from '#lib/components/palette/actions.ts';
 import { messages } from '#lib/i18n/index.ts';
 import { SHORTCUTS } from '#lib/keys.ts';
-import { ACCOUNT_NAV_ITEMS, IMPORT_ITEM, NAV_GROUPS, SETTINGS_ITEM, placeHref } from './nav.ts';
+import {
+	ACCOUNT_NAV_ITEMS,
+	IMPORT_ITEM,
+	NAV_GROUPS,
+	SETTINGS_ITEM,
+	currentPlace,
+	placeHref
+} from './nav.ts';
 import { nearlySpent } from './quota.ts';
-import { isRailOpen, parseRailChoice, railCookie } from './rail.ts';
+import { isRailOpen, parseRailChoice, railCookie, railFor } from './rail.ts';
 
 const ROUTES = fileURLToPath(new URL('../../../routes/', import.meta.url));
 
@@ -51,22 +58,44 @@ describe('the places without a world', () => {
 	});
 });
 
-describe('the rail', () => {
-	const NODE = '/w/[universe]/works/[work]/[node]';
-	const ENTRY = '/w/[universe]/e/[slug]';
-	const LIST = '/w/[universe]/entries';
-
-	it('starts closed on a writing surface and open elsewhere until the GM chooses', () => {
-		expect(isRailOpen(null, ENTRY)).toBe(false);
-		expect(isRailOpen(null, NODE)).toBe(false);
-		expect(isRailOpen(null, '/w/[universe]/table')).toBe(false);
-		expect(isRailOpen(null, LIST)).toBe(true);
-		expect(isRailOpen(null, null)).toBe(true);
+describe('the place a page belongs to', () => {
+	it('is the rail’s place on every page inside it', () => {
+		const world = (path: string) => currentPlace(`/w/[universe]${path}`);
+		expect(world('')).toBe('home');
+		expect(world('/entries/new')).toBe('entries');
+		expect(world('/e/[slug]/history')).toBe('entries');
+		expect(world('/rules/[id]/edit')).toBe('rules');
+		expect(world('/works/[work]/[node]')).toBe('campaign');
+		expect(world('/players/reveal/[slug]')).toBe('players');
+		expect(world('/settings/kinds')).toBe('settings');
+		expect(world('/ask')).toBeNull();
 	});
 
-	it('holds the choice everywhere once made', () => {
-		expect(isRailOpen('open', ENTRY)).toBe(true);
-		expect(isRailOpen('closed', LIST)).toBe(false);
+	it('is the account’s place without a world', () => {
+		expect(currentPlace('/')).toBe('universes');
+		expect(currentPlace('/onboarding/import/[job]')).toBe('universes');
+		expect(currentPlace('/settings/billing')).toBe('account');
+		expect(currentPlace('/docs/import/[source]')).toBe('docs');
+		expect(currentPlace('/privacy')).toBeNull();
+		expect(currentPlace(null)).toBeNull();
+	});
+});
+
+describe('the rail', () => {
+	it('is open on a wide screen and closed on a narrower one until the GM chooses', () => {
+		expect(isRailOpen(null, true)).toBe(true);
+		expect(isRailOpen(null, false)).toBe(false);
+	});
+
+	it('holds the choice at every width once made', () => {
+		expect(isRailOpen('open', false)).toBe(true);
+		expect(isRailOpen('closed', true)).toBe(false);
+	});
+
+	it('starts closed at the table, where the players may look, unless the GM chose', () => {
+		expect(railFor(null, true)).toBe('closed');
+		expect(railFor('open', true)).toBe('open');
+		expect(railFor(null, false)).toBeNull();
 	});
 
 	it('reads back what it writes and nothing else', () => {

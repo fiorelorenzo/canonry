@@ -1,5 +1,6 @@
 <script lang="ts">
 	/** The Loremaster at full width (LOR-1604): the conversation in progress, or a new one. */
+	import { tabTitle } from '#lib/tab-title.ts';
 	import InfoIcon from '@lucide/svelte/icons/info';
 	import { resolve } from '$app/paths';
 	import { messages } from '#lib/i18n/index.ts';
@@ -15,7 +16,7 @@
 </script>
 
 <svelte:head>
-	<title>{t.history.headTitle(data.current.name)}</title>
+	<title>{tabTitle('Loremaster', data.current.name)}</title>
 </svelte:head>
 
 <!-- The questions head their own turns, so the page is named for who answers. -->

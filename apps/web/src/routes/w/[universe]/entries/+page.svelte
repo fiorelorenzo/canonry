@@ -4,6 +4,7 @@
 	 * filters with their counts, the table, and on a wide screen the selected entry read
 	 * beside it. Writing a new one is a page of its own, `entries/new`.
 	 */
+	import { tabTitle } from '#lib/tab-title.ts';
 	import * as Select from '#lib/components/ui/select/index.ts';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -116,7 +117,7 @@
 </script>
 
 <svelte:head>
-	<title>{entriesT.headTitle(data.current.name)}</title>
+	<title>{tabTitle(entriesT.title, data.current.name)}</title>
 </svelte:head>
 
 <Page width="wide" title={entriesT.title}>

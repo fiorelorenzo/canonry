@@ -3,6 +3,7 @@
 	 * Sign-in's shape (see that page), with a name and the password's rule said before it can
 	 * be broken. `name` is required: `user.name` is `notNull()` in the schema Better Auth owns.
 	 */
+	import { tabTitle } from '#lib/tab-title.ts';
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import AcceptTerms from '#lib/components/auth/AcceptTerms.svelte';
@@ -56,7 +57,7 @@
 {/snippet}
 
 <svelte:head>
-	<title>{title}: Canonry</title>
+	<title>{tabTitle(title)}</title>
 </svelte:head>
 
 <AuthShell locale={data.locale} {title}>

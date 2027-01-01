@@ -4,6 +4,7 @@
 	 * server can tell "no such account" (answered the same as success, on purpose) from a mail
 	 * that never left.
 	 */
+	import { tabTitle } from '#lib/tab-title.ts';
 	import MailCheckIcon from '@lucide/svelte/icons/mail-check';
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
@@ -46,7 +47,7 @@
 </script>
 
 <svelte:head>
-	<title>{t.title}: Canonry</title>
+	<title>{tabTitle(t.title)}</title>
 </svelte:head>
 
 {#snippet sentMark()}

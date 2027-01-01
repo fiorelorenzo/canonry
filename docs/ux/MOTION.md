@@ -84,3 +84,5 @@ says where it went on `<html data-nav>`: `up` or `down` along the rail, `deeper`
 `routes/layout.css` draws it, on the duration tokens. The ink under the current rail item
 (`data-nav-current`) travels to the new one; what an item says (`data-nav-item`, with a unique
 `--vtn`) is a layer above it. Under reduced motion, or without the API, no transition starts.
+The frame never moves with the page: the rail keeps the GM's width (`shell/rail.ts`), a page
+reached going forward opens at its top, and Back finds its scroll again.

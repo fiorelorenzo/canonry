@@ -3,6 +3,7 @@
 	 * A scene and the tree of its work (B5 = A, LOR-1599): the tree stays reachable across
 	 * every node the GM opens.
 	 */
+	import { tabTitle } from '#lib/tab-title.ts';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
@@ -17,7 +18,7 @@
 	let activeNodeId = $derived(page.params.node ?? null);
 </script>
 
-<svelte:head><title>{data.work.name}: {data.current.name}</title></svelte:head>
+<svelte:head><title>{tabTitle(data.work.name, data.current.name)}</title></svelte:head>
 
 <!-- From `lg` the tree stands at the left of the scene; below that it follows it. -->
 <div class="flex min-h-full flex-col lg:flex-row-reverse lg:gap-8">

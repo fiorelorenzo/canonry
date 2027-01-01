@@ -15,6 +15,7 @@
 	 *
 	 * A viewer never gets here: the route gate sends them to the players' wiki.
 	 */
+	import { tabTitle } from '#lib/tab-title.ts';
 	import WaypointsIcon from '@lucide/svelte/icons/waypoints';
 	import { resolve } from '$app/paths';
 	import { messages } from '#lib/i18n/index.ts';
@@ -67,7 +68,7 @@
 </script>
 
 <svelte:head>
-	<title>{data.current.name}: Canonry</title>
+	<title>{tabTitle(messages(data.locale).universe.nav.home, data.current.name)}</title>
 </svelte:head>
 
 <!-- eslint-disable svelte/no-navigation-without-resolve -- every href below is a resolve()

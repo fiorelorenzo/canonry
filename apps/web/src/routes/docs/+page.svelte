@@ -1,6 +1,7 @@
 <script lang="ts">
 	/** The docs hub (#110): the import guides, connecting an assistant (LOR-1252), issue #131's
 	 * "what we translate" page and the privacy page. */
+	import { tabTitle } from '#lib/tab-title.ts';
 	import FolderInputIcon from '@lucide/svelte/icons/folder-input';
 	import PlugIcon from '@lucide/svelte/icons/plug';
 	import LanguagesIcon from '@lucide/svelte/icons/languages';
@@ -16,7 +17,7 @@
 </script>
 
 <svelte:head>
-	<title>{t.hub.browserTitle}: Canonry</title>
+	<title>{tabTitle(t.hub.browserTitle)}</title>
 </svelte:head>
 
 <DocPage title={t.hub.title} plain>

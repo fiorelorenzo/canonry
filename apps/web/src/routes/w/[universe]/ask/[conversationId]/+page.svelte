@@ -1,5 +1,6 @@
 <script lang="ts">
 	/** A kept conversation at full width, to read or to go on with (LOR-1604). */
+	import { tabTitle } from '#lib/tab-title.ts';
 	import InfoIcon from '@lucide/svelte/icons/info';
 	import { resolve } from '$app/paths';
 	import { messages } from '#lib/i18n/index.ts';
@@ -20,7 +21,7 @@
 </script>
 
 <svelte:head>
-	<title>{t.history.headTitle(data.current.name)}</title>
+	<title>{tabTitle('Loremaster', data.current.name)}</title>
 </svelte:head>
 
 <Page width="wide" title="Loremaster">

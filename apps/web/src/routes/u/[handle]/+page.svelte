@@ -18,6 +18,7 @@
 	 * than a matter of somebody not getting round to it, and `derived` is the variant that
 	 * carries that second sentence.
 	 */
+	import { tabTitle } from '#lib/tab-title.ts';
 	import { resolve } from '$app/paths';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import { dateFormat, messages } from '#lib/i18n/index.ts';
@@ -35,7 +36,7 @@
 	}
 </script>
 
-<svelte:head><title>{data.profile.name}: Canonry</title></svelte:head>
+<svelte:head><title>{tabTitle(data.profile.name)}</title></svelte:head>
 
 <Page width="reading" quiet bare title={data.profile.name}>
 	<header class="pt-6 pb-8 md:pt-12 md:pb-10">

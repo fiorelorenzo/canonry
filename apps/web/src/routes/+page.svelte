@@ -22,6 +22,7 @@
 	 * universes and exactly one both redirect before this ever renders
 	 * (`+page.server.ts`, issue #140), so this branch only ever draws two or more.
 	 */
+	import { tabTitle } from '#lib/tab-title.ts';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import { resolve } from '$app/paths';
 	import AuthShell from '#lib/components/auth/AuthShell.svelte';
@@ -37,7 +38,7 @@
 </script>
 
 <svelte:head>
-	<title>Canonry</title>
+	<title>{tabTitle(data.user ? t.universe.list.heading : null)}</title>
 </svelte:head>
 
 {#if !data.user}

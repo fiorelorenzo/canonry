@@ -43,6 +43,30 @@ describe('Decisions', () => {
 		expect(decisions.currentId).toBe('b');
 	});
 
+	it('leaves the keys to a sheet that stands over the queue', async () => {
+		const decisions = controller([row('a', 'change')]);
+		const press = (inDialog: boolean) =>
+			decisions.onKeydown({
+				key: 'a',
+				ctrlKey: false,
+				metaKey: false,
+				shiftKey: false,
+				altKey: false,
+				repeat: false,
+				target: {
+					tagName: 'BUTTON',
+					closest: (s: string) => (s === '[role="dialog"]' && inDialog ? {} : null)
+				},
+				preventDefault: () => {}
+			} as unknown as KeyboardEvent);
+		press(true);
+		expect(posted).toEqual([]);
+		press(false);
+		await vi.waitFor(() =>
+			expect(posted).toEqual([{ url: '/w/world/review/a', action: 'accept' }])
+		);
+	});
+
 	it('decides nothing while the card is not on screen', async () => {
 		const decisions = controller([row('a', 'change'), row('b', 'undrafted')], false);
 		await decisions.decide('accept');

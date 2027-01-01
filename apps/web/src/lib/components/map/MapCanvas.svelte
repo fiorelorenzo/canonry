@@ -185,7 +185,7 @@
 	class={[
 		// The ring is its own layer: an outline on the box would lie under the soft edges.
 		'outline-none after:pointer-events-none after:absolute after:inset-0 after:z-10 after:outline-focus',
-		'focus-visible:after:outline-3 focus-visible:after:-outline-offset-3 focus-visible:after:outline-solid',
+		'focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-solid',
 		className
 	]}
 	onkeydown={key}

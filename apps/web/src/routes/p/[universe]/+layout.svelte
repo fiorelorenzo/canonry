@@ -12,6 +12,7 @@
 	 * account preference or a cookie. A GM previewing their own share link while signed in
 	 * still sees the chrome their browser asks for, not the language they write in.
 	 */
+	import { tabTitle } from '#lib/tab-title.ts';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import PublicShell from '#lib/components/players/PublicShell.svelte';
@@ -25,7 +26,7 @@
 	let onDiary = $derived(page.route.id === '/p/[universe]');
 </script>
 
-<svelte:head><title>{data.universe.name} &middot; {t.players.wikiLabel}</title></svelte:head>
+<svelte:head><title>{tabTitle(data.universe.name, t.players.wikiLabel)}</title></svelte:head>
 
 <PublicShell>
 	{#snippet home()}

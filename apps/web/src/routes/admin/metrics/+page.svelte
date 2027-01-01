@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tabTitle } from '#lib/tab-title.ts';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import AdminTabs from '#lib/components/admin/AdminTabs.svelte';
 	import { dateFormat, LOCALE_NAMES, messages, numberFormat } from '#lib/i18n/index.ts';
@@ -51,7 +52,7 @@
 </script>
 
 <svelte:head>
-	<title>{t.metrics.browserTitle}</title>
+	<title>{tabTitle(t.metrics.browserTitle, 'Admin')}</title>
 </svelte:head>
 
 <Page width="wide" title={t.metrics.heading}>
