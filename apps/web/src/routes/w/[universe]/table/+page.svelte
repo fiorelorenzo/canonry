@@ -172,19 +172,21 @@
 	}
 
 	/** A write the screen only needs done or not. A refusal is said in the server's own words,
-	 * and one that means the screen is behind (409) reloads it. `null` when nothing was done. */
+	 * and one that means the screen is behind (409) reloads it. `null` when nothing was done. A
+	 * reveal is answered in the app's own toast (`say`): its button may be far from the dock. */
 	async function post(
 		path: string,
 		body: unknown,
-		failed?: (reason: string) => string
+		failed?: (reason: string) => string,
+		say: (message: string) => void = showToast
 	): Promise<Response | null> {
 		const result = await write(path, body);
 		if (result.ok) return result.response;
 		if (result.offline) {
-			showToast(failed ? failed(t.network.reason) : t.network.offline);
+			say(failed ? failed(t.network.reason) : t.network.offline);
 			return null;
 		}
-		showToast(result.message ?? failed?.(t.home.unknownReason) ?? t.home.unknownReason);
+		say(result.message ?? failed?.(t.home.unknownReason) ?? t.home.unknownReason);
 		if (result.status === 409) await refreshAll();
 		return null;
 	}
@@ -228,7 +230,8 @@
 			const done = await post(
 				'actions',
 				{ kind, placeEntityId, ...input },
-				t.home.actionFailed[kind]
+				t.home.actionFailed[kind],
+				kind === 'reveal' ? notify : undefined
 			);
 			if (!done) {
 				if (kind === 'npc') npcPending = false;
@@ -258,7 +261,7 @@
 
 	/** Takes back what a reveal from this screen just gave. */
 	async function undoReveal(token: string) {
-		const done = await post('actions', { kind: 'undo', token });
+		const done = await post('actions', { kind: 'undo', token }, undefined, notify);
 		if (!done) return;
 		notify(messages(data.locale).reveal.undone);
 		await refreshAll();
