@@ -1,6 +1,6 @@
 /**
  * Issue #530 (round eighteen, GM half): the entry page's own "learned in" line -
- * `latestEntityRevelation`'s answer (`packages/db/src/queries/players.ts`), threaded
+ * `firstEntityRevelation`'s answer (`packages/db/src/queries/players.ts`), threaded
  * through the real `load` of this route exactly the way `cover-gate.test.ts` proves the
  * cover gate. Two entities, one with a confirmed 'entity' revelation and one without, so
  * this is a proof about the loader's own output rather than the query in isolation.

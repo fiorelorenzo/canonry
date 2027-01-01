@@ -44,7 +44,7 @@
 		open = $bindable({ ...DEFAULT_SECTIONS_OPEN })
 
 		/** Issue #530 (round eighteen, GM half): the entry page's own `revealedIn` -
-		 * `latestEntityRevelation`'s answer, passed straight through. `null` for an
+		 * `firstEntityRevelation`'s answer, passed straight through. `null` for an
 		 * entity nothing has confirmed an 'entity' revelation for yet. */
 	}: {
 		universeSlug: string;
