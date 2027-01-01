@@ -13,9 +13,15 @@
 	 * Every row here is already an active claim whose object is an entry (`relationsFor`, #16; a
 	 * relation is that, since LOR-1233), one row however many sources say it; once
 	 * propagation lands, a pending row belongs in this same panel, not a new one.
+	 *
+	 * LOR-2263: a row somebody wrote or a text said is taken out with its cross, and one read from
+	 * a text is corrected from its sentences. A derived row names what it follows from and has no
+	 * cross: it goes when those do.
 	 */
 	import { resolve } from '$app/paths';
+	import type { Snippet } from 'svelte';
 	import { plainQuote } from '@canonry/lang';
+	import XIcon from '@lucide/svelte/icons/x';
 	import { InlineLink } from '#lib/components/ui/link/index.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import { EmptyState } from '#lib/components/ui/empty-state/index.ts';
@@ -47,16 +53,32 @@
 		relations,
 		universeSlug,
 		locale,
-		sessions = []
+		sessions = [],
+		onRemove,
+		correction
 	}: {
 		relations: EntryRelation[];
 		universeSlug: string;
 		locale: Locale;
 		sessions?: { ordinal: number; name: string }[];
+		onRemove: (relation: EntryRelation, link: string) => void;
+		/** The form that corrects a read row, opened under it. */
+		correction: Snippet<[EntryRelation, () => void]>;
 	} = $props();
 	let t = $derived(messages(locale));
 	const kinds = getKindCatalogue();
 	let editing = $state<string | null>(null);
+	let correcting = $state<string | null>(null);
+
+	/** What a derived row stands on that somebody wrote or a text said. */
+	const premises = (relation: EntryRelation): string =>
+		(relation.chain ?? [])
+			.filter((step) => !step.rule)
+			.map(
+				(step) =>
+					`${step.subject.name} ${t.relationTypeLabel(step.predicate.key)?.label ?? step.predicate.label} ${step.object.name}`
+			)
+			.join('; ');
 </script>
 
 {#if relations.length === 0}
@@ -66,53 +88,60 @@
 		explanation={t.entry.relations.explanation}
 	/>
 {:else}
-	<ul class="divide-y divide-line">
+	<ul class="-mx-2 space-y-0.5">
 		{#each relations as relation (relation.claimIds.join('|'))}
 			{@const rowId = relation.claimIds.join('|')}
 			{@const when = intervalSummary(t.entry.relations, relation)}
 			{@const word = relationWord(t.relationTypeLabel, relation)}
 			<li
-				class="text-body"
+				class="rounded-lg px-2 text-body hover:bg-panel-2"
 				data-relation-interval={when ? 'set' : 'open'}
 				data-relation-derived={relation.derived ? 'true' : 'false'}
 			>
-				<!-- One line a link: its kind's token, what it says, and the two things to do with it. -->
-				<div class="flex flex-wrap items-center gap-x-2">
+				<!-- A link's token, its verb over the other entry's name, and what to do with it. -->
+				<div class="flex min-h-15 flex-wrap items-center gap-x-3 py-1">
 					<KindSymbol
 						kind={kinds().root(relation.other.type)}
 						label={kinds().label(relation.other.type, t.proposals.diffCard.entityTypeLabel)}
 						size="sm"
-						class="size-5"
+						class="size-8"
 					/>
-					<div class="flex min-h-11 min-w-32 flex-1 flex-wrap items-center gap-x-1.5">
-						<span class="text-muted">{word}</span>
+					<div class="min-h-11 min-w-32 flex-1">
+						<div class="flex flex-wrap items-center gap-x-1.5">
+							<span class="text-meta text-muted">{word}</span>
+							{#if relation.derived}
+								<span
+									class="inline-flex h-5 items-center rounded-full border border-dotted border-ink-2 px-2 text-meta text-ink-2"
+									data-derived-marker
+									title={t.entry.relations.derivedNote}
+								>
+									{t.entry.relations.derivedBadge}
+								</span>
+							{/if}
+							{#if relation.read}
+								<span
+									class="inline-flex h-5 items-center rounded-full border border-line-2 px-2 text-meta text-ink-2"
+									data-read-marker
+									title={t.entry.relations.readNote}
+								>
+									{t.entry.relations.readBadge}
+								</span>
+							{/if}
+						</div>
 						<InlineLink
 							href={resolve(`w/${universeSlug}/e/${relation.other.slug}`)}
 							data-entry-slug={relation.other.slug}
-							class="min-w-0 font-semibold break-words"
+							class="font-serif text-prose font-semibold break-words"
 						>
 							{relation.other.name}
 						</InlineLink>
-						{#if relation.derived}
-							<span
-								class="inline-flex h-5 items-center rounded-full border border-dotted border-ink-2 px-2 text-meta text-ink-2"
-								data-derived-marker
-								title={t.entry.relations.derivedNote}
-							>
-								{t.entry.relations.derivedBadge}
-							</span>
-						{/if}
-						{#if relation.read}
-							<span
-								class="inline-flex h-5 items-center rounded-full border border-line-2 px-2 text-meta text-ink-2"
-								data-read-marker
-								title={t.entry.relations.readNote}
-							>
-								{t.entry.relations.readBadge}
-							</span>
-						{/if}
 						{#if when}
-							<p class="w-full text-meta text-muted">{when}</p>
+							<p class="text-meta text-muted">{when}</p>
+						{/if}
+						{#if relation.derived && relation.chain}
+							<p class="text-meta text-muted">
+								{t.entry.links.derivedFrom(premises(relation))}
+							</p>
 						{/if}
 					</div>
 					<div class="ml-auto flex flex-wrap items-center">
@@ -139,6 +168,17 @@
 								line={`${word} ${relation.other.name}`}
 								{locale}
 							/>
+							<Button
+								type="button"
+								variant="ghost"
+								size="icon"
+								class="text-muted"
+								aria-label={t.entry.links.remove(`${word} ${relation.other.name}`)}
+								title={t.entry.links.remove(`${word} ${relation.other.name}`)}
+								onclick={() => onRemove(relation, `${word} ${relation.other.name}`)}
+							>
+								<XIcon aria-hidden="true" />
+							</Button>
 						{/if}
 					</div>
 				</div>
@@ -168,7 +208,21 @@
 								</li>
 							{/each}
 						</ul>
+						<Button
+							type="button"
+							variant="ghost"
+							size="sm"
+							class="mt-1 min-h-11"
+							aria-expanded={correcting === rowId}
+							aria-label={t.entry.links.correctFor(`${word} ${relation.other.name}`)}
+							onclick={() => (correcting = correcting === rowId ? null : rowId)}
+						>
+							{t.entry.links.correct}
+						</Button>
 					</details>
+				{/if}
+				{#if correcting === rowId}
+					{@render correction(relation, () => (correcting = null))}
 				{/if}
 				{#if !relation.derived && editing === rowId}
 					<RelationIntervalForm

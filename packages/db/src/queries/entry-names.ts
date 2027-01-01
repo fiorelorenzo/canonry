@@ -101,8 +101,15 @@ export async function entriesWriting(
 		const bare = bareNameKey(name);
 		return isDeterminer(bare) ? nameKey(name) : bare;
 	});
-	const patterns = [...new Set(keys.filter((key) => key !== ''))].map(wordsPattern);
-	if (patterns.length === 0) return [];
+	const sought = [...new Set(keys.filter((key) => key !== ''))];
+	if (sought.length === 0) return [];
+	const patterns = sought.map(wordsPattern);
+	// The longest word of each name is looked for first, in the body as it stands, and only the
+	// bodies that hold one are rewritten and matched. A name with no word in it asks nothing here.
+	const words = sought.map((key) => {
+		const [longest = ''] = (key.match(/[\p{L}\p{N}]+/gu) ?? []).sort((a, b) => b.length - a.length);
+		return `%${longest}%`;
+	});
 	const rows = await db
 		.select({ id: entity.id })
 		.from(entity)
@@ -110,7 +117,9 @@ export async function entriesWriting(
 			and(
 				eq(entity.universeId, universeId),
 				ne(entity.id, except),
-				sql`${nameKeySql(entity.body)} ~ any(${textList(patterns)})`
+				// `case`, so that the rewrite is not run before the cheap test has passed.
+				sql`case when ${entity.body} ilike any(${textList(words)})
+					then ${nameKeySql(entity.body)} ~ any(${textList(patterns)}) else false end`
 			)
 		)
 		.orderBy(entity.id);

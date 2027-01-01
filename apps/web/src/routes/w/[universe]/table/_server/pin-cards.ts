@@ -23,6 +23,7 @@ import {
 	inArray,
 	latestArtifact,
 	latestArtifacts,
+	namesHeldBack,
 	offScreenEntries,
 	or,
 	sql,
@@ -147,14 +148,15 @@ export async function pinCardsFor(
 ): Promise<PinCard[]> {
 	const ids = pins.map((pin) => pin.entity.id);
 	const viaIds = pins.flatMap((pin) => (pin.via ? [pin.via.entityId] : []));
-	const [waiting, known, revealed, partial, off, briefs, marks] = await Promise.all([
+	const [waiting, known, revealed, partial, off, briefs, marks, held] = await Promise.all([
 		pendingByEntity(db, universeId, ids),
 		knowledgeFor(db, universeId, ids, options),
 		revealedAmong(db, ids),
 		entriesRevealedInPart(db, ids),
 		offScreenEntries(db, [...new Set([...ids, ...viaIds])], options.without),
 		latestArtifacts(db, { universeId, kind: 'brief', subjectEntityIds: ids }),
-		plotMarks(db, universeId, ids, { atTable: true })
+		plotMarks(db, universeId, ids, { atTable: true }),
+		namesHeldBack(db, ids)
 	]);
 
 	return pins.map((pin) => {
@@ -181,6 +183,7 @@ export async function pinCardsFor(
 			knows: onlyYou ? [] : (known.get(pin.entity.id) ?? []),
 			revealed: revealed.has(pin.entity.id),
 			partial: partial.has(pin.entity.id),
+			namesHeld: held.get(pin.entity.id) ?? 0,
 			plot: marks.get(pin.entity.id) ?? [],
 			onlyYou,
 			pending: waiting.get(pin.entity.id) ?? null

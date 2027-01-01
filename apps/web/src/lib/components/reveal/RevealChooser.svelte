@@ -18,6 +18,7 @@
 	import { relationWord } from '#lib/components/relations/types.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Notice } from '#lib/components/ui/notice/index.ts';
+	import { postAction } from '#lib/components/entry/post-action.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import type { RevealPreview } from '#lib/server/reveal.ts';
 
@@ -64,6 +65,41 @@
 	let pending = $state(false);
 
 	const viewId = $props.id();
+	let entryPage = $derived(resolve(`w/${universe.slug}/e/${offer.entity.slug}`));
+	/** LOR-2263: the names are listed when the reveal would give players one they never had. */
+	let listNames = $derived(
+		offer.otherNames.length > 0 &&
+			(!offer.nameSeen || offer.otherNames.some((alias) => !alias.seen))
+	);
+	/** Each name taken off in this visit, with the entries that still write it and its way back. */
+	let removed = $state.raw<
+		{ alias: RevealOffer['otherNames'][number]; writers: { name: string; slug: string }[] }[]
+	>([]);
+	let stillWritten = $derived(
+		messages(locale).entry.identity.stillWritten('\u0000').split('\u0000')
+	);
+	let renaming = $state(false);
+	let namesFailed = $state(false);
+
+	/** Takes another name off the entry, or puts it back. */
+	async function changeNames(alias: RevealOffer['otherNames'][number], back: boolean) {
+		renaming = true;
+		const posted = await postAction<{ writers?: { name: string; slug: string }[] }>(
+			back ? 'restoreName' : 'forgetName',
+			[
+				back
+					? ['aliases', JSON.stringify([{ text: alias.text, language: alias.language }])]
+					: ['name', alias.text]
+			],
+			entryPage
+		);
+		namesFailed = !posted.ok;
+		if (posted.ok) {
+			const rest = removed.filter((each) => each.alias.text !== alias.text);
+			removed = back ? rest : [...rest, { alias, writers: posted.data.writers ?? [] }];
+		}
+		renaming = false;
+	}
 	let base = $derived(resolve(`w/${universe.slug}/players/reveal/${offer.entity.slug}`));
 	let links = $derived(offer.claims.filter((claim) => claim.kind === 'relation'));
 	let facts = $derived(offer.claims.filter((claim) => claim.kind === 'fact'));
@@ -129,6 +165,11 @@
 	let hasSentences = $derived(parts.some((part) => part.kind === 'sentence'));
 	let tickedLinks = $derived(links.filter((claim) => claims.has(claim.claimId)).length);
 	let tickedFacts = $derived(claims.size - tickedLinks);
+	/** Nothing is ticked and there is a sentence to tick. */
+	let untouched = $derived(
+		sentences.size + claims.size + titles.length === 0 &&
+			parts.some((part) => part.kind === 'sentence' && part.fence === null && !part.known)
+	);
 
 	const clear = () => {
 		sentences.clear();
@@ -273,6 +314,11 @@
 <!-- A form of its own, so pressing Enter in the list below can never mean the whole entry. -->
 <form id="{viewId}-whole" method="POST" action="{base}?/revealWhole" use:enhance={submitting}>
 	<input type="hidden" name="sessionId" value={sessionId} />
+	<input
+		type="hidden"
+		name="names"
+		value={JSON.stringify([offer.entity.name, ...offer.otherNames.map((alias) => alias.text)])}
+	/>
 </form>
 
 <form method="POST" action="{base}?/reveal" use:enhance={submitting}>
@@ -327,6 +373,75 @@
 
 				{#if plot.length > 0}
 					<Notice tone="warn">{tp.reveal(plot.length)}</Notice>
+				{/if}
+
+				{#if listNames || removed.length > 0}
+					<section aria-labelledby="{viewId}-names">
+						<h2 id="{viewId}-names" class="font-display text-head text-ink">{t.names.heading}</h2>
+						<p class="mt-1 text-meta text-muted">{t.names.why}</p>
+						<ul class="mt-2">
+							<li class="flex flex-wrap items-center gap-x-2 rounded-lg bg-panel px-4 py-3">
+								<span class="text-body font-semibold [overflow-wrap:anywhere] text-ink">
+									{offer.entity.name}
+								</span>
+								<span class="text-meta text-muted">
+									{t.names.title}{offer.nameSeen ? '' : `, ${t.names.unseen}`}
+								</span>
+							</li>
+							{#each offer.otherNames as alias (alias.text)}
+								<li class="mt-2 flex items-center gap-3 rounded-lg bg-panel py-1 pr-2 pl-4">
+									<span class="min-w-0 flex-1 py-2">
+										<span class="text-body [overflow-wrap:anywhere] text-ink">{alias.text}</span>
+										{#if !alias.seen}
+											<span class="ml-2 text-meta font-semibold text-warn">{t.names.unseen}</span>
+										{/if}
+									</span>
+									<Button
+										type="button"
+										variant="ghost"
+										size="sm"
+										class="min-h-11"
+										disabled={renaming}
+										aria-label={t.names.removeNamed(alias.text)}
+										onclick={() => void changeNames(alias, false)}
+									>
+										{t.names.remove}
+									</Button>
+								</li>
+							{/each}
+						</ul>
+						{#each removed as gone (gone.alias.text)}
+							<div class="mt-2 flex flex-wrap items-center gap-2 text-body text-ink" role="status">
+								<p class="min-w-0 flex-1">
+									{t.names.removed(gone.alias.text)}
+									{#if gone.writers.length > 0}
+										{stillWritten[0]}{#each gone.writers as writer, index (writer.slug)}{index > 0
+												? ', '
+												: ''}<a
+												class="underline underline-offset-4"
+												href={resolve(`w/${universe.slug}/e/${writer.slug}`)}
+											>
+												{writer.name}
+											</a>{/each}{stillWritten[1]}
+									{/if}
+								</p>
+								<Button
+									type="button"
+									variant="secondary"
+									size="sm"
+									class="min-h-11"
+									disabled={renaming}
+									aria-label={t.names.undoNamed(gone.alias.text)}
+									onclick={() => void changeNames(gone.alias, true)}
+								>
+									{t.names.undo}
+								</Button>
+							</div>
+						{/each}
+						{#if namesFailed}
+							<p class="mt-2 text-meta font-medium text-danger" role="alert">{t.names.failed}</p>
+						{/if}
+					</section>
 				{/if}
 
 				{#if offer.stale.length > 0}
@@ -464,7 +579,9 @@
 					{/if}
 					<div>
 						<p class="text-body font-semibold text-ink" role="status">
-							{t.count(sentences.size, tickedLinks, tickedFacts, titles.length)}
+							{untouched
+								? t.pickOne
+								: t.count(sentences.size, tickedLinks, tickedFacts, titles.length)}
 						</p>
 						<p class="text-meta text-muted">{t.immediate}</p>
 					</div>

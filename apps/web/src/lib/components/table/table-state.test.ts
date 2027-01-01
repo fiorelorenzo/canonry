@@ -185,6 +185,7 @@ describe('the table’s news', () => {
 				placeEntityId: 'rat',
 				placeRevealed: false,
 				placePartial: false,
+				placeNamesHeld: 0,
 				placePlot: []
 			},
 			arrivals: [],

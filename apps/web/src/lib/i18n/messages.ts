@@ -1015,6 +1015,20 @@ export interface Messages {
 		immediate: string;
 		reveal: string;
 		revealWhole: string;
+		/** LOR-2263: the entry's names, listed before one players never saw is sent. */
+		names: {
+			heading: string;
+			why: string;
+			title: string;
+			unseen: string;
+			remove: string;
+			removeNamed: (name: string) => string;
+			removed: (name: string) => string;
+			undo: string;
+			undoNamed: (name: string) => string;
+			failed: string;
+		};
+		pickOne: string;
 		done: string;
 		see: string;
 		back: string;
@@ -1087,7 +1101,6 @@ export interface Messages {
 			importRunning: string;
 		};
 		page: {
-			aliasesLabel: (aliases: string) => string;
 			/** LOR-1594: the one page an entry is read, written and decided on. */
 			write: string;
 			cancel: string;
@@ -1115,11 +1128,64 @@ export interface Messages {
 			knownInPart: string;
 			/** Everything about the entry that is not its text or its links. */
 			about: string;
-			otherNames: string;
 			players: string;
 			seeAsPlayers: string;
 			whatWasRead: string;
 			toDecide: (count: number) => string;
+			/** LOR-2263: the entries whose text names this one. */
+			citedIn: string;
+		};
+		/** LOR-2263: the name and kind, changed where they are read. */
+		identity: {
+			rename: (name: string) => string;
+			nameLabel: string;
+			renamed: string;
+			/** The old name stayed among the other names. */
+			renamedKept: (old: string) => string;
+			dropOld: string;
+			dropped: (old: string) => string;
+			stillWritten: (names: string) => string;
+			/** An undo refused: something was written after what it would take back. */
+			changed: string;
+			undone: string;
+			kindChange: (kind: string) => string;
+			kindNow: (kind: string) => string;
+			kindConfirmTitle: (kind: string) => string;
+			kindStays: string;
+			kindGoes: string;
+			kindConfirm: (kind: string) => string;
+			kindRefused: string;
+			otherName: string;
+			also: string;
+			editName: (name: string) => string;
+		};
+		/** LOR-2263: links taken out, corrected and added from the entry's own rows. */
+		links: {
+			add: string;
+			withWhom: string;
+			search: string;
+			noMatch: string;
+			verb: string;
+			/** Heads the verbs the two kinds do not admit. */
+			notFitting: string;
+			submit: string;
+			correct: string;
+			cancel: string;
+			correctFor: (link: string) => string;
+			remove: (link: string) => string;
+			removed: (link: string) => string;
+			/** A reading taken out: the next save does not write it again. */
+			removedRead: (link: string) => string;
+			added: (link: string) => string;
+			corrected: (link: string) => string;
+			keptToYou: string;
+			wasHidden: string;
+			exists: string;
+			refused: string;
+			incomplete: string;
+			failed: string;
+			derivedFrom: (links: string) => string;
+			undoRefused: { textChanged: string; gone: string };
 		};
 		/** LOR-1594 (RD8, RD9): the pane beside an entry, about what a change touches. */
 		review: {
@@ -1152,7 +1218,6 @@ export interface Messages {
 		 * The language of an alias is shown as its own token (`en`, `it`), which is not
 		 * translated: it is the same two letters in either interface language. */
 		aliases: {
-			editButton: string;
 			addButton: string;
 			formLabel: string;
 			textLabel: string;
@@ -1258,15 +1323,6 @@ export interface Messages {
 		 */
 		cover: {
 			placeholderAction: string;
-			/** Issue #473: what the placeholder says when the world has no image style
-			 * (`hasImageStyle` is false, decisions S3/T3), which means every generate
-			 * control in the dialog this opens will refuse - said as what is available
-			 * (upload) plus what unlocks the rest. The whole box still opens the same
-			 * gallery either way (upload works regardless of style); `placeholderNoStyleLink`
-			 * is a real, separate anchor to the settings section that unlocks generate,
-			 * `media.noStyle.link`'s same destination, since a link cannot nest inside
-			 * the box's own `<button>`. */
-			placeholderNoStyleLink: string;
 		};
 		complete: {
 			button: string;
@@ -1433,7 +1489,6 @@ export interface Messages {
 			/** A flag that was left, where its card is read again. */
 			left: string;
 			open: (entryName: string) => string;
-			toCheck: (count: number) => string;
 			/** LOR-1306: what marks a flag a rule raised over claims, with no model behind it
 			 * (guardrail 2: a flag is never drawn as if a model had said it, or the other way
 			 * round). Words, never colour alone. */
@@ -1587,10 +1642,6 @@ export interface Messages {
 				badge: string;
 				useLabel: string;
 				removeLabel: string;
-				/** Round sixteen U6 (#453): the aside's own hover/focus overlay over an
-				 * already-set cover (`EntrySections.svelte`) - opens the same gallery this
-				 * `useLabel` action lives in rather than naming a second write path. */
-				replaceLabel: string;
 				saving: string;
 				explanation: string;
 				mediaAssetIdMustBeStringOrNull: string;
@@ -1621,8 +1672,6 @@ export interface Messages {
 			gallery: {
 				dialogTitle: (entityName: string) => string;
 				closeLabel: string;
-				openLabel: string;
-				count: (n: number) => string;
 			};
 		};
 		pause: {
@@ -2553,6 +2602,7 @@ export interface Messages {
 			/** The eye of an entry the players already know, or never will. */
 			known: (name: string) => string;
 			keptFromPlayers: (name: string) => string;
+			namesHeld: (count: number) => string;
 			confirmRevealRest: (name: string) => string;
 			/** B1100: what a tap at the table puts in the players’ diary. */
 			diaryName: string;

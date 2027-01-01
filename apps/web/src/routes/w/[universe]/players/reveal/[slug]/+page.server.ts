@@ -2,6 +2,7 @@
 import { error, fail } from '@sveltejs/kit';
 import {
 	EntryHiddenError,
+	EntryNamesChangedError,
 	plotMarks,
 	revealEntityLive,
 	revealOffer,
@@ -68,15 +69,26 @@ export const actions: Actions = {
 		if (sessionId && !sessions.some((session) => session.id === sessionId)) {
 			error(400, 'No such session');
 		}
+		// The names the page listed beside the button.
+		let names: unknown;
+		try {
+			names = JSON.parse(String(data.get('names') ?? ''));
+		} catch {
+			return fail(409, { outcome: 'changed' });
+		}
+		if (!Array.isArray(names)) return fail(409, { outcome: 'changed' });
 		try {
 			await revealEntityLive(conn, {
 				universeId: universe.id,
 				entityId: entry.id,
 				sessionEntityId: sessionId || null,
-				confirmedBy: userId
+				confirmedBy: userId,
+				namesShown: names
 			});
 		} catch (cause) {
-			if (cause instanceof EntryHiddenError) return fail(409, { outcome: 'changed' });
+			if (cause instanceof EntryHiddenError || cause instanceof EntryNamesChangedError) {
+				return fail(409, { outcome: 'changed' });
+			}
 			throw cause;
 		}
 		return { outcome: 'revealed' };

@@ -92,6 +92,10 @@ export type RevealEntityInput = RevealTarget & {
 	entityId: string;
 	/** Refuse, with `EntryRevealedInPartError`, to give the rest of an entry revealed in part. */
 	keepPart?: boolean;
+	/** The names the GM was shown, the title first: every one goes with the entry, and the reveal is
+	 * refused with `EntryNamesChangedError` when the entry goes by others now. Without it, no other
+	 * name the players never had goes. */
+	namesShown?: readonly string[];
 };
 export type RevealClaimInput = RevealTarget & { claimId: string };
 
@@ -146,7 +150,7 @@ export async function revealEntityLive(db: Db, input: RevealEntityInput): Promis
 			tx,
 			input.sessionEntityId ? [input.entityId, input.sessionEntityId] : [input.entityId]
 		);
-		await ensureEntryVersion(tx, input.entityId, input.keepPart);
+		await ensureEntryVersion(tx, input.entityId, input.keepPart, input.namesShown);
 		if (input.sessionEntityId) await ensureSessionVersion(tx, input.sessionEntityId);
 		return revealLiveRow(tx, toRow('entity', input), [
 			revelation.entityId,

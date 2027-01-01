@@ -123,7 +123,16 @@ async function insertEntry(
 
 async function reveal(db: Db, universeId: string, what: { entityId?: string; claimId?: string }) {
 	if (what.entityId) {
-		await revealEntityLive(db, { universeId, entityId: what.entityId });
+		// As from the reveal page: the players learn the entry with its other names.
+		const [shown] = await db
+			.select({ name: entity.name, aliases: entity.aliases })
+			.from(entity)
+			.where(eq(entity.id, what.entityId));
+		await revealEntityLive(db, {
+			universeId,
+			entityId: what.entityId,
+			namesShown: [shown!.name, ...shown!.aliases.map((alias) => alias.text)]
+		});
 		return;
 	}
 	try {

@@ -30,6 +30,7 @@
 		placeKnown,
 		placeOnlyYou,
 		placePartial,
+		placeNamesHeld,
 		placePlot,
 		npcPending,
 		locationPending,
@@ -57,6 +58,8 @@
 		placeOnlyYou: boolean;
 		/** The players know part of the place, so a tap asks before giving them the rest. */
 		placePartial: boolean;
+		/** Other names of the place a reveal from here would keep back (LOR-2263). */
+		placeNamesHeld: number;
 		/** LOR-2085: a tap also asks when the reveal would show what may give the plot away. */
 		placePlot: string[];
 		npcPending: boolean;
@@ -86,7 +89,7 @@
 		void askedAbout;
 		return false;
 	});
-	const tap = $derived(revealTap(placePartial, placePlot));
+	const tap = $derived(revealTap(placePartial, placePlot, placeNamesHeld));
 
 	let locationOpen = $state(false);
 	let locationLabel = $state('');
@@ -131,6 +134,9 @@
 							{placePartial ? t.who.confirmRevealRest(placeName) : t.who.confirmReveal(placeName)}
 						</p>
 						<p class="mt-1">{sessionKept ? t.who.diaryKept : t.who.diaryName}</p>
+						{#if placeNamesHeld > 0}
+							<p class="mt-1">{t.who.namesHeld(placeNamesHeld)}</p>
+						{/if}
 						<PlotWarning sentences={placePlot} {locale} />
 						<div class="mt-2 flex flex-wrap gap-2">
 							<Button

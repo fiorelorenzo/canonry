@@ -31,6 +31,7 @@ import {
 	glyphDrop,
 	type MapKind
 } from '@canonry/map';
+import { knownNames, type NameIndex } from '#lib/components/entry/live-links.ts';
 import { messages, type Locale } from '#lib/i18n/index.ts';
 
 /** Re-exported from `@canonry/lang` (#545): `packages/copilot`'s Ask needed the same
@@ -69,6 +70,15 @@ interface MentionEnv extends Env {
 	language?: string | null;
 	/** The interface's language, for the few words the renderer writes itself. */
 	locale?: Locale;
+	/** Given, a name written without `[[ ]]` is a link too, so that an entry made after the text,
+	 * or a name it has since got, is linked where the text already names it. Nothing is rewritten. */
+	plain?: PlainNames;
+}
+
+export interface PlainNames {
+	index: NameIndex;
+	/** The entry whose own text this is: it never links to itself. */
+	self: string;
 }
 
 // One markdown-it instance for the process. Rules are registered once at module load;
@@ -106,6 +116,47 @@ md.renderer.rules.table_close = () => '</table></div>\n';
 interface MentionTokenMeta {
 	target?: KindedTarget;
 }
+
+md.core.ruler.push('plain_names', (state) => {
+	const env = state.env as MentionEnv;
+	if (!env.plain) return;
+	const { index, self } = env.plain;
+	for (const block of state.tokens) {
+		if (block.type !== 'inline' || !block.children) continue;
+		let linked = 0;
+		const children: Token[] = [];
+		for (const child of block.children) {
+			if (child.type === 'link_open') linked += 1;
+			else if (child.type === 'link_close') linked -= 1;
+			const found =
+				child.type === 'text' && linked === 0 ? knownNames(child.content, index, self) : [];
+			if (found.length === 0) {
+				children.push(child);
+				continue;
+			}
+			let at = 0;
+			const text = (to: number) => {
+				if (to <= at) return;
+				const part = new state.Token('text', '', 0);
+				part.content = child.content.slice(at, to);
+				part.level = child.level;
+				children.push(part);
+			};
+			for (const name of found) {
+				if (name.slug === null) continue;
+				text(name.start);
+				const mention = new state.Token('mention', '', 0);
+				mention.content = child.content.slice(name.start, name.end);
+				mention.level = child.level;
+				mention.meta = { target: env.targets.find((target) => target.slug === name.slug) };
+				children.push(mention);
+				at = name.end;
+			}
+			text(child.content.length);
+		}
+		block.children = children;
+	}
+});
 
 md.renderer.rules.mention = (tokens: Token[], idx: number, _options, env) => {
 	const token = tokens[idx];
@@ -298,14 +349,16 @@ export function renderMarkdown(
 	targets: MentionTarget[],
 	surface: MentionSurface,
 	language?: string | null,
-	locale?: Locale
+	locale?: Locale,
+	plain?: PlainNames
 ): string {
 	return md.render(source, {
 		universeSlug,
 		targets,
 		surface,
 		language,
-		locale
+		locale,
+		plain
 	} satisfies MentionEnv);
 }
 
@@ -317,14 +370,16 @@ export function renderMarkdownInline(
 	targets: MentionTarget[],
 	surface: MentionSurface,
 	language?: string | null,
-	locale?: Locale
+	locale?: Locale,
+	plain?: PlainNames
 ): string {
 	return md.renderInline(source, {
 		universeSlug,
 		targets,
 		surface,
 		language,
-		locale
+		locale,
+		plain
 	} satisfies MentionEnv);
 }
 
@@ -361,9 +416,10 @@ export function renderMarkdownWithHighlight(
 	span: FactSpan,
 	surface: MentionSurface,
 	language?: string | null,
-	locale?: Locale
+	locale?: Locale,
+	plain?: PlainNames
 ): string {
-	const env: MentionEnv = { universeSlug, targets, surface, language, locale };
+	const env: MentionEnv = { universeSlug, targets, surface, language, locale, plain };
 	const tokens = md.parse(source, env);
 	const lineStarts = computeLineStarts(source);
 
@@ -386,11 +442,13 @@ export function renderMarkdownWithHighlight(
 
 		const openTag = md.renderer.renderToken(tokens, i, md.options);
 		const closeTag = md.renderer.renderToken(tokens, i + 2, md.options);
+		const part = (text: string) =>
+			renderMarkdownInline(text, universeSlug, targets, surface, language, locale, plain);
 		const highlightedBlock =
 			openTag +
-			renderMarkdownInline(before, universeSlug, targets, surface, language, locale) +
-			`<mark class="factspan highlight-selected">${renderMarkdownInline(mid, universeSlug, targets, surface, language, locale)}</mark>` +
-			renderMarkdownInline(after, universeSlug, targets, surface, language, locale) +
+			part(before) +
+			`<mark class="factspan highlight-selected">${part(mid)}</mark>` +
+			part(after) +
 			closeTag;
 
 		const beforeHtml = md.renderer.render(tokens.slice(0, i), md.options, env);
@@ -398,7 +456,7 @@ export function renderMarkdownWithHighlight(
 		return beforeHtml + highlightedBlock + afterHtml;
 	}
 
-	return renderMarkdown(source, universeSlug, targets, surface, language, locale);
+	return renderMarkdown(source, universeSlug, targets, surface, language, locale, plain);
 }
 
 /**

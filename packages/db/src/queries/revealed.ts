@@ -15,7 +15,8 @@ import {
 	sentenceKey,
 	spanWithdrawn,
 	stripSecretsForPlayers,
-	type EntityAlias
+	type EntityAlias,
+	mentionKey
 } from '@canonry/lang';
 import { and, asc, eq, inArray, isNotNull, ne, not, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
@@ -322,6 +323,52 @@ export function partOf(
 	return { ...version, body, links: version.links.filter((link) => written.has(link.written)) };
 }
 
+/** What the players of an entry have been given it goes by, from their copy of it. */
+const namesHad = (copy: { name: string; aliases: EntityAlias[] } | null | undefined) =>
+	new Set((copy ? [copy.name, ...copy.aliases.map((alias) => alias.text)] : []).map(mentionKey));
+
+/** `version` without the other names its players never had (LOR-2263): a press that shows no list
+ * of names leaves them with the GM, and only the reveal page, which lists them, sends one. A name
+ * changed in secret stays as another name. The title goes with the entry. */
+function withoutNewNames(
+	version: EntryVersion,
+	copy: { name: string; aliases: EntityAlias[] } | null | undefined
+): EntryVersion {
+	const had = namesHad(copy);
+	return {
+		...version,
+		aliases: version.aliases.filter((alias) => had.has(mentionKey(alias.text)))
+	};
+}
+
+/** How many names of each entry a press that lists none would keep back; an entry with none is
+ * not in the map. */
+export async function namesHeldBack(
+	db: Pick<Db, 'select'>,
+	entityIds: readonly string[]
+): Promise<Map<string, number>> {
+	const held = new Map<string, number>();
+	if (entityIds.length === 0) return held;
+	const rows = await db
+		.select({
+			id: entity.id,
+			aliases: entity.aliases,
+			copyName: revealedEntry.name,
+			copyAliases: revealedEntry.aliases
+		})
+		.from(entity)
+		.leftJoin(revealedEntry, eq(revealedEntry.entityId, entity.id))
+		.where(inArray(entity.id, [...entityIds]));
+	for (const row of rows) {
+		const had = namesHad(
+			row.copyName === null ? null : { name: row.copyName, aliases: row.copyAliases! }
+		);
+		const count = row.aliases.filter((alias) => !had.has(mentionKey(alias.text))).length;
+		if (count > 0) held.set(row.id, count);
+	}
+	return held;
+}
+
 /** Writes the entry's copy whole or in part (`told`), in place of any it has. */
 export async function replaceCopy(
 	tx: Tx,
@@ -346,30 +393,64 @@ export class EntryRevealedInPartError extends Error {
 	}
 }
 
+/** The entry goes by other names than the ones the GM was shown before saying yes. */
+export class EntryNamesChangedError extends Error {
+	constructor(readonly entityId: string) {
+		super(`the names of entry ${entityId} changed since they were shown`);
+		this.name = 'EntryNamesChangedError';
+	}
+}
+
 /** A whole reveal copies the entry, and gives the rest of one revealed in part unless `keepPart`,
- * when it refuses; a copy of the whole entry is left alone (`revealAgain` is what replaces it). Called before the revelation is
- * recorded: a session whose copy was only taken for the diary (`ensureSessionVersion`) is copied
- * afresh when it is revealed itself. */
+ * when it refuses; a copy of the whole entry is left alone (`revealAgain` is what replaces it),
+ * save for the names when `namesShown` lists them. Called before the revelation is recorded: a
+ * session whose copy was only taken for the diary (`ensureSessionVersion`) is copied afresh when it
+ * is revealed itself. Without `namesShown` no name the players never had goes with it. */
 export async function ensureEntryVersion(
 	tx: Tx,
 	entityId: string,
-	keepPart = false
+	keepPart = false,
+	namesShown?: readonly string[]
 ): Promise<void> {
 	await holdText(tx, [entityId]);
 	await refuseKept(tx, [entityId]);
-	const [known] = await tx
-		.select({ told: revealedEntry.told })
+	if (namesShown) {
+		// Read under the hold above, which a change of names waits for.
+		const [now] = await tx
+			.select({ name: entity.name, aliases: entity.aliases })
+			.from(entity)
+			.where(eq(entity.id, entityId));
+		const names = now ? [now.name, ...now.aliases.map((alias) => alias.text)] : [];
+		if (JSON.stringify(names) !== JSON.stringify(namesShown)) {
+			throw new EntryNamesChangedError(entityId);
+		}
+	}
+	const [copy] = await tx
+		.select({
+			told: revealedEntry.told,
+			name: revealedEntry.name,
+			aliases: revealedEntry.aliases,
+			revealed: entityRevealedExists(sql`"revealed_entry"."entity_id"`)
+		})
 		.from(revealedEntry)
-		.where(
-			and(
-				eq(revealedEntry.entityId, entityId),
-				entityRevealedExists(sql`"revealed_entry"."entity_id"`)
-			)
-		);
-	if (known && known.told === null) return;
+		.where(eq(revealedEntry.entityId, entityId));
+	const known = copy?.revealed ? copy : undefined;
+	if (known && known.told === null) {
+		if (namesShown) {
+			await tx
+				.update(revealedEntry)
+				.set({ aliases: sql`(select aliases from ${entity} where ${entity.id} = ${entityId})` })
+				.where(eq(revealedEntry.entityId, entityId));
+		}
+		return;
+	}
 	if (known && keepPart) throw new EntryRevealedInPartError(entityId);
 	const version = (await currentEntryVersions(tx, [entityId])).get(entityId);
-	if (version) await replaceCopy(tx, { ...version, told: null });
+	if (!version) return;
+	await replaceCopy(tx, {
+		...(namesShown ? version : withoutNewNames(version, copy)),
+		told: null
+	});
 }
 
 /** The first thing learned in a session puts it in the players' diary, under its name as it reads
@@ -1025,9 +1106,11 @@ async function driftStates(
 
 	return [
 		...copies.flatMap(({ copy, slug, currentName, discovered: hasPage }) => {
-			const next = current.get(copy.entityId);
-			if (!next) return [];
+			const found = current.get(copy.entityId);
+			if (!found) return [];
 			const { revealedAt: _revealedAt, secretsPending: _pending, told, ...version } = copy;
+			// Revealing again is one press: a name they never had waits for the reveal page.
+			const next = withoutNewNames(found, copy);
 			// Of an entry revealed in part, only the sentences players read are compared.
 			const theirs = told === null ? next : partOf(next, new Set(), copy.body);
 			// A diary-only session copy has no page, so no pictures. One that holds no text has

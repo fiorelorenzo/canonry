@@ -33,6 +33,7 @@
 		type MarkedProposalRef
 	} from '#lib/components/ai/entryMarking.ts';
 	import MentionPreview from '#lib/components/entry/MentionPreview.svelte';
+	import { buildNameIndex } from '#lib/components/entry/live-links.ts';
 	import { scrollableTables } from '#lib/utils/keyboard-scrollable.ts';
 	import {
 		drawMarks,
@@ -59,7 +60,8 @@
 		surface = 'gm',
 		flags = [],
 		entrySlug = '',
-		onFlag
+		onFlag,
+		linkNames = false
 	}: {
 		body: string;
 		universeSlug: string;
@@ -104,7 +106,13 @@
 		/** A mark was followed: true when the flag's card is on this page and was shown, false to
 		 * let the link go to `Da decidere`. */
 		onFlag?: (id: string) => boolean;
+		/** In the GM view, a name of `mentionTargets` written without `[[ ]]` is a link too. */
+		linkNames?: boolean;
 	} = $props();
+
+	const plain = $derived(
+		linkNames ? { index: buildNameIndex(mentionTargets), self: entrySlug } : undefined
+	);
 
 	const gmSurface = $derived(writing ? 'draft' : surface);
 
@@ -178,7 +186,8 @@
 								mentionTargets,
 								gmSurface,
 								language,
-								locale
+								locale,
+								plain
 							);
 							const proposal = markedProposalFor(block, markedSentences);
 							return proposal
@@ -196,9 +205,18 @@
 								local,
 								gmSurface,
 								language,
-								locale
+								locale,
+								plain
 							)
-						: renderMarkdown(text, universeSlug, mentionTargets, gmSurface, language, locale);
+						: renderMarkdown(
+								text,
+								universeSlug,
+								mentionTargets,
+								gmSurface,
+								language,
+								locale,
+								plain
+							);
 				}
 
 				if (segment.kind === 'body') return html;
@@ -273,7 +291,7 @@
 		label: messages(locale).rules.tableLabel,
 		html: playerPreview ? playerHtml : shownGmHtml
 	}}
-	class="entry-prose-secrets relative max-w-entry font-serif text-entry text-ink [&_blockquote]:border-l-2 [&_blockquote]:border-line-2 [&_blockquote]:pl-4 [&_blockquote]:text-ink-2 [&_blockquote]:italic [&_h2]:mt-8 [&_h2]:mb-3 [&_h2]:font-display [&_h2]:text-head [&_h3]:mt-6 [&_h3]:mb-2 [&_h3]:font-semibold [&_li]:mb-1 [&_p]:mb-4 [&_ul]:mb-4 [&_ul]:list-disc [&_ul]:pl-6"
+	class="entry-prose-secrets relative max-w-entry font-serif text-entry break-words text-ink [&_blockquote]:border-l-2 [&_blockquote]:border-line-2 [&_blockquote]:pl-4 [&_blockquote]:text-ink-2 [&_blockquote]:italic [&_h2]:mt-8 [&_h2]:mb-3 [&_h2]:font-display [&_h2]:text-head [&_h3]:mt-6 [&_h3]:mb-2 [&_h3]:font-semibold [&_li]:mb-1 [&_p]:mb-4 [&_ul]:mb-4 [&_ul]:list-disc [&_ul]:pl-6"
 >
 	<!-- markdown.ts renders with html:false so raw HTML in a body is escaped, and the secret
 	     and gmnote wrappers come from this file's own fixed label table rather than from

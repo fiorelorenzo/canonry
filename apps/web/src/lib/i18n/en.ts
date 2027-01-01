@@ -923,6 +923,19 @@ export const en: Messages = {
 		immediate: 'Visible at once to anyone with the wiki’s address.',
 		reveal: 'Reveal to the party',
 		revealWhole: 'Reveal the whole entry',
+		names: {
+			heading: 'Names that go with the entry',
+			why: 'They leave only from this page, with what you reveal. If one should stay yours, remove it: it goes from the entry.',
+			title: 'the title',
+			unseen: 'the players have never seen it',
+			remove: 'Remove',
+			removeNamed: (name) => `Remove "${name}" from the entry’s names`,
+			removed: (name) => `"${name}" is no longer a name of this entry.`,
+			undo: 'Undo',
+			undoNamed: (name) => `Put back "${name}"`,
+			failed: 'That didn’t work. Try again.'
+		},
+		pickOne: 'Tick at least one sentence.',
 		done: 'Revealed.',
 		see: 'See how they read it',
 		back: 'Back to players',
@@ -1008,7 +1021,6 @@ export const en: Messages = {
 			importRunning: 'An import may be changing this entry. Wait for it or stop it, then delete.'
 		},
 		page: {
-			aliasesLabel: (aliases) => `also: ${aliases}`,
 			write: 'Write',
 			cancel: 'Cancel',
 			saved: 'Saved',
@@ -1030,11 +1042,62 @@ export const en: Messages = {
 			known: 'Players know it',
 			knownInPart: 'Players know part of it',
 			about: 'About this entry',
-			otherNames: 'Other names',
 			players: 'Players',
 			seeAsPlayers: 'See it as they do',
 			whatWasRead: 'What was read',
-			toDecide: (count) => `${count} to decide`
+			toDecide: (count) => `${count} to decide`,
+			citedIn: 'Mentioned in'
+		},
+
+		identity: {
+			rename: (name) => `Rename ${name}`,
+			nameLabel: 'Entry name',
+			renamed: 'Renamed.',
+			renamedKept: (old) => `Renamed. "${old}" stays as another name.`,
+			dropOld: 'Don’t keep it',
+			dropped: (old) => `"${old}" is no longer a name of this entry.`,
+			stillWritten: (names) => `Still written in: ${names}.`,
+			changed: 'The entry has changed since.',
+			undone: 'Undone.',
+			kindChange: (kind) => `Kind: ${kind}. Change`,
+			kindNow: (kind) => `Kind changed: ${kind}.`,
+			kindConfirmTitle: (kind) => `Change the kind to ${kind}?`,
+			kindStays: 'Stays, and is listed under Checks.',
+			kindGoes: 'Derived: it goes.',
+			kindConfirm: (kind) => `Change to ${kind}`,
+			kindRefused: 'This kind cannot be used here.',
+			otherName: 'Another name',
+			also: 'also',
+			editName: (name) => `Edit the name ${name}`
+		},
+
+		links: {
+			add: 'Add a link',
+			withWhom: 'With whom',
+			search: 'Search an entry',
+			noMatch: 'No entry.',
+			verb: 'Link',
+			notFitting: 'Not for these kinds',
+			submit: 'Add',
+			correct: 'Correct',
+			cancel: 'Cancel',
+			correctFor: (link) => `Correct: ${link}`,
+			remove: (link) => `Remove: ${link}`,
+			removed: (link) => `Removed: ${link}.`,
+			removedRead: (link) => `Removed: ${link}. The next save does not write it again.`,
+			added: (link) => `Added: ${link}.`,
+			corrected: (link) => `Corrected: ${link}.`,
+			keptToYou: 'It stays only for you.',
+			wasHidden: 'What you are correcting is hidden from players.',
+			exists: 'That link is already there.',
+			refused: 'This link cannot join these two entries.',
+			incomplete: 'Choose an entry and a link.',
+			failed: 'Not done. Try again.',
+			derivedFrom: (links) => `Follows from: ${links}`,
+			undoRefused: {
+				textChanged: 'The text has changed: the link cannot come back.',
+				gone: 'The link has changed since.'
+			}
 		},
 
 		review: {
@@ -1067,7 +1130,6 @@ export const en: Messages = {
 		},
 
 		aliases: {
-			editButton: 'Edit other names',
 			addButton: 'Add a name',
 			formLabel: 'Other names of this entry',
 			textLabel: 'Name',
@@ -1154,8 +1216,7 @@ export const en: Messages = {
 		},
 
 		cover: {
-			placeholderAction: 'Add a cover',
-			placeholderNoStyleLink: 'Set an image style in settings'
+			placeholderAction: 'Add a cover'
 		},
 
 		complete: {
@@ -1204,7 +1265,7 @@ export const en: Messages = {
 		},
 		relations: {
 			empty: 'No links yet.',
-			explanation: 'A link appears when you accept a proposal that adds it.',
+			explanation: 'Add one, or accept a proposal that adds it.',
 			intervalFrom: (ordinal) => `from session ${ordinal}`,
 			intervalUntil: (ordinal) => `until session ${ordinal}`,
 			intervalFromUntil: (from, until) => `from session ${from} until session ${until}`,
@@ -1311,7 +1372,6 @@ export const en: Messages = {
 			leftAsIs: 'Flag closed: the entry stays as it is.',
 			readingRemoved: 'Reading removed. The sentence will not be read that way again.',
 			disclaimer: 'Worth checking, not necessarily wrong.',
-			toCheck: (count) => (count === 1 ? '1 to check' : `${count} to check`),
 			ruleKicker: 'From a rule',
 			ruleNote: 'Raised by a rule, with no AI.',
 			readingWrong: 'The reading is wrong',
@@ -1440,9 +1500,8 @@ export const en: Messages = {
 				badge: 'Cover',
 				useLabel: 'Use as cover',
 				removeLabel: 'Remove as cover',
-				replaceLabel: 'Replace cover',
 				saving: 'Saving\u2026',
-				explanation: 'Shown above the title. Players see it with the entry, unless marked GM only.',
+				explanation: 'Shown beside the name. Players see it with the entry, unless marked GM only.',
 				mediaAssetIdMustBeStringOrNull: 'mediaAssetId must be a string or null',
 				mustBeAnImage: 'Only an image can be a cover',
 				genericCoverFailedWithStatus: (status) => `Setting the cover failed (${status})`,
@@ -1459,9 +1518,7 @@ export const en: Messages = {
 			},
 			gallery: {
 				dialogTitle: (entityName) => `Images: ${entityName}`,
-				closeLabel: 'Close',
-				openLabel: 'Open gallery',
-				count: (n) => (n === 1 ? '1 image' : `${n} images`)
+				closeLabel: 'Close'
 			}
 		},
 
@@ -2473,6 +2530,8 @@ export const en: Messages = {
 			revealedInPart: 'The players know part of this',
 			known: (name) => `The players already know ${name}`,
 			keptFromPlayers: (name) => `Only you can see ${name}`,
+			namesHeld: (count) =>
+				count === 1 ? 'Another name stays with you.' : 'Other names stay with you.',
 			confirmRevealRest: (name) =>
 				`The players know part of ${name}. This reveals everything you left out. Reveal all?`,
 			diaryKept: 'The session is yours only: the diary shows nothing of it.',

@@ -386,6 +386,7 @@
 				onWhoIsThis={focusSearch}
 				onNpcHere={() => fireAction('npc')}
 				placePartial={context.placePartial}
+				placeNamesHeld={context.placeNamesHeld}
 				placePlot={context.placePlot}
 				onReveal={(confirmed) => fireAction('reveal', { confirmed })}
 				onCreateLocation={(label) => fireAction('location', { label })}

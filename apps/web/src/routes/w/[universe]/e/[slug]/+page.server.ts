@@ -22,6 +22,20 @@ import {
 	ClaimNotFoundError,
 	resetEntityLanguageToDetected,
 	EntityBodyChangedError,
+	changeLinks,
+	entitiesWithKindByIds,
+	entriesWriting,
+	listRelationTypesForUniverse,
+	renameEntity,
+	setEntityKind,
+	undoLinkChange,
+	EntryChangedError,
+	EntryKindUnconfirmedError,
+	EntryKindFixedError,
+	EntryNameTakenError,
+	LinkExistsError,
+	LinkRefusedError,
+	LinkUndoError,
 	setEntityLanguage,
 	setSessionOrdinal,
 	SessionNotFoundError,
@@ -30,11 +44,16 @@ import {
 	SessionOrdinalTakenError,
 	ProposalHasDiffError,
 	entriesNotReadYet,
-	type Db
+	type Db,
+	type RelationView
 } from '@canonry/db';
 import { isLocale, messages, toLocale } from '#lib/i18n/index.ts';
 import { ownKeyMessage, priceShown, providerFor } from '#lib/server/own-key.ts';
-import { ALIAS_LANGUAGE_PATTERN, mentionNames, type EntityAlias } from '@canonry/lang';
+import { ALIAS_LANGUAGE_PATTERN, mentionKey, mentionNames, type EntityAlias } from '@canonry/lang';
+import { buildNameIndex } from '#lib/components/entry/live-links.ts';
+import { entriesCiting, plainNamesIn } from '#lib/server/entry-mentions.ts';
+import { kindCatalogueFor, rootKindsBySlug } from '#lib/server/kinds.ts';
+import { newEntryName } from '../../entries/new/name.ts';
 import { ImageModelNotConfiguredError, resolveImageModel, resolveStyle } from '@canonry/media';
 import {
 	AiDisabledError,
@@ -65,7 +84,6 @@ import {
 	savePlanCandidates
 } from '#lib/server/entry-review.ts';
 import { flagView, openAuditFlagsForEntity } from '#lib/server/auditFlags.ts';
-import { rootKindsBySlug } from '#lib/server/kinds.ts';
 import {
 	loadPublicEntryPage,
 	publicMentionTargetsFrom,
@@ -211,18 +229,36 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		})
 	);
 
+	const verbs = (await listRelationTypesForUniverse(conn, world.id))
+		.filter((type) => type.objectKind === 'entity')
+		.map(({ id, universeId, key, label, inverseLabel, labels, symmetric, ...ends }) => ({
+			id,
+			own: universeId !== null,
+			key,
+			label,
+			inverseLabel,
+			labels,
+			symmetric,
+			allowedFrom: ends.allowedFrom,
+			allowedTo: ends.allowedTo
+		}));
+
 	// C9 = B, #55: the badge's count and the aside's list read the same flags.
 	const auditFlags = openFlags.map((flag) => flagView(flag, locals.locale));
+	// LOR-2263: a name the text writes without `[[ ]]` is a link too, and an entry says where
+	// else it is named.
+	const nameIndex = buildNameIndex(universeEntities);
+	const citedIn = await entriesCiting(conn, world.id, current, universeEntities, nameIndex);
 	// LOR-1994: the names the page's text and new names use; writing fetches the rest.
 	const named = targetsNamed(universeEntities, [
 		...mentionNames(current.body),
+		...plainNamesIn(current.body, nameIndex),
 		...review.newNames.map((name) => name.name)
 	]);
-	const kindOf = await rootKindsBySlug(
-		conn,
-		world.id,
-		named.map((target) => target.slug)
-	);
+	const kindOf = await rootKindsBySlug(conn, world.id, [
+		...named.map((target) => target.slug),
+		...citedIn.map((entry) => entry.slug)
+	]);
 	const mentionTargets = named.map((target) => ({ ...target, kind: kindOf.get(target.slug) }));
 
 	return {
@@ -237,6 +273,9 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 			hasImageStyle: world.imageStyleId !== null || world.imageStyleDeclined
 		},
 		notReadYet,
+		citedIn: citedIn.map((entry) => ({ ...entry, root: kindOf.get(entry.slug)! })),
+		// LOR-2263: what a link added by hand may say.
+		verbs,
 		entity: {
 			id: current.id,
 			type: current.type,
@@ -284,11 +323,15 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 			/** Past the free ones, a draft that finds nothing costs the price too. */
 			emptyIsFree: await emptyCompletionIsFree(conn, locals.user!.id)
 		},
-		relations: relations.map((relation) => ({
-			...relation,
-			onlyYou: relation.claimIds.every((id) => kept.has(id)),
-			unanswered: relation.claimIds.some((id) => unanswered.has(id))
-		})),
+		// A link that holds both ways is derived back from its other end, which says nothing the
+		// written row does not (LOR-2263).
+		relations: relations
+			.filter((relation) => !echoes(relation, relations, verbs))
+			.map((relation) => ({
+				...relation,
+				onlyYou: relation.claimIds.every((id) => kept.has(id)),
+				unanswered: relation.claimIds.some((id) => unanswered.has(id))
+			})),
 		sessions: sessions.map((s) => ({ ordinal: s.ordinal, name: s.name })),
 		// The pane says how many versions there are and whose the last one is; the history view
 		// has the rest (LOR-1605).
@@ -346,6 +389,75 @@ async function requireAccess(locals: App.Locals, universeSlug: string) {
 function ordinalField(raw: FormDataEntryValue | null): number | null | undefined {
 	if (typeof raw !== 'string' || raw.trim() === '' || raw === 'open') return null;
 	return /^\d+$/.test(raw.trim()) ? Number(raw.trim()) : undefined;
+}
+
+/** Whether a derived row of a link that holds both ways says what a written row already does. */
+function echoes(
+	row: RelationView,
+	rows: readonly RelationView[],
+	verbs: readonly { key: string; symmetric: boolean }[]
+): boolean {
+	return (
+		row.derived &&
+		verbs.some((verb) => verb.key === row.key && verb.symmetric) &&
+		rows.some(
+			(written) =>
+				!written.derived &&
+				written.key === row.key &&
+				written.other.id === row.other.id &&
+				written.validFrom === row.validFrom &&
+				written.validTo === row.validTo
+		)
+	);
+}
+
+/** The other names a form posted as one JSON field, refused whole when it is not a list of
+ * `{ text, language }` with a language that is a subtag or null: a token the GM could not have
+ * picked is a forged post, not a typo to normalise. */
+function postedAliases(
+	locale: App.Locals['locale'],
+	raw: FormDataEntryValue | null
+): { aliases: EntityAlias[] } | { refused: string } {
+	const t = messages(locale).entry.errors;
+	let parsed: unknown;
+	try {
+		parsed = JSON.parse(typeof raw === 'string' ? raw : '');
+	} catch {
+		return { refused: t.aliasesInvalid };
+	}
+	if (!Array.isArray(parsed)) return { refused: t.aliasesInvalid };
+	const aliases: EntityAlias[] = [];
+	for (const item of parsed) {
+		const { text, language } = (item ?? {}) as { text?: unknown; language?: unknown };
+		if (typeof text !== 'string' || (language !== null && typeof language !== 'string'))
+			return { refused: t.aliasesInvalid };
+		// The editor offers the interface locales, but a subtag that arrived another way (an
+		// import's `alias_languages`) is as valid, and refusing the whole save for it would
+		// make the GM delete it to change anything else.
+		if (language !== null && !ALIAS_LANGUAGE_PATTERN.test(language))
+			return { refused: t.aliasLanguageUnknown(language) };
+		aliases.push({ text, language });
+	}
+	const over = overLimit(locale, MAX_NAME_CHARS, ...aliases.map((alias) => alias.text));
+	return over ? { refused: over } : { aliases };
+}
+
+/** The entry's own point in the index embeds its name, kind and other names (#703), so a change
+ * of any is a reason to embed it again. No body moved: propagation and audit have nothing to
+ * run on. */
+function reindex(
+	universeId: string,
+	entry: { id: string; name: string },
+	userId: string,
+	locale: App.Locals['locale']
+): void {
+	scheduleEntityIndexJob({
+		universeId,
+		entityId: entry.id,
+		entityName: entry.name,
+		userId,
+		locale
+	});
 }
 
 /** A save writes a human revision and schedules what reads it (SPEC.md §5.1/§5.2). Behind the
@@ -576,56 +688,189 @@ export const actions: Actions = {
 		return { marked: claimIds };
 	},
 
-	/** LOR-1232 (B50, B54): the GM sets the entry's aliases and each one's language. The whole
-	 * list arrives as one JSON field and is refused whole when it is not a list of `{ text,
-	 * language }` with a language that is an interface locale or null: a token the GM could not
-	 * have picked is a forged post, not a typo to normalise. */
+	/** LOR-1232 (B50, B54): the GM sets the entry's aliases and each one's language. */
 	setAliases: async ({ request, params, locals }) => {
-		const { conn, world, userId } = await requireAccess(locals, params.universe);
-		const t = messages(locals.locale).entry.errors;
-		const current = await entityWithKindBySlug(conn, world.id, params.slug);
-		if (!current)
-			error(404, messages(locals.locale).entry.errors.entryNotFound(params.slug, world.name));
-
-		const raw = (await request.formData()).get('aliases');
-		let parsed: unknown;
-		try {
-			parsed = JSON.parse(typeof raw === 'string' ? raw : '');
-		} catch {
-			return fail(400, { aliasesError: t.aliasesInvalid });
-		}
-		if (!Array.isArray(parsed)) return fail(400, { aliasesError: t.aliasesInvalid });
-		const aliases: EntityAlias[] = [];
-		for (const item of parsed) {
-			const { text, language } = (item ?? {}) as { text?: unknown; language?: unknown };
-			if (typeof text !== 'string' || (language !== null && typeof language !== 'string'))
-				return fail(400, { aliasesError: t.aliasesInvalid });
-			// The editor offers the interface locales, but a subtag that arrived another way (an
-			// import's `alias_languages`) is as valid, and refusing the whole save for it would
-			// make the GM delete it to change anything else.
-			if (language !== null && !ALIAS_LANGUAGE_PATTERN.test(language))
-				return fail(400, { aliasesError: t.aliasLanguageUnknown(language) });
-			aliases.push({ text, language });
-		}
-		const over = overLimit(locals.locale, MAX_NAME_CHARS, ...aliases.map((alias) => alias.text));
-		if (over) return fail(400, { aliasesError: over });
+		const { conn, world, current, userId } = await loadEntry(locals, params.universe, params.slug);
+		const posted = postedAliases(locals.locale, (await request.formData()).get('aliases'));
+		if ('refused' in posted) return fail(400, { aliasesError: posted.refused });
 		await setEntityAliases(conn, {
 			universeId: world.id,
 			entityId: current.id,
-			aliases,
+			aliases: posted.aliases,
 			authorUserId: userId
 		});
-		// The entry's own point in the index embeds its name and aliases (#703), so an alias
-		// edit is a reason to re-embed it. Index only: no body moved, so propagation and audit
-		// have nothing to run on.
-		scheduleEntityIndexJob({
+		reindex(world.id, current, userId, locals.locale);
+		return { aliasesSaved: true };
+	},
+
+	/** LOR-2263: the entry under another name, held to the rule a new one is. The address stays.
+	 * `aliases` and `after` are an undo's: the other names as they were, and the revision it takes
+	 * back. */
+	rename: async ({ request, params, locals }) => {
+		const { conn, world, current, userId } = await loadEntry(locals, params.universe, params.slug);
+		const t = messages(locals.locale);
+		const data = await request.formData();
+		const name = newEntryName(data.get('name'));
+		if (!name) return fail(400, { nameError: t.universe.index.newEntry.nameRequiredError });
+		const over = overLimit(locals.locale, MAX_NAME_CHARS, name);
+		if (over) return fail(400, { nameError: over });
+		const posted = data.has('aliases')
+			? postedAliases(locals.locale, data.get('aliases'))
+			: undefined;
+		if (posted && 'refused' in posted) return fail(400, { nameError: posted.refused });
+		const after = data.get('after');
+		try {
+			const renamed = await renameEntity(conn, {
+				universeId: world.id,
+				entityId: current.id,
+				name,
+				aliases: posted?.aliases,
+				after: typeof after === 'string' ? after : undefined,
+				authorUserId: userId
+			});
+			if (renamed?.revisionId) reindex(world.id, { id: current.id, name }, userId, locals.locale);
+			return { renamed };
+		} catch (err) {
+			if (err instanceof EntryNameTakenError) {
+				return fail(409, {
+					nameError: t.universe.index.newEntry.exists(err.existing.name),
+					existing: err.existing
+				});
+			}
+			if (err instanceof EntryChangedError) {
+				return fail(409, { nameError: t.entry.identity.changed });
+			}
+			throw err;
+		}
+	},
+
+	/** LOR-2263: puts back another name that was taken away, over the names as they are now. */
+	restoreName: async ({ request, params, locals }) => {
+		const { conn, world, current, userId } = await loadEntry(locals, params.universe, params.slug);
+		const posted = postedAliases(locals.locale, (await request.formData()).get('aliases'));
+		if ('refused' in posted) return fail(400, { nameError: posted.refused });
+		await setEntityAliases(conn, {
 			universeId: world.id,
 			entityId: current.id,
-			entityName: current.name,
-			userId,
-			locale: locals.locale
+			aliases: (now) => [...posted.aliases, ...now],
+			authorUserId: userId
 		});
-		return { aliasesSaved: true };
+		reindex(world.id, current, userId, locals.locale);
+		return { restored: true };
+	},
+
+	/** LOR-2263: one of the other names goes, and the answer says which entries still write it. */
+	forgetName: async ({ request, params, locals }) => {
+		const { conn, world, current, userId } = await loadEntry(locals, params.universe, params.slug);
+		const name = newEntryName((await request.formData()).get('name'));
+		const key = mentionKey(name);
+		const dropped = current.aliases.filter((alias) => mentionKey(alias.text) === key);
+		await setEntityAliases(conn, {
+			universeId: world.id,
+			entityId: current.id,
+			aliases: (now) => now.filter((alias) => mentionKey(alias.text) !== key),
+			authorUserId: userId
+		});
+		reindex(world.id, current, userId, locals.locale);
+		const writing = await entitiesWithKindByIds(
+			conn,
+			await entriesWriting(conn, world.id, [name], current.id)
+		);
+		return {
+			dropped,
+			writers: writing.map((entry) => ({ name: entry.name, slug: entry.slug }))
+		};
+	},
+
+	/** LOR-2263: the entry as another kind. Claims the new kind does not admit are answered back
+	 * first, and nothing changes until `confirm` names them. */
+	setKind: async ({ request, params, locals }) => {
+		const { conn, world, current, userId } = await loadEntry(locals, params.universe, params.slug);
+		const t = messages(locals.locale).entry.identity;
+		const data = await request.formData();
+		const kind = data.get('kind');
+		const kinds = await kindCatalogueFor(conn, world.id, locals.locale);
+		if (typeof kind !== 'string' || !kinds.isBrowsable(kind)) {
+			return fail(400, { kindError: t.kindRefused });
+		}
+		const confirm = data.getAll('confirm').filter((id): id is string => typeof id === 'string');
+		const after = data.get('after');
+		try {
+			const changed = await setEntityKind(conn, {
+				universeId: world.id,
+				entityId: current.id,
+				kind,
+				accepted: confirm[0] === 'all' ? 'all' : confirm,
+				after: typeof after === 'string' ? after : undefined
+			});
+			reindex(world.id, current, userId, locals.locale);
+			return { kindWas: changed!.from, stamp: changed!.stamp };
+		} catch (err) {
+			if (err instanceof EntryKindUnconfirmedError) return fail(409, { misfits: err.misfits });
+			if (err instanceof EntryKindFixedError) return fail(400, { kindError: t.kindRefused });
+			if (err instanceof EntryChangedError) return fail(409, { kindError: t.changed });
+			throw err;
+		}
+	},
+
+	/** LOR-2263: links taken out, one added by hand, or both at once, which is a correction. */
+	changeLinks: async ({ request, params, locals }) => {
+		const { conn, world, current, userId } = await loadEntry(locals, params.universe, params.slug);
+		const t = messages(locals.locale).entry.links;
+		const data = await request.formData();
+		const remove = data.getAll('claimId').filter((id): id is string => typeof id === 'string');
+		let add;
+		if (data.has('verb')) {
+			const [predicateId, direction] = String(data.get('verb')).split(':');
+			const slug = data.get('other');
+			const other =
+				typeof slug === 'string' ? await entityWithKindBySlug(conn, world.id, slug) : undefined;
+			if (!predicateId || (direction !== 'from' && direction !== 'to') || !other) {
+				return fail(400, { linkError: t.incomplete });
+			}
+			const onlyYou = data.get('onlyYou') === 'true';
+			add = { predicateId, direction, otherId: other.id, onlyYou } as const;
+		} else if (remove.length === 0) {
+			return fail(400, { linkError: t.incomplete });
+		}
+		try {
+			return {
+				links: await changeLinks(conn, {
+					universeId: world.id,
+					entityId: current.id,
+					remove,
+					add,
+					userId
+				})
+			};
+		} catch (err) {
+			if (err instanceof LinkExistsError) return fail(409, { linkError: t.exists });
+			if (err instanceof LinkRefusedError) return fail(400, { linkError: t.refused });
+			if (err instanceof ClaimNotFoundError || err instanceof ClaimDerivedError) {
+				return fail(409, { linkError: messages(locals.locale).entry.errors.claimNotFound });
+			}
+			throw err;
+		}
+	},
+
+	/** LOR-2263: takes back what `changeLinks` answered. */
+	undoLinks: async ({ request, params, locals }) => {
+		const { conn, world, current } = await loadEntry(locals, params.universe, params.slug);
+		const t = messages(locals.locale).entry.links;
+		const data = await request.formData();
+		const added = data.get('added');
+		try {
+			await undoLinkChange(conn, {
+				universeId: world.id,
+				entityId: current.id,
+				removed: data.getAll('removed').filter((id): id is string => typeof id === 'string'),
+				added: typeof added === 'string' ? added : null
+			});
+		} catch (err) {
+			if (err instanceof LinkUndoError) return fail(409, { linkError: t.undoRefused[err.code] });
+			throw err;
+		}
+		return { undone: true };
 	},
 
 	complete: async ({ params, locals }) => {

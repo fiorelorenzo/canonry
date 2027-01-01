@@ -590,17 +590,20 @@ export async function entityNeighbours(
 }
 
 /** The entry that already goes by `name`, as its name or one of its aliases, whatever the case:
- * what a new entry is offered instead of becoming a second one. A name wins over an alias. */
+ * what a new entry is offered instead of becoming a second one. A name wins over an alias.
+ * `except` is the entry being renamed, which may take a name it already goes by. */
 export async function entityByNameOrAlias(
-	db: Db,
+	db: Pick<Db, 'execute'>,
 	universeId: string,
-	name: string
+	name: string,
+	except?: string
 ): Promise<EntityNeighbour | null> {
 	const [row] = await db.execute<{ name: string; slug: string; type: EntityKindKey }>(sql`
 		select e.name, e.slug, k.key as type
 		from ${entity} e
 		join ${entityKind} k on k.id = e.kind_id
 		where e.universe_id = ${universeId}
+			${except === undefined ? sql`` : sql`and e.id <> ${except}`}
 			and (
 				lower(e.name) = lower(${name})
 				or exists (select 1 from jsonb_array_elements(e.aliases) a where lower(a ->> 'text') = lower(${name}))
@@ -611,6 +614,18 @@ export async function entityByNameOrAlias(
 	return row ?? null;
 }
 
+/** Held to the end of the transaction by whoever gives an entry a name, so that two writers of
+ * one name do not both find it free. */
+export async function lockEntryName(
+	db: Pick<Db, 'execute'>,
+	universeId: string,
+	name: string
+): Promise<void> {
+	await db.execute(
+		sql`select pg_advisory_xact_lock(hashtext(${universeId}), hashtext(lower(${name})))`
+	);
+}
+
 /** A new entry, unless one already goes by its name. The check and the insert hold a lock on
  * the universe and the name, so the same name saved twice at once makes one entry. */
 export async function createEntityUnlessNamed(
@@ -618,10 +633,8 @@ export async function createEntityUnlessNamed(
 	input: CreateEntityInput
 ): Promise<{ created: EntityRow } | { existing: EntityNeighbour }> {
 	return db.transaction(async (tx) => {
-		await tx.execute(
-			sql`select pg_advisory_xact_lock(hashtext(${input.universeId}), hashtext(lower(${input.name})))`
-		);
-		const existing = await entityByNameOrAlias(tx as unknown as Db, input.universeId, input.name);
+		await lockEntryName(tx, input.universeId, input.name);
+		const existing = await entityByNameOrAlias(tx, input.universeId, input.name);
 		return existing ? { existing } : { created: await createEntity(tx as unknown as Db, input) };
 	});
 }
@@ -802,8 +815,9 @@ export async function saveEntityBody(
 export interface SetEntityAliasesInput {
 	universeId: string;
 	entityId: string;
-	/** The whole list as the GM wants it, in order. Normalised here against the entry's own name. */
-	aliases: EntityAlias[];
+	/** The whole list as the GM wants it, in order, or what to make of the list as it is when one
+	 * name is taken away or put back. Normalised here against the entry's own name. */
+	aliases: EntityAlias[] | ((now: EntityAlias[]) => EntityAlias[]);
 	authorUserId: string;
 }
 
@@ -825,7 +839,9 @@ export async function setEntityAliases(
 			.where(and(eq(entity.id, input.entityId), eq(entity.universeId, input.universeId)))
 			.for('update');
 		if (!current) return null;
-		const aliases = normalizeAliases(input.aliases, current.name);
+		const wanted =
+			typeof input.aliases === 'function' ? input.aliases(current.aliases) : input.aliases;
+		const aliases = normalizeAliases(wanted, current.name);
 		// Nothing changed: no revision, no new `updated_at`.
 		if (JSON.stringify(aliases) === JSON.stringify(current.aliases)) return aliases;
 		const [parent] = await tx
