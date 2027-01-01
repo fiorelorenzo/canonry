@@ -572,6 +572,21 @@ describe('what a recording may not do (LOR-2284)', () => {
 		expect(t.remote.said().at(-1)).toBe('stop');
 	});
 
+	it('ends on the server an evening whose unsent sound the GM deleted', async () => {
+		const t = await recording();
+		await t.begin();
+		await t.web.pass(5);
+		t.remote.network(false);
+		await t.web.pass(10);
+		await t.recorder.stop();
+		await t.recorder.deleteUnsent('r1');
+		t.remote.network(true);
+		await t.recorder.sendAgain();
+		expect(t.remote.said()).toEqual(['0/0/0', 'stop']);
+		const stop = t.remote.arrived.at(-1) as Extract<Item, { kind: 'event' }>;
+		expect(stop.body.segments).toEqual([{ track: 0, segment: 0, chunks: 1 }]);
+	});
+
 	it('opens nothing again for an account that signed out', async () => {
 		const opened: string[] = [];
 		const web = browser();

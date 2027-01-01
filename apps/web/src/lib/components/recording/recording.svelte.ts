@@ -290,9 +290,15 @@ export class Recorder {
 		await this.look();
 	}
 
-	/** Deletes what of a recording is still on this device. */
+	/**
+	 * Deletes the sound of a recording still on this device. What the GM did stays in the line, so
+	 * an evening ended is still ended on the server, with what arrived.
+	 */
 	async deleteUnsent(recordingId: string): Promise<void> {
-		await this.store.drop(recordingId);
+		for (const gone of await this.store.cut(recordingId, [{ atMs: 0, endMs: null }])) {
+			await this.store.trim(recordingId, gone);
+			this.forgone(recordingId, gone);
+		}
 		this.aside.delete(recordingId);
 		await this.count();
 		await this.look();
