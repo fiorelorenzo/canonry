@@ -22,6 +22,8 @@ import { entity } from '../src/schema/entity.js';
 import { SHIPPED_ENTITY_KIND_ID } from '../src/schema/entity-kind.js';
 import { revision } from '../src/schema/revision.js';
 import { insertHomebrewUniverse, testDb, unique } from './helpers.js';
+import { addressOf } from './player-address.js';
+import { playerAddress } from '@canonry/lang';
 
 describe('aliases with a language', () => {
 	let db: Db;
@@ -262,12 +264,12 @@ describe('aliases with a language', () => {
 			await revealEntityLive(db, { universeId: u.id, entityId: found.id });
 			await revealEntityLive(db, { universeId: u.id, entityId: map.id });
 
-			const page = await publicEntityBySlug(db, u.id, map.slug);
+			const page = await publicEntityBySlug(db, u.id, addressOf(map));
 			if (page?.status !== 'full') throw new Error('expected a full entity');
 
 			expect(page.mentionTargets).toEqual([
-				{ name: 'Il Ratto Dorato', slug: found.slug, aliases: [] },
-				{ name: 'The Hidden Rat', slug: hidden.slug, aliases: [] }
+				{ name: 'Il Ratto Dorato', slug: playerAddress('Il Ratto Dorato', found.id), aliases: [] },
+				{ name: 'The Hidden Rat', slug: playerAddress('The Hidden Rat', hidden.id), aliases: [] }
 			]);
 
 			// The GM's own list says which entries are discovered, for the player-view preview.

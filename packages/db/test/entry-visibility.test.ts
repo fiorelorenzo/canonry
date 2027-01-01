@@ -21,6 +21,7 @@ import { SHIPPED_ENTITY_KIND_ID } from '../src/schema/entity-kind.js';
 import { revelation, revealedClaim } from '../src/schema/players.js';
 import { relationType } from '../src/schema/relation.js';
 import { insertHomebrewUniverse, testDb, unique } from './helpers.js';
+import { addressOf } from './player-address.js';
 
 describe('an entry the GM keeps to themselves (LOR-1679)', () => {
 	let db: Db;
@@ -78,7 +79,7 @@ describe('an entry the GM keeps to themselves (LOR-1679)', () => {
 	}
 
 	const page = async (universeId: string, row: { slug: string }) => {
-		const found = await publicEntityBySlug(db, universeId, row.slug);
+		const found = await publicEntityBySlug(db, universeId, addressOf(row));
 		return found?.status === 'full' ? found : found?.status;
 	};
 

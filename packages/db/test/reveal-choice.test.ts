@@ -24,6 +24,7 @@ import { revelation } from '../src/schema/players.js';
 import { relationType } from '../src/schema/relation.js';
 import { revision } from '../src/schema/revision.js';
 import { insertHomebrewUniverse, testDb, unique } from './helpers.js';
+import { addressOf } from './player-address.js';
 
 const BODY = `Aldric was a captain. He serves [[The Ledger]].
 
@@ -113,7 +114,7 @@ describe('revealing part of an entry (LOR-1601)', () => {
 			});
 		};
 		const page = async () => {
-			const found = await publicEntityBySlug(db, u.id, aldric.slug);
+			const found = await publicEntityBySlug(db, u.id, addressOf(aldric));
 			if (found?.status !== 'full') throw new Error('not revealed');
 			return found;
 		};
@@ -227,7 +228,7 @@ describe('revealing part of an entry (LOR-1601)', () => {
 
 		expect(await w.choose(w.one, [], [], ['habits'])).toBe('nothing');
 
-		expect(await publicEntityBySlug(db, w.u.id, w.aldric.slug)).toBeUndefined();
+		expect(await publicEntityBySlug(db, w.u.id, addressOf(w.aldric))).toBeUndefined();
 	});
 
 	it('does not call a change of layout around the told sentences an older version', async () => {
@@ -383,7 +384,7 @@ describe('revealing part of an entry (LOR-1601)', () => {
 		expect(await revealChosen(db, { ...input, sentences: ['never written.'] })).toBe('changed');
 		const other = await world();
 		expect(await revealChosen(db, { ...input, claimIds: [other.tie.id] })).toBe('changed');
-		expect(await publicEntityBySlug(db, w.u.id, w.aldric.slug)).toBeUndefined();
+		expect(await publicEntityBySlug(db, w.u.id, addressOf(w.aldric))).toBeUndefined();
 	});
 
 	it('tells a link alone without giving the entry a page', async () => {
@@ -391,7 +392,9 @@ describe('revealing part of an entry (LOR-1601)', () => {
 
 		expect(await w.choose(w.one, [], [w.tie.id])).toBe('revealed');
 
-		expect(await publicEntityBySlug(db, w.u.id, w.aldric.slug)).toMatchObject({ status: 'gap' });
+		expect(await publicEntityBySlug(db, w.u.id, addressOf(w.aldric))).toMatchObject({
+			status: 'gap'
+		});
 		expect((await w.offer()).claims).toMatchObject([{ known: true, since: 'Session 1' }]);
 	});
 
@@ -400,8 +403,8 @@ describe('revealing part of an entry (LOR-1601)', () => {
 
 		await revealClaimLive(db, { universeId: w.u.id, claimId: w.tie.id });
 
-		expect(await publicEntityBySlug(db, w.u.id, w.aldric.slug)).toBeUndefined();
-		expect(await publicEntityBySlug(db, w.u.id, w.ledger.slug)).toBeUndefined();
+		expect(await publicEntityBySlug(db, w.u.id, addressOf(w.aldric))).toBeUndefined();
+		expect(await publicEntityBySlug(db, w.u.id, addressOf(w.ledger))).toBeUndefined();
 	});
 
 	it('names nobody by a link read from an entry since kept from the players (LOR-1975)', async () => {
@@ -436,11 +439,13 @@ describe('revealing part of an entry (LOR-1601)', () => {
 			claimId: w.tie.id,
 			sessionEntityId: w.one.id
 		});
-		expect(await publicEntityBySlug(db, w.u.id, w.aldric.slug)).toMatchObject({ status: 'gap' });
+		expect(await publicEntityBySlug(db, w.u.id, addressOf(w.aldric))).toMatchObject({
+			status: 'gap'
+		});
 
 		await db.update(entity).set({ visibility: 'gm_only' }).where(eq(entity.id, notes!.id));
 
-		expect(await publicEntityBySlug(db, w.u.id, w.aldric.slug)).toBeUndefined();
+		expect(await publicEntityBySlug(db, w.u.id, addressOf(w.aldric))).toBeUndefined();
 	});
 
 	it('gives the whole entry to a tap at the table, part revealed or not', async () => {
