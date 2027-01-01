@@ -12,6 +12,11 @@ export const variables = defineEnvVars({
 	STAFF_EMAILS: { schema: (input) => input },
 	BETTER_AUTH_URL: { schema: (input) => input },
 	ORIGIN: { schema: (input) => input },
+	// The public site this app links to (LOR-2255): production's unless a stack says otherwise.
+	PUBLIC_SITE_ORIGIN: {
+		public: true,
+		schema: (input) => (input || 'https://canonry.io').replace(/\/+$/, '')
+	},
 	BETTER_AUTH_SECRET: { schema: (input) => input },
 	CIMD_DEV_ROUTES: { schema: (input) => input },
 	BYO_KEY_ENCRYPTION_KEY: { schema: (input) => input },

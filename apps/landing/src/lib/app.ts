@@ -1,6 +1,11 @@
+import { PUBLIC_APP_ORIGIN } from '$app/env/public';
+import { appUrls } from './app-urls.ts';
+
+const urls = appUrls(PUBLIC_APP_ORIGIN);
+
 /**
  * `app.canonry.io` is the product itself, a different origin from this marketing site
- * (`canonry.io`), so its routes are absolute URLs rather than something `resolve()`
+ * (`canonry.io`), and a preview stack has a pair of its own (`PUBLIC_APP_ORIGIN`). Its routes are absolute URLs rather than something `resolve()`
  * (rooted at *this* origin, `$app/paths`) could ever produce.
  *
  * M1 (docs/ux/DECISIONS.md, product repository, round eight): the sign-up call to
@@ -9,14 +14,14 @@
  * shipped, a stranger who forgot a password or wanted to leave had no door back out,
  * which is why the same decision held the call to action back until both existed.
  */
-export const APP_SIGN_UP_URL = 'https://app.canonry.io/auth/sign-up';
-export const APP_SIGN_IN_URL = 'https://app.canonry.io/auth/sign-in';
+export const APP_SIGN_UP_URL = urls.signUp;
+export const APP_SIGN_IN_URL = urls.signIn;
 
 /** Issue #11: this site's own `/privacy` covers only what this property collects (a
  * newsletter signup). Everything about the product itself, accounts, campaign
  * content, the AI providers behind it, lives on the product's own fuller page, so
  * this points there instead of duplicating it. */
-export const APP_PRIVACY_URL = 'https://app.canonry.io/privacy';
+export const APP_PRIVACY_URL = urls.privacy;
 
 /**
  * The published players' wiki of Valdoria Reach, which is **our own world**, not a
@@ -28,4 +33,4 @@ export const APP_PRIVACY_URL = 'https://app.canonry.io/privacy';
  * keeps that refusal from having to be repeated by hand: if this ever 404s again, the build
  * says so instead of a reader finding out.
  */
-export const APP_SAMPLE_WORLD_URL = 'https://app.canonry.io/p/valdoria-reach';
+export const APP_SAMPLE_WORLD_URL = urls.sampleWorld;

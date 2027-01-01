@@ -9,6 +9,8 @@ export const variables = defineEnvVars({
 	DATABASE_URL: { schema: (input) => input },
 	APP_VERSION: { schema: (input) => input },
 	APP_COMMIT: { schema: (input) => input },
+	// The product this site links to (LOR-2255); `#lib/app-urls.ts` has the default.
+	PUBLIC_APP_ORIGIN: { public: true, schema: (input) => input },
 	RESEND_API_KEY: { schema: (input) => input },
 	MAIL_FROM: { schema: (input) => input }
 });

@@ -59,6 +59,8 @@ services:
       PORT: '5195'
       DATABASE_URL: ${DATABASE_URL}
       ORIGIN: ${ORIGIN}
+      # LOR-2255: the product this stack links to.
+      PUBLIC_APP_ORIGIN: ${PUBLIC_APP_ORIGIN:-https://app.canonry.io}
       RESEND_API_KEY: ${RESEND_API_KEY}
       MAIL_FROM: ${MAIL_FROM}
     depends_on:
