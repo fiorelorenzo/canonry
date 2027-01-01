@@ -102,7 +102,7 @@
 				people.length
 			)
 		: undefined}
-	bodyClass="px-4 pt-4 md:px-6"
+	bodyClass="pt-4"
 >
 	{#snippet actions()}
 		{#if written && data.session && !nothing}
@@ -201,12 +201,12 @@
 			</div>
 		{:else if phase === 'waiting_for_device'}
 			<div class="flex flex-wrap items-center gap-3 rounded-surface bg-warn-bg p-6">
-				<p class="min-w-0 flex-1 text-body text-ink">{r.waitingDevice}</p>
+				<p class="min-w-0 basis-full sm:grow sm:basis-0 text-body text-ink">{r.waitingDevice}</p>
 				<Button {busy} onclick={() => act('stop', {})}>{r.writeNow}</Button>
 			</div>
 		{:else if OPEN.includes(phase)}
 			<div class="flex flex-wrap items-center gap-3 rounded-surface bg-panel p-6">
-				<p class="min-w-0 flex-1 text-body text-ink">{r.open}</p>
+				<p class="min-w-0 basis-full sm:grow sm:basis-0 text-body text-ink">{r.open}</p>
 				<Button href={resolve(`w/${slug}/table`)}>{r.openDesk}</Button>
 			</div>
 		{:else if phase === 'failed'}

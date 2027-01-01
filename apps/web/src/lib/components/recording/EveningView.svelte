@@ -60,7 +60,15 @@
 		untrack(() => evening.decisions.sync(rows));
 	});
 
-	const moments = $derived(byMoment(data.moments, others));
+	const moments = $derived(
+		byMoment(
+			data.moments,
+			others.map((card) => ({
+				...card,
+				name: card.type === 'new' ? card.name : data.entries[card.targetEntityId ?? '']?.name
+			}))
+		)
+	);
 	const events = $derived(byMoment(data.moments, data.events));
 
 	let shown = new SvelteSet<number>();
@@ -139,16 +147,18 @@
 					{t.reject}
 				</Button>
 			{:else if recap && (recapOutcome === 'accepted' || recapOutcome === 'rejected')}
-				<p class="font-semibold text-ink-2" data-decided>
-					{recapOutcome === 'accepted' ? t.kept : t.dropped}
-				</p>
-				<Button
-					variant="ghost"
-					disabled={evening.decisions.busy}
-					onclick={() => void evening.decide(recap.id, 'undo')}
-				>
-					{t.undo}
-				</Button>
+				<div class="flex items-center gap-2">
+					<p class="font-semibold text-ink-2" data-decided>
+						{recapOutcome === 'accepted' ? t.kept : t.dropped}
+					</p>
+					<Button
+						variant="ghost"
+						disabled={evening.decisions.busy}
+						onclick={() => void evening.decide(recap.id, 'undo')}
+					>
+						{t.undo}
+					</Button>
+				</div>
 			{/if}
 		</div>
 
@@ -181,11 +191,14 @@
 					class="grid gap-3 rounded-surface py-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,25rem)] lg:gap-6"
 					data-moment={moment.atMs}
 				>
-					<div class="grid grid-cols-[4.5rem_minmax(0,1fr)] content-start gap-x-3 gap-y-2">
+					<!-- The sentence stays in view while its cards are read. -->
+					<div
+						class="grid grid-cols-[4.5rem_minmax(0,1fr)] content-start gap-x-3 gap-y-2 lg:sticky lg:top-4 lg:self-start"
+					>
 						<Button
 							variant={shown.has(at) ? 'default' : 'secondary'}
 							size="sm"
-							class="justify-self-start tabular-nums"
+							class="self-start justify-self-start tabular-nums"
 							aria-expanded={shown.has(at)}
 							aria-label={t.quotes(clock(moment.atMs))}
 							onclick={() => (shown.has(at) ? shown.delete(at) : shown.add(at))}
@@ -297,7 +310,7 @@
 			<ul class="grid gap-2">
 				{#each data.learned as item, i (i)}
 					<li class="flex flex-wrap items-center gap-3 rounded-surface bg-panel px-4 py-3">
-						<span class="min-w-0 flex-1 font-serif text-body text-ink">{item.text}</span>
+						<span class="min-w-0 basis-full sm:grow sm:basis-0 font-serif text-body text-ink">{item.text}</span>
 						{#each item.entryIds.flatMap((id) => data.entries[id] ?? []) as entry (entry.id)}
 							<Button
 								variant="secondary"

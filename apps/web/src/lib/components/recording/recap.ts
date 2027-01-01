@@ -83,20 +83,26 @@ export function withRecap(open: string, sentences: string): string {
 /** A sentence as the GM reads it: no mention brackets. */
 export const plain = (text: string) => text.replaceAll('[[', '').replaceAll(']]', '');
 
-/** Which moment each thing belongs to: the last one that began by then. */
-export function byMoment<T extends Moment>(
-	moments: readonly Moment[],
+/** Which moment each thing belongs to: the first whose sentence names it, else the last one
+ * that began by then. */
+export function byMoment<T extends Moment & { name?: string | undefined }>(
+	moments: readonly (Moment & { sentence?: string })[],
 	things: readonly T[]
 ): T[][] {
 	const groups: T[][] = moments.map(() => []);
 	if (moments.length === 0) return groups;
+	const said = moments.map((moment) => moment.sentence?.toLocaleLowerCase() ?? '');
 	for (const thing of [...things].sort((a, b) => a.atMs - b.atMs)) {
-		let at = 0;
-		for (let i = 0; i < moments.length; i++) if (moments[i]!.atMs <= thing.atMs) at = i;
+		const name = thing.name?.toLocaleLowerCase();
+		let at = name ? said.findIndex((sentence) => sentence.includes(name)) : -1;
+		if (at < 0) {
+			at = 0;
+			for (let i = 0; i < moments.length; i++) if (moments[i]!.atMs <= thing.atMs) at = i;
+		}
 		groups[at]!.push(thing);
 	}
 	return groups;
 }
 
-/** Minutes a recap takes, near enough: measured at about a minute for each ten of sound. */
-export const writingMinutes = (seconds: number) => Math.max(1, Math.round(seconds / 600) + 1);
+/** Minutes a recap takes, near enough: eight minutes of sound were written in half a minute. */
+export const writingMinutes = (seconds: number) => Math.max(1, Math.ceil(seconds / 2400));

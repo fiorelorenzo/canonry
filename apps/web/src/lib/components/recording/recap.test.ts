@@ -41,6 +41,16 @@ describe('a correction of the recap', () => {
 });
 
 describe('moments', () => {
+	it('puts a thing beside the sentence that names it, wherever it was first said', () => {
+		const groups = byMoment(
+			[
+				{ atMs: 0, sentence: 'They left the inn.' },
+				{ atMs: 60, sentence: 'They found the Brackish Hand.' }
+			],
+			[{ atMs: 10, name: 'brackish hand' }]
+		);
+		expect(groups.map((group) => group.length)).toEqual([0, 1]);
+	});
 	it('puts each thing with the last moment begun by then, early ones with the first', () => {
 		const groups = byMoment(
 			[{ atMs: 10 }, { atMs: 50 }],
