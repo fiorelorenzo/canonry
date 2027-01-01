@@ -32,6 +32,7 @@ export {
 	settleWithdrawal,
 	startRecording,
 	stopRecording,
+	takeRecording,
 	withdrawByReceipt,
 	withdrawConsent,
 	type ConsentPage,

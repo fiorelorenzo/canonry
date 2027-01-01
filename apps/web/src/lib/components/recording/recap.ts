@@ -3,6 +3,8 @@
  * part of it kept from players, the recap's own sentences, and the moment each belongs to.
  */
 
+import { pointsAt } from '@canonry/lang';
+
 export interface Quote {
 	atMs: number;
 	who: string;
@@ -42,7 +44,7 @@ export function compose(head: string, open: string, gm: readonly string[]): stri
 	return [head, open.trim(), gmBlock(gm)].filter(Boolean).join('\n\n');
 }
 
-const HEADING = /^##\s+(?:Recap|Riassunto)\s*$/m;
+const HEADING = /^##\s+(?:Recap|Riassunto)(?: \d+)?\s*$/m;
 
 /** The recap's own sentences in what a session entry would gain, and its heading. */
 export function recapSentences(added: string): { heading: string | null; lines: string[] } {
@@ -54,6 +56,39 @@ export function recapSentences(added: string): { heading: string | null; lines: 
 		else if (line.trim()) break;
 	}
 	return { heading: found[0].replace(/^##\s+/, '').trim(), lines };
+}
+
+/** A part of a session's entry as the reveal offers it. */
+interface Part {
+	kind: 'heading' | 'sentence';
+	key: string;
+	text: string;
+	fence: unknown;
+	known: boolean;
+}
+
+/**
+ * What publishing a recap gives: the sentences under its heading that players lack, less those
+ * that may give the plot away, which stay unticked as in the reveal sheet (`left` counts them).
+ * Null when the entry has no such heading.
+ */
+export function publishable(
+	parts: readonly Part[],
+	heading: string,
+	plot: string[]
+): { sentences: string[]; headings: string[]; left: number } | null {
+	const start = parts.findIndex((part) => part.kind === 'heading' && part.text === heading);
+	if (start < 0) return null;
+	const sentences: string[] = [];
+	let left = 0;
+	for (const part of parts.slice(start + 1)) {
+		if (part.kind === 'heading') break;
+		if (part.fence !== null || part.known) continue;
+		if (pointsAt(part.text, plot)) left++;
+		else sentences.push(part.key);
+	}
+	const found = parts[start]!;
+	return { sentences, headings: found.known ? [] : [found.key], left };
 }
 
 /** The added text with its recap rewritten: one sentence per line, names kept as mentions. */

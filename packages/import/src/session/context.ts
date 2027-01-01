@@ -27,10 +27,15 @@ export const INTERRUPTED_AFTER_MS = 2 * MINUTE;
 export const IDLE_CLOSE_MS = 30 * MINUTE;
 /** How long a stopped device has to send what it still holds before the server calls it gone. */
 export const FINISHING_MS = 10 * MINUTE;
-/** How long the server waits for a gone device before it writes out what it has. */
+/** How long the server waits, after the GM ended it, for a gone device before it writes out what
+ * it has. One the GM never ended is never written out by itself. */
 export const DEVICE_WAIT_MS = 24 * HOUR;
 /** A recording never started, or an upload never finished. */
 export const DRAFT_EXPIRY_MS = 24 * HOUR;
+/** Consent answers stand for one evening: a start asks again after this. */
+export const EVENING_MS = 12 * HOUR;
+/** The device's clock for a moment of the recording runs behind the server's by about one trip. */
+export const CLOCK_SKEW_MS = 1000;
 /** Sound is never kept longer than this, whatever went wrong. */
 export const AUDIO_MAX_AGE_MS = 7 * 24 * HOUR;
 /** How long the GM has to name the voices of one microphone before the recap is read without. */
@@ -72,6 +77,7 @@ export type SessionErrorCode =
 	| 'state'
 	| 'consent'
 	| 'paused'
+	| 'taken'
 	| 'conflict'
 	| 'credits'
 	| 'tooLarge'

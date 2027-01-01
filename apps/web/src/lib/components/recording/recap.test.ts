@@ -1,6 +1,6 @@
 /** LOR-2284: the recap's texts survive a correction with their secrets and their names. */
 import { describe, expect, it } from 'vitest';
-import { addedBy, byMoment, compose, recapSentences, splitGm, withRecap } from './recap.ts';
+import { addedBy, byMoment, compose, recapSentences, splitGm, withRecap, publishable } from './recap.ts';
 
 const before = 'Notes from last week.\n';
 const after = `Notes from last week.
@@ -60,5 +60,34 @@ describe('moments', () => {
 			[0, 20],
 			[50, 70]
 		]);
+	});
+});
+
+describe('what publishing gives the players', () => {
+	const part = (kind: 'heading' | 'sentence', key: string, text: string, known = false) => ({
+		kind,
+		key,
+		text,
+		known,
+		fence: null
+	});
+
+	it('takes this recording’s recap and leaves what may give the plot away', () => {
+		const parts = [
+			part('heading', 'h1', 'Recap'),
+			part('sentence', 'a', 'The party arrived.'),
+			part('heading', 'h2', 'Recap 2'),
+			part('sentence', 'b', 'The party met the innkeeper.'),
+			part('sentence', 'c', 'Sennah is the traitor.')
+		];
+		expect(publishable(parts, 'Recap 2', ['traitor'])).toEqual({
+			sentences: ['b'],
+			headings: ['h2'],
+			left: 1
+		});
+	});
+
+	it('reads a second recap’s heading', () => {
+		expect(recapSentences('## Recap 2\n\n- One.')).toEqual({ heading: 'Recap 2', lines: ['One.'] });
 	});
 });

@@ -328,17 +328,28 @@
 		</section>
 	{/if}
 
-	{#if data.session}
+	{#if data.session && (recap || data.players)}
 		<section class="grid scroll-mt-24 gap-3" id="players" aria-labelledby="for-players">
 			<h2 id="for-players" class="font-display text-head text-ink">{t.players}</h2>
 			{#if !data.players}
 				<p class="text-body text-ink-2">{t.playersFirst}</p>
 			{:else if data.players.read}
-				<p class="text-body text-ink-2">{t.playersRead}</p>
+				{#if data.players.left}
+					<Notice tone="warn">{t.plot(data.players.left)}</Notice>
+					<Button
+						variant="secondary"
+						class="justify-self-start"
+						href={resolve(`w/${slug}/players/reveal/${data.session.slug}`)}
+					>
+						{t.chooseSentences}
+					</Button>
+				{:else}
+					<p class="text-body text-ink-2">{t.playersRead}</p>
+				{/if}
 			{:else}
 				<p class="text-meta text-ink-2">{t.playersHint}</p>
-				{#if data.players.plot}
-					<Notice tone="warn">{t.plot(data.players.plot)}</Notice>
+				{#if data.players.left}
+					<Notice tone="warn">{t.plot(data.players.left)}</Notice>
 				{/if}
 				<div class="rounded-surface bg-panel p-5" {@attach holdLinks} data-players-preview>
 					<PublicEntryView universe={data.universe} view={data.players.view!} {locale} />
@@ -357,6 +368,7 @@
 						}}
 				>
 					<input type="hidden" name="fingerprint" value={data.players.fingerprint} />
+					<input type="hidden" name="heading" value={data.recapHeading} />
 					<Button type="submit">{t.publish}</Button>
 					<Button variant="ghost" href={resolve(`w/${slug}/players/reveal/${data.session.slug}`)}>
 						{t.chooseSentences}

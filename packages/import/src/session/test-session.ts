@@ -129,7 +129,7 @@ export async function fakes(
 }
 
 /** A live recording, agreed to and started. */
-export async function started(deps: SessionDeps, world: TestWorld) {
+export async function started(deps: SessionDeps, world: TestWorld, holder?: string) {
 	const row = await createRecording(deps, {
 		universeId: world.universeId,
 		userId: world.userId,
@@ -147,7 +147,7 @@ export async function started(deps: SessionDeps, world: TestWorld) {
 		wordingVersion: 'test',
 		language: 'en'
 	});
-	await startRecording(deps, where);
+	await startRecording(deps, { ...where, holder });
 	return where;
 }
 
@@ -156,8 +156,29 @@ export const chunk = (
 	where: { universeId: string; recordingId: string },
 	seq: number,
 	bytes: Uint8Array,
-	at: { track?: number; segment?: number; startMs?: number; name?: string } = {}
-) => putChunk(deps, { ...where, seq, bytes, track: 0, segment: 0, startMs: 0, ...at });
+	at: {
+		track?: number;
+		segment?: number;
+		startMs?: number;
+		fromMs?: number;
+		toMs?: number;
+		holder?: string;
+		name?: string;
+	} = {}
+) => {
+	const fromMs = at.fromMs ?? at.startMs ?? 0;
+	return putChunk(deps, {
+		...where,
+		seq,
+		bytes,
+		track: 0,
+		segment: 0,
+		startMs: fromMs,
+		fromMs,
+		toMs: at.toMs ?? fromMs,
+		...at
+	});
+};
 
 /** Runs the worker until this recording has nothing due. */
 export async function work(deps: SessionDeps, recordingId: string): Promise<string> {

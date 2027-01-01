@@ -42,6 +42,12 @@ export interface ExpectedChunks {
 	chunks: number;
 }
 
+/** A device that held the recording, from a moment of it until the next one took it over. */
+export interface Holder {
+	id: string;
+	fromMs: number;
+}
+
 export const recording = pgTable(
 	'recording',
 	{
@@ -65,6 +71,8 @@ export const recording = pgTable(
 		// Length of the recorded sound, known once it is decoded.
 		seconds: integer('seconds'),
 		expected: jsonb('expected').$type<ExpectedChunks[]>(),
+		// Who records it, in the order they took it: one at a time, the last one now.
+		holders: jsonb('holders').$type<Holder[]>(),
 		// Names the GM gave to the voices of one microphone.
 		voices: jsonb('voices').$type<Record<string, string>>(),
 		// LOR-1321: what was read, for the screens. Nothing in it is applied.
