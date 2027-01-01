@@ -19,6 +19,7 @@ import {
 	type Db
 } from '../src/index.js';
 import { TEST_DATABASE_URL } from './env.js';
+import { playerAddress } from '@canonry/lang';
 
 const migrationsFolder = path.join(
 	path.dirname(fileURLToPath(import.meta.url)),
@@ -148,7 +149,9 @@ describe('migrating a world players already read into revealed versions', () => 
 		if (page?.status !== 'full') throw new Error('aldric was revealed');
 		expect(page.body).toBe(BODY);
 		expect(page.images.map((image) => image.id)).toEqual([picture]);
-		expect(page.mentionTargets).toEqual([{ name: 'The Gilded Rat', slug: 'rat', aliases: [] }]);
+		expect(page.mentionTargets).toEqual([
+			{ name: 'The Gilded Rat', slug: playerAddress('The Gilded Rat', rat), aliases: [] }
+		]);
 		expect(page.facts.map((row) => [row.statement, row.sourceExcerpt])).toEqual([
 			['keeps the gate', KEPT]
 		]);

@@ -618,12 +618,18 @@ export async function playersGapOf(
 	return seen && { status: 'gap', name: seen.name, type: seen.type };
 }
 
-/** Whether an address made from a live slug says only a name the players were shown. */
+/** Whether every word of a live slug is in a name the players were shown, so that answering to it
+ * tells them nothing. */
 function namedBy(slug: string, copy: { name: string; aliases: EntityAlias[] }): boolean {
-	const plain = slug.replace(/-\d+$/, '');
-	return [copy.name, ...copy.aliases.map((alias) => alias.text)]
-		.map(slugifyEntityName)
-		.some((name) => name === slug || name === plain);
+	const shown = new Set(
+		[copy.name, ...copy.aliases.map((alias) => alias.text)].flatMap((name) =>
+			slugifyEntityName(name).split('-')
+		)
+	);
+	return slug
+		.replace(/-\d+$/, '')
+		.split('-')
+		.every((word) => shown.has(word));
 }
 
 /** #83 acceptance and #85's contract: an entity that does not exist, or exists as `gm_only`,
@@ -635,8 +641,8 @@ function namedBy(slug: string, copy: { name: string; aliases: EntityAlias[] }): 
  * own doc).
  *
  * `address` is a player address (`playerAddress`), which finds the entry by its id. A live slug,
- * what an address was before LOR-2273, still finds a discovered entry whose shown name it is made
- * from; any other answers as if nothing were there, since answering would tie that name to the
+ * what an address was before LOR-2273, still finds a discovered entry when its words are all in the
+ * names shown; any other answers as if nothing were there, since answering would tie that name to the
  * entry. */
 export async function publicEntityBySlug(
 	db: Db,
