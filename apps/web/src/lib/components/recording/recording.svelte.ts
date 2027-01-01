@@ -74,8 +74,9 @@ export class Recorder {
 	battery = $state<number | null>(null);
 	/** Marks taken, for the sign to answer each one. */
 	marks = $state(0);
-	/** A recording a reload or a crash left open on this device. */
-	left = $state<Session | null>(null);
+	/** A recording a reload or a crash left open on this device. Raw: the browser's storage
+	 * cannot keep a proxy, and it is only ever replaced whole. */
+	left = $state.raw<Session | null>(null);
 	recordingId = $state<string | null>(null);
 
 	private context: Context | null = null;

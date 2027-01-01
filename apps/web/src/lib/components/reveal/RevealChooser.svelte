@@ -695,7 +695,7 @@
 						<span class="text-muted">{t.previewWhere}</span>
 					</header>
 					<div
-						class="overflow-y-auto px-5 pt-3 pb-5 lg:max-h-[calc(100dvh-17rem)]"
+						class="overflow-y-auto px-5 pt-3 pb-5 lg:max-h-[calc(100dvh-23rem)]"
 						{@attach holdLinks}
 					>
 						{#if shown}
