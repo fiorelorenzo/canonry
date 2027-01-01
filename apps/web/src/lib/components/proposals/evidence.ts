@@ -218,8 +218,10 @@ export function normalizeEvidence(trigger: string, evidence: unknown): Normalize
 		return { views: [view], caveat: weak ? 'embeddingOnly' : null };
 	}
 
-	if (!Array.isArray(evidence)) return { views: [], caveat: null };
-	const items = evidence.filter(isCandidateEvidence);
+	// A played session's near name holds its quotes under `items`, beside the question (LOR-1321).
+	const listed = (evidence as { items?: unknown } | null)?.items ?? evidence;
+	if (!Array.isArray(listed)) return { views: [], caveat: null };
+	const items = listed.filter(isCandidateEvidence);
 	if (items.length === 0) return { views: [], caveat: null };
 
 	const views = items.map(viewForCandidateEvidence);

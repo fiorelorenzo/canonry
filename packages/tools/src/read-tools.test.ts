@@ -20,6 +20,7 @@ import {
 	entity,
 	entityKind,
 	entryReading,
+	proposal,
 	relationType,
 	revelation
 } from '@canonry/db/schema';
@@ -853,6 +854,20 @@ describe('pending_proposals', () => {
 		expect(aboutWatch.proposals.map((p: { id: string }) => p.id)).toEqual([
 			world.proposals.relation
 		]);
+	});
+
+	it('keeps a recorded session from an assistant over MCP (LOR-1263)', async () => {
+		const other = await seedWorld(db);
+		await db
+			.update(proposal)
+			.set({ origin: 'session' })
+			.where(eq(proposal.id, other.proposals.update));
+		const ids = async (origin: 'loremaster' | 'mcp:test') => {
+			const result = await call(contextFor(other, 'owner', { origin }), 'pending_proposals', {});
+			return result.proposals.map((p: { id: string }) => p.id);
+		};
+		expect(await ids('loremaster')).toContain(other.proposals.update);
+		expect(await ids('mcp:test')).toEqual([other.proposals.relation]);
 	});
 
 	it("is the GM's: a viewer is refused", async () => {

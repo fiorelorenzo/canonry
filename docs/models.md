@@ -974,6 +974,100 @@ signatures.
 - Only one subject had a face, an old woman, and no real person's photo was ever sent.
 - The reference and base pictures come from one maker, which may suit models that draw like it.
 
+## January 2027: a played evening, transcribed and recapped (LOR-1228, LOR-1321)
+
+Measured on 2027-01-01 by `speech-bench` (`packages/bench/src/media/speech-bench`). The product
+took it the same day (LOR-1265, LOR-1321): the `transcription` row of `model_config` and the
+`premium` row for the reading, behind a setting that is off (`docs/deploy.md`, "Recorded
+sessions").
+
+**The choice.** `microsoft/mai-transcribe-2.5` with diarization and the world's names as
+`phraseList` to transcribe, `openai/gpt-6.1-terra` at `low` (the `premium` row) to write the recap.
+A four hour evening on one microphone costs about USD 0.61 (EUR 0.53). The proposed price is 30
+credits per started hour of recording, a 56% margin. One file per speaker is billed per file,
+silence included (USD 2.00 for five people over four hours), so tracks have to be trimmed of silence
+before that price holds; trimming is neither built nor measured.
+
+**Test audio.** Two made evenings on Valdoria Reach (Italian and English, five ElevenLabs voices,
+8 minutes each, mixed into a noisy room and as one track per voice), nine minutes of the AMI meeting
+ES2004b (CC BY 4.0, real, human transcript), and CC0 recordings with no transcript. Made speech is
+clean diction: its word error rates are a floor.
+
+### Transcription
+
+WER over the two made evenings on one mixed track; "names" is the share of known world names heard
+right; "wrong speaker" on the made evenings and on AMI; USD per audio hour.
+
+| system                       | WER, no names / names | names, no / given | wrong speaker, made / AMI | AMI WER | USD/h |
+| ---------------------------- | --------------------- | ----------------- | ------------------------- | ------- | ----- |
+| microsoft/mai-transcribe-2.5 | 3.6% / 1.2%           | 67% / 100%        | 22% / 3.7%                | 16.4%   | 0.10  |
+| elevenlabs/scribe-v2         | 2.9% / 1.2%           | 72% / 98%         | 13% / 6.2%                | 16.9%   | 0.22  |
+| elevenlabs/scribe-v3         | 3.6% / not reachable  | 63% / -           | 17% / 4.2%                | 17.0%   | 0.20  |
+| voxtral-small-transcribe-3.1 | 3.4% / 1.6%           | 65% / 90%         | 6% / 6.1%                 | 16.6%   | 0.24  |
+| gemini-transcribe-1          | 4.4% / 2.3%           | 52% / 82%         | 10% / 13.0%               | 19.9%   | 0.19  |
+| deepgram/nova-3              | 7.3% / 3.8%           | 46% / 87%         | 21% / 5.2%                | 18.9%   | 0.31  |
+| openai/gpt-transcribe        | 3.6% / 1.3%           | 67% / 96%         | no speakers               | 21.3%   | 0.27  |
+| assemblyai/stt-3.7           | 3.4% / not reachable  | 62% / -           | no speakers               | 18.5%   | 0.21  |
+| Whisper turbo + pyannote     | 5.4% / 5.6%           | 53% / 57%         | 18% / 4.3%                | 23.8%   | 0.11  |
+| Whisper large-v3             | 15.2% / 6.2%          | 52% / 59%         | no speakers               | 25.4%   | 0.32  |
+| Parakeet TDT 0.6B v3         | 6.0% / none           | 53% / -           | no speakers               | 21.9%   | 0.02  |
+
+- **One track per speaker settles attribution**: speaker-attributed word error 0.9% for MAI against
+  43.5% on the mixed track. Ask a remote table for tracks.
+- **Around a table one microphone is enough.** AMI's four headsets hear each other: 238% WER as
+  recorded, 18.9% keeping each moment's loudest, against 16.4% from the far microphone.
+- **A second pass on names is only for a transcriber with no vocabulary**, and only as replacements
+  that look like the name: unguarded, Flash-Lite turned a new character into a player character.
+  Guarded, MAI without vocabulary goes from 67% to 94% known names.
+- Over music and silence MAI, Scribe, Deepgram and gpt-transcribe wrote nothing; Whisper large-v3
+  wrote "Grazie a tutti", and with names, a name from the list.
+- Through the gateway: Scribe's batch keyterms are dropped without a warning, Google's speaker
+  labels are lost by the adapter, AssemblyAI's keyterms and speakers are refused, no transcription
+  model has an EU endpoint, and `disallowPromptTraining` refuses Scribe and Deepgram.
+- Mistral's terms let preview models (Voxtral 3.1 is one) train on data whatever the opt-out says;
+  the gateway's catalogue says otherwise. Unresolved.
+
+### Recap
+
+Five models read MAI's transcript of each made evening, and one 3.3 hour recording with the Italian
+evening inside it, in one pass. Gold checks written before the runs; judges the bench's critics,
+blind; one run each.
+
+| model                        | events /8, judges | secrets /5 | USD per 8 min | USD per 3.3 h | read by the author                       |
+| ---------------------------- | ----------------- | ---------- | ------------- | ------------- | ---------------------------------------- |
+| openai/gpt-6.1-terra low     | 6.5 / 6.5         | 5 / 5      | 0.011         | 0.081         | every event, nothing invented, terse     |
+| anthropic/claude-sonnet-5.6  | 8 / 8             | 5 / 5      | 0.051         | 0.209         | every event, nothing invented, fullest   |
+| anthropic/claude-haiku-5.5   | 6.5 / 7.0         | 5 / 5      | 0.005         | 0.013         | every event, two small errors            |
+| google/gemini-4-hydrogen     | 7.5 / 7.0         | 5 / 5      | 0.029         | 0.129         | every event, one small error             |
+| google/gemini-3.1-flash-lite | 2.5 / 6.0         | 3.5 / 3.0  | 0.003         | 0.020         | put a whispered secret in the recap: out |
+
+The judges' "events" counts a terse sentence that drops a detail as a miss. One pass held at 3.3
+hours, so chunking is not needed for context; it was not compared with a chunked pass.
+
+### Not proven
+
+Real Italian table audio and any real game with a human transcript; speakers in a real room;
+streaming and capture from Discord; noise between runs; a coherent four hour session (the long one
+is another table's play around ours).
+
+### Running it
+
+```bash
+vera secret run canonry-env -- pnpm --filter @canonry/bench speech-bench -- audio real transcribe report --out <dir>
+```
+
+Stages and their order are in `run.ts`. It stops at 8 USD in all, Replicate included, and before a
+gateway call that could take the balance under 12 USD; the study billed about 7.
+
+### The product's own run
+
+On 2027-01-01 the engine (`packages/import/src/session`) ran both made evenings end to end, on one
+microphone and on one file per voice, through the gateway with no-training and zero-retention asked
+on every call: MAI and `openai/gpt-6.1-terra` both accept them. Per 8 minute evening, about EUR
+0.011 to write out and 0.012 to read. Cutting silence sends 96% of one microphone's sound and 19% of
+the five tracks' (469 of 2,465 seconds), so a call recorded per voice costs what one microphone
+costs. `openai/gpt-transcribe` returns no word times through the gateway and is no fallback.
+
 ## What was measured, and why it is measurable at all
 
 The temptation with a model benchmark is to write fresh prompts for it. That measures the

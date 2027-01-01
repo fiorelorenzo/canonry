@@ -109,6 +109,25 @@ served the call, so text keys are off unless a stack's `secrets.env` sets
 While on, watch the logs for `own_key_unconfirmed`. Removing the variable and restarting
 puts every call back on credits.
 
+## Recorded sessions (LOR-1263)
+
+Recording a played session is off on every stack. It runs only with both of these in the stack's
+secrets, and neither is set until the price (`operation_price` rows `session.transcribe` and
+`session.recap`, provisional) and the legal texts are decided:
+
+- `SESSION_RECORDING=on`
+- `RECORDINGS_ENCRYPTION_KEY`, 32 random bytes in base64 (`openssl rand -base64 32`). It wraps the
+  key of each recording. Losing it loses only sound not yet written out, which lives at most seven
+  days.
+
+Sound is kept under `<MEDIA_ROOT>/.recordings`, encrypted, served by no route and in no backup:
+the only backups are Postgres dumps. The transcript is in Postgres, so a dump taken before the GM
+deletes one still holds it until that dump is pruned. Turning the feature off again stops the
+worker and answers 404 on every route, while the sweep keeps deleting sound, with the key or
+without it. One recording keeps at most 2 GiB of sound, one account 6 GiB and one world 4 GiB.
+The image carries ffmpeg, which runs with a 2 GiB and 30 minute limit and none of the server's
+variables.
+
 ## Selling plans (LOR-1974)
 
 Plus and Pro are sold through Stripe Managed Payments: Stripe, as Link, is the merchant of

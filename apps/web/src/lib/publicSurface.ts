@@ -9,10 +9,13 @@
  * a stranger exactly as a players' wiki is, so a signed-in GM opening their own profile has to
  * see what that stranger sees, both in chrome and in language.
  *
- * Two prefixes rather than a list of route ids, because a route id (`/u/[handle]`) and a URL
+ * `/c/<code>` (LOR-1263) is the third: the page a player opens to answer whether they may be
+ * recorded, with no account.
+ *
+ * Prefixes rather than a list of route ids, because a route id (`/u/[handle]`) and a URL
  * path (`/u/lorenzo`) both start with the same segment and the two callers hold one each.
  */
-const PUBLIC_READER_SEGMENTS = ['p', 'u'] as const;
+const PUBLIC_READER_SEGMENTS = ['p', 'u', 'c'] as const;
 
 export function isPublicReaderPath(value: string): boolean {
 	return PUBLIC_READER_SEGMENTS.some(

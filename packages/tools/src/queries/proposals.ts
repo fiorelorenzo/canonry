@@ -5,6 +5,7 @@ import {
 	entitiesWithKindByIds,
 	eq,
 	inArray,
+	ne,
 	or,
 	sql,
 	type Db,
@@ -38,6 +39,8 @@ export async function pendingProposalRows(
 		flags: boolean;
 		entryId?: string | undefined;
 		kinds?: readonly ProposalKind[] | undefined;
+		/** Proposals of this origin are left out. */
+		withoutOrigin?: string | undefined;
 		offset: number;
 		limit: number;
 	}
@@ -52,6 +55,7 @@ export async function pendingProposalRows(
 			or(eq(proposal.targetEntityId, query.entryId), eq(proposal.relatedEntityId, query.entryId))!
 		);
 	}
+	if (query.withoutOrigin) conditions.push(ne(proposal.origin, query.withoutOrigin));
 	if (query.kinds && query.kinds.length > 0) {
 		conditions.push(inArray(proposal.kind, [...query.kinds]));
 	}
@@ -124,9 +128,11 @@ export function proposalEvidence(trigger: string, evidence: unknown): ProposalEv
 		const ref = (evidence as { sourceRef?: { path?: unknown } }).sourceRef;
 		return [{ kind: 'import_source', quote: null, detail: asText(ref?.path) }];
 	}
-	if (!Array.isArray(evidence)) return [];
+	// A played session's near name holds its quotes under `items`, beside the question (LOR-1321).
+	const items = (evidence as { items?: unknown } | null)?.items ?? evidence;
+	if (!Array.isArray(items)) return [];
 	const out: ProposalEvidence[] = [];
-	for (const item of evidence) {
+	for (const item of items) {
 		if (typeof item !== 'object' || item === null || !('kind' in item)) continue;
 		const e = item as Record<string, unknown>;
 		switch (e.kind) {

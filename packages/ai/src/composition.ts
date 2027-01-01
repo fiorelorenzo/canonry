@@ -51,13 +51,21 @@ const TEXT_PROVIDERS = [
 /** Routed for reranking alone (LOR-1894): no other call of this product goes to Voyage. */
 const RERANK_PROVIDERS = ['voyage'] as const;
 
-export const KNOWN_PROVIDERS = [...TEXT_PROVIDERS, ...RERANK_PROVIDERS] as const;
+/** Writing out a played session alone (LOR-1321): Microsoft serves no text model here. */
+const TRANSCRIPTION_PROVIDERS = ['microsoft'] as const;
+
+export const KNOWN_PROVIDERS = [
+	...TEXT_PROVIDERS,
+	...RERANK_PROVIDERS,
+	...TRANSCRIPTION_PROVIDERS
+] as const;
 
 export type KnownProvider = (typeof KNOWN_PROVIDERS)[number];
 
 /** The providers that serve a purpose: what `/admin/models` offers for it and what a model is
  * built from. */
 export function providersFor(purpose: string): readonly string[] {
+	if (purpose === 'transcription') return TRANSCRIPTION_PROVIDERS;
 	return purpose === 'rerank' ? RERANK_PROVIDERS : TEXT_PROVIDERS;
 }
 

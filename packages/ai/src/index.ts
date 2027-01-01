@@ -95,3 +95,11 @@ export {
 	type ByoKeyRow,
 	type EncryptedApiKey
 } from './byo-key.js';
+export {
+	gatewayTranscriber,
+	TranscriptionFailedError,
+	type TranscribedWord,
+	type Transcription,
+	type TranscriptionProvider,
+	type TranscriptionRequest
+} from './transcription.js';

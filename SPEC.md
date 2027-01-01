@@ -405,6 +405,25 @@ it. A save or a delete over a change made since the page was opened is refused. 
 most 200,000 characters. The GM's quick searches find a page by its words; on the table screen,
 which the players may see, a result is its name alone and its view shows the text only on a press.
 
+### 4.8 Recordings of played sessions
+
+Lorenzo's direction of 2027-01-01 (it replaces upload only and no Discord): a session is recorded
+from the GM's dashboard, in person or remote, and its recap is written and linked when the session
+ends. A recording belongs to a session of a world and to its GM side alone. Nothing is recorded
+until somebody has agreed and nobody has said no; no age is asked. A no, or a request to delete
+the evening, holds the work until the GM settles it, and a request to remove somebody's words whose
+voice is not known asks the GM which it is before anything is read. The words of consent name who
+gets the sound and who gets the text, and a yes given when either went elsewhere holds the work
+until it is asked again. The device sends sound in
+chunks, safe to send again; a whole file, a transcript (TXT, VTT, SRT, DOCX) or a zip with one file
+per voice can be uploaded instead. Sound is encrypted at rest, served by no route, kept out of
+backups and deleted once written out, within 7 days at the latest. The transcript and the GM's
+marks and notes are read into proposals only (guardrail 1), each with its quoted words (guardrail
+3): the recap, new entries, dated changes; what the players learned is suggested and never applied
+(guardrail 6). With the AI off none of it runs (guardrail 4). Deleting a recording removes its sound
+and transcript; accepted entries stay, with the quoted sentences only if the GM keeps them. Priced
+per started hour; off unless the server turns it on (`docs/deploy.md`).
+
 ## 5. The Loremaster
 
 One agent, four modes, one output shape — a `proposal`, so everything lands in the
@@ -1186,7 +1205,8 @@ Deploy follows the loombox pattern, which already runs on this box:
 Stated so it is a decision rather than an omission: bidirectional Foundry VTT sync
 (the next thing after v1, `04`), 5e system profiles and statblocks, non-Gregorian
 calendars (game time is session order plus a free-text in-world label), user-defined
-inference rules, a Discord bot, player-side writing, mobile native apps. Markdown export
+inference rules, a Discord bot (planned after v1: until then a call is recorded by the browser
+or uploaded with one file per voice, §4.8), player-side writing, mobile native apps. Markdown export
 ships from day one, because it costs little and it is the answer to the lock-in
 objection that Realm Works burned into this community's memory (`01`).
 

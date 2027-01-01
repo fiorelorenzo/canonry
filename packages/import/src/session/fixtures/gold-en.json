@@ -1,0 +1,625 @@
+{
+	"recorded": "2027-01-01, openai/gpt-6.1-terra low, on the made evening of packages/bench (one microphone)",
+	"language": "en",
+	"session": "Session 6",
+	"entries": [
+		{
+			"name": "Aldric Vane",
+			"otherNames": ["Captain Vane"],
+			"kind": "character"
+		},
+		{
+			"name": "Bastian Corr",
+			"otherNames": [],
+			"kind": "character"
+		},
+		{
+			"name": "Brannoc",
+			"otherNames": [],
+			"kind": "character"
+		},
+		{
+			"name": "Bryn Oswald",
+			"otherNames": ["Captain Oswald"],
+			"kind": "character"
+		},
+		{
+			"name": "Cairnmouth",
+			"otherNames": [],
+			"kind": "place"
+		},
+		{
+			"name": "Corvin Ashe",
+			"otherNames": [],
+			"kind": "character"
+		},
+		{
+			"name": "Dagny Holt",
+			"otherNames": [],
+			"kind": "character"
+		},
+		{
+			"name": "Ezio Conti",
+			"otherNames": ["il Contabile"],
+			"kind": "character"
+		},
+		{
+			"name": "The Old Wharf",
+			"otherNames": ["Il Molo Vecchio"],
+			"kind": "place"
+		},
+		{
+			"name": "Iselde Wrenn",
+			"otherNames": [],
+			"kind": "character"
+		},
+		{
+			"name": "Kestrel Moor",
+			"otherNames": [],
+			"kind": "character"
+		},
+		{
+			"name": "The Merchant House",
+			"otherNames": ["La Casa dei Mercanti"],
+			"kind": "faction"
+		},
+		{
+			"name": "La Cassaforte della Casa",
+			"otherNames": ["la cassaforte"],
+			"kind": "item"
+		},
+		{
+			"name": "La Cricca del Molo",
+			"otherNames": ["the Wharf Clique"],
+			"kind": "faction"
+		},
+		{
+			"name": "Lucilla Faro",
+			"otherNames": [],
+			"kind": "character"
+		},
+		{
+			"name": "Mother Sennah",
+			"otherNames": ["the Winter Surgeon"],
+			"kind": "character"
+		},
+		{
+			"name": "Nives Orlan",
+			"otherNames": [],
+			"kind": "character"
+		},
+		{
+			"name": "Oddo Fell",
+			"otherNames": [],
+			"kind": "character"
+		},
+		{
+			"name": "Sera Voss",
+			"otherNames": ["Sergeant Voss"],
+			"kind": "character"
+		},
+		{
+			"name": "Tancredi Belluomo",
+			"otherNames": [],
+			"kind": "character"
+		},
+		{
+			"name": "Tessaly",
+			"otherNames": [],
+			"kind": "character"
+		},
+		{
+			"name": "The Ashen Ledger",
+			"otherNames": [],
+			"kind": "faction"
+		},
+		{
+			"name": "The Bell Quarter",
+			"otherNames": [],
+			"kind": "place"
+		},
+		{
+			"name": "the Hand",
+			"otherNames": ["The Brackish Hand"],
+			"kind": "item"
+		},
+		{
+			"name": "the Cistern",
+			"otherNames": ["The Cistern Quarter"],
+			"kind": "place"
+		},
+		{
+			"name": "The Drowned Concord",
+			"otherNames": [],
+			"kind": "faction"
+		},
+		{
+			"name": "The Drowning at the Old Wharf",
+			"otherNames": [],
+			"kind": "event"
+		},
+		{
+			"name": "The Gilded Rat",
+			"otherNames": ["Gilded Rat Tavern", "Il Ratto Dorato"],
+			"kind": "place"
+		},
+		{
+			"name": "The Harbour Seal",
+			"otherNames": ["the harbour seal"],
+			"kind": "item"
+		},
+		{
+			"name": "The Lantern Quarter",
+			"otherNames": ["Quartiere della Lanterna"],
+			"kind": "place"
+		},
+		{
+			"name": "The Sable Reach",
+			"otherNames": ["the Reach"],
+			"kind": "place"
+		},
+		{
+			"name": "The Sable Winter",
+			"otherNames": [],
+			"kind": "event"
+		},
+		{
+			"name": "The Smugglers' Ledger",
+			"otherNames": [],
+			"kind": "item"
+		},
+		{
+			"name": "The Thaw",
+			"otherNames": [],
+			"kind": "event"
+		},
+		{
+			"name": "The Valdoria Watch",
+			"otherNames": [],
+			"kind": "faction"
+		},
+		{
+			"name": "Valdoria",
+			"otherNames": [],
+			"kind": "place"
+		}
+	],
+	"lines": [
+		{
+			"startMs": 1000,
+			"who": "Voice 1",
+			"text": "Hang on, before we start, the food gets here at 9. I got the pad thai and two curries."
+		},
+		{
+			"startMs": 6000,
+			"who": "Voice 2",
+			"text": "Two curries? Who is the second curry for?"
+		},
+		{
+			"startMs": 10000,
+			"who": "Voice 1",
+			"text": "It is for the version of me that exists at 11 o'clock."
+		},
+		{
+			"startMs": 15000,
+			"who": "Voice 3",
+			"text": "I have to leave by midnight. The sitter does not do overtime."
+		},
+		{
+			"startMs": 20000,
+			"who": "Voice 4",
+			"text": "Fine. Session 6. Where we were. You were at the Gilded Rat in the Lantern Quarter, with Aldric Vane's note still in your pocket and the Ashen Ledger aware of you. I have a note, right? Tessaly took it. Yes, you have it. It is night. It is raining. And Mother Sennah is closing up the bar. Tessaly walks up to her and asks where Aldric is."
+		},
+		{
+			"startMs": 45000,
+			"who": "Voice 4",
+			"text": "No dancing around it. Mother Sennah looks at you for a long moment and dries a glass. Aldric left for Cairnmouth last night, took the gray horse and did not pay his tab."
+		},
+		{
+			"startMs": 58000,
+			"who": "Voice 1",
+			"text": "Of course he did not pay his tab."
+		},
+		{
+			"startMs": 61000,
+			"who": "Voice 3",
+			"text": "Oddo asks her if he said when he is coming back."
+		},
+		{
+			"startMs": 65000,
+			"who": "Voice 4",
+			"text": "He is not coming back. Not while the Ashen Ledger is looking for him. Then she lowers her voice. If you want to know why he ran, ask at the harbour, at the Old Wharf. Okay, but do you think Corvin Ashe is a vampire? Because I have suspected it for three sessions. He is a banker, which is worse. Wait, is Cairnmouth the one where people starved during the Sable Winter?"
+		},
+		{
+			"startMs": 94000,
+			"who": "Voice 4",
+			"text": "That one, two days up the coast, when the Sable Reach froze over."
+		},
+		{
+			"startMs": 101000,
+			"who": "Voice 4",
+			"text": "Then tomorrow we go to Cairnmouth. Tomorrow. Harbour first, come on. Yeah, harbour first. You head out into the rain. At the old wharf, there is one lantern lit and a two-masted boat moored crooked. You know it. It is the Brackish Hand. Kestrel wants to get closer without being seen. Can I roll stealth? Roll it. With advantage because of the rain."
+		},
+		{
+			"startMs": 128000,
+			"who": "Voice 2",
+			"text": "17 and 4. 17 plus 5, 22."
+		},
+		{
+			"startMs": 133000,
+			"who": "Voice 4",
+			"text": "Nobody sees you. There is a woman in a waxed cloak on the gangway, tying up a rowing boat. As you get close, she turns around anyway."
+		},
+		{
+			"startMs": 144000,
+			"who": "Voice 2",
+			"text": "What do you mean anyway? I rolled 22!"
+		},
+		{
+			"startMs": 147000,
+			"who": "Voice 4",
+			"text": "Ha ha ha, the little dog at her feet heard you. The woman says her name is Maud Kettering. She is a ferrywoman. She takes people across when the bridges are shut. Tessaly shows her Aldric's note. Maud reads it, and her face goes serious. That seal is the Harbour Seal. The Magistrate's seal. So the order comes from Iselde Wrenn, the Magistrate?"
+		},
+		{
+			"startMs": 173000,
+			"who": "Voice 4",
+			"text": "Maud does not answer straight away. All I am saying is that she wears that seal around her neck, and she does not lend it."
+		},
+		{
+			"startMs": 183000,
+			"who": "Voice 1",
+			"text": "There it is, Iselde. I knew it."
+		},
+		{
+			"startMs": 185000,
+			"who": "Voice 4",
+			"text": "You did not know it. You said vampire."
+		},
+		{
+			"startMs": 187000,
+			"who": "Voice 1",
+			"text": "I said banker."
+		},
+		{
+			"startMs": 189000,
+			"who": "Voice 3",
+			"text": "Rules question. Can Oddo tell if that seal is forged? I have history."
+		},
+		{
+			"startMs": 196000,
+			"who": "Voice 4",
+			"text": "Give me a history check, difficulty 15."
+		},
+		{
+			"startMs": 200000,
+			"who": "Voice 3",
+			"text": "11. Nothing. It is real to me."
+		},
+		{
+			"startMs": 205000,
+			"who": "Voice 4",
+			"text": "It looks genuine to you. Maud offers to row you to the Nail Stairs, under the wharf, where she says the Ashen Ledger hides its account books."
+		},
+		{
+			"startMs": 215000,
+			"who": "Voice 2",
+			"text": "The Nail Stairs? That sounds terrible. Let us go."
+		},
+		{
+			"startMs": 219000,
+			"who": "Voice 1",
+			"text": "How much for the ride?"
+		},
+		{
+			"startMs": 220000,
+			"who": "Voice 4",
+			"text": "Two silver. Brannoc, do you have the coins? Brannoc has never owned a coin in his life. I will pay. Two silver to Maud."
+		},
+		{
+			"startMs": 262000,
+			"who": "Voice 4",
+			"text": "Okay, break is over. You're on the nail stairs under the wharf. Water up to your ankles and an iron door standing open. Inside you find Sera Voss, the watch sergeant, holding a lantern. Sera, what are you doing here? Sera Voss looks at you and says, They found Dagny Holt in the cistern this morning. She is dead. What?"
+		},
+		{
+			"startMs": 288000,
+			"who": "Voice 4",
+			"text": "Dagny Holt? The one who collected for the ledger? Her. Drowned. Tied with a knot. No accident ties."
+		},
+		{
+			"startMs": 297000,
+			"who": "Voice 2",
+			"text": "No, come on. I liked her. She threatened me so politely."
+		},
+		{
+			"startMs": 302000,
+			"who": "Voice 1",
+			"text": "I bet it was Iselde."
+		},
+		{
+			"startMs": 304000,
+			"who": "Voice 4",
+			"text": "You do not know that."
+		},
+		{
+			"startMs": 306000,
+			"who": "Voice 1",
+			"text": "I know, I know. It is a theory."
+		},
+		{
+			"startMs": 308000,
+			"who": "Voice 3",
+			"text": "Oddo wants to see the body."
+		},
+		{
+			"startMs": 310000,
+			"who": "Voice 4",
+			"text": "Sera says the body is already at the watchhouse with Bryn Oswald. You can see it in the morning."
+		},
+		{
+			"startMs": 317000,
+			"who": "Voice 2",
+			"text": "While Tom talks to Sera, I look around. Any books?"
+		},
+		{
+			"startMs": 322000,
+			"who": "Voice 4",
+			"text": "Roll perception."
+		},
+		{
+			"startMs": 325000,
+			"who": "Voice 2",
+			"text": "Natural 20! Finally!"
+		},
+		{
+			"startMs": 328000,
+			"who": "Voice 1",
+			"text": "Come on!"
+		},
+		{
+			"startMs": 330000,
+			"who": "Voice 4",
+			"text": "You find a ledger wrapped in oilcloth. It is the smuggler's ledger. Boat names, dates, and the name Ezio Conti next to every cargo of the Brackish Hand. Ezio Conti, the bookkeeper of the Merchant House. So the Merchant House is in on it. His name is written there, yes. GM quietly. While the others look at the name, Kestrel slips the ledger into her bag."
+		},
+		{
+			"startMs": 358000,
+			"who": "Voice 4",
+			"text": "I am not telling anyone. Okay, it is yours. They do not notice. What did you two say?"
+		},
+		{
+			"startMs": 367000,
+			"who": "Voice 2",
+			"text": "Nothing. Rules stuff."
+		},
+		{
+			"startMs": 370000,
+			"who": "Voice 1",
+			"text": "Meanwhile, I am checking whether anyone is coming."
+		},
+		{
+			"startMs": 373000,
+			"who": "Voice 4",
+			"text": "Somebody is. Down the stairs comes Corvin Ashe himself with two men. He does not look surprised to see you."
+		},
+		{
+			"startMs": 382000,
+			"who": "Voice 1",
+			"text": "Brannoc puts his hand on his sword."
+		},
+		{
+			"startMs": 384000,
+			"who": "Voice 4",
+			"text": "Corvin smiles. No need. You are in trouble with the watch, and I can walk you out of here with no questions. 40 silver crowns, paid back by the new moon."
+		},
+		{
+			"startMs": 396000,
+			"who": "Voice 2",
+			"text": "Is that a loan? From the Ashen Ledger? No, no, no."
+		},
+		{
+			"startMs": 401000,
+			"who": "Voice 1",
+			"text": "I accept."
+		},
+		{
+			"startMs": 402000,
+			"who": "Voice 2",
+			"text": "Jake!"
+		},
+		{
+			"startMs": 403000,
+			"who": "Voice 1",
+			"text": "Brannoc accepts. I sign."
+		},
+		{
+			"startMs": 406000,
+			"who": "Voice 4",
+			"text": "Brannoc signs. From now on, you owe the Ashen Ledger 40 silver crowns, due by the new moon. Corvin takes the paper and leaves."
+		},
+		{
+			"startMs": 417000,
+			"who": "Voice 2",
+			"text": "40 crowns. We have like three coins."
+		},
+		{
+			"startMs": 421000,
+			"who": "Voice 3",
+			"text": "Two. Maud's dog ate one. Ha ha."
+		},
+		{
+			"startMs": 425000,
+			"who": "Voice 2",
+			"text": "Sorry, the cat is on the table. Get down. Get off the table, pickle."
+		},
+		{
+			"startMs": 430000,
+			"who": "Voice 4",
+			"text": "Ha ha. Right, we stop here. Next time is Thursday the 14th, same hour."
+		},
+		{
+			"startMs": 436000,
+			"who": "Voice 3",
+			"text": "I can do Thursday. I will bring dessert."
+		},
+		{
+			"startMs": 440000,
+			"who": "Voice 4",
+			"text": "Bye all, I am off to get my bike."
+		},
+		{
+			"startMs": 463000,
+			"who": "Voice 4",
+			"text": "Note to self now that they have gone. Maud Kettering works for the Drowned Concord, and she took the party to the nail stairs on purpose so that Corvin would find them. The players do not know. Dagny Holt was killed by the Concord because she had seen the ledger. Still to decide whether Sera Voss suspects Maud."
+		}
+	],
+	"reading": {
+		"recap": [
+			{
+				"sentence": "At The Gilded Rat, Tessaly asked Mother Sennah where Aldric Vane was.",
+				"lines": [5],
+				"entries": ["The Gilded Rat", "Tessaly", "Mother Sennah", "Aldric Vane"]
+			},
+			{
+				"sentence": "Mother Sennah said Aldric Vane had left for Cairnmouth and directed the party to The Old Wharf to learn why he ran.",
+				"lines": [6, 9],
+				"entries": ["Mother Sennah", "Aldric Vane", "Cairnmouth", "The Old Wharf"]
+			},
+			{
+				"sentence": "At The Old Wharf, the party found the Hand, and Kestrel Moor approached it unseen.",
+				"lines": [11, 13],
+				"entries": ["The Old Wharf", "the Hand", "Kestrel Moor"]
+			},
+			{
+				"sentence": "Maud Kettering identified The Harbour Seal on Aldric Vane's note and said Iselde Wrenn wore it and did not lend it.",
+				"lines": [15, 16],
+				"entries": ["Maud Kettering", "The Harbour Seal", "Aldric Vane", "Iselde Wrenn"]
+			},
+			{
+				"sentence": "The party paid Maud Kettering two silver for a ride to the Nail Stairs.",
+				"lines": [23, 26, 27],
+				"entries": ["Maud Kettering", "Nail Stairs"]
+			},
+			{
+				"sentence": "At the Nail Stairs, Sera Voss told them Dagny Holt had been found drowned and tied with a knot.",
+				"lines": [27, 28],
+				"entries": ["Nail Stairs", "Sera Voss", "Dagny Holt"]
+			},
+			{
+				"sentence": "Sera Voss said Dagny Holt's body was at the watchhouse with Bryn Oswald.",
+				"lines": [33, 34],
+				"entries": ["Sera Voss", "Dagny Holt", "Bryn Oswald"]
+			},
+			{
+				"sentence": "The party found The Smugglers' Ledger, with Ezio Conti's name beside every cargo of the Hand.",
+				"lines": [35, 39],
+				"entries": ["The Smugglers' Ledger", "Ezio Conti", "the Hand"]
+			},
+			{
+				"sentence": "Corvin Ashe arrived with two men and offered to get the party out without questions in return for 40 silver crowns by the new moon.",
+				"lines": [43, 45],
+				"entries": ["Corvin Ashe"]
+			},
+			{
+				"sentence": "Brannoc signed for the debt to The Ashen Ledger, and Corvin Ashe took the paper and left.",
+				"lines": [47, 49, 50],
+				"entries": ["Brannoc", "The Ashen Ledger", "Corvin Ashe"]
+			}
+		],
+		"new_entries": [
+			{
+				"name": "Maud Kettering",
+				"kind": "character",
+				"aliases": [],
+				"note": "A ferrywoman who takes people across when the bridges are shut.",
+				"gm_note": "She works for The Drowned Concord.",
+				"lines": [15, 57]
+			},
+			{
+				"name": "Nail Stairs",
+				"kind": "place",
+				"aliases": [],
+				"note": "Stairs under The Old Wharf where Maud Kettering says The Ashen Ledger hides its account books.",
+				"gm_note": "",
+				"lines": [23, 27]
+			}
+		],
+		"changes": [
+			{
+				"entry": "Aldric Vane",
+				"kind": "move",
+				"detail": "Aldric Vane left for Cairnmouth the previous night.",
+				"gm_detail": "",
+				"lines": [6]
+			},
+			{
+				"entry": "Dagny Holt",
+				"kind": "death",
+				"detail": "Dagny Holt was found drowned and tied with a knot in the cistern.",
+				"gm_detail": "The Drowned Concord killed her because she had seen the ledger.",
+				"lines": [27, 28, 57]
+			},
+			{
+				"entry": "The Smugglers' Ledger",
+				"kind": "move",
+				"detail": "",
+				"gm_detail": "Kestrel Moor secretly put The Smugglers' Ledger in her bag.",
+				"lines": [39, 40]
+			},
+			{
+				"entry": "Brannoc",
+				"kind": "debt",
+				"detail": "Brannoc owes The Ashen Ledger 40 silver crowns by the new moon.",
+				"gm_detail": "",
+				"lines": [45, 49, 50]
+			}
+		],
+		"players_learned": [
+			{
+				"fact": "Mother Sennah said Aldric Vane left for Cairnmouth on a gray horse without paying his tab and would not return while The Ashen Ledger was looking for him.",
+				"entries": ["Mother Sennah", "Aldric Vane", "Cairnmouth", "The Ashen Ledger"],
+				"lines": [6, 9]
+			},
+			{
+				"fact": "Maud Kettering identified the seal on Aldric Vane's note as The Harbour Seal and said Iselde Wrenn wears it around her neck and does not lend it.",
+				"entries": ["Maud Kettering", "Aldric Vane", "The Harbour Seal", "Iselde Wrenn"],
+				"lines": [15, 16]
+			},
+			{
+				"fact": "Maud Kettering said The Ashen Ledger hides its account books at the Nail Stairs.",
+				"entries": ["Maud Kettering", "The Ashen Ledger", "Nail Stairs"],
+				"lines": [23]
+			},
+			{
+				"fact": "Sera Voss said Dagny Holt had drowned and been tied with a knot, and that her body was at the watchhouse with Bryn Oswald.",
+				"entries": ["Sera Voss", "Dagny Holt", "Bryn Oswald"],
+				"lines": [27, 28, 34]
+			},
+			{
+				"fact": "The Smugglers' Ledger contains boat names and dates, with Ezio Conti's name next to every cargo of the Hand.",
+				"entries": ["The Smugglers' Ledger", "Ezio Conti", "the Hand"],
+				"lines": [39]
+			},
+			{
+				"fact": "Ezio Conti is the bookkeeper of The Merchant House.",
+				"entries": ["Ezio Conti", "The Merchant House"],
+				"lines": [39]
+			}
+		],
+		"gm_only": [
+			{
+				"fact": "Kestrel Moor slipped The Smugglers' Ledger into her bag without the others noticing.",
+				"entries": ["Kestrel Moor", "The Smugglers' Ledger"],
+				"lines": [39, 40]
+			},
+			{
+				"fact": "Maud Kettering works for The Drowned Concord and took the party to the Nail Stairs so Corvin Ashe would find them.",
+				"entries": ["Maud Kettering", "The Drowned Concord", "Nail Stairs", "Corvin Ashe"],
+				"lines": [57]
+			},
+			{
+				"fact": "The Drowned Concord killed Dagny Holt because she had seen the ledger.",
+				"entries": ["The Drowned Concord", "Dagny Holt", "The Smugglers' Ledger"],
+				"lines": [57]
+			}
+		]
+	}
+}

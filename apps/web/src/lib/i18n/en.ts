@@ -3938,7 +3938,8 @@ export const en: Messages = {
 				image: 'Image (text purpose; see Image models below for the generator itself)',
 				rerank:
 					'Rerank - re-orders what a search found. Saving turns it on; it is turned off only in the database (model_config, active = false)',
-				import: 'Import - reading imported documents'
+				import: 'Import - reading imported documents',
+				transcription: 'Transcription - writing out a recorded session'
 			},
 			saved: 'Saved. Takes effect immediately.',
 			indexingIntroPre:
