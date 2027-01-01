@@ -236,6 +236,7 @@
 	{#snippet strip()}
 		<RecordingStrip
 			world={data.universeSlug}
+			account={data.userId}
 			sessionEntityId={sessionId}
 			locale={data.locale}
 			ended={(id) => (recapId = id)}

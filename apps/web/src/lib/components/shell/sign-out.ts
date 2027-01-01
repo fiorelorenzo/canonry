@@ -7,6 +7,7 @@ import { resolve } from '$app/paths';
 import { authClient } from '#lib/auth-client.ts';
 import { forgetOfflinePages } from '#lib/desk/offline-page.ts';
 import { forgetDesk } from '#lib/desk/queue.ts';
+import { forgetRecordingsOf } from '../recording/storage.ts';
 import { forgetDrafts, whyNotSaved } from '../entry/writing-draft.ts';
 
 /** Everything of an account this browser holds and has not sent. */
@@ -60,6 +61,7 @@ export async function forgetDeletedAccount(fetcher: typeof fetch = fetch): Promi
 	const userId = localStorage.getItem(DELETING);
 	if (!userId || (await whyNotSaved(fetcher)) !== 'signedOut') return;
 	await forgetLocal(userId);
+	await forgetRecordingsOf(userId);
 	localStorage.removeItem(DELETING);
 	tellOtherTabs();
 }

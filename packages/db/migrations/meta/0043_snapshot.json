@@ -1,6 +1,6 @@
 {
   "id": "620e35c8-141a-451d-929b-45abe664d46c",
-  "prevId": "ccf9ae6b-0494-477f-9cd3-30e0ab378e8d",
+  "prevId": "15a089a7-67d1-4049-9b45-b04667d4a3ed",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -10287,6 +10287,12 @@
         },
         "expected": {
           "name": "expected",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "holders": {
+          "name": "holders",
           "type": "jsonb",
           "primaryKey": false,
           "notNull": false

@@ -26,7 +26,15 @@ export interface Platform {
 	microphone(deviceId: string | null, mode: 'room' | 'call'): Promise<Input>;
 	/** The sound of a call in another tab: the browser asks which. */
 	call(): Promise<Input>;
-	record(input: Input, onPiece: (bytes: ArrayBuffer) => void): Run;
+	/** `at` is the moment the piece was handed over: its sound ends no later. */
+	record(input: Input, onPiece: (bytes: ArrayBuffer, at: number) => void): Run;
+	/**
+	 * Takes the recording for this tab, until the answer's function is called. Null when another tab
+	 * has it and `steal` is not set; `lost` runs when one takes it from this tab.
+	 */
+	hold(recordingId: string, steal: boolean, lost: () => void): Promise<(() => void) | null>;
+	/** Whether a tab of this browser is recording it. */
+	held(recordingId: string): Promise<boolean>;
 	/** The loudness of what arrives, about ten times a second, 0 to 1. */
 	level(input: Input, onLevel: (rms: number) => void): () => void;
 	/** Keeps the screen awake; null where the browser cannot. */
@@ -44,6 +52,7 @@ export interface Platform {
 /** One piece every five seconds: what a crash can lose. */
 export const PIECE_MS = 5000;
 const LOW_BATTERY = 0.2;
+const lockOf = (recordingId: string) => `canonry-recording-hold:${recordingId}`;
 
 export class NoCallSound extends Error {}
 
@@ -122,7 +131,8 @@ export function browserPlatform(): Platform {
 			let handed = Promise.resolve();
 			recorder.ondataavailable = ({ data }) => {
 				if (data.size === 0) return;
-				handed = handed.then(async () => onPiece(await data.arrayBuffer()));
+				const at = Date.now();
+				handed = handed.then(async () => onPiece(await data.arrayBuffer(), at));
 			};
 			const stopped = Promise.withResolvers<void>();
 			recorder.onstop = () => stopped.resolve();
@@ -156,6 +166,24 @@ export function browserPlatform(): Platform {
 				node?.port.close();
 				source.disconnect();
 			};
+		},
+		async hold(recordingId, steal, lost) {
+			if (!navigator.locks) return () => {};
+			const granted = Promise.withResolvers<(() => void) | null>();
+			navigator.locks
+				.request(lockOf(recordingId), steal ? { steal } : { ifAvailable: true }, (lock) => {
+					if (!lock) return granted.resolve(null);
+					const released = Promise.withResolvers<void>();
+					granted.resolve(released.resolve);
+					return released.promise;
+				})
+				// Another tab stole it.
+				.catch(lost);
+			return granted.promise;
+		},
+		async held(recordingId) {
+			const { held } = (await navigator.locks?.query()) ?? {};
+			return held?.some((lock) => lock.name === lockOf(recordingId)) ?? false;
 		},
 		async wakeLock() {
 			try {

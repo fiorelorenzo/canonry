@@ -18,9 +18,17 @@ class Sessions extends MemoryOutbox implements SessionStore {
 		this.sessions.set(session.recordingId, structuredClone(session));
 		return Promise.resolve();
 	}
+	async drop(recordingId: string) {
+		await super.drop(recordingId);
+		await this.forget(recordingId);
+	}
 	forget(recordingId: string) {
 		this.sessions.delete(recordingId);
 		return Promise.resolve();
+	}
+	async clear() {
+		for (const one of await this.waiting()) await this.drop(one.recordingId);
+		this.sessions.clear();
 	}
 }
 
@@ -30,8 +38,11 @@ interface FakeInput extends Input {
 	enabled: boolean;
 }
 
+/** The locks of one browser, which its tabs share. */
+type Locks = Map<string, () => void>;
+
 /** A browser on a clock the test moves. */
-function browser() {
+function browser(locks: Locks = new Map()) {
 	let now = 1_000_000;
 	let refuse: string | null = null;
 	const timers: { ms: number; next: number; work: () => void }[] = [];
@@ -70,7 +81,7 @@ function browser() {
 		record(input, onPiece) {
 			const run: { input: FakeInput; piece: (() => void) | null } = {
 				input: input as FakeInput,
-				piece: () => onPiece(new Uint8Array([1]).buffer)
+				piece: () => onPiece(new Uint8Array([1]).buffer, now)
 			};
 			runs.push(run);
 			return {
@@ -86,6 +97,16 @@ function browser() {
 			levels.set(input as FakeInput, onLevel);
 			return () => levels.delete(input as FakeInput);
 		},
+		hold(id, steal, lost) {
+			const held = locks.get(id);
+			if (held && !steal) return Promise.resolve(null);
+			held?.();
+			locks.set(id, lost);
+			return Promise.resolve(() => {
+				if (locks.get(id) === lost) locks.delete(id);
+			});
+		},
+		held: (id) => Promise.resolve(locks.has(id)),
 		wakeLock: () => Promise.resolve(() => {}),
 		onVisible: () => () => {},
 		onOnline: () => () => {},
@@ -136,16 +157,26 @@ function server() {
 	let list: RecordingList | null = LIST;
 	let status: Partial<Status> = { state: 'recording', received: [], events: [] };
 	const acts: string[] = [];
+	const accounts = new Set<string>();
 	const api: Api = {
 		list: () => Promise.resolve(list),
 		create: () => Promise.resolve({ id: 'r1', consentPath: '/c/x' }),
-		status: () => Promise.resolve(status as Status),
+		status: () =>
+			down ? Promise.reject(new TypeError('network')) : Promise.resolve(status as Status),
 		act: (_world, _id, action) => {
-			acts.push(action);
-			return Promise.resolve(undefined as never);
-		},
-		send: (queued) => {
 			if (down) return Promise.reject(new TypeError('network'));
+			acts.push(action);
+			const taken = {
+				state: status.state,
+				elapsedMs: 20_000,
+				lastSignMs: 12_000,
+				segmentBase: 1000
+			};
+			return Promise.resolve((action === 'take' ? taken : undefined) as never);
+		},
+		send: (queued, account) => {
+			if (down) return Promise.reject(new TypeError('network'));
+			accounts.add(account);
 			const answer = reply(queued);
 			if (answer.status < 300) {
 				arrived.push({ ...queued.item, recordingId: queued.recordingId });
@@ -157,6 +188,7 @@ function server() {
 		api,
 		arrived,
 		acts,
+		accounts,
 		network: (up: boolean) => (down = !up),
 		answers: (next: typeof reply) => (reply = next),
 		lists: (next: RecordingList | null) => (list = next),
@@ -169,8 +201,13 @@ function server() {
 	};
 }
 
-async function recording(existing?: { store: Sessions; api: ReturnType<typeof server> }) {
-	const web = browser();
+async function recording(existing?: {
+	store: Sessions;
+	api: ReturnType<typeof server>;
+	account?: string;
+	locks?: Locks;
+}) {
+	const web = browser(existing?.locks);
 	const remote = existing?.api ?? server();
 	const store = existing?.store ?? new Sessions();
 	const ended: string[] = [];
@@ -179,7 +216,13 @@ async function recording(existing?: { store: Sessions; api: ReturnType<typeof se
 		api: remote.api,
 		store: () => store
 	});
-	await recorder.attach({ world: 'w', sessionEntityId: null, ended: (id) => ended.push(id) });
+	const account = existing?.account ?? 'gm';
+	await recorder.attach({
+		world: 'w',
+		account,
+		sessionEntityId: null,
+		ended: (id) => ended.push(id)
+	});
 	const begin = async () => {
 		recorder.start();
 		await recorder.begin('r1', await web.platform.microphone(null, 'room'), null);
@@ -340,11 +383,11 @@ describe('the recorder', () => {
 		await second.recorder.stop();
 		await settle();
 		const said = remote.said();
-		expect(said).toEqual(['0/0/0', '0/0/1', 'interrupted', '0/1/0', '0/1/1', 'stop']);
+		expect(said).toEqual(['0/0/0', '0/0/1', 'interrupted', '0/1000/0', '0/1000/1', 'stop']);
 		const stop = remote.arrived.at(-1) as Extract<Item, { kind: 'event' }>;
 		expect(stop.body.segments).toEqual([
 			{ track: 0, segment: 0, chunks: 2 },
-			{ track: 0, segment: 1, chunks: 2 }
+			{ track: 0, segment: 1000, chunks: 2 }
 		]);
 	});
 
@@ -377,5 +420,128 @@ describe('the recorder', () => {
 			{ atMs: 3000 },
 			{ atMs: 3000, text: 'Sennah hesitated.' }
 		]);
+	});
+});
+
+describe('what a recording may not do (LOR-2284)', () => {
+	const live = (remote: ReturnType<typeof server>) =>
+		remote.lists({
+			...LIST,
+			recordings: [
+				{ id: 'r1', sessionEntityId: null, source: 'live', state: 'recording', createdAt: '' }
+			]
+		});
+
+	it('uploads nothing said after a no, coming back from offline', async () => {
+		const t = await recording();
+		await t.begin();
+		await t.web.pass(5);
+		t.remote.network(false);
+		await t.web.pass(60);
+		t.remote.has({
+			state: 'paused',
+			events: [{ kind: 'pause', atMs: 16_500, endMs: null, text: 'consent' }]
+		});
+		t.remote.answers(() => ({ status: 200, state: 'paused' }));
+		t.remote.network(true);
+		await t.web.pass(10);
+		await settle();
+		expect(t.remote.said()).toEqual(['0/0/0', '0/0/1', '0/0/2']);
+		expect(await t.store.chunks()).toBe(0);
+		expect(t.recorder.state).toBe('paused');
+		expect(t.recorder.pausedBy).toBe('consent');
+	});
+
+	it('remembers a discard pressed with no network, and carries it out', async () => {
+		const t = await recording();
+		await t.begin();
+		await t.web.pass(5);
+		t.remote.network(false);
+		await t.web.pass(20);
+		await t.recorder.discard();
+		expect(t.recorder.state).toBe('off');
+		expect(await t.store.chunks()).toBe(0);
+		// The tab is closed and opened again, with the network back.
+		t.remote.network(true);
+		live(t.remote);
+		const again = await recording({ store: t.store, api: t.remote });
+		await settle();
+		await settle();
+		expect(t.remote.said()).toEqual(['0/0/0', 'discard']);
+		expect(again.recorder.left).toBeNull();
+	});
+
+	it('is held by one tab: taking it over in another stops the first', async () => {
+		const locks: Locks = new Map();
+		const first = await recording({ store: new Sessions(), api: server(), locks });
+		await first.begin();
+		await first.web.pass(12);
+		live(first.remote);
+		first.remote.has({ state: 'recording', received: [], events: [] });
+		const second = await recording({ store: first.store, api: first.remote, locks });
+		expect(second.recorder.otherTab).toBe(true);
+		await second.recorder.takeUp(second.recorder.left!);
+		await settle();
+		await settle();
+		expect(first.recorder.state).toBe('off');
+		expect(first.recorder.notice).toEqual({ kind: 'taken' });
+		expect(second.recorder.state).toBe('on');
+	});
+
+	it('stops when the server says another device holds it', async () => {
+		const t = await recording();
+		await t.begin();
+		t.remote.answers(() => ({ status: 409, code: 'taken' }));
+		await t.web.pass(5);
+		await settle();
+		await settle();
+		expect(t.recorder.state).toBe('off');
+		expect(t.recorder.notice).toEqual({ kind: 'taken' });
+		expect(await t.store.chunks()).toBe(0);
+	});
+
+	it('sends under the account that captured it, and shows another account nothing', async () => {
+		const stores = new Map<string, Sessions>();
+		const remote = server();
+		const of = (account: string) =>
+			stores.get(account) ?? stores.set(account, new Sessions()).get(account)!;
+		const web = browser();
+		const recorder = new Recorder({ platform: () => web.platform, api: remote.api, store: of });
+		const attach = (account: string) =>
+			recorder.attach({ world: 'w', account, sessionEntityId: null, ended: () => {} });
+		await attach('anna');
+		recorder.start();
+		remote.network(false);
+		await of('anna').add('r0', 'w', { kind: 'event', action: 'mark', body: {} });
+		remote.network(true);
+		recorder.cancel();
+		remote.network(false);
+		await attach('anna');
+		remote.network(true);
+		await attach('bruno');
+		await settle();
+		expect([...remote.accounts]).not.toContain('bruno');
+		expect(recorder.unsent).toEqual([]);
+	});
+
+	it('ends, sends and clears everything when its account signs out', async () => {
+		const t = await recording();
+		await t.begin();
+		await t.web.pass(12);
+		await expect(t.recorder.leave('gm')).resolves.toBe(0);
+		expect(t.recorder.state).toBe('off');
+		expect(t.remote.said().at(-1)).toBe('stop');
+	});
+
+	it('says what is still unsent when it cannot leave, and deletes it if told to', async () => {
+		const t = await recording();
+		await t.begin();
+		await t.web.pass(5);
+		t.remote.network(false);
+		await t.web.pass(10);
+		await expect(t.recorder.leave('gm')).resolves.toBeGreaterThan(0);
+		await t.recorder.forget('gm');
+		expect(await t.store.waiting()).toEqual([]);
+		expect(t.store.sessions.size).toBe(0);
 	});
 });

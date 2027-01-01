@@ -9,6 +9,7 @@ export interface ConsentEntry {
 	name: string;
 	how: 'own_device' | 'said_aloud' | 'gm_attests';
 	agreed: boolean;
+	answeredAt: string;
 	withdrawnAt: string | null;
 	askAgain: boolean;
 }
@@ -29,6 +30,8 @@ export interface Status {
 		kind: 'mark' | 'note' | 'pause' | 'gap';
 		atMs: number;
 		endMs: number | null;
+		/** A note's words; `consent` on the pause an answer opened. */
+		text?: string | null;
 	}[];
 	received: { track: number; segment: number; chunks: number }[];
 	wording: { words: { saidAloud: { gm: string; each: string } } };
@@ -76,8 +79,9 @@ export interface Api {
 		action: string,
 		body?: Record<string, unknown>
 	): Promise<T>;
-	/** One item of the line, as its request. Throws when nothing answers. */
-	send(queued: Queued): Promise<Reply>;
+	/** One item of the line, as its request, for the account that captured it. Throws when nothing
+	 * answers. */
+	send(queued: Queued, account: string): Promise<Reply>;
 }
 
 const base = (world: string) => `/w/${encodeURIComponent(world)}/recordings`;
@@ -111,11 +115,12 @@ export const httpApi: Api = {
 	status: async (world, id) => answer(await fetch(`${base(world)}/${id}`)),
 	act: async (world, id, action, body) =>
 		answer(await fetch(`${base(world)}/${id}/${action}`, json(body))),
-	async send({ recordingId, world, item }) {
+	async send({ recordingId, world, item }, account) {
 		const response =
 			item.kind === 'event'
 				? await fetch(`${base(world)}/${recordingId}/${item.action}`, {
 						...json(item.body),
+						headers: { 'content-type': 'application/json', 'x-account': account },
 						signal: AbortSignal.timeout(30_000)
 					})
 				: await fetch(
@@ -124,7 +129,11 @@ export const httpApi: Api = {
 							method: 'PUT',
 							headers: {
 								'content-type': 'application/octet-stream',
+								'x-account': account,
 								'x-start-ms': String(item.startMs),
+								...(item.fromMs === undefined ? {} : { 'x-from-ms': String(item.fromMs) }),
+								...(item.toMs === undefined ? {} : { 'x-to-ms': String(item.toMs) }),
+								...(item.holder ? { 'x-holder': item.holder } : {}),
 								...(item.name ? { 'x-name': encodeURIComponent(item.name) } : {}),
 								'x-sha256': hex(await crypto.subtle.digest('SHA-256', item.bytes))
 							},

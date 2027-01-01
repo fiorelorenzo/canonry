@@ -1,6 +1,7 @@
 <!--
 	LOR-2284: the way in, in two steps. How the sound comes (the room's microphone, a call in the
-	browser, a file), with the price and proof that the microphone hears; then who agrees.
+	browser, a file), with the price and proof that the microphone hears; then who agrees. Answers
+	of an earlier opening of the sheet are offered, never taken up in silence.
 -->
 <script lang="ts">
 	import { onDestroy, untrack } from 'svelte';
@@ -15,19 +16,24 @@
 	import { Notice } from '#lib/components/ui/notice/index.ts';
 	import { dateFormat, messages, type Locale } from '#lib/i18n/index.ts';
 	import type { RecordingList, Status } from './api.ts';
-	import { NoCallSound, type Input } from './capture.ts';
+	import { NoCallSound } from './capture.ts';
 	import ConsentPanel from './ConsentPanel.svelte';
 	import LevelBars from './LevelBars.svelte';
 	import { recorder } from './recording.svelte.ts';
+	import { earlierDrafts, heardNames } from './start.ts';
+	import { Tryout } from './tryout.svelte.ts';
 	import { sourceOf, upload } from './upload.ts';
 
 	let {
 		world,
+		account,
 		sessionEntityId,
 		locale,
 		list
 	}: {
 		world: string;
+		/** The signed-in account. */
+		account: string;
 		sessionEntityId: string | null;
 		locale: Locale;
 		list: RecordingList;
@@ -43,27 +49,34 @@
 	const canCall = canShare && 'chrome' in window && !matchMedia('(pointer: coarse)').matches;
 	const phone = matchMedia('(pointer: coarse) and (max-width: 860px)').matches;
 
+	const tryout = new Tryout({
+		microphone: (id, mode) => recorder.microphone(id, mode),
+		callSound: () => recorder.callSound(),
+		meter: (input, onLevel) => recorder.meter(input, onLevel)
+	});
+
 	let step = $state<'how' | 'who'>('how');
 	let way = $state<Way>('room');
 	let devices = $state.raw<MediaDeviceInfo[]>([]);
 	let deviceId = $state<string | null>(null);
-	let mic = $state.raw<Input | null>(null);
-	let call = $state.raw<Input | null>(null);
-	let micLevel = $state(0);
-	let callLevel = $state(0);
 	let micError = $state<string | null>(null);
 	let callError = $state<string | null>(null);
 	let file = $state.raw<File | null>(null);
-	let recordingId = $state<string | null>(null);
+	/** The recording this sheet asked consent for, and its source. */
+	let asked = $state.raw<{ id: string; source: string } | null>(null);
+	/** Answers of an earlier opening this evening, waiting on the GM. */
+	let earlier = $state.raw<{ id: string; time: string; names: string } | null>(null);
 	let status = $state.raw<Status | null>(null);
+	/** The names the GM confirmed are all who will be heard in the call. */
+	let confirmed = $state('');
 	let busy = $state(false);
 	let progress = $state<number | null>(null);
 	let failure = $state<string | null>(null);
-	let unmeter: (() => void) | null = null;
-	let uncall: (() => void) | null = null;
-	/** Set once the inputs belong to the recorder: closing the sheet leaves them on. */
-	let handed = false;
 
+	const mic = $derived(tryout.mic);
+	const call = $derived(tryout.call);
+	const recordingId = $derived(asked?.id ?? null);
+	const heard = $derived(status ? heardNames(status) : '');
 	const fileSource = $derived(file ? sourceOf(file.name) : null);
 	const perHour = $derived(
 		way === 'file' && fileSource === 'transcript'
@@ -74,32 +87,13 @@
 		way === 'file' ? fileSource !== null : mic !== null && (way === 'room' || call !== null)
 	);
 
-	function dropMic() {
-		unmeter?.();
-		unmeter = null;
-		mic?.stop();
-		mic = null;
-		micLevel = 0;
-	}
-
-	function dropCall() {
-		uncall?.();
-		uncall = null;
-		call?.stop();
-		call = null;
-		callLevel = 0;
-	}
-
 	/** Takes the chosen microphone, to show that it hears. */
 	async function listen(id: string | null, mode: 'room' | 'call') {
-		dropMic();
 		micError = null;
 		try {
-			const input = await recorder.microphone(id, mode);
-			if (way === 'file' || handed) return input.stop();
-			mic = input;
+			const input = await tryout.listen(id, mode);
+			if (!input) return;
 			deviceId = input.deviceId;
-			unmeter = recorder.meter(input, (rms) => (micLevel = rms));
 			devices = (await navigator.mediaDevices.enumerateDevices()).filter(
 				(one) => one.kind === 'audioinput' && one.deviceId !== ''
 			);
@@ -112,13 +106,9 @@
 	}
 
 	async function share() {
-		dropCall();
 		callError = null;
 		try {
-			const input = await recorder.callSound();
-			call = input;
-			uncall = recorder.meter(input, (rms) => (callLevel = rms));
-			input.onEnded(dropCall);
+			await tryout.share();
 		} catch (error) {
 			if (error instanceof NoCallSound) callError = s.noTabAudio;
 		}
@@ -127,84 +117,107 @@
 	$effect(() => {
 		const chosen = way;
 		untrack(() => {
+			earlier = null;
 			if (chosen === 'file') {
-				dropMic();
-				dropCall();
+				tryout.dropMic();
+				tryout.dropCall();
 			} else {
-				if (chosen === 'room') dropCall();
+				if (chosen === 'room') tryout.dropCall();
 				void listen(deviceId, chosen);
 			}
 		});
 	});
 
-	onDestroy(() => {
-		if (handed) {
-			unmeter?.();
-			uncall?.();
-			return;
-		}
-		dropMic();
-		dropCall();
-	});
+	onDestroy(() => tryout.close());
 
-	const close = () => recorder.cancel();
+	// A press that started the recording is not taken back by closing the sheet under it.
+	const close = () => !busy && recorder.cancel();
 
-	/** A recording asked but never started is taken up again rather than made anew. */
-	async function next() {
-		busy = true;
-		failure = null;
-		const source = way === 'file' ? fileSource! : 'live';
-		try {
-			const draft = list.recordings.find(
-				(one) =>
-					one.source === source &&
-					(one.state === 'awaiting_consent' || one.state === 'draft') &&
-					(sessionEntityId === null || one.sessionEntityId === sessionEntityId)
-			);
-			const id =
-				draft?.id ??
-				(
-					await api.create(world, {
-						source,
-						language: locale === 'it' ? 'it' : 'en',
-						sessionEntityId,
-						newSessionName: sessionEntityId
-							? null
-							: `${locale === 'it' ? 'Sessione del' : 'Session of'} ${dateFormat(locale, { day: 'numeric', month: 'long' }).format(new Date())}`
-					})
-				).id;
-			if (source === 'live') await api.act(world, id, 'ask');
-			recordingId = id;
-			step = 'who';
-		} catch (error) {
-			failure = error instanceof Error && error.message ? error.message : t.failed;
-		} finally {
-			busy = false;
-		}
-	}
+	const sourceNow = () => (way === 'file' ? fileSource! : 'live');
 
-	async function go() {
-		const id = recordingId!;
+	async function attempt(work: () => Promise<void>) {
 		busy = true;
 		failure = null;
 		try {
-			if (way === 'file') {
-				progress = 0;
-				await upload(api, world, id, file!, (percent) => (progress = percent));
-				recorder.cancel();
-				await goto(resolve(`w/${world}/recap/${id}`));
-				return;
-			}
-			handed = true;
-			await recorder.begin(id, mic!, way === 'call' ? call : null);
+			await work();
 		} catch (error) {
-			handed = false;
 			progress = null;
 			failure = error instanceof Error && error.message ? error.message : t.failed;
 		} finally {
 			busy = false;
 		}
 	}
+
+	/** Goes on to who agrees, with `id` or a recording made for this opening of the sheet. */
+	async function ask(id: string | null) {
+		const source = sourceNow();
+		id ??= (
+			await api.create(world, {
+				source,
+				language: locale === 'it' ? 'it' : 'en',
+				sessionEntityId,
+				newSessionName: sessionEntityId
+					? null
+					: `${locale === 'it' ? 'Sessione del' : 'Session of'} ${dateFormat(locale, { day: 'numeric', month: 'long' }).format(new Date())}`
+			})
+		).id;
+		if (source === 'live') await api.act(world, id, 'ask');
+		asked = { id, source };
+		earlier = null;
+		status = null;
+		step = 'who';
+	}
+
+	const next = () =>
+		attempt(async () => {
+			const source = sourceNow();
+			if (asked?.source === source) return ask(asked.id);
+			const { tonight, stale } = earlierDrafts(
+				list.recordings,
+				source,
+				sessionEntityId,
+				Date.now()
+			);
+			for (const id of stale) await api.act(world, id, 'discard').catch(() => {});
+			if (!tonight) return ask(null);
+			const { consent } = await api.status(world, tonight);
+			const first = consent.answers[0];
+			if (!first) return ask(tonight);
+			earlier = {
+				id: tonight,
+				time: dateFormat(locale, { hour: '2-digit', minute: '2-digit' }).format(
+					new Date(first.answeredAt)
+				),
+				names: consent.answers.map((one) => one.name).join(', ')
+			};
+		});
+
+	const again = () =>
+		attempt(async () => {
+			await api.act(world, earlier!.id, 'discard');
+			await ask(null);
+		});
+
+	const go = () =>
+		attempt(async () => {
+			const id = recordingId!;
+			if (way === 'file') {
+				progress = 0;
+				await upload(api, world, account, id, file!, (percent) => (progress = percent));
+				recorder.cancel();
+				await goto(resolve(`w/${world}/recap/${id}`));
+				return;
+			}
+			const inputs = tryout.hand();
+			try {
+				await recorder.begin(id, inputs.mic!, way === 'call' ? inputs.call : null);
+			} catch (error) {
+				inputs.mic?.stop();
+				inputs.call?.stop();
+				void listen(deviceId, way);
+				throw error;
+			}
+		});
 
 	async function giveUp() {
 		if (recordingId) await api.act(world, recordingId, 'discard').catch(() => {});
@@ -275,7 +288,7 @@
 								{/each}
 							</select>
 						</label>
-						<LevelBars level={micLevel} class="text-ok" />
+						<LevelBars level={tryout.micLevel} class="text-ok" />
 					</div>
 					{#if micError}
 						<Notice tone="danger" role="alert">{micError}</Notice>
@@ -287,7 +300,7 @@
 							<Button variant={call ? 'ghost' : 'secondary'} onclick={share}>{s.shareTab}</Button>
 							{#if call}
 								<span class="min-w-0 flex-1 text-meta text-ink-2">{s.sharedTab}</span>
-								<LevelBars level={callLevel} class="text-ok" />
+								<LevelBars level={tryout.callLevel} class="text-ok" />
 							{/if}
 						</div>
 						{#if callError}<Notice tone="warn" role="alert">{callError}</Notice>{/if}
@@ -304,6 +317,30 @@
 				onStatus={(next) => (status = next)}
 				onGiveUp={giveUp}
 			/>
+			{#if way === 'call' && heard}
+				<label class="flex min-h-11 cursor-pointer items-start gap-3 rounded-surface bg-paper p-4">
+					<input
+						type="checkbox"
+						class="mt-1 size-5 shrink-0 accent-ink"
+						checked={confirmed === heard}
+						onchange={(event) => (confirmed = event.currentTarget.checked ? heard : '')}
+						data-heard
+					/>
+					<span class="min-w-0 break-words text-ink">{s.heardAll(heard)}</span>
+				</label>
+			{/if}
+		{/if}
+
+		{#if earlier && step === 'how'}
+			<div class="grid gap-3 rounded-surface bg-warn-bg p-4" role="group" data-earlier>
+				<p class="text-ink">{s.earlier(earlier.time, earlier.names)}</p>
+				<div class="flex flex-wrap gap-2">
+					<Button variant="secondary" {busy} onclick={() => attempt(() => ask(earlier!.id))}>
+						{s.useEarlier}
+					</Button>
+					<Button {busy} onclick={again}>{s.askAgainAll}</Button>
+				</div>
+			</div>
 		{/if}
 
 		{#if failure}<Notice tone="danger" role="alert">{failure}</Notice>{/if}
@@ -320,10 +357,17 @@
 				<span>{s.perHour}</span>
 			</p>
 			{#if step === 'how'}
-				<Button {busy} disabled={!ready} onclick={next}>{s.next}</Button>
+				<Button {busy} disabled={!ready || earlier !== null} onclick={next}>{s.next}</Button>
 			{:else}
 				<Button variant="ghost" disabled={busy} onclick={() => (step = 'how')}>{s.back}</Button>
-				<Button {busy} disabled={!status || status.consent.block !== null} onclick={go} data-go>
+				<Button
+					{busy}
+					disabled={!status ||
+						status.consent.block !== null ||
+						(way === 'call' && confirmed !== heard)}
+					onclick={go}
+					data-go
+				>
 					{way === 'file' ? s.upload : s.go}
 				</Button>
 			{/if}

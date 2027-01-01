@@ -18,6 +18,9 @@ import {
 	asc,
 	eq,
 	inArray,
+	isNotNull,
+	lt,
+	ne,
 	releaseHold,
 	renewHold,
 	spendCredits,
@@ -66,7 +69,7 @@ import {
 	type SweepStore
 } from './context.js';
 import { extractVoices, voiceOfFile } from './craig.js';
-import { open, unwrapDataKey } from './crypto.js';
+import { open, openNote, unwrapDataKey } from './crypto.js';
 import { chunkLabel } from './ingest.js';
 import { isRemoved, transcriptVoices, unmatched, workHold, type Voice } from './holds.js';
 import {
@@ -692,7 +695,7 @@ async function readStage(s: SessionDeps, row: RecordingRow): Promise<void> {
 			notes: notes.map((note) => ({
 				at: timeOf(note.atMs),
 				kind: note.kind as 'mark' | 'note',
-				text: note.text ?? ''
+				text: note.kind === 'note' && note.text ? openNote(s.masterKey, row.id, note.text) : ''
 			})),
 			lines: numbered
 		});
@@ -739,7 +742,21 @@ async function readStage(s: SessionDeps, row: RecordingRow): Promise<void> {
 			await tx.update(recording).set({ attempts: 0 }).where(eq(recording.id, locked.id));
 			return;
 		}
+		const earlier = locked.sessionEntityId
+			? await tx
+					.select({ id: recording.id })
+					.from(recording)
+					.where(
+						and(
+							eq(recording.sessionEntityId, locked.sessionEntityId),
+							lt(recording.createdAt, locked.createdAt),
+							isNotNull(recording.planId),
+							ne(recording.state, 'deleted')
+						)
+					)
+			: [];
 		const { planId, view } = await writeProposals(tx, {
+			part: earlier.length + 1,
 			universeId: locked.universeId,
 			session: session ?? null,
 			language,
@@ -809,18 +826,13 @@ async function age(s: SweepStore, row: RecordingRow): Promise<void> {
 	}
 	if ((LIVE_STATES as readonly string[]).includes(row.state)) {
 		const idle = since(row.lastSignAt);
-		if (
-			since(row.startedAt ?? row.createdAt) > LIVE_CAP_MS ||
-			(row.state !== 'paused' && idle > IDLE_CLOSE_MS)
-		) {
-			// Nothing is what is discarded.
-			if (!(await hasSound(s, row.id))) return end('discarded');
-			if (since(row.startedAt ?? row.createdAt) > LIVE_CAP_MS) {
-				await writeWhatArrived(s, row);
-			} else {
-				// A device that is only out of reach still holds the sound: waited for, not closed.
-				await advance(s, row.id, [row.state], 'waiting_for_device');
-			}
+		const over = since(row.startedAt ?? row.createdAt) > LIVE_CAP_MS;
+		if (over || (row.state !== 'paused' && idle > IDLE_CLOSE_MS)) {
+			// A device still sending past the longest length is a forgotten one: written out. One that
+			// is out of reach still holds the sound, or the GM's wish to discard it: waited for, and
+			// nothing is written out or charged until the GM ends it.
+			if (over && idle <= IDLE_CLOSE_MS) await writeWhatArrived(s, row);
+			else await advance(s, row.id, [row.state], 'waiting_for_device');
 		} else if (row.state === 'recording' && idle > INTERRUPTED_AFTER_MS) {
 			await advance(s, row.id, ['recording'], 'interrupted', async (tx) => {
 				await tx.insert(recordingEvent).values({
@@ -838,7 +850,11 @@ async function age(s: SweepStore, row: RecordingRow): Promise<void> {
 		}
 		return;
 	}
-	if (row.state === 'waiting_for_device' && since(row.stateChangedAt) > DEVICE_WAIT_MS) {
+	if (
+		row.state === 'waiting_for_device' &&
+		row.stoppedAt &&
+		since(row.stateChangedAt) > DEVICE_WAIT_MS
+	) {
 		if (!(await hasSound(s, row.id))) return end('expired');
 		await writeWhatArrived(s, row);
 	}
@@ -848,7 +864,7 @@ async function age(s: SweepStore, row: RecordingRow): Promise<void> {
 async function writeWhatArrived(s: SweepStore, row: RecordingRow): Promise<void> {
 	const stoppedAt = row.stoppedAt ?? row.lastSignAt;
 	await advance(s, row.id, [row.state], 'queued', async (tx) => {
-		await closeBreaks(tx, row.id, sinceStart(row, stoppedAt));
+		await closeBreaks(tx, row.id, sinceStart(row, stoppedAt), true);
 		await tx.update(recording).set({ stoppedAt }).where(eq(recording.id, row.id));
 	});
 }

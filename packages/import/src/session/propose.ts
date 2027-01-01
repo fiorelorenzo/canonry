@@ -321,6 +321,16 @@ export interface WriteProposalsInput {
 	transcript: readonly TranscriptLine[];
 	provider: string;
 	modelId: string;
+	/** Which recording of its session this is, from one. */
+	part: number;
+}
+
+/** The heading of a recording's recap: a second recording of one session has its own part. */
+function recapHeading(word: string, part: number, body: string): string {
+	let at = part;
+	const heading = () => (at > 1 ? `${word} ${at}` : word);
+	while (new RegExp(`^## ${heading()}[ \\t]*$`, 'm').test(body)) at++;
+	return heading();
 }
 
 export async function writeProposals(
@@ -463,7 +473,7 @@ export async function writeProposals(
 			.join('\n');
 		const after = joined(
 			session.body.trimEnd(),
-			told ? `## ${words.recap}\n\n${told}` : '',
+			told ? `## ${recapHeading(words.recap, input.part, session.body)}\n\n${told}` : '',
 			gmBlock(hiddenNotes)
 		);
 		add({

@@ -18,6 +18,7 @@ export function sourceOf(name: string): Exclude<Source, 'live'> | null {
 export async function upload(
 	api: Api,
 	world: string,
+	account: string,
 	recordingId: string,
 	file: File,
 	onProgress: (percent: number) => void
@@ -27,12 +28,15 @@ export async function upload(
 		const bytes = await file.slice(seq * SLICE, (seq + 1) * SLICE).arrayBuffer();
 		for (let tries = 1; ; tries++) {
 			const reply = await api
-				.send({
-					key: seq,
-					recordingId,
-					world,
-					item: { kind: 'chunk', track: 0, segment: 0, seq, startMs: 0, bytes, name: file.name }
-				})
+				.send(
+					{
+						key: seq,
+						recordingId,
+						world,
+						item: { kind: 'chunk', track: 0, segment: 0, seq, startMs: 0, bytes, name: file.name }
+					},
+					account
+				)
 				.catch(() => null);
 			if (reply && reply.status < 300) break;
 			// A refusal stays one; anything else is the network or the server, tried again.

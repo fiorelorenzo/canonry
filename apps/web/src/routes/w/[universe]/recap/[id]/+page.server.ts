@@ -28,6 +28,7 @@ import { stripMentionSyntax } from '#lib/markdown.ts';
 import {
 	addedBy,
 	plain,
+	publishable,
 	recapSentences,
 	splitGm,
 	type Quote
@@ -112,40 +113,34 @@ async function playersVersion(
 	universe: { id: string; slug: string },
 	session: SessionRow,
 	userId: string,
-	locale: Locale
+	locale: Locale,
+	heading: string
 ) {
 	const offer = await revealOffer(conn, universe.id, session.id, locale);
 	if (!offer || offer.kept) return null;
-	const start = offer.parts.findIndex(
-		(part) => part.kind === 'heading' && /^(Recap|Riassunto)$/.test(part.text)
-	);
-	if (start < 0) return null;
-	const heading = offer.parts[start]!;
-	const sentences: string[] = [];
-	for (const part of offer.parts.slice(start + 1)) {
-		if (part.kind === 'heading') break;
-		if (part.fence === null && !part.known) sentences.push(part.key);
-	}
-	if (sentences.length === 0) return { read: true as const };
+	const plot = (await plotMarks(conn, universe.id, [session.id])).get(session.id) ?? [];
+	const chosen = publishable(offer.parts, heading, plot);
+	if (!chosen) return null;
+	const { sentences, headings, left } = chosen;
+	if (sentences.length === 0) return { read: true as const, left };
 	const choice = {
 		universeId: universe.id,
 		entityId: session.id,
 		sessionEntityId: session.id,
 		sentences,
-		headings: heading.kind === 'heading' && !heading.known ? [heading.key] : [],
+		headings,
 		claimIds: [],
 		confirmedBy: userId
 	};
 	const place = { universeSlug: universe.slug, entitySlug: session.slug };
 	const { preview } = await previewReveal(conn, choice, place, locale);
-	if (!preview.changes || !preview.view) return { read: true as const };
-	const plot = (await plotMarks(conn, universe.id, [session.id])).get(session.id) ?? [];
+	if (!preview.changes || !preview.view) return { read: true as const, left };
 	return {
 		read: false as const,
 		view: preview.view,
 		fingerprint: preview.fingerprint,
 		choice,
-		plot
+		left
 	};
 }
 
@@ -243,9 +238,10 @@ export const load: PageServerLoad = async (event) => {
 				}))
 			: [];
 
+	const heading = recapCard && recapSentences(recapCard.open).heading;
 	const players =
-		read && session && (!recapCard || recapCard.outcome === 'accepted')
-			? await playersVersion(conn, universe, session, access.userId, locale)
+		read && session && heading && recapCard.outcome === 'accepted'
+			? await playersVersion(conn, universe, session, access.userId, locale, heading)
 			: null;
 
 	return {
@@ -277,17 +273,23 @@ export const load: PageServerLoad = async (event) => {
 		moments: extra ?? recap,
 		events: status.events
 			.filter((event) => event.kind !== 'pause' || (event.endMs ?? 0) - event.atMs >= 60_000)
-			.map(({ kind, atMs, endMs, text }) => ({ kind, atMs, endMs, text })),
+			.map(({ kind, atMs, endMs, text }) => ({
+				kind,
+				atMs,
+				endMs,
+				text: kind === 'note' ? text : null
+			})),
 		cards,
 		gmOnly: view?.gmOnly ?? [],
 		learned: view?.reveals ?? [],
 		entries,
 		voices,
+		// The players' part is offered for a recap the evening wrote, once the GM keeps it.
+		recapHeading: heading,
 		players: players && {
 			read: players.read,
-			...(players.read
-				? {}
-				: { view: players.view, fingerprint: players.fingerprint, plot: players.plot.length })
+			left: players.left,
+			...(players.read ? {} : { view: players.view, fingerprint: players.fingerprint })
 		}
 	};
 };
@@ -296,14 +298,19 @@ export const actions: Actions = {
 	/** Publishes the recap's sentences, if players would still read what the page showed. */
 	publish: async (event) => {
 		const { access, conn, session } = await recording(event);
-		const fingerprint = (await event.request.formData()).get('fingerprint');
-		if (!session || typeof fingerprint !== 'string') return fail(400, { outcome: 'changed' });
+		const form = await event.request.formData();
+		const fingerprint = form.get('fingerprint');
+		const heading = form.get('heading');
+		if (!session || typeof fingerprint !== 'string' || typeof heading !== 'string') {
+			return fail(400, { outcome: 'changed' });
+		}
 		const version = await playersVersion(
 			conn,
 			access.universe,
 			session,
 			access.userId,
-			event.locals.locale
+			event.locals.locale,
+			heading
 		);
 		if (!version || version.read) return fail(409, { outcome: 'changed' });
 		const made = await commitReveal(

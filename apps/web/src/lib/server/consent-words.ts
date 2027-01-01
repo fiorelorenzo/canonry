@@ -28,6 +28,15 @@ const COMPANIES: Record<string, string> = {
 
 const company = (provider: string) => COMPANIES[provider] ?? provider;
 
+/** The companies alone: what is read aloud at the table and what a player reads on a phone. */
+const companies: Record<Language, (to: Recipients) => string> = {
+	en: ({ sound, text }) =>
+		`The sound goes through Vercel to ${company(sound.provider)}, which writes it out. The text of what was said goes through Vercel to ${company(text.provider)}, which drafts the recap.`,
+	it: ({ sound, text }) =>
+		`L’audio passa da Vercel e arriva a ${company(sound.provider)}, che lo trascrive. Il testo di quello che è stato detto passa da Vercel e arriva a ${company(text.provider)}, che scrive il riassunto.`
+};
+
+/** With the models, for the full notice and the GM's own text. */
 const whoGets: Record<Language, (to: Recipients) => string> = {
 	en: ({ sound, text }) =>
 		`The sound goes through Vercel to ${company(sound.provider)}, whose model ${sound.model} writes it out. The text of what was said goes through Vercel to ${company(text.provider)}, whose model ${text.model} reads it to draft the recap.`,
@@ -66,10 +75,12 @@ export interface ConsentWords {
 	withdraw: { question: string; lines: string; all: string };
 }
 
-const words = (language: Language, recipients: string): ConsentWords =>
-	language === 'it' ? italian(recipients) : english(recipients);
+const words = (language: Language, to: Recipients): ConsentWords => {
+	const write = language === 'it' ? italian : english;
+	return write(whoGets[language](to), companies[language](to));
+};
 
-const italian = (recipients: string): ConsentWords => ({
+const italian = (recipients: string, short: string): ConsentWords => ({
 	gm: {
 		title: 'Registrare la serata',
 		what: 'Canonry registra le voci del tavolo, le trascrive e ne ricava proposte per il riassunto e per il tuo mondo. Niente entra nel mondo senza il tuo sì.',
@@ -82,7 +93,7 @@ const italian = (recipients: string): ConsentWords => ({
 		title: '{gm} vuole registrare la serata di “{campaign}”',
 		what: 'Che cosa succede: la tua voce viene registrata, trascritta e usata per scrivere il riassunto e gli appunti di gioco di {gm}. Possono restare, come prova di una nota, singole frasi che hai detto.',
 		audio: 'L’audio viene cancellato dopo la trascrizione. Non creiamo un’impronta della tua voce.',
-		who: `Chi tratta i dati: Canonry (Rebase S.r.l., privacy@canonry.io). ${recipients}`,
+		who: `Chi tratta i dati: Canonry (Rebase S.r.l., privacy@canonry.io). ${short}`,
 		notice: 'Informativa completa',
 		choice:
 			'Puoi dire di no: in quel caso la serata non si registra. Puoi cambiare idea in qualsiasi momento, da questa pagina.',
@@ -93,7 +104,7 @@ const italian = (recipients: string): ConsentWords => ({
 		no: 'No, non registrare'
 	},
 	saidAloud: {
-		gm: `Sto per registrare la serata con Canonry. L’audio viene trascritto e poi cancellato. ${recipients} Chi non vuole lo dica adesso, e non registriamo. A turno: nome, personaggio, e “accetto”.`,
+		gm: `Sto per registrare la serata con Canonry. L’audio viene trascritto e poi cancellato. ${short} Chi non vuole lo dica adesso, e non registriamo. A turno: nome, personaggio, e “accetto”.`,
 		each: 'Sono {name}, gioco {character} e accetto di essere registrato.'
 	},
 	whileRecording: 'Stiamo registrando. Chi vuole fermare lo dica.',
@@ -105,7 +116,7 @@ const italian = (recipients: string): ConsentWords => ({
 	}
 });
 
-const english = (recipients: string): ConsentWords => ({
+const english = (recipients: string, short: string): ConsentWords => ({
 	gm: {
 		title: 'Record this session',
 		what: 'Canonry records the voices at the table, writes them down and drafts a recap and changes to your world. Nothing enters your world unless you accept it.',
@@ -118,7 +129,7 @@ const english = (recipients: string): ConsentWords => ({
 		title: '{gm} wants to record “{campaign}” tonight',
 		what: 'What happens: your voice is recorded, written down and used to write {gm}’s recap and game notes. Single sentences you said may be kept as the source of a note.',
 		audio: 'The audio is deleted after it is written out. We do not make a voiceprint of you.',
-		who: `Who handles it: Canonry (Rebase S.r.l., privacy@canonry.io). ${recipients}`,
+		who: `Who handles it: Canonry (Rebase S.r.l., privacy@canonry.io). ${short}`,
 		notice: 'Full notice',
 		choice:
 			'You can say no: then the evening is not recorded. You can change your mind at any time, on this page.',
@@ -129,7 +140,7 @@ const english = (recipients: string): ConsentWords => ({
 		no: 'No, do not record'
 	},
 	saidAloud: {
-		gm: `I am about to record tonight with Canonry. The audio is written out and then deleted. ${recipients} If you do not want that, say so now and we will not record. In turn: name, character, and ‘I agree’.`,
+		gm: `I am about to record tonight with Canonry. The audio is written out and then deleted. ${short} If you do not want that, say so now and we will not record. In turn: name, character, and ‘I agree’.`,
 		each: 'I am {name}, I play {character} and I agree to be recorded.'
 	},
 	whileRecording: 'We are recording. Anyone can ask to stop.',
@@ -145,7 +156,7 @@ export function consentWording(
 	language: Language,
 	recipients: Recipients
 ): { version: string; recipients: string; words: ConsentWords } {
-	const said = words(language, whoGets[language](recipients));
+	const said = words(language, recipients);
 	const hash = createHash('sha256').update(JSON.stringify(said)).digest('hex').slice(0, 12);
 	return { version: `2027-01-01/${hash}`, recipients: recipientsKey(recipients), words: said };
 }

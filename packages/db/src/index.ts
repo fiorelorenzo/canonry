@@ -871,6 +871,8 @@ export {
 	inArray,
 	isNotNull,
 	isNull,
+	lt,
+	lte,
 	ne,
 	not,
 	or,
