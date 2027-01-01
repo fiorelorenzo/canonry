@@ -39,32 +39,25 @@ export interface MergeActionResult {
 	intoKey?: string;
 }
 
-/** #198: the catalogue page's translate form, one submit covering every shipped
- * locale's field pair for one type at once (unlike rename/widen/merge, there is no
- * per-locale `typeId` disambiguation needed beyond the one already carried here - the
- * dialog only ever has one type open at a time). */
-export interface TranslateActionResult {
-	action: 'translate';
-	typeId: string;
+/** LOR-1231: what making the GM's own type answers. */
+export interface CreateActionResult {
+	action: 'create';
 	error?: string;
+	createdLabel?: string;
 }
 
-/** LOR-1231: `proposeRelationType`'s result. Success carries the label the proposal was
- * written under, which is all the catalogue needs to say that nothing is in it yet; a refusal
- * carries one sentence, and the contradictions by code when that is what it was. */
-export interface ProposeActionResult {
-	action: 'propose';
+export interface DeleteActionResult {
+	action: 'delete';
 	error?: string;
-	proposedLabel?: string;
 }
 
 export type RelationCatalogueFormResult =
-	| ProposeActionResult
+	| CreateActionResult
+	| DeleteActionResult
 	| RenameActionResult
 	| WidenActionResult
 	| ForkActionResult
-	| MergeActionResult
-	| TranslateActionResult;
+	| MergeActionResult;
 
 /**
  * The word a relation takes on the side it is being read from: `direction` is `from` when the

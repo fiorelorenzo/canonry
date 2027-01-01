@@ -1,5 +1,6 @@
 <script lang="ts">
 	/** LOR-1252: connecting Claude or ChatGPT, and the pages the steps were read from. */
+	import { resolve } from '$app/paths';
 	import { tabTitle } from '#lib/tab-title.ts';
 	import { ASSISTANT_SOURCES } from '#lib/components/docs/assistantGuide.ts';
 	import DocPage from '#lib/components/docs/DocPage.svelte';
@@ -16,7 +17,7 @@
 	<title>{tabTitle(guide.title)}</title>
 </svelte:head>
 
-<DocPage title={guide.title} eyebrow={t.title}>
+<DocPage title={guide.title} crumbs={[{ label: t.title, href: resolve('docs') }]}>
 	<p>{guide.intro}</p>
 	<GuideBody sections={guide.sections} />
 	<h2>{guide.sourcesHeading}</h2>

@@ -9,7 +9,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { closeDb, createDb, entitiesWithKindByIds, eq, type Db } from '@canonry/db';
-import { entity, universe, user } from '@canonry/db/schema';
+import { entity, universe, user, claim, relationType } from '@canonry/db/schema';
 import { unzipSync } from 'fflate';
 import { aliasLanguagesFromFrontmatter } from '@canonry/import';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -216,5 +216,86 @@ describe('streamUniverseExportZip', () => {
 
 	it('exportZipFilename names the download after the universe slug', () => {
 		expect(exportZipFilename('valdoria-reach')).toBe('valdoria-reach-export.zip');
+	});
+
+	it('lists the links between entries in links.md', async () => {
+		const entries = await db.select().from(entity).where(eq(entity.universeId, universeRow.id));
+		const hero = entries.find((row) => row.slug === 'public-hero')!;
+		const villain = entries.find((row) => row.slug === 'secret-villain')!;
+		const [type] = await db
+			.insert(relationType)
+			.values({
+				universeId: universeRow.id,
+				label: 'hunts',
+				inverseLabel: 'hunted by',
+				cardinality: 'many_to_many',
+				allowedFrom: ['character'],
+				allowedTo: ['faction']
+			})
+			.returning();
+		await db.insert(claim).values({
+			universeId: universeRow.id,
+			subjectEntityId: hero.id,
+			predicateId: type!.id,
+			objectEntityId: villain.id,
+			sourceKind: 'gm',
+			authorKind: 'human'
+		});
+		const files = unzipSync(await readWholeStream(streamUniverseExportZip(db, universeRow)));
+		expect(new TextDecoder().decode(files['links.md'])).toContain(
+			'- [[Public Hero]] hunts [[Secret Villain]]'
+		);
+		expect(new TextDecoder().decode(files['README.md'])).toContain('links.md');
+	});
+
+	it('marks in links.md what the players do not see (LOR-2267)', async () => {
+		const add = async (name: string, slug: string) =>
+			(
+				await db
+					.insert(entity)
+					.values({
+						universeId: universeRow.id,
+						kindId: SHIPPED_ENTITY_KIND_ID.character,
+						name,
+						slug,
+						body: '',
+						visibility: 'revealable'
+					})
+					.returning()
+			)[0]!;
+		const a = await add('Marta', 'marta');
+		const b = await add('Bruno', 'bruno');
+		const villain = (await db.select().from(entity).where(eq(entity.slug, 'secret-villain'))).find(
+			(row) => row.universeId === universeRow.id
+		)!;
+		const [type] = await db
+			.insert(relationType)
+			.values({
+				universeId: universeRow.id,
+				label: 'trusts',
+				inverseLabel: 'trusted by',
+				cardinality: 'many_to_many',
+				allowedFrom: ['character'],
+				allowedTo: ['character', 'faction']
+			})
+			.returning();
+		const link = (subject: string, object: string, gmOnly: boolean) =>
+			db.insert(claim).values({
+				universeId: universeRow.id,
+				subjectEntityId: subject,
+				predicateId: type!.id,
+				objectEntityId: object,
+				sourceKind: 'gm',
+				authorKind: 'human',
+				gmOnly
+			});
+		await link(a.id, b.id, true);
+		await link(b.id, a.id, false);
+		await link(a.id, villain.id, false);
+		const files = unzipSync(await readWholeStream(streamUniverseExportZip(db, universeRow)));
+		const links = new TextDecoder().decode(files['links.md']);
+		expect(links).toContain('- [[Marta]] trusts [[Bruno]] (only for you)\n');
+		expect(links).toContain('- [[Bruno]] trusts [[Marta]] (not shown to players)\n');
+		expect(links).toContain('- [[Marta]] trusts [[Secret Villain]] (GM-only entry)\n');
 	});
 });

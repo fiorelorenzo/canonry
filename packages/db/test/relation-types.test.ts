@@ -11,6 +11,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
 	clearRelationTypeLabel,
 	closeDb,
+	createEntity,
+	deleteRelationType,
 	listRelationTypesForUniverse,
 	RelationTypeNotOwnedError,
 	setRelationTypeLabel,
@@ -18,6 +20,7 @@ import {
 } from '../src/index.js';
 import { relationType, relationTypeLabel } from '../src/schema/relation.js';
 import { and, eq } from 'drizzle-orm';
+import { readingCorrection } from '../src/schema/reading-correction.js';
 import { expectConstraintViolation, insertHomebrewUniverse, testDb } from './helpers.js';
 
 describe('relation_type_label (#198)', () => {
@@ -232,5 +235,22 @@ describe('relation_type_label (#198)', () => {
 				expect(row.labels).toBeNull();
 			}
 		});
+	});
+
+	it('deletes a type a lapsed reading correction still names (LOR-2267)', async () => {
+		const { u, rt } = await ownType();
+		const entry = async (name: string) =>
+			(await createEntity(db, { universeId: u.id, type: 'character', name })).id;
+		const [a, b] = [await entry('Ada'), await entry('Bo')];
+		await db.insert(readingCorrection).values({
+			universeId: u.id,
+			entityId: a,
+			subjectEntityId: a,
+			predicateId: rt.id,
+			objectEntityId: b,
+			sentenceHash: 'gone lapsed'
+		});
+		await deleteRelationType(db, u.id, rt.id);
+		expect(await db.select().from(relationType).where(eq(relationType.id, rt.id))).toEqual([]);
 	});
 });

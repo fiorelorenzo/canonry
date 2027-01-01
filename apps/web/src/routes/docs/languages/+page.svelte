@@ -12,6 +12,7 @@
 	 *
 	 * Locale-aware like the rest of #120's surfaces (`data.locale`, no own load needed - this
 	 * route has no `+page.server.ts`, so `PageData` is exactly the root layout's data). */
+	import { resolve } from '$app/paths';
 	import { tabTitle } from '#lib/tab-title.ts';
 	import DocPage from '#lib/components/docs/DocPage.svelte';
 	import { messages } from '#lib/i18n/index.ts';
@@ -20,13 +21,14 @@
 	let { data }: { data: PageData } = $props();
 
 	const t = $derived(messages(data.locale).docsLanguages);
+	const hub = $derived(messages(data.locale).docs.hub.title);
 </script>
 
 <svelte:head>
 	<title>{tabTitle(t.title)}</title>
 </svelte:head>
 
-<DocPage title={t.title}>
+<DocPage title={t.title} crumbs={[{ label: hub, href: resolve('docs') }]}>
 	<h2>{t.interfaceHeading}</h2>
 	<p>{t.interfaceBody}</p>
 

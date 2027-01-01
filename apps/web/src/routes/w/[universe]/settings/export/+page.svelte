@@ -15,12 +15,8 @@
 </script>
 
 <Card class="p-5 md:p-7">
-	<p class="text-body text-ink-2">
-		{zip.para1Before}<code class="text-ink">[[Name]]</code>{zip.para1After}
-	</p>
-	<p class="mt-2 text-body text-ink-2">
-		{zip.para2Before}<code class="text-ink">visibility</code>{zip.para2After}
-	</p>
+	<p class="text-body text-ink-2">{zip.contents}</p>
+	<p class="mt-2 text-body text-ink-2">{zip.missing}</p>
 	<div class="mt-4 flex flex-wrap items-center gap-4">
 		<Button class="min-h-13 px-6" href={resolve(`settings/export/${data.current.slug}`)}>
 			{t.download(data.current.name)}

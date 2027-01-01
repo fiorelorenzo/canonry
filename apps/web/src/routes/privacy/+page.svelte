@@ -24,13 +24,14 @@
 
 	let { data }: { data: PageData } = $props();
 	let t = $derived(messages(data.locale).docs.privacy);
+	let hub = $derived(messages(data.locale).docs.hub.title);
 </script>
 
 <svelte:head>
 	<title>{tabTitle(t.title)}</title>
 </svelte:head>
 
-<DocPage title={t.title}>
+<DocPage title={t.title} crumbs={[{ label: hub, href: resolve('docs') }]} contents>
 	{#if data.locale === 'it'}
 		<PrivacyIt ownTextKeys={data.ownTextKeys} />
 	{:else}

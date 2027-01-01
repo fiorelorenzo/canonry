@@ -34,7 +34,12 @@ export const load: PageServerLoad = async ({ locals }) => {
 		signedIn: true as const,
 		ownTextKeys,
 		paused,
-		providers: BYO_KEY_PROVIDERS,
+		/** Only keys this deployment would use are asked for; a saved one stays listed, to be
+		 * removed (LOR-2267). */
+		providers: BYO_KEY_PROVIDERS.filter(
+			(provider) =>
+				ownTextKeys || !isTextKeyProvider(provider) || keys.some((key) => key.provider === provider)
+		),
 		keys: keys.map((key) => ({
 			provider: key.provider,
 			lastFour: key.lastFour,
@@ -68,20 +73,19 @@ export const actions: Actions = {
 		}
 		const apiKey = formData.get('apiKey');
 		if (typeof apiKey !== 'string' || apiKey.trim().length === 0) {
-			return fail(400, { error: t.addPasteKey });
+			return fail(400, { error: t.addPasteKey, provider });
 		}
+		// `encryptApiKey` refuses a shorter one: no provider's key is.
+		if (apiKey.trim().length < 8) return fail(400, { error: t.addKeyTooShort, provider });
 
 		let stored;
 		try {
 			stored = await addOrReplaceKey(locals.user.id, provider, apiKey.trim());
 		} catch (err) {
-			// encryptApiKey's own "shorter than 8 characters" check, or a misconfigured
-			// BYO_KEY_ENCRYPTION_KEY - either way the user sees why, never a raw stack trace,
-			// and the plaintext they submitted never appears in the error. That thrown
-			// message is server-config/crypto-library text, not interface copy, so only the
-			// generic fallback below is catalogued.
-			const message = err instanceof Error ? err.message : t.addSaveFailedFallback;
-			return fail(400, { error: message });
+			// A misconfigured BYO_KEY_ENCRYPTION_KEY, or the database: the log says which. The
+			// page never repeats server text, and the key submitted appears in neither.
+			console.error('settings/keys: could not save a key:', err);
+			return fail(500, { error: t.addSaveFailedFallback, provider });
 		}
 		const check = await checkKey(locals.user.id, provider);
 		return { saved: true, provider, lastFour: stored.lastFour, check };

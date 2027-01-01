@@ -36,7 +36,7 @@
 {#snippet name(entry: { name: string; slug: string })}
 	<button
 		type="button"
-		class="relative inline cursor-pointer font-semibold text-ink underline decoration-line-2 underline-offset-4 after:absolute after:-inset-x-1 after:-inset-y-3 hover:decoration-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+		class="relative inline cursor-pointer font-semibold text-ink underline decoration-line-2 underline-offset-4 after:absolute after:-inset-x-1 after:-inset-y-3 hover:decoration-ink"
 		onclick={() => onentry(entry.slug)}
 	>
 		{entry.name}

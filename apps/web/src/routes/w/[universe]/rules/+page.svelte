@@ -87,7 +87,7 @@
 		</EmptyState>
 	{:else}
 		<form method="GET" role="search" class="mb-4" onsubmit={onSubmit}>
-			<InputGroup.Root class="h-16! w-full">
+			<InputGroup.Root class="h-11! w-full">
 				<InputGroup.Input
 					class="text-title"
 					type="text"

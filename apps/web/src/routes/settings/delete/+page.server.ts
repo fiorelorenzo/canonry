@@ -17,6 +17,7 @@ import {
 import { messages } from '#lib/i18n/index.ts';
 import { auth } from '#lib/server/auth.ts';
 import { mayAttempt } from '#lib/server/attempt-limits.ts';
+import { billingSummaryFor } from '#lib/server/billing/subscription.ts';
 import { db } from '#lib/server/db.ts';
 import { deleteAccountSendOutcome } from '#lib/server/mail/delete-account.ts';
 import { isMailTransportConfigured } from '#lib/server/mail/transport.ts';
@@ -35,7 +36,12 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 	const subscription = locals.user
 		? (await getBillingAccount(db(), locals.user.id)).subscription
 		: null;
+	const credits = locals.user
+		? (await billingSummaryFor(locals.user.id)).balance.purchasedCredits
+		: 0;
 	return {
+		/** Bought and unspent: they go with the account. */
+		purchasedCredits: credits,
 		deletionImpact: locals.user
 			? await accountDeletionImpact(db(), locals.user.id)
 			: NOTHING_TO_DESTROY,

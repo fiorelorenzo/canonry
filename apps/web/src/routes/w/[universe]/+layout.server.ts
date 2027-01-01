@@ -85,6 +85,7 @@ export const load: LayoutServerLoad = async ({ params, locals, cookies }) => {
 		kinds: toKindViews(kindRows),
 		setupItems: universeSetupItems({
 			imageStyleId: currentRow.imageStyleId,
+			imageStyleDeclined: currentRow.imageStyleDeclined,
 			narrationStyleId: currentRow.narrationStyleId
 		}),
 		// An owner or an editor: the gate on `/w/` turns a viewer away (LOR-1661). Settings

@@ -40,6 +40,14 @@ export const en: Messages = {
 		search: 'Search',
 		noMatch: 'No match',
 		apply: 'Apply',
+		saving: 'Saving…',
+		saved: 'Saved',
+		saveFailed: 'Not saved. Try again.',
+		cancel: 'Cancel',
+		undo: 'Undo',
+		breadcrumb: 'Breadcrumb',
+		notRestored: 'Not restored. Do it again by hand.',
+		contents: 'Contents',
 		modelRunning: {
 			elapsed: (seconds) => `${seconds}s`,
 			slow: 'A long draft can take a minute.'
@@ -115,10 +123,10 @@ export const en: Messages = {
 			closeNavLabel: 'Close',
 			paletteTriggerLabel: 'Open the command palette',
 			tabsAriaLabel: 'Primary sections',
-			decide: 'Decide',
+			decide: 'To decide',
 			write: 'Write an entry',
 			more: 'More',
-			worldSettings: 'World settings'
+			worldSettings: 'Settings'
 		},
 		/** Issue #143 (I6 = B): "Model keys" and "Plan and credits" are the menu's own
 		 * wording (the issue body names the six rows separately from the settings
@@ -128,7 +136,7 @@ export const en: Messages = {
 			account: 'Account',
 			language: 'Language',
 			appearance: 'Appearance',
-			modelKeys: 'Model keys',
+			modelKeys: 'API keys',
 			planAndCredits: 'Plan and credits',
 			export: 'Export',
 			shortcuts: 'Keyboard shortcuts'
@@ -234,7 +242,7 @@ export const en: Messages = {
 		sections: {
 			profile: 'Profile and sign-in',
 			delete: 'Delete account',
-			docs: 'Guide',
+			docs: 'Guides',
 			privacy: 'Privacy'
 		},
 
@@ -244,8 +252,6 @@ export const en: Messages = {
 			light: 'Light',
 			dark: 'Dark',
 			system: 'Match system',
-			save: 'Save',
-			saving: 'Saving…',
 			error: 'Pick light, dark or match system.'
 		},
 
@@ -255,22 +261,45 @@ export const en: Messages = {
 				'The language of the app and the Loremaster. Entries keep the language they are written in.',
 			signInPrompt: 'Sign in to save your language.',
 			signInLink: 'Sign in',
-			save: 'Save',
-			saved: 'Saved.',
 			error: 'Pick a language from the list.'
 		},
 
 		billing: {
-			title: 'Billing',
+			title: 'Plan and credits',
 			signInPrompt: 'Sign in to see your plan and balance.',
 			signInLink: 'Sign in',
+			used: (count) => `${numberFormat('en').format(count)} used`,
+			costs: {
+				heading: 'What things cost',
+				answer: 'An answer',
+				completedEntry: 'A completed entry',
+				save: 'Saving an entry',
+				update: 'A drafted update',
+				importedPage: 'An imported page',
+				portrait: 'A portrait',
+				scene: 'A scene image',
+				variants: 'Variants of an image',
+				sound: 'A sound for a place',
+				brief: 'A prepared summary',
+				character: 'A prepared character',
+				upTo: (credits) => `up to ${credits}`
+			},
+			movements: {
+				heading: 'Latest movements',
+				none: 'Nothing yet.',
+				spend: 'Used',
+				refund: 'Refund',
+				refundOf: (what) => `Refund: ${what}`,
+				grant: 'Credits added',
+				expiry: 'Credits expired'
+			},
 			preparation: {
 				heading: 'Table prep',
 				body: "When you set the party's place, and each night for a week after you play, Canonry writes summaries and one character there. It uses table prep, never the included quota.",
 				on: 'Preparation is on.',
 				off: 'Preparation is off.',
-				turnOn: 'Turn preparation on',
-				turnOff: 'Turn preparation off',
+				turnOn: 'Turn on',
+				turnOff: 'Turn off',
 				spentHeading: 'Spent this month',
 				nothingSpent: 'Nothing spent this month.',
 				deletedWorld: 'A deleted world',
@@ -318,8 +347,10 @@ export const en: Messages = {
 					`Cancelled. You keep ${planName} until ${date}, then Free, with no further charges.`,
 				movesTo: (planName, date, price) =>
 					`On ${date} you move to ${planName}, at ${price} a month.`,
-				pastDue:
-					'The last payment failed. We will try again. Check your card under Card and invoices. No new credits until it is paid. If every attempt fails, the subscription is cancelled and the account returns to Free.',
+				pastDue: 'The last payment failed. We will try again.',
+				pastDueCard: 'Check your card under Card and invoices.',
+				pastDueAfter:
+					'No new credits until it is paid. If every attempt fails, the subscription is cancelled and the account returns to Free.',
 				incomplete: 'The first payment is not confirmed yet.',
 				confirming: 'Confirming your payment. Reload this page in a minute.',
 				portal: 'Card and invoices',
@@ -409,12 +440,10 @@ export const en: Messages = {
 
 		export: {
 			title: 'Export',
-			para1Before:
-				"One zip with a Markdown file (with YAML frontmatter) per entry, plus a README with the world's name and the export date. ",
-			para1After: ' mentions stay exactly as written.',
-			para2Before:
-				"All files are at the top of the zip, named after the entry's slug. GM-only entries are included, marked by their ",
-			para2After: ' field in the frontmatter.',
+			contents:
+				'A zip with one text (Markdown) file per entry, the rules pages in a rules folder, and links and facts in links.md. Entries only you see are included, marked as such.',
+			missing:
+				'Not included: images and sounds, what the players have seen, earlier versions, and what is waiting for you to decide.',
 			emptyState: 'No worlds yet.',
 			downloadButton: 'Download .zip'
 		},
@@ -448,19 +477,17 @@ export const en: Messages = {
 			turningOff: 'Turning off…',
 			turningOn: 'Turning on…',
 			forgetKey: 'Forget this key',
-			forgetting: 'Forgetting…',
 			replaceKeyLabel: 'Replace key',
 			addKeyLabel: 'Add key',
 			apiKeyPlaceholder: (providerLabel) => `${providerLabel} API key`,
 			replaceButton: 'Replace',
-			replacingKey: 'Replacing…',
 			saveButton: 'Save',
-			savingKey: 'Saving…',
-			savedConfirmation: (lastFour) =>
-				`Saved. Only the last four characters are shown (…${lastFour}).`,
 			addSignInRequired: 'Sign in to add a key.',
 			addPickProvider: 'Pick a provider from the list.',
 			addPasteKey: 'Paste the key before saving.',
+			addKeyTooShort: 'That key is too short: check you copied all of it.',
+			forgetTitle: (provider) => `Forget the ${provider} key?`,
+			forgetBody: 'The key is deleted. To use it again you paste it anew.',
 			addSaveFailedFallback: 'Could not save the key. Try again.',
 			toggleSignInRequired: 'Sign in to change a key.',
 			removeSignInRequired: 'Sign in to remove a key.',
@@ -525,8 +552,6 @@ export const en: Messages = {
 			signInLink: 'Sign in',
 			nameLabel: 'Name',
 			nameSave: 'Save name',
-			nameSaving: 'Saving…',
-			nameSaved: 'Saved.',
 			nameSaveFailedFallback: 'Could not save the name. Try again.',
 			nameRequired: 'Enter a name.',
 			emailLabel: 'Email',
@@ -535,8 +560,7 @@ export const en: Messages = {
 			currentPasswordLabel: 'Current password',
 			newPasswordLabel: 'New password',
 			passwordSave: 'Change password',
-			passwordSaving: 'Changing…',
-			passwordSaved: 'Password changed.',
+			passwordWrong: 'The current password is wrong.',
 			passwordSaveFailedFallback: 'Could not change the password. Try again.',
 			passwordRequired: 'Enter your current password and the new one.',
 			sessionsHeading: 'Sessions',
@@ -554,6 +578,8 @@ export const en: Messages = {
 				const images = impact.images === 1 ? '1 image' : `${impact.images} images`;
 				return `Deleting this account also deletes ${universes}, ${entities}, ${revisions}, ${proposals} and ${images}.`;
 			},
+			deleteCredits: (credits) =>
+				`You also lose ${numberFormat('en').format(credits)} bought credits.`,
 			deleteExportPrompt: 'Export what you want to keep first.',
 			deleteExportLink: 'Go to export',
 			deletePasswordLabel: 'Current password',
@@ -577,12 +603,9 @@ export const en: Messages = {
 			handleHint:
 				'2 to 30 letters, digits or single hyphens. Capitals do not make a handle different.',
 			handleSave: 'Save handle',
-			handleSaving: 'Saving\u2026',
-			handleSaved: 'Saved.',
 			handleUrlLabel: 'Your profile',
 			handleChangeNote: 'Changing it moves the page. The old address stops working.',
 			handleRemove: 'Remove handle',
-			handleRemoving: 'Removing\u2026',
 			handleRemoved: 'Handle removed. The page is gone and the address is free.',
 			handleError: (reason) => {
 				switch (reason) {
@@ -2813,7 +2836,6 @@ export const en: Messages = {
 		deleteTitle: (title) => `Delete ${title}?`,
 		deleteBody: 'The page and its text are deleted. This cannot be undone.',
 		deleteConfirm: 'Delete the page',
-		deleting: 'Deleting\u2026',
 		deleteChanged: 'The page changed, so it was not deleted. Read it again.',
 		cancel: 'Cancel',
 		newTitle: 'New rules page',
@@ -2922,6 +2944,7 @@ export const en: Messages = {
 				nothingWaiting: 'Nothing to decide',
 				changedHeading: 'Changed recently',
 				activityEmpty: 'No activity yet.',
+				activityCreated: (entityName) => `New entry: ${entityName}`,
 				activityRevision: (entityName) => `${entityName} was rewritten`,
 				activityRelation: (fromName, label, toName) => `${fromName} ${label} ${toName}`,
 				activityWork: (workName, nodeTitle) => `${nodeTitle} \u00b7 ${workName}`,
@@ -3221,9 +3244,8 @@ export const en: Messages = {
 
 		settings: {
 			heading: 'Settings',
-			subtitle: (universeName) => `For ${universeName}`,
 			sections: {
-				general: 'General and languages',
+				general: 'General',
 				loremaster: 'Loremaster',
 				assistants: 'Connected assistants',
 				media: 'Images and sounds',
@@ -3231,7 +3253,7 @@ export const en: Messages = {
 				delete: 'Delete this world'
 			},
 			assistants: {
-				description: 'Use Claude, ChatGPT or another MCP assistant on your world.',
+				description: 'Use Claude, ChatGPT or another assistant on your world.',
 				writingStopped: 'Writing is off: assistants can read this world, but not suggest.',
 				resumeWriting: 'Resume it under Loremaster',
 				switchLabel: (universeName) => `Assistants on ${universeName}`,
@@ -3282,8 +3304,6 @@ export const en: Messages = {
 				manageAssistants: 'Connected assistants',
 				worldLabel: 'World name',
 				rename: 'Rename',
-				renaming: 'Renaming…',
-				renamed: 'Renamed.',
 				nameRequired: 'Give the world a name.',
 				ownerOnly: 'Only the owner can rename this world.',
 				address: (path) => `The address ${path} and the players’ link stay the same.`,
@@ -3328,6 +3348,8 @@ export const en: Messages = {
 				conversations: (count) =>
 					`${count} kept ${count === 1 ? 'answer' : 'answers'} from the Loremaster`,
 				players: (path) => `The players’ pages at ${path}`,
+				rules: (count) => `${count} rules ${count === 1 ? 'page' : 'pages'}`,
+				deleted: (name) => `${name} deleted`,
 				imports: 'Running imports (stopped) and uploaded files',
 				copyFirst: 'Keep a copy first.',
 				exportLink: 'Export',
@@ -3338,33 +3360,30 @@ export const en: Messages = {
 				ownerOnly: 'Only the account that owns this world can delete it.',
 				derived: (names) => `Cannot be deleted: these worlds are built on it: ${names}.`
 			},
-			unsetMark: 'Unset',
+			unsetMark: 'To do',
 			aiToggle: {
 				heading: 'Loremaster writing',
 				description: (universeName) =>
-					`Turns off new proposals (assistants’ too), images, Ask and pre-computation in ${universeName}. Search and mention suggestions stay free.`,
+					`Proposals (assistants' too), images, Ask and prepared material in ${universeName}. While off, search and mention suggestions stay free.`,
 				stopWriting: 'Stop writing',
-				stoppingWriting: 'Stopping writing…',
 				resumeWriting: 'Resume writing',
-				resumingWriting: 'Resuming writing…',
 				offNotice: (universeName) =>
 					`Writing is off for ${universeName}. Search and mention suggestions stay free.`,
 				waiting: (entries, credits) =>
 					`${entries === 1 ? '1 entry has' : `${entries} entries have`} not been read yet. Resuming reads ${entries === 1 ? 'it' : 'them'}, ${credits === 0 ? 'at no credits' : `at ${credits} credits for every 40 sentences of each`}.`
 			},
 			propagationCap: {
-				heading: 'Propagation cap',
+				heading: 'Entries per save',
 				description: (universeName, ownTextKeys) =>
 					`How many entries one save may propose in ${universeName}. Each drafted change costs a credit${ownTextKeys ? ', unless your own key runs it' : ''}.`,
-				capLabel: 'Cap',
+				capLabel: 'At most',
 				noLimitLabel: 'No limit',
 				save: 'Save',
-				saving: 'Saving…',
 				capNotice: (cap) => {
 					const form = pluralRules('en').select(cap);
 					return {
-						prefix: 'Capped at ',
-						suffix: form === 'one' ? ' entry per plan.' : ' entries per plan.'
+						prefix: 'One save proposes at most ',
+						suffix: form === 'one' ? ' entry.' : ' entries.'
 					};
 				},
 				noLimitNotice:
@@ -3373,19 +3392,11 @@ export const en: Messages = {
 			},
 			imageStyle: {
 				heading: 'Image style',
-				description: (universeName) =>
-					`Used for images in ${universeName} unless the entry has its own style.`,
+				description: (universeName) => `Used for images in ${universeName}.`,
+				none: 'No style',
+				noneDescription: 'Each image starts from the entry alone.',
 				selectedLabel: 'Selected',
-				customCard: {
-					label: 'Custom style',
-					hint: 'Write your own name and prompt modifier.'
-				},
-				nameLabel: 'Name',
-				promptModifierLabel: 'Prompt modifier',
-				save: 'Save',
-				saving: 'Saving…',
-				nameRequiredError: 'Give the style a name.',
-				promptModifierRequiredError: 'Describe what the style adds to a prompt.',
+				previous: 'Your earlier style',
 				pickError: 'Style not set. Try again.'
 			},
 			narration: {
@@ -3396,12 +3407,11 @@ export const en: Messages = {
 				selectedLabel: 'Selected',
 				customCard: {
 					label: 'Custom voice',
-					hint: 'Write your own name and prompt clause.'
+					hint: 'Name it and describe how it should sound.'
 				},
 				nameLabel: 'Name',
-				promptClauseLabel: 'Prompt clause',
+				promptClauseLabel: 'How it should sound',
 				save: 'Save',
-				saving: 'Saving…',
 				nameRequiredError: 'Give the voice a name.',
 				promptClauseRequiredError: 'Describe how this voice should sound.',
 				pickError: 'Voice not set. Try again.'
@@ -3421,8 +3431,10 @@ export const en: Messages = {
 					`Your canon always wins. A source page you supersede is kept but no longer used in ${universeName}.`,
 				empty: 'Nothing superseded yet.',
 				supersededBadge: 'superseded',
-				remove: 'remove',
-				removing: 'Removing…',
+				remove: 'Remove',
+				removed: 'Supersede removed',
+				entryPlaceholder: 'Choose an entry',
+				baseSourcePlaceholder: 'Choose a source',
 				declareHeading: 'Declare a supersede',
 				entryLabel: 'Your entry',
 				baseSourceLabel: 'Base source',
@@ -3430,7 +3442,6 @@ export const en: Messages = {
 				noteLabel: 'Note',
 				optional: '(optional)',
 				submit: 'Supersede',
-				superseding: 'Superseding…',
 				onlyDerivedError: 'Only a derived world can supersede a source page.',
 				pickEntryError: 'Pick which entry supersedes the page.',
 				pickSourceError: 'Pick which source the page belongs to.',
@@ -3475,12 +3486,13 @@ export const en: Messages = {
 				parentField: 'Sits under',
 				translationsHeading: 'In other languages',
 				translationsHint: 'A blank language shows the name above.',
-				submit: 'Add kind',
+				submit: 'Add a kind',
 				labelRequiredError: 'Give the kind a name.',
 				parentRequiredError: 'Pick the kind it sits under.',
 				conflictError: 'This world already has a kind with that name.',
 				shippedKeyError: 'That name is already one of the kinds Canonry ships.',
-				unknownParentError: 'The kind it should sit under does not exist in this world.'
+				unknownParentError: 'The kind it should sit under does not exist in this world.',
+				done: 'Kind added'
 			},
 			edit: {
 				trigger: 'Edit',
@@ -3492,7 +3504,8 @@ export const en: Messages = {
 				submit: 'Save',
 				labelRequiredError: 'Give the kind a name.',
 				conflictError: 'This world already has a kind with that name.',
-				notOwnedError: 'This kind does not belong to this world.'
+				notOwnedError: 'This kind does not belong to this world.',
+				done: 'Kind saved'
 			},
 			remove: {
 				heading: 'Delete this kind',
@@ -3512,7 +3525,9 @@ export const en: Messages = {
 				submit: 'Delete kind',
 				inUseError: (entries, kinds, relationTypes, proposals) =>
 					`Still in use: ${entries} entries, ${kinds} kinds under it, ${relationTypes} link types, ${proposals} pending proposals.`,
-				notOwnedError: 'This kind does not belong to this world.'
+				notOwnedError: 'This kind does not belong to this world.',
+				confirmTitle: (name) => `Delete ${name}?`,
+				done: (name) => `${name} deleted`
 			}
 		},
 		// Issue #795 (DECISIONS.md "Round twenty-one"): the catalogue itself moved out of
@@ -3561,11 +3576,12 @@ export const en: Messages = {
 			table: {
 				label: 'Label',
 				uses: 'Uses',
-				actions: 'Actions'
+				actions: 'Actions',
+				more: (label) => `More actions for ${label}`
 			},
 			rename: {
-				trigger: 'Rename',
-				dialogTitle: (label) => `Rename "${label}"`,
+				trigger: 'Edit',
+				dialogTitle: (label) => `Edit "${label}"`,
 				labelField: 'Label',
 				inverseLabelField: 'Inverse label',
 				submit: 'Save',
@@ -3604,14 +3620,11 @@ export const en: Messages = {
 					`This world now has its own "${label}". Go back to the import review and accept the link.`
 			},
 			translate: {
-				trigger: 'Add a translation',
-				dialogTitle: (label) => `Translate "${label}"`,
+				heading: 'In other languages',
 				dialogDescription: 'A blank language shows the label as you wrote it.',
 				labelField: 'Label',
 				inverseLabelField: 'Inverse label',
-				submit: 'Save',
-				incompletePairError: 'Enter both fields for a language, or leave both blank.',
-				notOwnedError: 'Only a type created in this world can be translated.'
+				incompletePairError: 'Enter both fields for a language, or leave both blank.'
 			},
 			merge: {
 				trigger: 'Merge',
@@ -3641,6 +3654,16 @@ export const en: Messages = {
 					return `Moved ${count} ${form === 'one' ? 'link' : 'links'} into "${intoLabel}".`;
 				}
 			},
+			remove: {
+				trigger: 'Delete',
+				title: (name) => `Delete ${name}?`,
+				body: 'No link uses it. This cannot be undone.',
+				submit: 'Delete type',
+				done: (name) => `${name} deleted`,
+				inUseError:
+					'A withdrawn link or a waiting proposal still names it: merge it into another type.',
+				notOwnedError: 'Only a type created in this world can be deleted.'
+			},
 			predicate: {
 				newTrigger: 'New link type',
 				traitsColumn: 'Characteristics',
@@ -3648,19 +3671,19 @@ export const en: Messages = {
 				noTraits: 'None',
 				flag: {
 					symmetric: {
-						label: 'Symmetric',
+						label: 'Holds both ways',
 						hint: 'If A links to B, B links to A the same way.'
 					},
 					transitive: {
-						label: 'Transitive',
+						label: 'Chains',
 						hint: 'If A links to B and B to C, A links to C.'
 					},
 					functional: {
-						label: 'Functional',
+						label: 'One at a time',
 						hint: 'A subject has one value at a time.'
 					},
 					temporal: {
-						label: 'Temporal',
+						label: 'Holds for a while',
 						hint: 'It holds from one session to another.'
 					}
 				},
@@ -3672,39 +3695,37 @@ export const en: Messages = {
 					const base = `Holds a ${valueTypeLabel} for ${from}`;
 					return cardinality ? `${base}, ${cardinality}.` : `${base}.`;
 				},
-				dialogTitle: 'Propose a link type',
-				dialogDescription:
-					'It goes to your proposals first. Characteristics are recorded and checked, but nothing reasons over them yet.',
-				labelField: 'Label',
-				inverseLabelField: 'Inverse label',
+				dialogTitle: 'New link type',
+				dialogDescription: 'How it reads between two entries, both ways.',
+				labelPlaceholder: 'e.g. serves',
+				inverseLabelPlaceholder: 'e.g. is served by',
+				advanced: 'Advanced',
+				done: (label) => `Link type "${label}" added`,
+				labelField: 'Reads',
+				inverseLabelField: 'The other way round',
 				inverseLabelSameHint: 'A symmetric type reads the same both ways, so it keeps its label.',
 				cardinalityField: 'How many',
 				objectHeading: 'What it points at',
 				objectEntity: 'Another entry',
 				objectLiteral: 'A value (such as a status or a title)',
 				valueTypeField: 'Type of value',
-				domainHeading: 'Domain: who it applies to',
+				domainHeading: 'From which kinds',
 				domainHint: 'A kind includes the kinds below it: a place includes a tavern.',
-				rangeHeading: 'Range: what it can point at',
-				rangeHint: 'Same rule as the domain.',
-				rangeLiteralNone: 'A value has no range of kinds.',
+				rangeHeading: 'To which kinds',
+				rangeHint: 'Same rule.',
+				rangeLiteralNone: 'A value points at no kind.',
 				traitsHeading: 'Characteristics',
 				inverseField: 'Inverse link type',
 				inverseNone: 'None, the inverse label is only wording',
 				inverseSymmetricNote: 'A symmetric type is its own inverse.',
-				whyField: 'Why this link type',
-				whyHint: 'Shown on the proposal, as its evidence.',
-				submit: 'Propose',
-				proposedNotice: (label) =>
-					`"${label}" is waiting in your proposals. It joins the catalogue when you accept it.`,
-				openInbox: 'Open proposals',
+				submit: 'Add',
 				violation: {
 					domainEmpty: 'Choose at least one kind it applies to.',
 					rangeEmpty: 'Choose at least one kind it can point at.',
 					unknownKind: 'A chosen kind is not in this world.',
 					literalNeedsValueType: 'Choose the type of value.',
 					entityHasValueType: 'A link type that points at an entry has no type of value.',
-					literalHasRange: 'A value has no range of kinds.',
+					literalHasRange: 'A value points at no kind.',
 					literalCardinality: 'A value belongs to one subject or to several.',
 					literalSymmetric: 'A value cannot be symmetric.',
 					literalTransitive: 'A value cannot be transitive.',
@@ -3713,9 +3734,8 @@ export const en: Messages = {
 					symmetricCardinality: 'A symmetric link type is one to one or many to many.',
 					symmetricEnds: 'A symmetric link type has the same kinds at both ends.',
 					functionalCardinality: 'A functional link type is one to one or many to one.',
-					transitiveEnds:
-						'A transitive link type needs a kind that is in both its domain and its range.',
-					inverseEnds: 'An inverse swaps domain and range.',
+					transitiveEnds: 'To chain, one kind has to be at both ends.',
+					inverseEnds: 'The inverse swaps the two ends.',
 					inverseCardinality:
 						'An inverse reverses the cardinality: one to many becomes many to one.'
 				},
@@ -3725,7 +3745,6 @@ export const en: Messages = {
 				pendingError: 'A type with that label is already proposed.',
 				inverseUnavailableError:
 					'The inverse must be one of this world’s types, point at an entry and have no inverse yet.',
-				whyRequiredError: 'Say why this link type is needed.',
 				notAllowedError: 'That combination of characteristics is not allowed.'
 			}
 		},
@@ -4036,14 +4055,12 @@ export const en: Messages = {
 		},
 		importIndex: {
 			title: 'Import guides',
-			eyebrow: 'Guides',
 			intro:
 				'Canonry recognises what you upload and asks you to confirm. Here is what to export from each tool and what gets read.',
 			sourcesHeading: 'Sources'
 		},
 		importGuide: {
-			browserTitle: (guideLabel) => `${guideLabel} import guide`,
-			eyebrow: 'Import guides'
+			browserTitle: (guideLabel) => `${guideLabel} import guide`
 		},
 		privacy: {
 			title: "Where your campaign's words go"

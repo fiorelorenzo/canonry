@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import Breadcrumb, { type Crumb } from './Breadcrumb.svelte';
 	import { PAGE_WIDTH_CLASS, type PageWidth } from './page-width';
 
 	/**
@@ -14,7 +15,7 @@
 	 * became one `Page` that takes `width` once. `dev/ui` imports this file directly and
 	 * is the exception, because a component gallery's job is to draw the band on its own.
 	 *
-	 * The paper still bleeds and spans the shell. `pt-4`/`md:pt-8` is the page's top
+	 * The paper still bleeds and spans the shell. `pt-6`/`md:pt-7` is the page's top
 	 * gutter, carried here rather than on `main`, and `-mx-4 px-4`/`md:-mx-8 md:px-8`
 	 * bleeds it back out horizontally: a sticky offset resolves against the scrollport's
 	 * padding box, so while `main` had the top padding this band parked 32px below the
@@ -47,6 +48,7 @@
 	let {
 		width,
 		title,
+		crumbs,
 		eyebrow,
 		description,
 		actions,
@@ -58,6 +60,8 @@
 	}: {
 		width: PageWidth;
 		title: string;
+		/** Where the page sits, on every page below a section's first. */
+		crumbs?: Crumb[];
 		eyebrow?: string;
 		description?: string;
 		actions?: Snippet;
@@ -77,9 +81,17 @@
 
 {#snippet content()}
 	<div class="flex flex-wrap items-start justify-between gap-4">
-		<div class="min-w-0">
-			{#if eyebrow}
-				<p class="mb-1 text-meta text-muted">{eyebrow}</p>
+		<div class="relative min-w-0">
+			<!-- In the top gutter, so a title sits at one height with or without this line. -->
+			{#if crumbs?.length || eyebrow}
+				<div class="absolute inset-x-0 bottom-full flex items-center gap-2 leading-6">
+					{#if crumbs?.length}
+						<Breadcrumb {crumbs} />
+					{/if}
+					{#if eyebrow}
+						<p class="truncate text-meta text-muted">{eyebrow}</p>
+					{/if}
+				</div>
 			{/if}
 			<div class="flex flex-wrap items-center gap-2">
 				<svelte:element
@@ -114,7 +126,7 @@
 	bind:offsetHeight={height}
 	class={[
 		'-mx-4 bg-paper px-4 md:-mx-8 md:px-8',
-		'pt-4 md:pt-7',
+		'pt-6 md:pt-7',
 		!quiet && 'pb-4 md:pb-5',
 		quiet ? 'mb-6 md:mb-8' : 'mb-2 md:mb-3',
 		!quiet &&

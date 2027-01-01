@@ -27,6 +27,9 @@
 	<div class="rounded-surface bg-panel p-5 md:p-7 [&>*]:max-w-md">
 		<p class="text-body text-ink-2">{t.deleteIntro}</p>
 		<p class="mt-2 text-body text-ink-2">{t.deleteImpact(data.deletionImpact)}</p>
+		{#if data.purchasedCredits > 0}
+			<p class="mt-2 text-body font-semibold text-ink">{t.deleteCredits(data.purchasedCredits)}</p>
+		{/if}
 		{#if data.subscribed}
 			<p class="mt-2 text-body text-ink-2">{t.deleteSubscription}</p>
 		{/if}

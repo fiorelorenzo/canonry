@@ -133,7 +133,7 @@
 	{#if data.filterCounts.total === 0}
 		<EmptyState kind="cold" message={t.emptyColdMessage}>
 			{#snippet action()}
-				<Button href={newHref}>{t.newEntryAction}</Button>
+				<Button href={newHref}>{entriesT.write}</Button>
 			{/snippet}
 		</EmptyState>
 	{:else}
@@ -160,7 +160,7 @@
 					{#if data.params.direction !== defaultDirectionFor(data.params.sort)}
 						<input type="hidden" name="dir" value={data.params.direction} />
 					{/if}
-					<InputGroup.Root class="h-16! w-full">
+					<InputGroup.Root class="h-11! w-full">
 						<!-- `type="text"`, not `search`, which draws its own clear cross (#456). -->
 						<InputGroup.Input
 							class="text-title"

@@ -7,6 +7,7 @@
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { Label } from '#lib/components/ui/label/index.ts';
 	import { InlineLink } from '#lib/components/ui/link/index.ts';
+	import { toast } from '#lib/components/ui/toast/index.ts';
 	import { messages } from '#lib/i18n/index.ts';
 	import type { ActionData, PageData } from './$types';
 
@@ -29,6 +30,7 @@
 			data.contents.entities > 0 && t.entries(data.contents.entities),
 			data.contents.pendingProposals > 0 && t.proposals(data.contents.pendingProposals),
 			data.contents.media > 0 && t.media(data.contents.media),
+			data.rulesPages > 0 && t.rules(data.rulesPages),
 			data.contents.keptAnswers > 0 && t.conversations(data.contents.keptAnswers),
 			data.contents.revelations > 0 && t.players(`/p/${world.slug}`),
 			t.imports
@@ -62,8 +64,10 @@
 			class="mt-4 flex flex-col gap-3"
 			use:enhance={() => {
 				deleting = true;
-				return async ({ update }) => {
+				const name = world.name;
+				return async ({ result, update }) => {
 					await update({ reset: false });
+					if (result.type === 'redirect') toast(t.deleted(name));
 					deleting = false;
 				};
 			}}
@@ -87,7 +91,7 @@
 				type="submit"
 				variant="destructive"
 				class="w-fit"
-				disabled={mounted && typed.trim() !== world.name}
+				disabled={mounted && typed.trim().toLocaleLowerCase() !== world.name.toLocaleLowerCase()}
 				busy={deleting}
 				busyLabel={t.deleting}
 			>

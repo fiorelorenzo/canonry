@@ -1,13 +1,12 @@
 /**
  * Issue #378, decision R3: the two new actions this page grew, run against the real
- * exported `media.setImageStyle`/`loremaster.setNarrationStyle` (same technique as
+ * exported `media.selectImageStylePreset`/`loremaster.setNarrationStyle` (same technique as
  * `admin/models/params-merge.test.ts` and `review/[proposal]/review.test.ts`) rather than
  * re-deriving what they do, so a route-wiring regression fails here even though
- * `upsertUniverseImageStyle` itself is unit tested directly in `packages/db/test/
- * media.test.ts`.
+ * the queries under them are unit tested directly in `packages/db/test/`.
  */
 import { randomUUID } from 'node:crypto';
-import { closeDb, createDb, eq, isNull, type Db } from '@canonry/db';
+import { closeDb, createDb, eq, isNull, upsertUniverseImageStyle, type Db } from '@canonry/db';
 import { imageStyle, universe, user } from '@canonry/db/schema';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { UniverseSetupItem } from '#lib/server/universe-setup.ts';
@@ -80,70 +79,6 @@ describe('/w/[universe]/settings actions (issue #378, decision R3)', () => {
 		return { world, locals };
 	}
 
-	it('setImageStyle inserts one image_style row and points universe.image_style_id at it', async () => {
-		const { world, locals } = await fixture();
-
-		const result = await media.setImageStyle(
-			postEvent(world.slug, locals, {
-				name: 'Woodcut',
-				promptModifier: 'monochrome woodcut, heavy crosshatching'
-			})
-		);
-		expect(result).toMatchObject({
-			imageStyleName: 'Woodcut',
-			imageStyleModifier: 'monochrome woodcut, heavy crosshatching'
-		});
-
-		const [row] = await db.select().from(universe).where(eq(universe.id, world.id));
-		expect(row?.imageStyleId).toBeTruthy();
-
-		const styleRows = await db.select().from(imageStyle).where(eq(imageStyle.universeId, world.id));
-		expect(styleRows).toHaveLength(1);
-		expect(styleRows[0]).toMatchObject({
-			id: row?.imageStyleId,
-			name: 'Woodcut',
-			promptModifier: 'monochrome woodcut, heavy crosshatching'
-		});
-	});
-
-	it('a second save updates the same image_style row in place rather than accumulating a second one', async () => {
-		const { world, locals } = await fixture();
-
-		await media.setImageStyle(
-			postEvent(world.slug, locals, { name: 'Woodcut', promptModifier: 'monochrome woodcut' })
-		);
-		const [firstRow] = await db.select().from(universe).where(eq(universe.id, world.id));
-		const firstStyleId = firstRow?.imageStyleId;
-
-		await media.setImageStyle(
-			postEvent(world.slug, locals, {
-				name: 'Ink wash',
-				promptModifier: 'loose ink wash, visible brush strokes'
-			})
-		);
-		const [secondRow] = await db.select().from(universe).where(eq(universe.id, world.id));
-		expect(secondRow?.imageStyleId).toBe(firstStyleId);
-
-		const styleRows = await db.select().from(imageStyle).where(eq(imageStyle.universeId, world.id));
-		expect(styleRows).toHaveLength(1);
-		expect(styleRows[0]).toMatchObject({
-			name: 'Ink wash',
-			promptModifier: 'loose ink wash, visible brush strokes'
-		});
-	});
-
-	it('setImageStyle rejects an empty name without writing anything', async () => {
-		const { world, locals } = await fixture();
-
-		const result = await media.setImageStyle(
-			postEvent(world.slug, locals, { name: '  ', promptModifier: 'anything' })
-		);
-		expect(result).toMatchObject({ status: 400 });
-
-		const [row] = await db.select().from(universe).where(eq(universe.id, world.id));
-		expect(row?.imageStyleId).toBeNull();
-	});
-
 	// Issue #407, decision S2.
 	it('selectImageStylePreset points the universe at a shipped preset without writing a new row', async () => {
 		const { world, locals } = await fixture();
@@ -178,50 +113,6 @@ describe('/w/[universe]/settings actions (issue #378, decision R3)', () => {
 
 		const [row] = await db.select().from(universe).where(eq(universe.id, world.id));
 		expect(row?.imageStyleId).toBeNull();
-	});
-
-	it('picking a preset does not disturb an existing custom style row, and saving custom afterward never edits the preset', async () => {
-		const { world, locals } = await fixture();
-		await media.setImageStyle(
-			postEvent(world.slug, locals, { name: 'My Style', promptModifier: 'my own look' })
-		);
-		const [customRow] = await db
-			.select()
-			.from(imageStyle)
-			.where(eq(imageStyle.universeId, world.id));
-		if (!customRow) throw new Error('custom row was not created');
-
-		const [preset] = await db
-			.select({
-				id: imageStyle.id,
-				name: imageStyle.name,
-				promptModifier: imageStyle.promptModifier
-			})
-			.from(imageStyle)
-			.where(isNull(imageStyle.universeId))
-			.limit(1);
-		if (!preset) throw new Error('no seeded preset to test against');
-
-		await media.selectImageStylePreset(postEvent(world.slug, locals, { presetId: preset.id }));
-
-		// The universe now points at the preset, and the GM's own row survived untouched.
-		const [row] = await db.select().from(universe).where(eq(universe.id, world.id));
-		expect(row?.imageStyleId).toBe(preset.id);
-		const [customAfter] = await db.select().from(imageStyle).where(eq(imageStyle.id, customRow.id));
-		expect(customAfter).toMatchObject({ name: 'My Style', promptModifier: 'my own look' });
-
-		// Saving the custom card again switches back to it, and the preset itself is
-		// still exactly what it was.
-		await media.setImageStyle(
-			postEvent(world.slug, locals, {
-				name: 'My Style Revised',
-				promptModifier: 'my own look, revised'
-			})
-		);
-		const [rowAfter] = await db.select().from(universe).where(eq(universe.id, world.id));
-		expect(rowAfter?.imageStyleId).toBe(customRow.id);
-		const [presetAfter] = await db.select().from(imageStyle).where(eq(imageStyle.id, preset.id));
-		expect(presetAfter).toMatchObject({ name: preset.name, promptModifier: preset.promptModifier });
 	});
 
 	it('setNarrationStyle inserts one narration_style row and points universe.narration_style_id at it', async () => {
@@ -324,9 +215,11 @@ describe('/w/[universe]/settings load: setupItems (issue #379 R4, issue #406 S1)
 	it('drops an item once its action saves it, in the same load a page after the redirect would run', async () => {
 		const { world, locals } = await fixture();
 
-		await media.setImageStyle(
-			postEvent(world.slug, locals, { name: 'Woodcut', promptModifier: 'monochrome woodcut' })
-		);
+		await upsertUniverseImageStyle(db, {
+			universeId: world.id,
+			name: 'Woodcut',
+			promptModifier: 'monochrome woodcut'
+		});
 		await loremaster.setNarrationStyle(
 			postEvent(world.slug, locals, { name: 'Custom', promptClause: 'Wry, understated.' })
 		);
@@ -383,8 +276,7 @@ describe('/w/[universe]/settings load: image style picker (issue #407, decision 
 	): Promise<{
 		imageStylePresets: Array<{ id: string; slug: string; name: string }>;
 		currentImageStyleId: string | null;
-		imageStyleName: string;
-		imageStyleModifier: string;
+		previousStyleName: string | null;
 	}> {
 		const result = await mediaLoad({ params: { universe: slug }, locals } as Parameters<
 			typeof mediaLoad
@@ -392,8 +284,7 @@ describe('/w/[universe]/settings load: image style picker (issue #407, decision 
 		return result as {
 			imageStylePresets: Array<{ id: string; slug: string; name: string }>;
 			currentImageStyleId: string | null;
-			imageStyleName: string;
-			imageStyleModifier: string;
+			previousStyleName: string | null;
 		};
 	}
 
@@ -403,26 +294,29 @@ describe('/w/[universe]/settings load: image style picker (issue #407, decision 
 		expect(data.imageStylePresets.length).toBeGreaterThanOrEqual(6);
 		expect(data.imageStylePresets.some((p) => p.slug === 'ink-wash')).toBe(true);
 		expect(data.currentImageStyleId).toBeNull();
-		expect(data.imageStyleName).toBe('');
+		expect(data.previousStyleName).toBeNull();
 	});
 
-	it('after picking a preset, currentImageStyleId matches it and the custom form stays blank', async () => {
+	it("shows a world's own earlier style until a preset is picked", async () => {
 		const { world, locals } = await fixture();
+		await upsertUniverseImageStyle(db, {
+			universeId: world.id,
+			name: 'My Style',
+			promptModifier: 'my own look'
+		});
+		expect((await loadFor(world.slug, locals)).previousStyleName).toBe('My Style');
+
 		const [preset] = await db
 			.select({ id: imageStyle.id })
 			.from(imageStyle)
 			.where(isNull(imageStyle.universeId))
 			.limit(1);
 		if (!preset) throw new Error('no seeded preset to test against');
-
 		await media.selectImageStylePreset(postEvent(world.slug, locals, { presetId: preset.id }));
 
 		const data = await loadFor(world.slug, locals);
 		expect(data.currentImageStyleId).toBe(preset.id);
-		// The custom card's own form never prefills from a preset - it has nothing of
-		// its own to show until the GM saves one.
-		expect(data.imageStyleName).toBe('');
-		expect(data.imageStyleModifier).toBe('');
+		expect(data.previousStyleName).toBeNull();
 	});
 });
 

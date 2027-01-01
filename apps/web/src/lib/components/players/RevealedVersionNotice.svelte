@@ -152,9 +152,7 @@
 		{/if}
 		{#if drift.before.text !== drift.after.text}
 			<details>
-				<summary
-					class="cursor-pointer text-meta focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-				>
+				<summary class="cursor-pointer text-meta">
 					{o.whole}
 				</summary>
 				<p class="mt-2 max-w-measure font-serif whitespace-pre-wrap">
@@ -190,9 +188,7 @@
 	<!-- On the entry's own page it is one line with its action, and no box (LV1). -->
 	<div class="text-meta text-ink-2">
 		<details>
-			<summary
-				class="cursor-pointer list-none rounded-xs focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [&::-webkit-details-marker]:hidden"
-			>
+			<summary class="cursor-pointer list-none rounded-xs [&::-webkit-details-marker]:hidden">
 				{drift.claimsOnly ? o.titleClaims : o.title}
 				<span class="font-semibold whitespace-nowrap text-ink underline underline-offset-4">
 					{o.see}
@@ -233,9 +229,7 @@
 			<Notice tone="warn" class="mt-2">{o.fenced}</Notice>
 		{/if}
 		<details class="mt-1">
-			<summary
-				class="cursor-pointer text-meta text-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-			>
+			<summary class="cursor-pointer text-meta text-ink">
 				{o.see}
 			</summary>
 			{@render changes()}

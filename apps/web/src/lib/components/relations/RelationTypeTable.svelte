@@ -21,8 +21,9 @@
 	 * number under a header already named `Uses` says the same thing a table's numbers
 	 * always do.
 	 */
+	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
 	import { Button } from '#lib/components/ui/button/index.ts';
-	import { TableScroll } from '#lib/components/ui/table/index.ts';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
 	import type { RelationTypeCatalogueRow } from '@canonry/db';
 	import type { Locale, Messages } from '#lib/i18n/index.ts';
 	import { getKindCatalogue } from '#lib/kinds-context.ts';
@@ -38,8 +39,8 @@
 		shipped,
 		onRename,
 		onWiden,
-		onTranslate,
 		onMerge,
+		onDelete,
 		onFork,
 		allTypes
 	}: {
@@ -53,13 +54,10 @@
 		shipped: boolean;
 		onRename?: (row: RelationTypeCatalogueRow) => void;
 		onWiden?: (row: RelationTypeCatalogueRow) => void;
-		onTranslate?: (row: RelationTypeCatalogueRow) => void;
-		/** Unlike the other three, this never carries a row: `MergeRelationTypesDialog`
-		 * (kept byte-for-byte, per this issue's own invariant) always opens with blank
-		 * `fromTypeId`/`intoTypeId` state, so a row's own trigger cannot pre-select
-		 * itself as the losing side - it only opens the same dialog every other own row
-		 * already can. */
-		onMerge?: () => void;
+		/** Merges this row into another: the dialog opens with it chosen. */
+		onMerge?: (row: RelationTypeCatalogueRow) => void;
+		/** Offered on a type no link uses. */
+		onDelete?: (row: RelationTypeCatalogueRow) => void;
 		/** Issue #648: the shipped half's only action. A shipped row is read-only, and this
 		 * does not change that: it creates a *copy* under this universe's id, which is the
 		 * one thing #192's own "a universe can add its own types" always allowed and never
@@ -93,127 +91,100 @@
 	}
 </script>
 
-{#if shipped}
-	<TableScroll class="mt-3" label={t.shippedHeading}>
-		<table class="w-full border-collapse text-body">
-			<thead>
-				<tr class="border-b border-line bg-panel-2 text-left text-meta text-muted">
-					<th class="px-3 py-2 font-normal">{t.table.label}</th>
-					<th class="px-3 py-2 font-normal">{t.predicate.traitsColumn}</th>
-					<th class="px-3 py-2 text-right font-normal">{t.table.uses}</th>
-					<th class="px-3 py-2 font-normal"><span class="sr-only">{t.table.actions}</span></th>
-				</tr>
-			</thead>
-			<tbody class="divide-y divide-line">
-				{#each types as row (row.id)}
-					<tr class="bg-panel">
-						<td class="min-w-56 px-3 py-2 text-ink-2">
-							<span class="font-serif text-title font-semibold text-ink">
-								{relationTypeDisplayLabel(row, relationTypeLabel, locale)}
-							</span>
-							{summary(row)}
-						</td>
-						<td class="px-3 py-2 align-top">
-							<PredicateTraits
-								value={characteristicsOfRow(row, pairedLabel(row))}
-								t={t.predicate}
-								label={t.predicate.traitsLabel(
-									relationTypeDisplayLabel(row, relationTypeLabel, locale)
-								)}
-							/>
-						</td>
-						<td class="px-3 py-2 text-right text-ink-2 tabular-nums">{row.usageCount}</td>
-						<td class="px-3 py-2 text-right">
-							{#if onFork}
-								<Button
-									type="button"
-									variant="link"
-									size="sm"
-									class="h-auto p-0 text-meta"
-									onclick={() => onFork?.(row)}
-								>
-									{t.fork.trigger}
-								</Button>
+<!-- Both halves share their columns. Where the room is too narrow for them, each type is a card
+     with its actions under it. -->
+<div class="@container mt-3 rounded-surface bg-panel p-5 md:p-6">
+	<table
+		class="block w-full table-fixed border-collapse text-body @2xl:table"
+		aria-label={shipped ? t.shippedHeading : t.ownHeading}
+	>
+		<colgroup>
+			<col class="@2xl:w-2/5" />
+			<col class="@2xl:w-1/4" />
+			<col class="@2xl:w-[10%]" />
+			<col class="@2xl:w-1/4" />
+		</colgroup>
+		<thead class="sr-only @2xl:not-sr-only">
+			<tr class="border-b border-line text-left text-meta text-muted">
+				<th class="px-3 py-2 font-normal first:pl-0 last:pr-0">{t.table.label}</th>
+				<th class="px-3 py-2 font-normal first:pl-0 last:pr-0">{t.predicate.traitsColumn}</th>
+				<th class="px-3 py-2 text-right font-normal first:pl-0 last:pr-0">{t.table.uses}</th>
+				<th class="px-3 py-2 font-normal first:pl-0 last:pr-0">
+					<span class="sr-only">{t.table.actions}</span>
+				</th>
+			</tr>
+		</thead>
+		<tbody class="block divide-y divide-line @2xl:table-row-group">
+			{#each types as row (row.id)}
+				<tr class="flex flex-wrap items-center @2xl:table-row @2xl:align-top">
+					<td class="w-full px-3 pt-3 break-words first:pl-0 last:pr-0 @2xl:w-auto @2xl:pb-3">
+						<p class="font-serif text-title font-semibold text-ink">
+							{relationTypeDisplayLabel(row, relationTypeLabel, locale)}
+						</p>
+						<p class="mt-1 max-w-measure text-body text-ink-2">{summary(row)}</p>
+					</td>
+					<td class="px-3 py-2 first:pl-0 last:pr-0 @2xl:py-3">
+						<PredicateTraits
+							value={characteristicsOfRow(row, pairedLabel(row))}
+							t={t.predicate}
+							label={t.predicate.traitsLabel(
+								relationTypeDisplayLabel(row, relationTypeLabel, locale)
+							)}
+						/>
+					</td>
+					<td class="px-3 py-2 text-right text-ink-2 tabular-nums first:pl-0 last:pr-0 @2xl:py-3">
+						<span class="text-muted @2xl:hidden">{t.table.uses}</span>
+						{row.usageCount}
+					</td>
+					<td class="w-full px-3 pb-3 first:pl-0 last:pr-0 @2xl:w-auto @2xl:py-3">
+						<div class="flex items-center justify-start gap-3 @2xl:justify-end">
+							{#if shipped}
+								{#if onFork}
+									{@render act(t.fork.trigger, () => onFork(row))}
+								{/if}
+							{:else}
+								{@render act(t.rename.trigger, () => onRename?.(row))}
+								<DropdownMenu.DropdownMenu>
+									<DropdownMenu.DropdownMenuTrigger>
+										{#snippet child({ props })}
+											<Button
+												{...props}
+												type="button"
+												variant="ghost"
+												size="icon"
+												aria-label={t.table.more(
+													relationTypeDisplayLabel(row, relationTypeLabel, locale)
+												)}
+											>
+												<EllipsisIcon aria-hidden="true" />
+											</Button>
+										{/snippet}
+									</DropdownMenu.DropdownMenuTrigger>
+									<DropdownMenu.DropdownMenuContent align="end">
+										<DropdownMenu.DropdownMenuItem onSelect={() => onWiden?.(row)}>
+											{t.widen.trigger}
+										</DropdownMenu.DropdownMenuItem>
+										<DropdownMenu.DropdownMenuItem onSelect={() => onMerge?.(row)}>
+											{t.merge.trigger}
+										</DropdownMenu.DropdownMenuItem>
+										{#if row.usageCount === 0}
+											<DropdownMenu.DropdownMenuItem onSelect={() => onDelete?.(row)}>
+												{t.remove.trigger}
+											</DropdownMenu.DropdownMenuItem>
+										{/if}
+									</DropdownMenu.DropdownMenuContent>
+								</DropdownMenu.DropdownMenu>
 							{/if}
-						</td>
-					</tr>
-				{/each}
-			</tbody>
-		</table>
-	</TableScroll>
-{:else}
-	<TableScroll class="mt-3" label={t.ownHeading}>
-		<table class="w-full border-collapse text-body">
-			<thead>
-				<tr class="border-b border-line bg-panel-2 text-left text-meta text-muted">
-					<th class="px-3 py-2 font-normal">{t.table.label}</th>
-					<th class="px-3 py-2 font-normal">{t.predicate.traitsColumn}</th>
-					<th class="px-3 py-2 text-right font-normal">{t.table.uses}</th>
-					<th class="px-3 py-2 font-normal"><span class="sr-only">{t.table.actions}</span></th>
+						</div>
+					</td>
 				</tr>
-			</thead>
-			<tbody class="divide-y divide-line">
-				{#each types as row (row.id)}
-					<tr class="bg-panel align-top">
-						<td class="min-w-56 px-3 py-3 align-top">
-							<p class="font-serif text-title font-semibold text-ink">
-								{relationTypeDisplayLabel(row, relationTypeLabel, locale)}
-							</p>
-							<p class="mt-1 max-w-measure text-body text-ink-2">{summary(row)}</p>
-						</td>
-						<td class="px-3 py-3 align-top">
-							<PredicateTraits
-								value={characteristicsOfRow(row, pairedLabel(row))}
-								t={t.predicate}
-								label={t.predicate.traitsLabel(
-									relationTypeDisplayLabel(row, relationTypeLabel, locale)
-								)}
-							/>
-						</td>
-						<td class="px-3 py-3 text-right align-top text-ink-2 tabular-nums">{row.usageCount}</td>
-						<td class="px-3 py-3 align-top">
-							<div class="flex flex-wrap justify-end gap-3">
-								<Button
-									type="button"
-									variant="link"
-									size="sm"
-									class="h-auto p-0 text-meta"
-									onclick={() => onRename?.(row)}
-								>
-									{t.rename.trigger}
-								</Button>
-								<Button
-									type="button"
-									variant="link"
-									size="sm"
-									class="h-auto p-0 text-meta"
-									onclick={() => onWiden?.(row)}
-								>
-									{t.widen.trigger}
-								</Button>
-								<Button
-									type="button"
-									variant="link"
-									size="sm"
-									class="h-auto p-0 text-meta"
-									onclick={() => onTranslate?.(row)}
-								>
-									{t.translate.trigger}
-								</Button>
-								<Button
-									type="button"
-									variant="link"
-									size="sm"
-									class="h-auto p-0 text-meta"
-									onclick={() => onMerge?.()}
-								>
-									{t.merge.trigger}
-								</Button>
-							</div>
-						</td>
-					</tr>
-				{/each}
-			</tbody>
-		</table>
-	</TableScroll>
-{/if}
+			{/each}
+		</tbody>
+	</table>
+</div>
+
+{#snippet act(label: string, press: () => void)}
+	<Button type="button" variant="link" size="sm" class="h-auto p-0 text-meta" onclick={press}>
+		{label}
+	</Button>
+{/snippet}

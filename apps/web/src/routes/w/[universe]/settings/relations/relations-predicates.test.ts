@@ -1,20 +1,25 @@
 /**
- * LOR-1231: a GM writes a predicate on the relations page, and it reaches the catalogue only
- * through the proposal queue. Run against the real actions and a real Postgres, because what
- * matters is the whole road: the form's post, the pending proposal and the card the inbox draws
- * from it (the characteristics in words, the author, the author's own reason as its evidence),
- * the accept, and the row that results. The rules about which combinations are allowed are
- * pinned at the database in `packages/db/test/predicate-characteristics.test.ts`; here they are
- * only checked as far as the form's refusal and the nothing-was-written that follows.
+ * LOR-1231, LOR-2267: a GM writes a link type in the world's settings and it is in the
+ * catalogue at once, guardrail 1 being about what a model produces. Run against the real
+ * actions and a real Postgres: the form's post, the row that results, the record of who wrote
+ * it, and nothing left waiting. Which combinations are allowed is pinned at the database in
+ * `packages/db/test/predicate-characteristics.test.ts`; here they are only checked as far as
+ * the form's refusal and the nothing-was-written that follows.
  */
 import { randomUUID } from 'node:crypto';
-import { and, closeDb, createDb, eq, isNull, type Db } from '@canonry/db';
-import { proposal, relationType, universe, user } from '@canonry/db/schema';
-import { isActionFailure, isHttpError } from '@sveltejs/kit';
+import { and, closeDb, createDb, eq, type Db } from '@canonry/db';
+import {
+	claim,
+	entity,
+	proposal,
+	relationType,
+	relationTypeLabel,
+	SHIPPED_ENTITY_KIND_ID,
+	universe,
+	user
+} from '@canonry/db/schema';
+import { isActionFailure } from '@sveltejs/kit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { decisionCard } from '#lib/server/decision-card.ts';
-import { decisionQueue } from '#lib/server/decision-queue.ts';
-import { POST as decide } from '../../review/[proposal]/+server.js';
 import { actions, load } from './+page.server.js';
 
 const DATABASE_URL =
@@ -27,7 +32,7 @@ function unique(prefix: string): string {
 	return `${prefix}-${randomUUID().slice(0, 8)}`;
 }
 
-describe('/w/[universe]/relations: a GM proposes a predicate (LOR-1231)', () => {
+describe('a GM’s own link type (LOR-1231, LOR-2267)', () => {
 	let db: Db;
 	let ownerId: string;
 	let universeId: string;
@@ -75,10 +80,17 @@ describe('/w/[universe]/relations: a GM proposes a predicate (LOR-1231)', () => 
 		};
 	}
 
-	const propose = (fields: Array<[string, string]>, locale?: string) =>
-		actions.proposeRelationType!(
-			postEvent(fields, locale) as Parameters<NonNullable<typeof actions.proposeRelationType>>[0]
-		) as Promise<{ action: string; proposedLabel?: string; error?: string }>;
+	const create = (fields: Array<[string, string]>, locale?: string) =>
+		actions.createRelationType!(
+			postEvent(fields, locale) as Parameters<NonNullable<typeof actions.createRelationType>>[0]
+		) as Promise<{ action: string; createdLabel?: string; error?: string }>;
+
+	const remove = (typeId: string) =>
+		actions.deleteRelationType!(
+			postEvent([['typeId', typeId]]) as Parameters<
+				NonNullable<typeof actions.deleteRelationType>
+			>[0]
+		);
 
 	/** The fields a form posts for a plain entity predicate; a case overrides what it is about,
 	 * and `null` leaves a field out, as an unticked box or a cleared range is. */
@@ -93,7 +105,6 @@ describe('/w/[universe]/relations: a GM proposes a predicate (LOR-1231)', () => 
 			objectKind: 'entity',
 			allowedFrom: ['character'],
 			allowedTo: ['faction'],
-			why: 'Aldric serves the Watch and I want that said once.',
 			...overrides
 		};
 		return Object.entries(merged).flatMap(([key, value]) =>
@@ -112,25 +123,6 @@ describe('/w/[universe]/relations: a GM proposes a predicate (LOR-1231)', () => 
 		throw new Error('expected an ActionFailure carrying an error');
 	}
 
-	/** The accept the card posts: the status it answered, with the refusal's words. */
-	async function accept(proposalId: string): Promise<{ status: number; message?: string }> {
-		try {
-			const response = await decide({
-				request: new Request('http://localhost/', {
-					method: 'POST',
-					headers: { 'content-type': 'application/json' },
-					body: JSON.stringify({ action: 'accept' })
-				}),
-				params: { universe: universeSlug, proposal: proposalId },
-				locals: { user: { id: ownerId }, locale: 'en' }
-			} as unknown as Parameters<typeof decide>[0]);
-			return { status: response.status };
-		} catch (err) {
-			if (isHttpError(err)) return { status: err.status, message: err.body.message };
-			throw err;
-		}
-	}
-
 	async function catalogue() {
 		const data = (await load({
 			params: { universe: universeSlug },
@@ -142,16 +134,12 @@ describe('/w/[universe]/relations: a GM proposes a predicate (LOR-1231)', () => 
 		return data.types;
 	}
 
-	async function pendingFor(label: string) {
-		const { items } = await decisionQueue(db, universeId);
-		for (const item of items) {
-			const card = await decisionCard(db, universeId, item.id, 'en');
-			if (card?.type === 'change' && card.candidate.relationVocab?.label === label) {
-				return card.candidate;
-			}
-		}
-		return undefined;
-	}
+	const pending = () =>
+		db
+			.select({ id: proposal.id })
+			.from(proposal)
+			.where(and(eq(proposal.universeId, universeId), eq(proposal.outcome, 'pending')));
+	const own = async (label: string) => (await catalogue()).find((row) => row.label === label);
 
 	it('lists the shipped catalogue with its characteristics', async () => {
 		const shipped = (await catalogue()).filter((row) => row.universeId === null);
@@ -168,41 +156,12 @@ describe('/w/[universe]/relations: a GM proposes a predicate (LOR-1231)', () => 
 		});
 	});
 
-	it('writes a pending proposal and not a catalogue row, and accepting it adds the predicate', async () => {
+	it('is in the catalogue at once, on record as the GM’s, with nothing left to decide', async () => {
 		const label = unique('serves');
-		const result = await propose(fields(label, { functional: 'on', temporal: 'on' }));
-		expect(result).toEqual({ action: 'propose', proposedLabel: label });
+		const result = await create(fields(label, { functional: 'on', temporal: 'on' }));
+		expect(result).toEqual({ action: 'create', createdLabel: label });
 
-		// Nothing in the catalogue yet: guardrail 1's half.
-		expect((await catalogue()).some((row) => row.label === label)).toBe(false);
-
-		// The card says what is being asked, who wrote it and why: guardrail 3's half.
-		const candidate = await pendingFor(label);
-		const [asked] = await db.select().from(proposal).where(eq(proposal.id, candidate!.id));
-		expect(asked).toMatchObject({
-			trigger: 'manual',
-			authorKind: 'human',
-			outcome: 'pending',
-			rationale: 'Aldric serves the Watch and I want that said once.'
-		});
-		expect(candidate?.relationVocab).toMatchObject({
-			kind: 'relation_type_new',
-			allowedFrom: ['character'],
-			allowedTo: ['faction'],
-			characteristics: {
-				origin: 'gm',
-				objectKind: 'entity',
-				functional: true,
-				temporal: true,
-				symmetric: false,
-				transitive: false
-			},
-			relations: []
-		});
-
-		expect(await accept(candidate!.id)).toEqual({ status: 200 });
-
-		const created = (await catalogue()).find((row) => row.label === label);
+		const created = await own(label);
 		expect(created).toMatchObject({
 			universeId,
 			cardinality: 'many_to_one',
@@ -210,35 +169,25 @@ describe('/w/[universe]/relations: a GM proposes a predicate (LOR-1231)', () => 
 			temporal: true,
 			transitive: false,
 			symmetric: false,
-			objectKind: 'entity'
+			objectKind: 'entity',
+			allowedFrom: ['character'],
+			allowedTo: ['faction']
 		});
-		const [row] = await db.select().from(proposal).where(eq(proposal.id, candidate!.id));
-		expect(row?.outcome).toBe('accepted');
-	});
-
-	it('proposes a literal predicate, worded once, with a value type and no range', async () => {
-		const label = unique('status');
-		await propose(
-			fields(label, {
-				objectKind: 'literal',
-				valueType: 'text',
-				allowedTo: null,
-				inverseLabel: null
+		const records = await db.select().from(proposal).where(eq(proposal.universeId, universeId));
+		expect(records).toContainEqual(
+			expect.objectContaining({
+				origin: 'gm',
+				trigger: 'manual',
+				authorKind: 'human',
+				outcome: 'accepted'
 			})
 		);
-		const candidate = await pendingFor(label);
-		expect(candidate?.relationVocab).toMatchObject({
-			allowedFrom: ['character'],
-			allowedTo: [],
-			characteristics: { objectKind: 'literal', valueType: 'text', origin: 'gm' }
-		});
-		// A literal predicate says one thing both ways: the label.
-		expect(candidate?.relationVocab?.inverseLabel).toBe(label);
+		expect(await pending()).toEqual([]);
 	});
 
-	it('proposes a functional value predicate: one value per subject at any moment', async () => {
-		const label = unique('mood');
-		await propose(
+	it('words a value type once, with a value type and no range, and may be functional', async () => {
+		const label = unique('status');
+		await create(
 			fields(label, {
 				objectKind: 'literal',
 				valueType: 'text',
@@ -248,11 +197,12 @@ describe('/w/[universe]/relations: a GM proposes a predicate (LOR-1231)', () => 
 				functional: 'on'
 			})
 		);
-		const candidate = await pendingFor(label);
-		expect(candidate?.relationVocab?.characteristics).toMatchObject({
+		expect(await own(label)).toMatchObject({
 			objectKind: 'literal',
+			valueType: 'text',
+			inverseLabel: label,
 			functional: true,
-			symmetric: false
+			allowedTo: []
 		});
 	});
 
@@ -282,87 +232,66 @@ describe('/w/[universe]/relations: a GM proposes a predicate (LOR-1231)', () => 
 		expect(isActionFailure(await widen([['addFrom', 'faction']]))).toBe(false);
 	});
 
-	it('tells the GM, and writes nothing, when the label was taken between propose and accept', async () => {
-		const label = unique('taken');
-		await propose(fields(label));
-		const candidate = await pendingFor(label);
-		await db.insert(relationType).values({
-			universeId,
-			label,
-			inverseLabel: label,
-			cardinality: 'many_to_one',
-			allowedFrom: ['character'],
-			allowedTo: [],
-			objectKind: 'literal',
-			valueType: 'text'
-		});
-		const result = await accept(candidate!.id);
-		expect(result.status).toBe(409);
-		expect(result.message).toContain('Nothing was added');
-	});
-
 	it('refuses a contradiction with its reasons in the reader\u2019s language, and writes nothing', async () => {
 		const label = unique('allies');
-		const refusal = await propose(
+		const refusal = await create(
 			fields(label, { symmetric: 'on', cardinality: 'one_to_many', allowedTo: 'faction' }),
 			'it'
 		);
 		// Both reasons, in Italian: the cardinality is lopsided and the two ends differ.
 		expect(failureError(refusal)).toContain('uno a uno o molti a molti');
 		expect(failureError(refusal)).toContain('stessi tipi ai due capi');
-		expect(await pendingFor(label)).toBeUndefined();
+		expect(await own(label)).toBeUndefined();
 	});
 
-	it('asks for a reason, which is the proposal\u2019s evidence', async () => {
-		const refusal = await propose(fields(unique('mute'), { why: '   ' }));
-		expect(failureError(refusal)).toBe('Say why this link type is needed.');
-	});
-
-	it('refuses a label the universe already has', async () => {
+	it('refuses a name a type already goes by, in any language', async () => {
 		const label = unique('twice');
-		await propose(fields(label));
-		const again = await propose(fields(label));
-		expect(failureError(again)).toContain('already');
+		await create(fields(label));
+		expect(failureError(await create(fields(label)))).toContain('already');
+
+		const reading = unique('serve');
+		await db.insert(relationTypeLabel).values({
+			relationTypeId: (await own(label))!.id,
+			locale: 'it',
+			label: reading,
+			inverseLabel: `${reading} da`,
+			authorKind: 'human'
+		});
+		expect(failureError(await create(fields(reading.toUpperCase())))).toContain('already');
 	});
 
-	it('tells the GM, and writes nothing, when the predicate it was to pair with has gone', async () => {
-		const [partner] = await db
-			.insert(relationType)
-			.values({
-				universeId,
-				label: unique('guards'),
-				inverseLabel: 'guarded by',
-				cardinality: 'many_to_many',
-				allowedFrom: ['character'],
-				allowedTo: ['character']
-			})
-			.returning();
-		const label = unique('guarded');
-		await propose(
-			fields(label, {
-				cardinality: 'many_to_many',
-				allowedTo: 'character',
-				inverseOfTypeId: partner!.id
-			})
-		);
-		const candidate = await pendingFor(label);
-		await db.delete(relationType).where(eq(relationType.id, partner!.id));
+	it('deletes a type nothing is said with, and keeps one a link uses', async () => {
+		const spare = unique('spare');
+		await create(fields(spare));
+		expect(await remove((await own(spare))!.id)).toEqual({ action: 'delete' });
+		expect(await own(spare)).toBeUndefined();
 
-		const result = await accept(candidate!.id);
-		expect(result.status).toBe(409);
-		expect(result.message).toMatch(/inverse/);
-		const [still] = await db.select().from(proposal).where(eq(proposal.id, candidate!.id));
-		expect(still?.outcome).toBe('pending');
-		const made = await db
-			.select({ id: relationType.id })
-			.from(relationType)
-			.where(and(eq(relationType.universeId, universeId), eq(relationType.label, label)));
-		expect(made).toEqual([]);
-		// And the shipped rows were never touched by any of it.
-		const [ally] = await db
-			.select()
-			.from(relationType)
-			.where(and(eq(relationType.key, 'ally_of'), isNull(relationType.universeId)));
-		expect(ally?.symmetric).toBe(true);
+		const used = unique('used');
+		await create(fields(used));
+		const type = (await own(used))!;
+		const entry = async (kind: 'character' | 'faction') => {
+			const [row] = await db
+				.insert(entity)
+				.values({
+					universeId,
+					kindId: SHIPPED_ENTITY_KIND_ID[kind],
+					name: unique(kind),
+					slug: unique(kind),
+					body: ''
+				})
+				.returning({ id: entity.id });
+			return row!.id;
+		};
+		await db.insert(claim).values({
+			universeId,
+			subjectEntityId: await entry('character'),
+			predicateId: type.id,
+			objectEntityId: await entry('faction'),
+			sourceKind: 'gm',
+			authorKind: 'human'
+		});
+		const refused = await remove(type.id);
+		expect(isActionFailure(refused) && refused.status).toBe(409);
+		expect(await own(used)).toBeDefined();
 	});
 });

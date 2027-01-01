@@ -229,7 +229,7 @@
 			bind:open={open[section.id]}
 		>
 			<summary
-				class="flex min-h-12 cursor-pointer list-none items-center gap-2 px-5 text-body font-semibold text-ink hover:bg-panel-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset md:px-7 [&::-webkit-details-marker]:hidden"
+				class="flex min-h-12 cursor-pointer list-none items-center gap-2 px-5 text-body font-semibold text-ink hover:bg-panel-2 focus-visible:-outline-offset-2 md:px-7 [&::-webkit-details-marker]:hidden"
 			>
 				<span>{section.label}</span>
 				<span class="text-meta font-normal text-muted">{section.count}</span>

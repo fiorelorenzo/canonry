@@ -45,6 +45,14 @@ export const it: Messages = {
 		search: 'Cerca',
 		noMatch: 'Nessun risultato',
 		apply: 'Applica',
+		saving: 'Salvo…',
+		saved: 'Salvato',
+		saveFailed: 'Non salvato. Riprova.',
+		cancel: 'Annulla',
+		undo: 'Annulla',
+		breadcrumb: 'Percorso',
+		notRestored: 'Non ripristinato. Rifallo a mano.',
+		contents: 'Indice',
 		modelRunning: {
 			elapsed: (seconds) => `${seconds}s`,
 			slow: 'Una bozza lunga può richiedere un minuto.'
@@ -117,9 +125,9 @@ export const it: Messages = {
 			account: 'Account',
 			language: 'Lingua',
 			appearance: 'Aspetto',
-			modelKeys: 'Chiavi modello',
+			modelKeys: 'Chiavi API',
 			planAndCredits: 'Piano e crediti',
-			export: 'Esportazione',
+			export: 'Esporta',
 			shortcuts: 'Scorciatoie da tastiera'
 		},
 		shortcuts: {
@@ -154,7 +162,7 @@ export const it: Messages = {
 			decide: 'Decidi',
 			write: 'Scrivi una voce',
 			more: 'Altro',
-			worldSettings: 'Impostazioni del mondo'
+			worldSettings: 'Impostazioni'
 		},
 		palette: {
 			dialogTitle: 'Palette dei comandi',
@@ -239,7 +247,7 @@ export const it: Messages = {
 		sections: {
 			profile: 'Profilo e accesso',
 			delete: 'Elimina account',
-			docs: 'Guida',
+			docs: 'Guide',
 			privacy: 'Privacy'
 		},
 
@@ -249,8 +257,6 @@ export const it: Messages = {
 			light: 'Chiaro',
 			dark: 'Scuro',
 			system: 'Segui il sistema',
-			save: 'Salva',
-			saving: 'Salvataggio…',
 			error: 'Scegli chiaro, scuro o segui il sistema.'
 		},
 
@@ -260,22 +266,45 @@ export const it: Messages = {
 				"La lingua dell'app e del Loremaster. Le voci restano nella lingua in cui sono scritte.",
 			signInPrompt: 'Accedi per salvare la lingua.',
 			signInLink: 'Accedi',
-			save: 'Salva',
-			saved: 'Salvato.',
 			error: 'Scegli una lingua dall\u2019elenco.'
 		},
 
 		billing: {
-			title: 'Fatturazione',
+			title: 'Piano e crediti',
 			signInPrompt: 'Accedi per vedere piano e saldo.',
 			signInLink: 'Accedi',
+			used: (count) => `${numberFormat('it').format(count)} usati`,
+			costs: {
+				heading: 'Quanto costa',
+				answer: 'Una risposta',
+				completedEntry: 'Una voce completata',
+				save: 'Salvare una voce',
+				update: 'La bozza di un aggiornamento',
+				importedPage: 'Una pagina importata',
+				portrait: 'Un ritratto',
+				scene: 'Una scena',
+				variants: 'Varianti di un’immagine',
+				sound: 'Un suono per un luogo',
+				brief: 'Una sintesi preparata',
+				character: 'Un personaggio preparato',
+				upTo: (credits) => `fino a ${credits}`
+			},
+			movements: {
+				heading: 'Ultimi movimenti',
+				none: 'Nessun movimento ancora.',
+				spend: 'Uso',
+				refund: 'Rimborso',
+				refundOf: (what) => `Rimborso: ${what}`,
+				grant: 'Crediti aggiunti',
+				expiry: 'Crediti scaduti'
+			},
 			preparation: {
 				heading: 'Preparazione al tavolo',
 				body: 'Quando indichi il luogo del gruppo, e ogni notte per una settimana dopo aver giocato, Canonry prepara sintesi e un personaggio per quel luogo. Usa la preparazione al tavolo, non la quota inclusa.',
 				on: 'La preparazione è attiva.',
 				off: 'La preparazione è spenta.',
-				turnOn: 'Attiva la preparazione',
-				turnOff: 'Spegni la preparazione',
+				turnOn: 'Accendi',
+				turnOff: 'Spegni',
 				spentHeading: 'Speso questo mese',
 				nothingSpent: 'Questo mese niente speso.',
 				deletedWorld: 'Un mondo eliminato',
@@ -314,8 +343,10 @@ export const it: Messages = {
 				endsOn: (planName, date) =>
 					`Disdetto. Tieni ${planName} fino al ${date}, poi Free, senza altri addebiti.`,
 				movesTo: (planName, date, price) => `Il ${date} passi a ${planName}, a ${price} al mese.`,
-				pastDue:
-					"L'ultimo pagamento non è riuscito. Riproveremo. Controlla la carta in Carta e fatture. Niente nuovi crediti finché non è pagato. Se tutti i tentativi falliscono, l'abbonamento è disdetto e l'account torna a Free.",
+				pastDue: "L'ultimo pagamento non è riuscito. Riproveremo.",
+				pastDueCard: 'Controlla la carta in Carta e fatture.',
+				pastDueAfter:
+					"Niente nuovi crediti finché non è pagato. Se tutti i tentativi falliscono, l'abbonamento è disdetto e l'account torna a Free.",
 				incomplete: 'Il primo pagamento non è ancora confermato.',
 				confirming: 'Pagamento in conferma. Ricarica la pagina tra un minuto.',
 				portal: 'Carta e fatture',
@@ -407,13 +438,11 @@ export const it: Messages = {
 		},
 
 		export: {
-			title: 'Esportazione',
-			para1Before:
-				'Uno zip con un file Markdown (con frontmatter YAML) per voce, più un README con il nome del mondo e la data. Le menzioni ',
-			para1After: ' restano scritte come sono.',
-			para2Before:
-				'I file stanno tutti al primo livello dello zip, con il nome dello slug. Le voci solo GM sono incluse, segnate dal campo ',
-			para2After: ' nel frontmatter.',
+			title: 'Esporta',
+			contents:
+				'Uno zip con un file di testo (Markdown) per voce, le pagine di regole nella cartella rules e i legami e i fatti in links.md. Le voci solo per te ci sono, segnate come tali.',
+			missing:
+				'Non ci sono: immagini e suoni, cosa hanno visto i giocatori, le versioni precedenti, quello che aspetta una tua decisione.',
 			emptyState: 'Ancora nessun mondo.',
 			downloadButton: 'Scarica lo .zip'
 		},
@@ -447,19 +476,17 @@ export const it: Messages = {
 			turningOff: 'Disattivazione…',
 			turningOn: 'Attivazione…',
 			forgetKey: 'Dimentica questa chiave',
-			forgetting: 'Rimozione…',
 			replaceKeyLabel: 'Sostituisci chiave',
 			addKeyLabel: 'Aggiungi chiave',
 			apiKeyPlaceholder: (providerLabel) => `Chiave API ${providerLabel}`,
 			replaceButton: 'Sostituisci',
-			replacingKey: 'Sostituzione…',
 			saveButton: 'Salva',
-			savingKey: 'Salvataggio…',
-			savedConfirmation: (lastFour) =>
-				`Salvata. Si vedono solo gli ultimi quattro caratteri (…${lastFour}).`,
 			addSignInRequired: 'Accedi per aggiungere una chiave.',
 			addPickProvider: "Scegli un provider dall'elenco.",
 			addPasteKey: 'Incolla la chiave prima di salvare.',
+			addKeyTooShort: 'La chiave è troppo corta: controlla di averla copiata tutta.',
+			forgetTitle: (provider) => `Dimenticare la chiave ${provider}?`,
+			forgetBody: 'La chiave viene cancellata. Per usarla di nuovo va incollata da capo.',
 			addSaveFailedFallback: 'Chiave non salvata. Riprova.',
 			toggleSignInRequired: 'Accedi per modificare una chiave.',
 			removeSignInRequired: 'Accedi per rimuovere una chiave.',
@@ -524,8 +551,6 @@ export const it: Messages = {
 			signInLink: 'Accedi',
 			nameLabel: 'Nome',
 			nameSave: 'Salva nome',
-			nameSaving: 'Salvataggio…',
-			nameSaved: 'Salvato.',
 			nameSaveFailedFallback: 'Nome non salvato. Riprova.',
 			nameRequired: 'Inserisci un nome.',
 			emailLabel: 'Email',
@@ -534,8 +559,7 @@ export const it: Messages = {
 			currentPasswordLabel: 'Password attuale',
 			newPasswordLabel: 'Nuova password',
 			passwordSave: 'Cambia password',
-			passwordSaving: 'Modifica in corso…',
-			passwordSaved: 'Password cambiata.',
+			passwordWrong: 'La password attuale è errata.',
 			passwordSaveFailedFallback: 'Password non cambiata. Riprova.',
 			passwordRequired: 'Inserisci la password attuale e quella nuova.',
 			sessionsHeading: 'Sessioni',
@@ -552,6 +576,8 @@ export const it: Messages = {
 				const images = impact.images === 1 ? '1 immagine' : `${impact.images} immagini`;
 				return `Eliminando l'account elimini anche ${universes}, ${entities}, ${revisions}, ${proposals} e ${images}.`;
 			},
+			deleteCredits: (credits) =>
+				`Perdi anche ${numberFormat('it', { useGrouping: 'always' }).format(credits)} crediti acquistati.`,
 			deleteExportPrompt: 'Prima esporta ciò che vuoi conservare.',
 			deleteExportLink: "Vai all'esportazione",
 			deletePasswordLabel: 'Password attuale',
@@ -575,13 +601,10 @@ export const it: Messages = {
 			handleHint:
 				'Da 2 a 30 lettere, cifre o trattini singoli. Le maiuscole non rendono diverso un handle.',
 			handleSave: 'Salva handle',
-			handleSaving: 'Salvataggio\u2026',
-			handleSaved: 'Salvato.',
 			handleUrlLabel: 'Il tuo profilo',
 			handleChangeNote:
 				'Se lo cambi, la pagina si sposta e il vecchio indirizzo smette di funzionare.',
 			handleRemove: 'Rimuovi handle',
-			handleRemoving: 'Rimozione\u2026',
 			handleRemoved: "Handle rimosso. La pagina non c'è più e l'indirizzo è libero.",
 			handleError: (reason) => {
 				switch (reason) {
@@ -2871,7 +2894,6 @@ export const it: Messages = {
 		deleteTitle: (title) => `Eliminare ${title}?`,
 		deleteBody: 'La pagina e il suo testo vengono eliminati. Non si può tornare indietro.',
 		deleteConfirm: 'Elimina la pagina',
-		deleting: 'Eliminazione…',
 		deleteChanged: 'La pagina è cambiata e non è stata eliminata. Rileggila.',
 		cancel: 'Annulla',
 		newTitle: 'Nuova pagina di regole',
@@ -2983,6 +3005,7 @@ export const it: Messages = {
 				nothingWaiting: 'Niente da decidere',
 				changedHeading: 'Cambiato di recente',
 				activityEmpty: 'Ancora nessuna attività.',
+				activityCreated: (entityName) => `Nuova voce: ${entityName}`,
 				activityRevision: (entityName) => `Riscrittura ${withArticle('di', entityName)}`,
 				activityRelation: (fromName, label, toName) => `${fromName} ${label} ${toName}`,
 				activityWork: (workName, nodeTitle) => `${nodeTitle} \u00b7 ${workName}`,
@@ -3287,9 +3310,8 @@ export const it: Messages = {
 
 		settings: {
 			heading: 'Impostazioni',
-			subtitle: (universeName) => `Per ${universeName}`,
 			sections: {
-				general: 'Generale e lingue',
+				general: 'Generale',
 				loremaster: 'Loremaster',
 				assistants: 'Assistenti collegati',
 				media: 'Immagini e suoni',
@@ -3297,7 +3319,7 @@ export const it: Messages = {
 				delete: 'Elimina il mondo'
 			},
 			assistants: {
-				description: 'Usa Claude, ChatGPT o un altro assistente MCP sul tuo mondo.',
+				description: 'Usa Claude, ChatGPT o un altro assistente sul tuo mondo.',
 				writingStopped:
 					'La scrittura è spenta: gli assistenti leggono il mondo ma non possono proporre.',
 				resumeWriting: 'Riattivala in Loremaster',
@@ -3349,8 +3371,6 @@ export const it: Messages = {
 				manageAssistants: 'Assistenti collegati',
 				worldLabel: 'Nome del mondo',
 				rename: 'Rinomina',
-				renaming: 'Rinomina in corso…',
-				renamed: 'Rinominato.',
 				nameRequired: 'Dai un nome al mondo.',
 				ownerOnly: 'Solo il proprietario può rinominare questo mondo.',
 				address: (path) => `L’indirizzo ${path} e il link dei giocatori non cambiano.`,
@@ -3396,6 +3416,8 @@ export const it: Messages = {
 				conversations: (count) =>
 					`${count} ${count === 1 ? 'risposta conservata' : 'risposte conservate'} del Loremaster`,
 				players: (path) => `Le pagine dei giocatori a ${path}`,
+				rules: (count) => `${count} ${count === 1 ? 'pagina di regole' : 'pagine di regole'}`,
+				deleted: (name) => `Hai eliminato ${name}`,
 				imports: 'Le importazioni in corso (fermate) e i file caricati',
 				copyFirst: 'Prima tienine una copia.',
 				exportLink: 'Esporta',
@@ -3406,33 +3428,30 @@ export const it: Messages = {
 				ownerOnly: 'Solo l’account che possiede questo mondo può eliminarlo.',
 				derived: (names) => `Non si può eliminare: su questo mondo si basano ${names}.`
 			},
-			unsetMark: 'Da impostare',
+			unsetMark: 'Da fare',
 			aiToggle: {
 				heading: 'Scrittura del Loremaster',
 				description: (universeName) =>
-					`Spegne nuove proposte (anche degli assistenti), immagini, Chiedi e precalcolo in ${universeName}. Ricerca e suggerimenti di menzione restano gratis.`,
+					`Proposte (anche degli assistenti), immagini, Chiedi e precalcolo in ${universeName}. Da spenta, ricerca e suggerimenti di menzione restano gratis.`,
 				stopWriting: 'Ferma la scrittura',
-				stoppingWriting: 'Interruzione della scrittura…',
 				resumeWriting: 'Riprendi la scrittura',
-				resumingWriting: 'Ripresa della scrittura…',
 				offNotice: (universeName) =>
 					`La scrittura è spenta in ${universeName}. Ricerca e suggerimenti di menzione restano gratis.`,
 				waiting: (entries, credits) =>
 					`${entries === 1 ? '1 voce non è ancora stata letta' : `${entries} voci non sono ancora state lette`}. Riprendendo ${entries === 1 ? 'viene letta' : 'vengono lette'}, ${credits === 0 ? 'senza crediti' : `a ${credits} crediti ogni 40 frasi di ciascuna`}.`
 			},
 			propagationCap: {
-				heading: 'Limite di propagazione',
+				heading: 'Voci per salvataggio',
 				description: (universeName, ownTextKeys) =>
 					`Quante voci può proporre un salvataggio in ${universeName}. Ogni modifica preparata costa un credito${ownTextKeys ? ', salvo con la tua chiave' : ''}.`,
-				capLabel: 'Limite',
+				capLabel: 'Al massimo',
 				noLimitLabel: 'Nessun limite',
 				save: 'Salva',
-				saving: 'Salvataggio…',
 				capNotice: (cap) => {
 					const form = pluralRules('it').select(cap);
 					return {
-						prefix: 'Limitato a ',
-						suffix: form === 'one' ? ' voce per piano.' : ' voci per piano.'
+						prefix: 'Un salvataggio propone al massimo ',
+						suffix: form === 'one' ? ' voce.' : ' voci.'
 					};
 				},
 				noLimitNotice:
@@ -3441,19 +3460,11 @@ export const it: Messages = {
 			},
 			imageStyle: {
 				heading: 'Stile delle immagini',
-				description: (universeName) =>
-					`Vale per le immagini ${withArticle('in', universeName)}, se la voce non ha un suo stile.`,
+				description: (universeName) => `Vale per le immagini ${withArticle('in', universeName)}.`,
+				none: 'Nessuno stile',
+				noneDescription: 'Ogni immagine parte solo dalla voce.',
 				selectedLabel: 'Selezionato',
-				customCard: {
-					label: 'Stile personalizzato',
-					hint: 'Scrivi un nome e un modificatore del prompt.'
-				},
-				nameLabel: 'Nome',
-				promptModifierLabel: 'Modificatore del prompt',
-				save: 'Salva',
-				saving: 'Salvataggio…',
-				nameRequiredError: 'Dai un nome allo stile.',
-				promptModifierRequiredError: 'Descrivi cosa aggiunge lo stile a un prompt.',
+				previous: 'Il tuo stile di prima',
 				pickError: 'Stile non impostato. Riprova.'
 			},
 			narration: {
@@ -3464,12 +3475,11 @@ export const it: Messages = {
 				selectedLabel: 'Selezionata',
 				customCard: {
 					label: 'Voce personalizzata',
-					hint: 'Scrivi un nome e una clausola del prompt.'
+					hint: 'Dai un nome e descrivi come deve parlare.'
 				},
 				nameLabel: 'Nome',
-				promptClauseLabel: 'Clausola del prompt',
+				promptClauseLabel: 'Come deve parlare',
 				save: 'Salva',
-				saving: 'Salvataggio…',
 				nameRequiredError: 'Dai un nome alla voce.',
 				promptClauseRequiredError: 'Descrivi come deve suonare questa voce.',
 				pickError: 'Voce non impostata. Riprova.'
@@ -3489,8 +3499,10 @@ export const it: Messages = {
 					`Il tuo canone prevale. Una pagina sorgente sostituita resta, ma non viene più usata ${withArticle('in', universeName)}.`,
 				empty: 'Nessuna sostituzione ancora.',
 				supersededBadge: 'sostituita',
-				remove: 'rimuovi',
-				removing: 'Rimozione…',
+				remove: 'Rimuovi',
+				removed: 'Sostituzione rimossa',
+				entryPlaceholder: 'Scegli una voce',
+				baseSourcePlaceholder: 'Scegli una fonte',
 				declareHeading: 'Dichiara una sostituzione',
 				entryLabel: 'La tua voce',
 				baseSourceLabel: 'Fonte di base',
@@ -3498,7 +3510,6 @@ export const it: Messages = {
 				noteLabel: 'Nota',
 				optional: '(facoltativo)',
 				submit: 'Sostituisci',
-				superseding: 'Sostituzione…',
 				onlyDerivedError: 'Solo un mondo derivato può sostituire una pagina sorgente.',
 				pickEntryError: 'Scegli quale voce sostituisce la pagina.',
 				pickSourceError: 'Scegli a quale fonte appartiene la pagina.',
@@ -3544,12 +3555,13 @@ export const it: Messages = {
 				parentField: 'Sta sotto',
 				translationsHeading: 'In altre lingue',
 				translationsHint: 'Una lingua vuota mostra il nome qui sopra.',
-				submit: 'Aggiungi tipo',
+				submit: 'Aggiungi un tipo',
 				labelRequiredError: 'Dai un nome al tipo.',
 				parentRequiredError: 'Scegli il tipo sotto cui sta.',
 				conflictError: 'Questo mondo ha già un tipo con quel nome.',
 				shippedKeyError: 'Quel nome è già uno dei tipi forniti da Canonry.',
-				unknownParentError: 'Il tipo sotto cui dovrebbe stare non esiste in questo mondo.'
+				unknownParentError: 'Il tipo sotto cui dovrebbe stare non esiste in questo mondo.',
+				done: 'Tipo aggiunto'
 			},
 			edit: {
 				trigger: 'Modifica',
@@ -3561,7 +3573,8 @@ export const it: Messages = {
 				submit: 'Salva',
 				labelRequiredError: 'Dai un nome al tipo.',
 				conflictError: 'Questo mondo ha già un tipo con quel nome.',
-				notOwnedError: 'Questo tipo non appartiene a questo mondo.'
+				notOwnedError: 'Questo tipo non appartiene a questo mondo.',
+				done: 'Tipo salvato'
 			},
 			remove: {
 				heading: 'Elimina questo tipo',
@@ -3585,7 +3598,9 @@ export const it: Messages = {
 				submit: 'Elimina tipo',
 				inUseError: (entries, kinds, relationTypes, proposals) =>
 					`Ancora in uso: ${entries} voci, ${kinds} tipi sotto di esso, ${relationTypes} tipi di legame, ${proposals} proposte in sospeso.`,
-				notOwnedError: 'Questo tipo non appartiene a questo mondo.'
+				notOwnedError: 'Questo tipo non appartiene a questo mondo.',
+				confirmTitle: (name) => `Eliminare ${name}?`,
+				done: (name) => `Hai eliminato ${name}`
 			}
 		},
 		// Issue #795 (DECISIONS.md "Round twenty-one"): il catalogo vero e proprio si è
@@ -3634,11 +3649,12 @@ export const it: Messages = {
 			table: {
 				label: 'Etichetta',
 				uses: 'Utilizzi',
-				actions: 'Azioni'
+				actions: 'Azioni',
+				more: (label) => `Altre azioni per ${label}`
 			},
 			rename: {
-				trigger: 'Rinomina',
-				dialogTitle: (label) => `Rinomina "${label}"`,
+				trigger: 'Modifica',
+				dialogTitle: (label) => `Modifica "${label}"`,
 				labelField: 'Etichetta',
 				inverseLabelField: 'Etichetta inversa',
 				submit: 'Salva',
@@ -3679,15 +3695,12 @@ export const it: Messages = {
 					`Ora questo mondo ha il suo "${label}". Torna alla revisione dell’importazione e accetta il legame.`
 			},
 			translate: {
-				trigger: 'Aggiungi una traduzione',
-				dialogTitle: (label) => `Traduci "${label}"`,
+				heading: 'In altre lingue',
 				dialogDescription: 'Una lingua vuota mostra l’etichetta come l’hai scritta.',
 				labelField: 'Etichetta',
 				inverseLabelField: 'Etichetta inversa',
-				submit: 'Salva',
 				incompletePairError:
-					'Compila entrambi i campi per una lingua, oppure lasciali entrambi vuoti.',
-				notOwnedError: 'Puoi tradurre solo un tipo creato in questo mondo.'
+					'Compila entrambi i campi per una lingua, oppure lasciali entrambi vuoti.'
 			},
 			merge: {
 				trigger: 'Unisci',
@@ -3717,6 +3730,16 @@ export const it: Messages = {
 					return `Spostat${suffix} ${count} ${noun} in "${intoLabel}".`;
 				}
 			},
+			remove: {
+				trigger: 'Elimina',
+				title: (name) => `Eliminare ${name}?`,
+				body: 'Nessun legame lo usa. Non si può annullare.',
+				submit: 'Elimina il tipo',
+				done: (name) => `Hai eliminato ${name}`,
+				inUseError:
+					'Un legame ritirato o una proposta in attesa lo nomina ancora: uniscilo a un altro tipo.',
+				notOwnedError: 'Puoi eliminare solo un tipo creato in questo mondo.'
+			},
 			predicate: {
 				newTrigger: 'Nuovo tipo di legame',
 				traitsColumn: 'Caratteristiche',
@@ -3724,19 +3747,19 @@ export const it: Messages = {
 				noTraits: 'Nessuna',
 				flag: {
 					symmetric: {
-						label: 'Simmetrico',
+						label: 'Vale in entrambi i versi',
 						hint: 'Se A è legato a B, B è legato ad A allo stesso modo.'
 					},
 					transitive: {
-						label: 'Transitivo',
+						label: 'Si concatena',
 						hint: 'Se A è legato a B e B a C, allora A è legato a C.'
 					},
 					functional: {
-						label: 'Funzionale',
+						label: 'Uno solo alla volta',
 						hint: 'Un soggetto ha un solo valore alla volta.'
 					},
 					temporal: {
-						label: 'Temporale',
+						label: 'Vale per un periodo',
 						hint: 'Vale da una sessione a un’altra.'
 					}
 				},
@@ -3748,11 +3771,14 @@ export const it: Messages = {
 					const base = `Contiene ${valueTypeLabel} per ${from}`;
 					return cardinality ? `${base}, ${cardinality}.` : `${base}.`;
 				},
-				dialogTitle: 'Proponi un tipo di legame',
-				dialogDescription:
-					'Va prima tra le proposte. Le caratteristiche vengono registrate e controllate, ma per ora nessuna regola le usa.',
-				labelField: 'Etichetta',
-				inverseLabelField: 'Etichetta inversa',
+				dialogTitle: 'Nuovo tipo di legame',
+				dialogDescription: 'Come si legge tra due voci, nei due versi.',
+				labelPlaceholder: 'es. serve',
+				inverseLabelPlaceholder: 'es. è servito da',
+				advanced: 'Avanzate',
+				done: (label) => `Tipo di legame "${label}" aggiunto`,
+				labelField: 'Si legge',
+				inverseLabelField: 'Al contrario',
 				inverseLabelSameHint:
 					'Un tipo simmetrico si legge uguale nei due sensi e tiene la sua etichetta.',
 				cardinalityField: 'Quanti',
@@ -3760,28 +3786,23 @@ export const it: Messages = {
 				objectEntity: 'Un\u2019altra voce',
 				objectLiteral: 'Un valore (come uno stato o un titolo)',
 				valueTypeField: 'Tipo di valore',
-				domainHeading: 'Dominio: a chi si applica',
+				domainHeading: 'Da quali tipi',
 				domainHint: 'Un tipo include quelli sotto di sé: un luogo include una taverna.',
-				rangeHeading: 'Codominio: a cosa può puntare',
-				rangeHint: 'Stessa regola del dominio.',
-				rangeLiteralNone: 'Un valore non ha un codominio di tipi.',
+				rangeHeading: 'A quali tipi',
+				rangeHint: 'Stessa regola.',
+				rangeLiteralNone: 'Un valore non punta a nessun tipo.',
 				traitsHeading: 'Caratteristiche',
 				inverseField: 'Tipo di legame inverso',
 				inverseNone: "Nessuno, l'etichetta inversa è solo una formulazione",
 				inverseSymmetricNote: 'Un tipo simmetrico è il proprio inverso.',
-				whyField: 'Perché questo tipo di legame',
-				whyHint: 'Compare nella proposta, come prova.',
-				submit: 'Proponi',
-				proposedNotice: (label) =>
-					`“${label}” è tra le tue proposte. Entra nel catalogo quando lo accetti.`,
-				openInbox: 'Apri le proposte',
+				submit: 'Aggiungi',
 				violation: {
 					domainEmpty: 'Scegli almeno un tipo a cui si applica.',
 					rangeEmpty: 'Scegli almeno un tipo a cui può puntare.',
 					unknownKind: 'Un tipo scelto non esiste in questo mondo.',
 					literalNeedsValueType: 'Scegli il tipo di valore.',
 					entityHasValueType: 'Un tipo di legame che punta a una voce non ha un tipo di valore.',
-					literalHasRange: 'Un valore non ha un codominio di tipi.',
+					literalHasRange: 'Un valore non punta a nessun tipo.',
 					literalCardinality: 'Un valore è di un soggetto o di più soggetti.',
 					literalSymmetric: 'Un valore non può essere simmetrico.',
 					literalTransitive: 'Un valore non può essere transitivo.',
@@ -3791,8 +3812,8 @@ export const it: Messages = {
 					symmetricEnds: 'Un tipo di legame simmetrico ha gli stessi tipi ai due capi.',
 					functionalCardinality: 'Un tipo di legame funzionale è uno a uno o molti a uno.',
 					transitiveEnds:
-						'Un tipo di legame transitivo ha bisogno di un tipo presente sia nel dominio sia nel codominio.',
-					inverseEnds: 'Un inverso scambia dominio e codominio.',
+						'Per concatenarsi serve un tipo presente sia alla partenza sia all’arrivo.',
+					inverseEnds: 'L’inverso scambia partenza e arrivo.',
 					inverseCardinality: 'Un inverso inverte la cardinalità: uno a molti diventa molti a uno.'
 				},
 				labelRequiredError: "L'etichetta non può essere vuota.",
@@ -3801,7 +3822,6 @@ export const it: Messages = {
 				pendingError: 'Un tipo con quell’etichetta è già proposto.',
 				inverseUnavailableError:
 					'L’inverso deve essere un tipo di questo mondo, puntare a una voce e non avere già un inverso.',
-				whyRequiredError: 'Indica perché serve questo tipo di legame.',
 				notAllowedError: 'Questa combinazione di caratteristiche non è ammessa.'
 			}
 		},
@@ -4110,14 +4130,12 @@ export const it: Messages = {
 		},
 		importIndex: {
 			title: "Guide all'importazione",
-			eyebrow: 'Guide',
 			intro:
 				'Canonry riconosce ciò che carichi e ti chiede conferma. Qui trovi cosa esportare da ogni strumento e cosa viene letto.',
 			sourcesHeading: 'Fonti'
 		},
 		importGuide: {
-			browserTitle: (guideLabel) => `Guida all'importazione da ${guideLabel}`,
-			eyebrow: "Guide all'importazione"
+			browserTitle: (guideLabel) => `Guida all'importazione da ${guideLabel}`
 		},
 		privacy: {
 			title: 'Dove vanno le parole della tua campagna'

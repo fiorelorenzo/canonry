@@ -80,9 +80,7 @@
 		open={alone && job.matched.length <= 10}
 		data-matched
 	>
-		<summary
-			class="cursor-pointer font-medium focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-		>
+		<summary class="cursor-pointer font-medium">
 			{t.matched.heading(job.matched.length)}
 		</summary>
 		<ul class="mt-3 flex flex-col gap-1.5">

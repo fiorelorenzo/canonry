@@ -2,7 +2,7 @@
  * `/w/[universe]/settings/relations`: issue #192, decision K1 (DECISIONS.md "Round six").
  * The relation catalogue a GM can actually see and act on - the shipped ten plus this
  * universe's own types, with a real usage count, and rename/widen/merge for the
- * universe's own. A section of the world's settings (RD13).
+ * universe's own, new and delete (LOR-2267). A section of the world's settings (RD13).
  *
  * Every write below is plain GM-initiated CRUD, not a proposal: guardrail 1 covers a
  * model's output landing unreviewed, and nothing here is a model's output. The queries
@@ -11,25 +11,22 @@
  * a shipped row can never match), so this file's job is just turning a
  * thrown error into a `fail()` a dialog can show.
  *
- * `translateRelationType` (#198) is the same kind of write as the three above it, one
- * `LOCALES` loop wider: one submit from `TranslateRelationTypeDialog` carries every
- * shipped locale's field pair for one type, and this action writes or clears each
- * locale in turn - a blank pair clears that locale back to fallback, a filled pair
- * saves it, one filled and one blank is rejected as an error before anything is
- * written. Nothing here drafts or accepts a copilot proposal; see
- * `packages/db/src/queries/relation-types.ts`'s module doc for why that half of #198 is
- * not built.
+ * The edit form (`renameRelationType`) carries the authored pair and one pair per shipped
+ * locale: a blank locale pair falls back to the authored words, a half-filled one is refused
+ * before anything is written.
  */
 import { error, fail } from '@sveltejs/kit';
 import {
 	clearRelationTypeLabel,
+	createGmRelationType,
+	deleteRelationType,
 	mergeRelationTypes,
 	renameRelationType,
 	setRelationTypeLabel,
 	widenRelationType,
 	forkShippedRelationType,
 	listRelationTypesForUniverse,
-	proposeGmRelationType,
+	RelationTypeInUseError,
 	RelationTypeInvalidError,
 	RelationTypeInverseUnavailableError,
 	RelationTypeLabelConflictError,
@@ -55,7 +52,7 @@ import { db } from '#lib/server/db.ts';
 import { universeSetupItems } from '#lib/server/universe-setup.ts';
 import type { Actions, PageServerLoad, RequestEvent } from './$types';
 import { overLimit } from '#lib/server/over-limit.ts';
-import { MAX_INSTRUCTION_CHARS, MAX_NAME_CHARS } from '#lib/bounds.ts';
+import { MAX_NAME_CHARS } from '#lib/bounds.ts';
 
 async function requireMembership(
 	conn: Db,
@@ -143,41 +140,52 @@ function oneOf<T extends string>(
 	return typeof value === 'string' ? (options.find((option) => option === value) ?? null) : null;
 }
 
+/** Whether a type of this world already goes by this name, in any language. */
+async function labelTaken(conn: Db, universeId: string, label: string): Promise<boolean> {
+	const wanted = label.toLocaleLowerCase();
+	const types = await listRelationTypesForUniverse(conn, universeId);
+	return types.some((row) =>
+		[
+			row.label,
+			...Object.values(row.labels ?? {}).map((reading) => reading.label),
+			...(row.universeId === null
+				? LOCALES.map((loc) => messages(loc).relationTypeLabel(row.key)?.label)
+				: [])
+		].some((name) => name?.toLocaleLowerCase() === wanted)
+	);
+}
+
 export const actions: Actions = {
-	/** LOR-1231: a GM writes a predicate. It is a pending proposal in the same queue the import's
-	 * vocabulary questions land in, so nothing joins the catalogue until it is accepted there;
-	 * that is the guardrail-1 half. The guardrail-3 half is `why`, which is required and is the
-	 * card's evidence. Everything below is parsed, not trusted: the same `validatePredicate` the
-	 * form ran, and the accept path, runs again inside `proposeGmRelationType`, and the database
-	 * is under both. */
-	proposeRelationType: async (event) => {
+	/** LOR-1231, LOR-2267: the GM's own link type, which applies at once. The validation the
+	 * form ran, and the accept path, runs again inside `createGmRelationType`, and the database
+	 * is under both. A name any type already goes by, in any language, is refused. */
+	createRelationType: async (event) => {
 		const { conn, access, userId, t } = await actionContext(event);
 		const { request, locals } = event;
 
 		const form = await request.formData();
 		const label = String(form.get('label') ?? '').trim();
-		const why = String(form.get('why') ?? '').trim();
 		const symmetric = form.get('symmetric') === 'on';
 		const objectKind = oneOf(OBJECT_KINDS, form.get('objectKind')) ?? 'entity';
 		const cardinality = oneOf(CARDINALITIES, form.get('cardinality'));
 		const valueType = oneOf(VALUE_TYPES, form.get('valueType'));
 		const inverseChoice = String(form.get('inverseOfTypeId') ?? '');
 		const refuse = (message: string, status = 400) =>
-			fail(status, { action: 'propose' as const, error: message });
+			fail(status, { action: 'create' as const, error: message });
 		if (label.length === 0) return refuse(t.predicate.labelRequiredError);
-		if (why.length === 0) return refuse(t.predicate.whyRequiredError);
 		if (!cardinality) return refuse(t.predicate.notAllowedError);
 		// A symmetric predicate and a value read the same both ways, so they keep the label.
 		const inverseLabel =
 			symmetric || objectKind === 'literal' ? label : String(form.get('inverseLabel') ?? '').trim();
 		if (inverseLabel.length === 0) return refuse(t.predicate.inverseLabelRequiredError);
-		const over =
-			overLimit(locals.locale, MAX_NAME_CHARS, label, inverseLabel) ??
-			overLimit(locals.locale, MAX_INSTRUCTION_CHARS, why);
+		const over = overLimit(locals.locale, MAX_NAME_CHARS, label, inverseLabel);
 		if (over) return refuse(over);
+		if (await labelTaken(conn, access.universe.id, label)) {
+			return refuse(t.predicate.conflictError, 409);
+		}
 
 		try {
-			await proposeGmRelationType(conn, {
+			await createGmRelationType(conn, {
 				universeId: access.universe.id,
 				userId,
 				locale: locals.locale,
@@ -192,8 +200,7 @@ export const actions: Actions = {
 				transitive: form.get('transitive') === 'on',
 				functional: form.get('functional') === 'on',
 				temporal: form.get('temporal') === 'on',
-				inverseOfTypeId: UUID.test(inverseChoice) ? inverseChoice : null,
-				why
+				inverseOfTypeId: UUID.test(inverseChoice) ? inverseChoice : null
 			});
 		} catch (err) {
 			if (err instanceof RelationTypeInvalidError) {
@@ -208,7 +215,24 @@ export const actions: Actions = {
 			}
 			throw err;
 		}
-		return { action: 'propose' as const, proposedLabel: label };
+		return { action: 'create' as const, createdLabel: label };
+	},
+
+	/** Only a type nothing is said with goes; one in use is merged instead. */
+	deleteRelationType: async (event) => {
+		const { conn, access, t } = await actionContext(event);
+		const typeId = String((await event.request.formData()).get('typeId') ?? '');
+		const refuse = (message: string, status = 400) =>
+			fail(status, { action: 'delete' as const, error: message });
+		if (!UUID.test(typeId)) return refuse(t.remove.notOwnedError);
+		try {
+			await deleteRelationType(conn, access.universe.id, typeId);
+		} catch (err) {
+			if (err instanceof RelationTypeNotOwnedError) return refuse(t.remove.notOwnedError, 403);
+			if (err instanceof RelationTypeInUseError) return refuse(t.remove.inUseError, 409);
+			throw err;
+		}
+		return { action: 'delete' as const };
 	},
 
 	renameRelationType: async (event) => {
@@ -237,11 +261,39 @@ export const actions: Actions = {
 		const over = overLimit(locals.locale, MAX_NAME_CHARS, trimmedLabel, trimmedInverse);
 		if (over) return fail(400, { action: 'rename' as const, typeId, error: over });
 
+		// Every language is checked before anything is written.
+		const translations: { locale: Locale; label: string; inverseLabel: string }[] = [];
+		for (const locale of LOCALES) {
+			if (!form.has(`label_${locale}`)) continue;
+			const own = String(form.get(`label_${locale}`)).trim();
+			const inverse = String(form.get(`inverseLabel_${locale}`) ?? '').trim();
+			const tooLong = overLimit(locals.locale, MAX_NAME_CHARS, own, inverse);
+			if (tooLong) return fail(400, { action: 'rename' as const, typeId, error: tooLong });
+			if ((own.length === 0) !== (inverse.length === 0)) {
+				return fail(400, {
+					action: 'rename' as const,
+					typeId,
+					error: t.translate.incompletePairError
+				});
+			}
+			translations.push({ locale, label: own, inverseLabel: inverse });
+		}
+
 		try {
 			await renameRelationType(conn, access.universe.id, typeId, {
 				label: trimmedLabel,
 				inverseLabel: trimmedInverse
 			});
+			for (const translation of translations) {
+				if (translation.label.length === 0) {
+					await clearRelationTypeLabel(conn, access.universe.id, typeId, translation.locale);
+				} else {
+					await setRelationTypeLabel(conn, access.universe.id, typeId, {
+						...translation,
+						authorKind: 'human'
+					});
+				}
+			}
 		} catch (err) {
 			if (err instanceof RelationTypeNotOwnedError) {
 				return fail(403, { action: 'rename' as const, typeId, error: t.rename.notOwnedError });
@@ -374,60 +426,5 @@ export const actions: Actions = {
 			}
 			throw err;
 		}
-	},
-
-	translateRelationType: async (event) => {
-		const { conn, access, t } = await actionContext(event);
-		const { request, locals } = event;
-
-		const form = await request.formData();
-		const typeId = form.get('typeId');
-		if (typeof typeId !== 'string' || typeId.length === 0) {
-			return fail(400, {
-				action: 'translate' as const,
-				typeId: '',
-				error: t.translate.notOwnedError
-			});
-		}
-
-		for (const loc of LOCALES) {
-			const label = form.get(`label_${loc}`);
-			const inverseLabel = form.get(`inverseLabel_${loc}`);
-			const trimmedLabel = typeof label === 'string' ? label.trim() : '';
-			const trimmedInverse = typeof inverseLabel === 'string' ? inverseLabel.trim() : '';
-			const over = overLimit(locals.locale, MAX_NAME_CHARS, trimmedLabel, trimmedInverse);
-			if (over) return fail(400, { action: 'translate' as const, typeId, error: over });
-
-			try {
-				if (trimmedLabel.length === 0 && trimmedInverse.length === 0) {
-					await clearRelationTypeLabel(conn, access.universe.id, typeId, loc);
-					continue;
-				}
-				if (trimmedLabel.length === 0 || trimmedInverse.length === 0) {
-					return fail(400, {
-						action: 'translate' as const,
-						typeId,
-						error: t.translate.incompletePairError
-					});
-				}
-				await setRelationTypeLabel(conn, access.universe.id, typeId, {
-					locale: loc,
-					label: trimmedLabel,
-					inverseLabel: trimmedInverse,
-					authorKind: 'human'
-				});
-			} catch (err) {
-				if (err instanceof RelationTypeNotOwnedError) {
-					return fail(403, {
-						action: 'translate' as const,
-						typeId,
-						error: t.translate.notOwnedError
-					});
-				}
-				throw err;
-			}
-		}
-
-		return { action: 'translate' as const, typeId };
 	}
 };

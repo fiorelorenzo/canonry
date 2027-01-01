@@ -6,11 +6,16 @@
 	import ConfirmPlanChange from '#lib/components/settings/ConfirmPlanChange.svelte';
 	import { readSavedCard, type KnownMethod } from '#lib/components/settings/saved-card.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Save, SaveState } from '#lib/components/ui/save-state/index.ts';
+	import { Switch } from '#lib/components/ui/switch/index.ts';
 	import { InlineLink } from '#lib/components/ui/link/index.ts';
 	import { dateFormat, messages, numberFormat } from '#lib/i18n/index.ts';
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
+
+	const preparation = new Save();
+	let preparationForm = $state<HTMLFormElement>();
 
 	// Which button is waiting for Stripe.
 	let busy = $state<string | null>(null);
@@ -62,6 +67,44 @@
 	});
 	const day = (date: Date | string | null | undefined) =>
 		date ? periodFormat.format(new Date(date)) : '';
+	const credits = $derived(numberFormat(data.locale, { maximumFractionDigits: 2 }));
+	const costRows = $derived(
+		data.signedIn
+			? (
+					[
+						[t.costs.answer, data.costs.answer],
+						[t.costs.completedEntry, data.costs.completedEntry],
+						[t.costs.save, data.costs.save],
+						[t.costs.update, data.costs.update],
+						[t.costs.importedPage, data.costs.importedPage],
+						[t.costs.portrait, data.costs.portrait],
+						[t.costs.scene, data.costs.scene],
+						[t.costs.sound, data.costs.sound]
+					] as const
+				).filter((row): row is [string, number] => row[1] !== undefined)
+			: []
+	);
+	/** A movement, in the words the price list uses. */
+	function movementName(kind: string, operation: string | null): string {
+		const named: Record<string, string> = {
+			'ask.answer': t.costs.answer,
+			'entry.complete': t.costs.completedEntry,
+			'propagate.plan': t.costs.save,
+			'audit.flag': t.costs.save,
+			'propagate.diff': t.costs.update,
+			'import.document': t.costs.importedPage,
+			'image.portrait': t.costs.portrait,
+			'image.scene': t.costs.scene,
+			'image.variants': t.costs.variants,
+			'audio.layer': t.costs.sound,
+			'warm.brief': t.costs.brief,
+			'warm.npc_draft': t.costs.character
+		};
+		const what = operation ? named[operation] : undefined;
+		if (kind === 'spend') return what ?? t.movements.spend;
+		if (kind === 'refund') return what ? t.movements.refundOf(what) : t.movements.refund;
+		return kind === 'grant' ? t.movements.grant : t.movements.expiry;
+	}
 	const planById = (id: string | null | undefined) => data.plans.find((plan) => plan.id === id);
 
 	const subscription = $derived(data.signedIn ? data.subscription : null);
@@ -120,7 +163,10 @@
 								}
 							]
 						: [])
-				]
+				].map((meter) => ({
+					...meter,
+					used: Math.max(0, Math.min(meter.total, meter.total - meter.remaining))
+				}))
 			: []
 	);
 </script>
@@ -170,10 +216,10 @@
 		</div>
 	{/if}
 
-	<section class="mt-6 rounded-surface bg-panel p-5 md:p-8">
-		<h2 class="font-display text-page-title text-balance text-ink">
+	<section class="rounded-surface bg-panel p-5 md:p-7">
+		<h3 class="font-display text-head text-balance text-ink">
 			{t.currentPlan(data.plan?.name ?? data.balance.plan)}
-		</h2>
+		</h3>
 		<!-- A payment that is failing renews nothing: the notice below says what happens. -->
 		{#if !failing || subscription?.cancelAtPeriodEnd}
 			<p class="mt-1 text-body text-ink-2">
@@ -199,7 +245,14 @@
 				role="status"
 				class="mt-3 max-w-measure rounded-lg bg-danger-bg px-4 py-3 text-body text-ink"
 			>
-				{failing === 'past_due' ? sub.pastDue : sub.incomplete}
+				{#if failing === 'past_due'}
+					<!-- The card is changed on the page the button below opens, when there is one. -->
+					{sub.pastDue}
+					{data.onSale && !data.withdrawing ? sub.pastDueCard : ''}
+					{sub.pastDueAfter}
+				{:else}
+					{sub.incomplete}
+				{/if}
 			</p>
 		{/if}
 
@@ -217,15 +270,15 @@
 							aria-label={meter.label}
 							aria-valuemin={0}
 							aria-valuemax={meter.total}
-							aria-valuenow={Math.max(0, Math.min(meter.remaining, meter.total))}
+							aria-valuenow={meter.used}
+							aria-valuetext={t.used(meter.used)}
 						>
 							<div
 								class="h-full rounded-full bg-ink"
-								style:width="{meter.total > 0
-									? Math.min(100, Math.max(0, (meter.remaining / meter.total) * 100))
-									: 0}%"
+								style:width="{meter.total > 0 ? (meter.used / meter.total) * 100 : 0}%"
 							></div>
 						</div>
+						<span class="block text-meta text-ink tabular-nums">{t.used(meter.used)}</span>
 						<span class="block text-meta text-ink-2">{meter.note}</span>
 					</dd>
 				</div>
@@ -332,25 +385,74 @@
 		{/if}
 	</section>
 
-	<section class="mt-4 rounded-surface bg-panel p-5 md:p-7" aria-labelledby="preparation-heading">
-		<h2 id="preparation-heading" class="font-display text-head text-ink">
-			{t.preparation.heading}
-		</h2>
-		<p class="mt-1 max-w-measure text-body text-ink-2">{t.preparation.body}</p>
-		<form
-			method="POST"
-			action="?/preparation"
-			use:enhance
-			class="mt-3 flex flex-wrap items-center gap-3"
-		>
-			<input type="hidden" name="enabled" value={String(!data.balance.prepareEnabled)} />
-			<p class="text-body text-ink">
-				{data.balance.prepareEnabled ? t.preparation.on : t.preparation.off}
-			</p>
-			<Button type="submit" variant="secondary" class="h-11">
-				{data.balance.prepareEnabled ? t.preparation.turnOff : t.preparation.turnOn}
-			</Button>
-		</form>
+	<div class="mt-3 grid gap-3 lg:grid-cols-2">
+		<section class="rounded-surface bg-panel p-5 md:p-7" aria-labelledby="costs-heading">
+			<h3 id="costs-heading" class="font-display text-head text-ink">{t.costs.heading}</h3>
+			<dl class="mt-3 grid gap-1.5">
+				{#each costRows as [what, cost] (what)}
+					<div class="flex justify-between gap-4 text-body">
+						<dt class="text-ink-2">{what}</dt>
+						<dd class="m-0 flex-none text-ink tabular-nums">
+							{what === t.costs.save ? t.costs.upTo(t.creditsCount(cost)) : t.creditsCount(cost)}
+						</dd>
+					</div>
+				{/each}
+			</dl>
+		</section>
+		<section class="rounded-surface bg-panel p-5 md:p-7" aria-labelledby="movements-heading">
+			<h3 id="movements-heading" class="font-display text-head text-ink">{t.movements.heading}</h3>
+			{#if data.movements.length === 0}
+				<p class="mt-3 text-body text-muted">{t.movements.none}</p>
+			{:else}
+				<ul class="mt-3 grid gap-1.5">
+					{#each data.movements as movement (movement.id)}
+						<li class="flex justify-between gap-4 text-body">
+							<span class="min-w-0 text-ink-2">
+								{movementName(movement.kind, movement.operation)}
+								<span class="block text-meta text-muted">{day(movement.createdAt)}</span>
+							</span>
+							<span class="flex-none text-ink tabular-nums">
+								{movement.credits > 0 ? '+' : ''}{credits.format(movement.credits)}
+							</span>
+						</li>
+					{/each}
+				</ul>
+			{/if}
+		</section>
+	</div>
+
+	<section class="mt-3 rounded-surface bg-panel p-5 md:p-7" aria-labelledby="preparation-heading">
+		<div class="flex items-start justify-between gap-4">
+			<div>
+				<h2 id="preparation-heading" class="font-display text-head text-ink">
+					{t.preparation.heading}
+				</h2>
+				<p id="preparation-state" class="mt-1 max-w-measure text-body text-ink-2">
+					{t.preparation.body}
+					{data.balance.prepareEnabled ? t.preparation.on : t.preparation.off}
+				</p>
+				<SaveState save={preparation} class="mt-1" />
+			</div>
+			<form
+				method="POST"
+				action="?/preparation"
+				bind:this={preparationForm}
+				use:enhance={preparation.submit}
+			>
+				<input type="hidden" name="enabled" value={String(!data.balance.prepareEnabled)} />
+				<Switch
+					bind:checked={() => data.balance.prepareEnabled, () => preparationForm?.requestSubmit()}
+					disabled={preparation.busy}
+					aria-labelledby="preparation-heading"
+					aria-describedby="preparation-state"
+				/>
+				<noscript>
+					<Button type="submit" variant="secondary" size="sm">
+						{data.balance.prepareEnabled ? t.preparation.turnOff : t.preparation.turnOn}
+					</Button>
+				</noscript>
+			</form>
+		</div>
 		<h3 class="mt-4 text-body font-semibold text-ink">{t.preparation.spentHeading}</h3>
 		{#if data.preparationSpend.length === 0}
 			<p class="mt-1 text-body text-muted">{t.preparation.nothingSpent}</p>
@@ -372,6 +474,10 @@
 
 	<section class="mt-8">
 		<h2 class="font-display text-head text-ink">{t.plansHeading}</h2>
+		<!-- Said before the prices, so nobody reads them looking for a button. -->
+		{#if !data.onSale}
+			<p class="mt-1 text-body text-ink-2">{t.notOnSale}</p>
+		{/if}
 		{#if data.onSale && !subscription && data.buyAgainFrom}
 			<p class="mt-1 max-w-measure text-body text-ink-2">
 				{sub.buyAgainFrom(contractDay.format(new Date(data.buyAgainFrom)))}
@@ -482,9 +588,7 @@
 			{/each}
 		</div>
 
-		{#if !data.onSale}
-			<p class="mt-3 text-body text-ink-2">{t.notOnSale}</p>
-		{:else}
+		{#if data.onSale}
 			<p class="mt-3 max-w-measure text-meta text-ink-2">{sub.seller}</p>
 		{/if}
 	</section>

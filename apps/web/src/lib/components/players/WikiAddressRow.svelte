@@ -50,7 +50,7 @@
 		<button
 			type="button"
 			onclick={copyAddress}
-			class="inline-flex min-h-13 items-center gap-2 rounded-md bg-control px-4 font-mono text-body break-all text-ink transition-all hover:bg-frame-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none active:scale-[0.96] max-sm:w-full max-sm:justify-center"
+			class="inline-flex min-h-13 items-center gap-2 rounded-md bg-control px-4 font-mono text-body break-all text-ink transition-all hover:bg-frame-2 active:scale-[0.96] max-sm:w-full max-sm:justify-center"
 			aria-label={copied ? t.addressCopiedLabel : t.copyAddressLabel(wikiPath)}
 		>
 			<span>{wikiPath}</span>

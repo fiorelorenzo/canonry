@@ -49,6 +49,8 @@ function page(
 		upgrades: held === 'plus' ? { pro: { eur: 5, credits: 1, tablePrep: 1 } } : {},
 		preparationSpend: [],
 		checkout: null,
+		costs: { answer: 2, save: 6 },
+		movements: [],
 		...changed
 	};
 	return render(Page, { props: { data, form: null } as never }).body;
@@ -82,6 +84,52 @@ describe('a subscribed account', () => {
 		});
 		expect(html).not.toContain('action="?/checkout"');
 		expect(html).toContain('again from Dec 31, 2027');
+	});
+
+	it('shows what is spent, what things cost and what moved', () => {
+		const html = page('plus', 'plus', false, false, {
+			balance: {
+				plan: 'plus',
+				periodEnd,
+				subscriptionCredits: 40,
+				subscriptionCeiling: 100,
+				warmBudgetRemaining: 10,
+				warmBudgetCredits: 10,
+				purchasedCredits: 0,
+				freeImportPages: 0,
+				prepareEnabled: true
+			},
+			movements: [
+				{
+					id: 'm1',
+					kind: 'refund',
+					operation: 'ask.answer',
+					credits: 2,
+					createdAt: periodEnd
+				}
+			]
+		});
+		expect(html).toContain('60 used');
+		expect(html).toContain('style="width: 60%;"');
+		expect(html).toContain('up to 6 credits');
+		expect(html).toContain('Refund: An answer');
+	});
+
+	it('names the card page after a failed payment only while there is a button to it', () => {
+		const failed = {
+			subscription: {
+				id: 'sub_1',
+				status: 'past_due',
+				startedAt: periodEnd,
+				periodEnd,
+				cancelAtPeriodEnd: false,
+				planId: 'plus'
+			}
+		};
+		expect(page('plus', 'plus', false, false, failed)).toContain('Check your card');
+		const html = page('plus', 'plus', false, false, { ...failed, onSale: false });
+		expect(html).toContain('The last payment failed.');
+		expect(html).not.toContain('Check your card');
 	});
 
 	it('says why the renewal names the cheaper plan while the dearer one is still held', () => {

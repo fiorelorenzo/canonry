@@ -14,7 +14,12 @@ import { rootKindOf } from '#lib/server/kinds.ts';
 
 export interface MediaRequestContext {
 	conn: Db;
-	universe: { id: string; imageStyleId: string | null; aiEnabled: boolean };
+	universe: {
+		id: string;
+		imageStyleId: string | null;
+		imageStyleDeclined: boolean;
+		aiEnabled: boolean;
+	};
 	entity: {
 		id: string;
 		name: string;
@@ -57,7 +62,12 @@ export async function loadMediaContext(
 
 	return {
 		conn,
-		universe: { id: world.id, imageStyleId: world.imageStyleId, aiEnabled: world.aiEnabled },
+		universe: {
+			id: world.id,
+			imageStyleId: world.imageStyleId,
+			imageStyleDeclined: world.imageStyleDeclined,
+			aiEnabled: world.aiEnabled
+		},
 		entity: {
 			id: current.id,
 			name: current.name,

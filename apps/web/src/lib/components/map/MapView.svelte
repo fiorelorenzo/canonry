@@ -384,7 +384,13 @@
 
 {#if map.center === null || selected === null}
 	<div class="px-6 py-8">
-		<EmptyState kind="derived" message={t.empty} explanation={t.emptyExplanation} />
+		<EmptyState kind="derived" message={t.empty} explanation={t.emptyExplanation}>
+			{#snippet action()}
+				<Button href={resolve(`w/${universeSlug}/entries/new`)}>
+					{messages(locale).shell.phoneNav.write}
+				</Button>
+			{/snippet}
+		</EmptyState>
 	</div>
 {:else}
 	<div
@@ -471,7 +477,7 @@
 						bind:this={listButton}
 						type="button"
 						class={[
-							'grid size-11 shrink-0 cursor-pointer place-items-center rounded-xl focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+							'grid size-11 shrink-0 cursor-pointer place-items-center rounded-xl',
 							open ? 'bg-primary text-primary-foreground' : 'text-ink hover:bg-frame'
 						]}
 						aria-label={t.viewList}
@@ -511,7 +517,7 @@
 							<li>
 								<button
 									type="button"
-									class="flex min-h-11 w-full cursor-pointer items-center rounded-xl px-3 text-left text-body text-ink hover:bg-frame focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+									class="flex min-h-11 w-full cursor-pointer items-center rounded-xl px-3 text-left text-body text-ink hover:bg-frame"
 									onclick={() => {
 										// Among the places nothing is centred: the one found is shown where it is.
 										if (view === 'links') return void centreOn(hit.slug);
@@ -653,7 +659,7 @@
 				use:float
 				type="button"
 				class={[
-					'absolute right-3 flex h-11 max-w-[60%] cursor-pointer items-center gap-2 rounded-2xl bg-primary px-4 text-body font-semibold text-primary-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+					'absolute right-3 flex h-11 max-w-[60%] cursor-pointer items-center gap-2 rounded-2xl bg-primary px-4 text-body font-semibold text-primary-foreground',
 					session === null
 						? 'bottom-[calc(var(--dock)+0.75rem)]'
 						: 'bottom-[calc(var(--dock)+4.75rem)]'

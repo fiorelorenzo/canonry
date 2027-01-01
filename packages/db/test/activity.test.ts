@@ -133,6 +133,23 @@ describe('recentActivity', () => {
 		expect(items).toHaveLength(2);
 	});
 
+	it('tells an entry’s first revision from a rewrite of it', async () => {
+		const { u, aldric } = await world();
+		for (const day of [1, 2]) {
+			await db.insert(revision).values({
+				universeId: u.id,
+				entityId: aldric.id,
+				authorKind: 'human',
+				name: aldric.name,
+				aliases: [],
+				body: `Take ${day}`,
+				createdAt: new Date(Date.UTC(2026, 0, day))
+			});
+		}
+		const items = await recentActivity(db, u.id);
+		expect(items.map((item) => item.kind === 'revision' && item.first)).toEqual([false, true]);
+	});
+
 	it('reads a per-locale relation label when one is saved, and the authored one otherwise', async () => {
 		const { u, aldric, ledger } = await world();
 		const [rt] = await db

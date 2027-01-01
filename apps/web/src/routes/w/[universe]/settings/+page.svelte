@@ -7,23 +7,25 @@
 	import { Flag } from '#lib/components/ui/flag/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { Label } from '#lib/components/ui/label/index.ts';
+	import SettingsRow from '#lib/components/settings/SettingsRow.svelte';
+	import { Save, SaveState } from '#lib/components/ui/save-state/index.ts';
 	import { InlineLink } from '#lib/components/ui/link/index.ts';
 	import { Notice } from '#lib/components/ui/notice/index.ts';
 	import { LOCALE_NAMES, messages } from '#lib/i18n/index.ts';
-	import type { ActionData, PageData } from './$types';
+	import type { PageData } from './$types';
 
-	let { data, form }: { data: PageData; form: ActionData } = $props();
+	let { data }: { data: PageData } = $props();
 
 	const all = $derived(messages(data.locale));
 	const t = $derived(all.universe.settings.general);
 	const world = $derived(data.current);
-	let renaming = $state(false);
+	const rename = new Save();
+	// Save is offered once the name differs from what is kept.
+	let typedName = $state<string | null>(null);
+	const nameChanged = $derived(typedName !== null && typedName !== world.name);
 
 	const unset = (id: 'imageStyle' | 'loremasterVoice') =>
 		data.setupItems.some((item) => item.id === id && !item.done);
-	const row =
-		'grid gap-x-6 gap-y-2 rounded-surface bg-panel p-5 sm:grid-cols-[11rem_minmax(0,1fr)] md:p-6';
-	const label = 'font-display text-title text-ink';
 </script>
 
 {#if unset('loremasterVoice')}
@@ -48,66 +50,61 @@
 	</Notice>
 {/if}
 
-<dl class="grid gap-3">
-	<div class={row}>
-		<dt class={label}>{t.worldLabel}</dt>
-		<dd class="grid gap-2">
-			{#if data.canRename}
-				<form
-					method="POST"
-					action="?/rename"
-					class="flex flex-wrap items-center gap-2"
-					use:enhance={() => {
-						renaming = true;
-						return async ({ update }) => {
-							await update({ reset: false });
-							renaming = false;
-						};
-					}}
-				>
-					<Label for="world-name" class="sr-only">{t.worldLabel}</Label>
-					<Input id="world-name" name="name" value={world.name} required class="max-w-sm flex-1" />
-					<Button type="submit" variant="secondary" busy={renaming} busyLabel={t.renaming}>
+<div class="grid gap-3">
+	<SettingsRow label={t.worldLabel}>
+		{#if data.canRename}
+			<!-- The server answers an empty name in words, so no browser bubble stands in. -->
+			<form
+				method="POST"
+				action="?/rename"
+				class="flex flex-wrap items-center gap-2"
+				novalidate
+				use:enhance={rename.submit}
+			>
+				<Label for="world-name" class="sr-only">{t.worldLabel}</Label>
+				<Input
+					id="world-name"
+					name="name"
+					value={world.name}
+					required
+					spellcheck="false"
+					oninput={(event) => (typedName = event.currentTarget.value)}
+					class="min-w-0 flex-[1_1_16rem]"
+				/>
+				{#if nameChanged}
+					<Button type="submit" variant="secondary" busy={rename.busy}>
 						{t.rename}
 					</Button>
-				</form>
-				<p class="text-meta text-muted">{t.address(`/w/${world.slug}`)}</p>
-				{#if form?.renamed}
-					<p role="status" class="text-body text-ink-2">{t.renamed}</p>
 				{/if}
-				{#if form?.error}
-					<p role="alert" class="text-body text-danger">{form.error}</p>
-				{/if}
-			{:else}
-				<p class="text-body font-semibold text-ink">{world.name}</p>
-			{/if}
-			<p class="text-meta text-muted">{t.contents(data.entities, data.media)}</p>
-		</dd>
-	</div>
-	<div class={row}>
-		<dt class={label}>{t.typeLabel}</dt>
-		<dd>
+				<noscript><Button type="submit" variant="secondary">{t.rename}</Button></noscript>
+			</form>
+			<SaveState save={rename} help={t.address(`/w/${world.slug}`)} />
+		{:else}
+			<p class="text-body font-semibold text-ink">{world.name}</p>
+		{/if}
+		<p class="text-meta text-muted">{t.contents(data.entities, data.media)}</p>
+	</SettingsRow>
+	<SettingsRow label={t.typeLabel}>
+		<div>
 			<p class="text-body text-ink">
 				{world.kind === 'derived' ? t.derived(world.baseUniverseName) : t.homebrew}
 			</p>
 			<p class="text-meta text-muted">
 				{world.kind === 'derived' ? t.derivedHint : t.homebrewHint}
 			</p>
-		</dd>
-	</div>
-	<div class={row}>
-		<dt class={label}>{t.entryLanguageLabel}</dt>
-		<dd>
+		</div>
+	</SettingsRow>
+	<SettingsRow label={t.entryLanguageLabel}>
+		<div>
 			<p class="text-body text-ink">{t.entryLanguage}</p>
 			<p class="text-meta text-muted">{t.entryLanguageHint}</p>
 			<InlineLink href={resolve('docs/languages')} class="text-meta">
 				{t.translatedLink}
 			</InlineLink>
-		</dd>
-	</div>
-	<div class={row}>
-		<dt class={label}>{t.interfaceLabel}</dt>
-		<dd>
+		</div>
+	</SettingsRow>
+	<SettingsRow label={t.interfaceLabel}>
+		<div>
 			<p class="flex items-center gap-2 text-body text-ink">
 				<Flag locale={data.locale} />
 				{LOCALE_NAMES[data.locale]}
@@ -116,24 +113,22 @@
 			<InlineLink href={resolve('settings/language')} class="text-meta">
 				{t.changeLanguage}
 			</InlineLink>
-		</dd>
-	</div>
-	<div class={row}>
-		<dt class={label}>{t.themeLabel}</dt>
-		<dd>
+		</div>
+	</SettingsRow>
+	<SettingsRow label={t.themeLabel}>
+		<div>
 			<p class="text-body text-ink">{t.themeValue}</p>
 			<InlineLink href={resolve('settings/appearance')} class="text-meta">
 				{t.openAppearance}
 			</InlineLink>
-		</dd>
-	</div>
-	<div class={row}>
-		<dt class={label}>{all.universe.settings.bringIn.heading}</dt>
-		<dd>
+		</div>
+	</SettingsRow>
+	<SettingsRow label={all.universe.settings.bringIn.heading}>
+		<div>
 			<p class="text-body text-ink-2">{all.universe.settings.bringIn.description(world.name)}</p>
 			<InlineLink href={resolve(IMPORT_ITEM.href(world.slug))} class="text-meta">
 				{all.universe.nav.import}
 			</InlineLink>
-		</dd>
-	</div>
-</dl>
+		</div>
+	</SettingsRow>
+</div>

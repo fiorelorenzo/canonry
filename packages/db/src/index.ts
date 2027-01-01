@@ -116,6 +116,8 @@ export {
 	renameRelationType,
 	widenRelationType,
 	forkShippedRelationType,
+	deleteRelationType,
+	RelationTypeInUseError,
 	mergeRelationTypes,
 	setRelationTypeLabel,
 	clearRelationTypeLabel,
@@ -136,6 +138,7 @@ export {
 	type SetRelationTypeLabelInput
 } from './queries/relation-types.js';
 export {
+	createGmRelationType,
 	proposeGmRelationType,
 	predicateShapeOf,
 	RelationTypeInvalidError,
@@ -232,6 +235,8 @@ export {
 	universeForExport,
 	streamEntitiesForExport,
 	countEntitiesForExport,
+	linksForExport,
+	type ExportLinkRow,
 	type UniverseExportMeta,
 	type ExportEntityRow
 } from './queries/export.js';
@@ -347,6 +352,7 @@ export {
 	freeImportPagesLeft,
 	ensureBilling,
 	getBalance,
+	recentCreditMovements,
 	availableCredits,
 	CREDIT_HOLD_TTL_MS,
 	hasSpentIdempotencyKey,
@@ -573,6 +579,7 @@ export {
 	entryStyleContext,
 	listImageStylePresets,
 	selectUniverseImageStylePreset,
+	clearUniverseImageStyle,
 	ImageStylePresetNotFoundError,
 	upsertUniverseImageStyle,
 	mediaAssetsForEntity,

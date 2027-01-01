@@ -35,6 +35,8 @@ export interface RevisionActivity {
 	authorKind: AuthorKind;
 	entityName: string;
 	entitySlug: string;
+	/** The entry's first revision: it was written, not rewritten. */
+	first: boolean;
 }
 
 export interface RelationActivity {
@@ -110,7 +112,11 @@ export async function recentActivity(
 				at: revision.createdAt,
 				authorKind: revision.authorKind,
 				entityName: entity.name,
-				entitySlug: entity.slug
+				entitySlug: entity.slug,
+				// Spelled out: an interpolated column would correlate with the inner table.
+				first: sql<boolean>`not exists (select 1 from revision earlier
+					where earlier.entity_id = "revision"."entity_id"
+					and earlier.created_at < "revision"."created_at")`
 			})
 			.from(revision)
 			.innerJoin(entity, eq(entity.id, revision.entityId))

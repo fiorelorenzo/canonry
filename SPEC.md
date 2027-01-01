@@ -231,8 +231,8 @@ an inverse label, and adds characteristics the rules read: domain and range kind
 `functional` (one value per subject at any moment), `temporal`, and whether its object
 is an entity or a literal. The shipped catalogue is the existing relation keys plus
 the attribute predicates the readings need, each labelled in Italian and English. A
-predicate a GM wants beyond it starts as a proposal, as `relation_type` proposals
-do today. The GM configures these characteristics; the GM does not write logic.
+predicate a GM writes beyond it applies at once; one a model suggests starts as a
+proposal (guardrail 1). The GM configures these characteristics; the GM does not write logic.
 
 Built (LOR-1231), in `relation_type`: `allowed_from` is the domain and `allowed_to` the
 range. The database refuses a predicate that contradicts itself: `symmetric` is its own
@@ -242,8 +242,8 @@ one has a cardinality that takes one, a transitive one has a kind in both its do
 its range (by hierarchy), an inverse pair swaps domain and range and reverses the
 cardinality, and a literal predicate has a value type and no range and none of
 `symmetric`, `transitive` or an inverse (it may be functional). The form runs the same rules.
-A predicate a GM writes goes through the proposal queue (trigger `manual`) and its card
-shows who wrote it and the reason they gave; it is not counted in the accept rate.
+A predicate a GM writes is recorded as a proposal (trigger `manual`) accepted in the same
+step, so the record says who wrote it; it is not counted in the accept rate.
 
 **Rule** (_planned_). The rule library is a fixed set that ships with the product: inverse,
 symmetric, transitive closure for transitive predicates (containment of places,

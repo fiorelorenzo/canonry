@@ -81,7 +81,8 @@ export const POST: RequestHandler = async ({ request, params, locals }) => {
 	// client-side change), but a raw POST bypasses that, so this route re-checks the same
 	// field `_context.ts` already loaded rather than trusting the interface it is given -
 	// same posture the header above already states for the whole route.
-	if (context.universe.imageStyleId === null) {
+	// "No style" chosen in the world's settings is a style answered (LOR-2267).
+	if (context.universe.imageStyleId === null && !context.universe.imageStyleDeclined) {
 		error(409, messages(locals.locale).entry.media.noStyle.notice);
 	}
 

@@ -6,3 +6,4 @@
  */
 export { default as Page } from './page.svelte';
 export type { PageWidth } from './page-width';
+export type { Crumb } from './Breadcrumb.svelte';

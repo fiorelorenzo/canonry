@@ -39,6 +39,9 @@ export const universe = pgTable(
 		imageStyleId: uuid('image_style_id').references((): AnyPgColumn => imageStyle.id, {
 			onDelete: 'set null'
 		}),
+		// LOR-2267: the GM chose "no style", which is an answer: images are drawn from the
+		// entry alone and the setting is not left to do. Read only while `imageStyleId` is null.
+		imageStyleDeclined: boolean('image_style_declined').notNull().default(false),
 		// The Loremaster's voice for this world (issue #451, decision U2): a pointer to a
 		// shipped preset or to this universe's own custom row, resolved by
 		// `loremasterVoiceInstruction` (packages/copilot/src/speech.ts). Set null rather

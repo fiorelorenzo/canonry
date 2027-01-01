@@ -19,19 +19,25 @@
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { Label } from '#lib/components/ui/label/index.ts';
+	import { toast } from '#lib/components/ui/toast/index.ts';
 	import { LOCALES, LOCALE_NAMES, type Messages } from '#lib/i18n/index.ts';
-	import type { DeleteKindResult, EditKindResult, KindRowView } from './types.js';
+	import type { EditKindResult, KindRowView } from './types.js';
 
 	let {
 		row,
+		name,
 		t,
 		form,
-		onClose
+		onClose,
+		onDelete
 	}: {
 		row: KindRowView;
+		/** As the table shows it, in the reader's language. */
+		name: string;
 		t: Messages['universe']['kinds'];
-		form?: EditKindResult | DeleteKindResult | undefined;
+		form?: EditKindResult | undefined;
 		onClose: () => void;
+		onDelete: (row: KindRowView) => void;
 	} = $props();
 
 	let open = $state(true);
@@ -50,7 +56,7 @@
 <Dialog bind:open>
 	<DialogContent closeLabel={t.close}>
 		<DialogHeader>
-			<DialogTitle>{t.edit.dialogTitle(row.label)}</DialogTitle>
+			<DialogTitle>{t.edit.dialogTitle(name)}</DialogTitle>
 			<DialogDescription>{t.edit.dialogDescription}</DialogDescription>
 		</DialogHeader>
 		<form
@@ -60,7 +66,10 @@
 			use:enhance={() => {
 				return async ({ result, update }) => {
 					await update({ reset: false });
-					if (result.type === 'success') open = false;
+					if (result.type === 'success') {
+						toast(t.edit.done);
+						open = false;
+					}
 				};
 			}}
 		>
@@ -87,18 +96,7 @@
 			</DialogFooter>
 		</form>
 
-		<form
-			method="POST"
-			action="?/deleteEntityKind"
-			class="flex flex-col gap-2 border-t border-line pt-4"
-			use:enhance={() => {
-				return async ({ result, update }) => {
-					await update({ reset: false });
-					if (result.type === 'success') open = false;
-				};
-			}}
-		>
-			<input type="hidden" name="kindId" value={row.id} />
+		<div class="flex flex-col gap-2 border-t border-line pt-4">
 			<h3 class="text-body font-semibold text-ink">{t.remove.heading}</h3>
 			<p class="text-body text-ink-2">
 				{blocked
@@ -106,8 +104,15 @@
 					: t.remove.description}
 			</p>
 			<div>
-				<Button type="submit" variant="destructive" disabled={blocked}>{t.remove.submit}</Button>
+				<Button
+					type="button"
+					variant="destructive"
+					disabled={blocked}
+					onclick={() => onDelete(row)}
+				>
+					{t.remove.submit}
+				</Button>
 			</div>
-		</form>
+		</div>
 	</DialogContent>
 </Dialog>

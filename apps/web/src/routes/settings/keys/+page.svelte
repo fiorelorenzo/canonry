@@ -1,12 +1,15 @@
 <script lang="ts">
 	import CircleSlashIcon from '@lucide/svelte/icons/circle-slash';
 	import type { OwnKeyCheck } from '@canonry/ai';
+	import { untrack } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { InlineLink } from '#lib/components/ui/link/index.ts';
+	import { ConfirmDialog } from '#lib/components/ui/confirm-dialog/index.ts';
+	import { Save, SaveState } from '#lib/components/ui/save-state/index.ts';
 	import { dateFormat, messages } from '#lib/i18n/index.ts';
 	import { providerLabel } from '#lib/providers.ts';
 	import type { ActionData, PageData } from './$types';
@@ -15,8 +18,11 @@
 
 	// Keyed by provider - each provider renders its own toggle/remove/add forms.
 	let togglePending = $state<Record<string, boolean>>({});
-	let removePending = $state<Record<string, boolean>>({});
-	let addPending = $state<Record<string, boolean>>({});
+	const saves = Object.fromEntries(
+		untrack(() => (data.signedIn ? data.providers : [])).map((provider) => [provider, new Save()])
+	);
+	let forgetting = $state<string | null>(null);
+	let confirming = $state(false);
 	let testPending = $state<Record<string, boolean>>({});
 
 	let t = $derived(messages(data.locale).settings.keys);
@@ -48,7 +54,7 @@
 <!-- F3 = C's contextual sentence, in its B home (`docs/design/DECISIONS.md`: "C for
      the sentence itself... every one-liner links to B, the settings panel"). Says plainly
      what turning a key on changes and what it does not (SPEC.md §15, decision F3). -->
-<div class="mt-4 max-w-xl rounded-surface bg-panel p-5 text-body text-ink-2">
+<div class="rounded-surface bg-panel p-5 text-body text-ink-2">
 	<p class="mt-0">
 		{t.infoPara1Before}<strong class="text-ink">{t.infoPara1Bold}</strong>{t.infoPara1After}
 	</p>
@@ -77,9 +83,6 @@
 			{@const forThisProvider = form && fieldOf(form, 'provider') === provider ? form : null}
 			{@const errorHere = forThisProvider
 				? (fieldOf(forThisProvider, 'error') as string | undefined)
-				: undefined}
-			{@const lastFourHere = forThisProvider
-				? (fieldOf(forThisProvider, 'lastFour') as string | undefined)
 				: undefined}
 			{@const checkHere = forThisProvider
 				? (fieldOf(forThisProvider, 'check') as OwnKeyCheck | null | undefined)
@@ -178,70 +181,52 @@
 								{key.active ? t.turnOff : t.turnOn}
 							</Button>
 						</form>
-						<form
-							method="POST"
-							action="?/remove"
-							use:enhance={() => {
-								removePending = { ...removePending, [provider]: true };
-								return async ({ update }) => {
-									await update();
-									removePending = { ...removePending, [provider]: false };
-								};
+						<!-- The key is not kept once forgotten, so it asks first. -->
+						<Button
+							variant="destructive"
+							size="sm"
+							onclick={() => {
+								forgetting = provider;
+								confirming = true;
 							}}
 						>
-							<input type="hidden" name="provider" value={provider} />
-							<Button
-								type="submit"
-								variant="destructive"
-								size="sm"
-								busy={removePending[provider]}
-								busyLabel={t.forgetting}
-							>
-								{t.forgetKey}
-							</Button>
-						</form>
+							{t.forgetKey}
+						</Button>
 					</div>
 				{/if}
 
-				<form
-					method="POST"
-					action="?/add"
-					class="mt-3 flex flex-wrap items-end gap-2"
-					use:enhance={() => {
-						addPending = { ...addPending, [provider]: true };
-						return async ({ update }) => {
-							await update();
-							addPending = { ...addPending, [provider]: false };
-						};
-					}}
-				>
-					<input type="hidden" name="provider" value={provider} />
-					<label class="flex flex-1 flex-col gap-1">
-						<span class="text-meta text-muted">{key ? t.replaceKeyLabel : t.addKeyLabel}</span>
-						<Input
-							type="password"
-							name="apiKey"
-							autocomplete="off"
-							placeholder={t.apiKeyPlaceholder(providerLabel(provider))}
-						/>
-					</label>
-					<Button
-						type="submit"
-						size="sm"
-						busy={addPending[provider]}
-						busyLabel={key ? t.replacingKey : t.savingKey}
+				{#if !(key?.text && !data.ownTextKeys)}
+					{@const save = saves[provider]!}
+					<form
+						method="POST"
+						action="?/add"
+						class="mt-3 flex flex-wrap items-end gap-2"
+						novalidate
+						use:enhance={save.submit}
 					>
-						{key ? t.replaceButton : t.saveButton}
-					</Button>
-				</form>
-
-				{#if errorHere}
-					<p class="mt-2 text-meta text-danger">{errorHere}</p>
-				{:else if lastFourHere}
-					<p class="mt-2 text-meta text-ok">
-						{t.savedConfirmation(lastFourHere)}
-					</p>
+						<input type="hidden" name="provider" value={provider} />
+						<label class="flex flex-1 flex-col gap-1">
+							<span class="text-meta text-muted">{key ? t.replaceKeyLabel : t.addKeyLabel}</span>
+							<Input
+								type="password"
+								name="apiKey"
+								autocomplete="off"
+								placeholder={t.apiKeyPlaceholder(providerLabel(provider))}
+							/>
+						</label>
+						<Button type="submit" variant="secondary" size="sm" busy={save.busy}>
+							{key ? t.replaceButton : t.saveButton}
+						</Button>
+					</form>
+					<SaveState {save} class="mt-1" />
+					<!-- Without a script the page comes back with the refusal here. -->
+					<noscript>
+						{#if errorHere}
+							<p class="text-meta text-danger">{errorHere}</p>
+						{/if}
+					</noscript>
 				{/if}
+
 				{#if checkHere}
 					<p class="mt-1 text-meta {checkHere === 'verified' ? 'text-ok' : 'text-danger'}">
 						{t.checkResult(checkHere)}
@@ -250,4 +235,15 @@
 			</section>
 		{/each}
 	</div>
+{/if}
+
+{#if forgetting}
+	<ConfirmDialog
+		bind:open={confirming}
+		title={t.forgetTitle(providerLabel(forgetting))}
+		body={t.forgetBody}
+		confirmLabel={t.forgetKey}
+		action="?/remove"
+		fields={{ provider: forgetting }}
+	/>
 {/if}
