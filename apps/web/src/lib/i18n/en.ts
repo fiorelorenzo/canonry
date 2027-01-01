@@ -4719,7 +4719,7 @@ export const en: Messages = {
 			writingEta: (minutes) => `About ${minutes} min.`,
 			leave: 'You can close this page: the recap stays here.',
 			sending: 'The device is still sending the sound.',
-			waitingDevice: 'The device stopped sending.',
+			waitingDevice: 'The device stopped sending. The sound is deleted after 7 days.',
 			writeNow: 'Write what arrived',
 			failed: 'The recap did not work',
 			retry: 'Try again',
