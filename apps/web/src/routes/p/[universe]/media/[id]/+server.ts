@@ -15,22 +15,16 @@ import { error } from '@sveltejs/kit';
 import { publicMediaAssetById } from '@canonry/db';
 import { db } from '#lib/server/db.ts';
 import { loadPublicUniverse } from '#lib/server/players.ts';
-import { mediaStorage } from '#lib/server/media.ts';
+import { mediaFileResponse } from '#lib/server/media-response.ts';
 import type { RequestHandler } from './$types';
 
-export const GET: RequestHandler = async ({ params }) => {
+export const GET: RequestHandler = async ({ params, url }) => {
 	const conn = db();
 	const universe = await loadPublicUniverse(conn, params.universe);
 	if (!universe) error(404, `No world called "${params.universe}"`);
 
+	const missing = () => error(404, 'No such image');
 	const asset = await publicMediaAssetById(conn, universe.id, params.id);
-	if (!asset) error(404, 'No such image');
-
-	const bytes = await mediaStorage().read(asset.path);
-	return new Response(new Uint8Array(bytes), {
-		headers: {
-			'content-type': asset.mimeType,
-			'cache-control': 'private, max-age=31536000, immutable'
-		}
-	});
+	if (!asset) missing();
+	return mediaFileResponse(asset!, missing, url);
 };

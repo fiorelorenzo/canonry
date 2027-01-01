@@ -13,12 +13,15 @@
  * With `interactive` off it is the small map that goes inside another page: no controls, no
  * camera to move, everything it was given in view.
  */
+import { createCovers } from './covers.ts';
 import {
+	FEW_ENTRIES,
 	HUB_FEW,
 	MapEngine,
 	NAMED_LIMIT,
 	type EngineLink,
 	type EngineNode,
+	type Line,
 	type WaveOptions
 } from './engine.ts';
 import {
@@ -95,6 +98,10 @@ export interface LiveMapOptions {
 	onnode?: (index: number) => void;
 	/** An entry was pressed twice; on the small map, once. */
 	onopen?: (index: number) => void;
+	/** The arrows moved to an entry. */
+	onstep?: (index: number) => void;
+	/** Enter was pressed with an entry in hand. */
+	onenter?: (index: number) => void;
 	/** A line was pressed, by the two entries it joins. */
 	online?: (a: number, b: number) => void;
 	/** The ground was pressed, or Escape. */
@@ -107,6 +114,8 @@ export interface LiveMapOptions {
 export interface PlacesShown {
 	places: Places;
 	nowhere: string;
+	/** The words for a place that is inside the one of this name. */
+	inside?: (name: string) => string;
 }
 
 const MIN_ZOOM = 0.04;
@@ -126,7 +135,7 @@ const HEAVY = 1200;
 const SLOW_SECONDS = 0.024;
 const SLOW_FRAMES = 45;
 
-type MiniEntry = Pick<EngineNode, 'id' | 'name' | 'kind'>;
+type MiniEntry = Pick<EngineNode, 'id' | 'name' | 'kind' | 'picture'>;
 
 /** The world of a small map: the entries started on a spiral, which the layout then settles,
  * or, with a `hub`, in the middle of which that one stands. */
@@ -190,6 +199,8 @@ export interface LiveMap {
 	setSession(session: number | null): void;
 	/** The entry the reader is on. */
 	select(index: number | null): void;
+	/** Moves the camera, if it has to, so that an entry is well in view. */
+	reveal(index: number): void;
 	/** The line that is open. */
 	setPair(next: readonly [number, number] | null): void;
 	/** Gathers the neighbours of an entry round it and brings it to the middle; null lets
@@ -204,7 +215,9 @@ export interface LiveMap {
 	/** Back to where the map opens. */
 	recentre(): void;
 	fitAll(): void;
-	/** Arrows move it, plus and minus zoom, 0 goes back; answers whether the key was its. */
+	/** On the links the arrows go from entry to entry and Enter takes the one in hand, and
+	 * with Shift they move the map, as they always do among the places. Plus and minus zoom,
+	 * 0 goes back; answers whether the key was its. */
 	key(event: KeyboardEvent): boolean;
 	/** A wave from one entry through its links; answers what it reaches, in order. */
 	wave(from: number, options?: WaveOptions): Array<{ index: number; hop: number }>;
@@ -228,7 +241,12 @@ export function createLiveMap(canvas: HTMLCanvasElement, options: LiveMapOptions
 	const camera: Camera = { x: 0, y: 0, zoom: 1 };
 	const goal: Camera = { x: 0, y: 0, zoom: 1 };
 	let palette: Palette = readPalette(canvas, ground);
-	let pictures: Sprites = sprites(palette);
+	const covers = createCovers(() => {
+		picture = null;
+		invalidate();
+	});
+	covers.fades = !engine.still;
+	let pictures: Sprites = sprites(palette, covers);
 	let selected: number | null = null;
 	let pair: readonly [number, number] | null = null;
 	let session: number | null = null;
@@ -278,13 +296,14 @@ export function createLiveMap(canvas: HTMLCanvasElement, options: LiveMapOptions
 			time += seconds;
 			const walking = places.step(seconds);
 			paint();
-			if (easing || walking) return true;
+			if (easing || walking || covers.fading) return true;
 			slow = seconds > SLOW_SECONDS ? slow + 1 : Math.max(0, slow - 1);
 			return engine.ambient && slow < SLOW_FRAMES;
 		}
 		engine.step(seconds);
 		paint();
-		if (easing || engine.busy) return true;
+		// A picture still fading in needs the frames until it has.
+		if (easing || engine.busy || covers.fading) return true;
 		slow = seconds > SLOW_SECONDS ? slow + 1 : Math.max(0, slow - 1);
 		return engine.wantsFrames && slow < SLOW_FRAMES;
 	});
@@ -322,6 +341,7 @@ export function createLiveMap(canvas: HTMLCanvasElement, options: LiveMapOptions
 
 	function paint() {
 		if (width === 0) return;
+		covers.frame();
 		if (flight) {
 			return drawFlight(context, flight.flyers, flight.t, {
 				width,
@@ -344,6 +364,7 @@ export function createLiveMap(canvas: HTMLCanvasElement, options: LiveMapOptions
 				open: places.open,
 				obstacles,
 				nowhere: shownPlaces?.nowhere ?? '',
+				inside: shownPlaces?.inside ?? (() => ''),
 				ambient: engine.ambient && !engine.still,
 				time
 			});
@@ -368,7 +389,8 @@ export function createLiveMap(canvas: HTMLCanvasElement, options: LiveMapOptions
 				palette,
 				sprites: pictures,
 				session,
-				obstacles
+				obstacles,
+				line: lineUnder
 			},
 			kept
 		);
@@ -540,7 +562,7 @@ export function createLiveMap(canvas: HTMLCanvasElement, options: LiveMapOptions
 						{
 							node,
 							what: nodes[node]!.kind,
-							at: screen(token.rx, token.ry, drawnRadius(token.r, camera.zoom), 1)
+							at: screen(token.rx, token.ry, engine.radius(token, camera.zoom), 1)
 						}
 					]
 				: []
@@ -573,6 +595,7 @@ export function createLiveMap(canvas: HTMLCanvasElement, options: LiveMapOptions
 			flyers.push({
 				node: each.node,
 				what: each.what,
+				picture: data?.nodes[each.node]?.picture,
 				from: turned && !island ? small(start, each.at.r) : start,
 				to: each.at
 			});
@@ -580,6 +603,7 @@ export function createLiveMap(canvas: HTMLCanvasElement, options: LiveMapOptions
 				flyers.push({
 					node: each.node,
 					what: was.what,
+					picture: data?.nodes[each.node]?.picture,
 					from: was.at,
 					to: small(each.at, island ? was.at.r : 0)
 				});
@@ -593,6 +617,7 @@ export function createLiveMap(canvas: HTMLCanvasElement, options: LiveMapOptions
 			flyers.push({
 				node: was.node,
 				what: was.what,
+				picture: data?.nodes[was.node]?.picture,
 				from: was.at,
 				to: { ...(goal ?? was.at), a: 0 }
 			});
@@ -655,11 +680,12 @@ export function createLiveMap(canvas: HTMLCanvasElement, options: LiveMapOptions
 		let y1 = -Infinity;
 		for (const i of indices) {
 			const token = engine.tokens[i]!;
-			const side = token.r + (engine.hub === null ? 34 : 56);
+			const r = token.r * engine.grown(token);
+			const side = r + (engine.hub === null ? 34 : 56);
 			x0 = Math.min(x0, token.hx - side);
 			x1 = Math.max(x1, token.hx + side);
-			y0 = Math.min(y0, token.hy - token.r - 8);
-			y1 = Math.max(y1, token.hy + token.r + 28);
+			y0 = Math.min(y0, token.hy - r - 8);
+			y1 = Math.max(y1, token.hy + r + 28);
 		}
 		if (x0 > x1) return { x: 0, y: 0, zoom: 1 };
 		const free = room();
@@ -699,8 +725,9 @@ export function createLiveMap(canvas: HTMLCanvasElement, options: LiveMapOptions
 	 */
 	function plan(nodes: EngineNode[], hub: number | null) {
 		const box = canvas.getBoundingClientRect();
+		engine.bigger = bigger(box.width, box.height);
 		// A phone holds more of a world with smaller tokens.
-		const size = box.width > 0 && box.width < 600 ? 0.76 : 1;
+		const size = box.width > 0 && box.width < 600 ? 0.9 : 1;
 		const free = box.width > 0 ? room(box.width, box.height) : { width: 1100, height: 700 };
 		if (hub !== null) return aboutOne(free, nodes.length - 1);
 		const named = nodes.length < NAMED_LIMIT;
@@ -709,7 +736,9 @@ export function createLiveMap(canvas: HTMLCanvasElement, options: LiveMapOptions
 			: [];
 		let zoom = 1;
 		for (let pass = 0; pass < 5; pass++) {
-			const across = 2 * drawnRadius(25 * size, zoom) * zoom + 10;
+			const larger =
+				nodes.length <= FEW_ENTRIES && nodes.some((node) => node.picture) ? 1 + engine.bigger : 1;
+			const across = 2 * drawnRadius(25 * size, zoom) * larger * zoom + 10;
 			let need = 0;
 			for (let i = 0; i < nodes.length; i++) {
 				need += Math.max(across, named ? names[i]! : 0) * (across + (named ? 19 : 0));
@@ -730,6 +759,11 @@ export function createLiveMap(canvas: HTMLCanvasElement, options: LiveMapOptions
 			})
 		};
 	}
+
+	/** How much larger a token with a picture may be on a canvas of this size: half as much
+	 * again, less on a phone, not at all in a strip. */
+	const bigger = (across: number, down: number) =>
+		down > 0 && down < 250 ? 0 : across > 0 && across < 600 ? 0.25 : 0.5;
 
 	/** Moved by hand: the camera goes there at once and stays. */
 	function steer(x: number, y: number, zoom: number, glide: boolean) {
@@ -858,8 +892,11 @@ export function createLiveMap(canvas: HTMLCanvasElement, options: LiveMapOptions
 			return;
 		}
 		const next = hit(spot, false);
-		canvas.style.cursor =
-			next !== null || engine.lineAt(spot.x, spot.y, 6 / camera.zoom) ? 'pointer' : 'grab';
+		const line = next === null ? engine.lineAt(spot.x, spot.y, 6 / camera.zoom) : null;
+		canvas.style.cursor = next !== null || line ? 'pointer' : 'grab';
+		const changed = line !== lineUnder && !picture;
+		lineUnder = picture ? null : line;
+		if (changed) invalidate();
 		// A heavy view is too dear to redraw for a tremble.
 		if (next === null && trail && !picture) engine.pluck(trail.x, trail.y, spot.x, spot.y);
 		trail = spot;
@@ -869,7 +906,7 @@ export function createLiveMap(canvas: HTMLCanvasElement, options: LiveMapOptions
 			heavyHover = next;
 			carry(picture);
 			if (next !== null) {
-				drawName(context, engine.tokens[next]!, camera, palette, width, height, ratio);
+				drawName(context, engine, engine.tokens[next]!, camera, palette, width, height, ratio);
 			}
 		} else if (next !== engine.hovered) {
 			engine.hover(next);
@@ -877,6 +914,8 @@ export function createLiveMap(canvas: HTMLCanvasElement, options: LiveMapOptions
 		} else if (engine.busy) loop.wake();
 	}
 	let heavyHover: number | null = null;
+	/** The line under the pointer, which says its words. */
+	let lineUnder: Line | null = null;
 
 	function up(event: PointerEvent) {
 		if (!pointers.delete(event.pointerId) || pointers.size > 0) return;
@@ -935,6 +974,7 @@ export function createLiveMap(canvas: HTMLCanvasElement, options: LiveMapOptions
 		trail = null;
 		if (pointers.size > 0) return;
 		heavyHover = null;
+		lineUnder = null;
 		engine.hover(null);
 		places.hover(null);
 		invalidate();
@@ -1007,6 +1047,7 @@ export function createLiveMap(canvas: HTMLCanvasElement, options: LiveMapOptions
 		ratio = Math.min(2, window.devicePixelRatio || 1);
 		canvas.width = Math.round(width * ratio);
 		canvas.height = Math.round(height * ratio);
+		engine.bigger = bigger(width, height);
 		picture = null;
 		flight = null;
 		if (engine.hub !== null) {
@@ -1049,6 +1090,7 @@ export function createLiveMap(canvas: HTMLCanvasElement, options: LiveMapOptions
 	const motion = () => {
 		flight = null;
 		engine.still = reduced.matches;
+		covers.fades = !engine.still;
 		loop.set({ still: reduced.matches });
 		invalidate();
 	};
@@ -1056,7 +1098,7 @@ export function createLiveMap(canvas: HTMLCanvasElement, options: LiveMapOptions
 
 	const repaint = () => {
 		palette = readPalette(canvas, ground);
-		pictures = sprites(palette);
+		pictures = sprites(palette, covers);
 		picture = null;
 		invalidate();
 	};
@@ -1069,6 +1111,51 @@ export function createLiveMap(canvas: HTMLCanvasElement, options: LiveMapOptions
 		places.forget();
 		invalidate();
 	});
+
+	function reveal(index: number) {
+		const token = engine.tokens[index];
+		if (!token || view !== 'links' || width === 0) return;
+		const x = (token.hx - goal.x) * goal.zoom + width / 2;
+		const y = (token.hy - goal.y) * goal.zoom + height / 2;
+		const margin = 48;
+		const inside =
+			x > insets.left + margin &&
+			x < width - insets.right - margin &&
+			y > insets.top + margin &&
+			y < height - insets.bottom - margin;
+		// Far out a token says nothing: come close enough to read it.
+		const zoom = Math.max(goal.zoom, 0.7);
+		if (inside && zoom === goal.zoom) return;
+		moved = true;
+		aim(token.hx, token.hy, zoom);
+		beyond();
+	}
+
+	/** The nearest entry that lies towards (dx, dy) from the one in hand. */
+	function towards(dx: number, dy: number): number | null {
+		const from = selected === null ? undefined : engine.tokens[selected];
+		if (!from?.shown) {
+			const first = engine.tokens.findIndex((token) => token.shown);
+			return first === -1 ? null : first;
+		}
+		let best: number | null = null;
+		let least = Infinity;
+		for (const [index, token] of engine.tokens.entries()) {
+			if (index === selected || !token.shown) continue;
+			const x = token.hx - from.hx;
+			const y = token.hy - from.hy;
+			const along = x * dx + y * dy;
+			const across = Math.abs(x * dy - y * dx);
+			// Within the quarter the arrow points to, and a little past it.
+			if (along <= 0 || across > along * 1.6) continue;
+			const cost = along + across * 2;
+			if (cost < least) {
+				least = cost;
+				best = index;
+			}
+		}
+		return best;
+	}
 
 	function gatherCamera(now = false) {
 		const token = engine.tokens[engine.focused!];
@@ -1122,6 +1209,7 @@ export function createLiveMap(canvas: HTMLCanvasElement, options: LiveMapOptions
 			const found = next.nodes.findIndex((node) => node.id === wasSelected);
 			selected = found === -1 ? null : found;
 			heavyHover = null;
+			lineUnder = null;
 			picture = null;
 			flight = null;
 			// The islands keep their own numbering until the places of the new data arrive.
@@ -1151,6 +1239,8 @@ export function createLiveMap(canvas: HTMLCanvasElement, options: LiveMapOptions
 			selected = index;
 			invalidate();
 		},
+
+		reveal,
 
 		setPair(next) {
 			pair = next;
@@ -1225,11 +1315,23 @@ export function createLiveMap(canvas: HTMLCanvasElement, options: LiveMapOptions
 			if (event.ctrlKey || event.metaKey || event.altKey) return false;
 			const step = 80 / goal.zoom;
 			const pan = (x: number, y: number) => steer(goal.x + x, goal.y + y, goal.zoom, true);
-			if (event.key === 'ArrowLeft') pan(-step, 0);
-			else if (event.key === 'ArrowRight') pan(step, 0);
-			else if (event.key === 'ArrowUp') pan(0, -step);
-			else if (event.key === 'ArrowDown') pan(0, step);
-			else if (event.key === '+' || event.key === '=') zoomBy(1.4, width / 2, height / 2, true);
+			const arrows: Record<string, [number, number]> = {
+				ArrowLeft: [-1, 0],
+				ArrowRight: [1, 0],
+				ArrowUp: [0, -1],
+				ArrowDown: [0, 1]
+			};
+			const arrow = arrows[event.key];
+			if (arrow) {
+				if (view === 'places' || event.shiftKey || !options.onstep) {
+					pan(arrow[0] * step, arrow[1] * step);
+				} else {
+					const next = towards(...arrow);
+					if (next !== null) options.onstep(next);
+				}
+			} else if (event.key === 'Enter' && selected !== null && options.onenter) {
+				options.onenter(selected);
+			} else if (event.key === '+' || event.key === '=') zoomBy(1.4, width / 2, height / 2, true);
 			else if (event.key === '-') zoomBy(1 / 1.4, width / 2, height / 2, true);
 			else if (event.key === '0') {
 				moved = false;
@@ -1253,6 +1355,7 @@ export function createLiveMap(canvas: HTMLCanvasElement, options: LiveMapOptions
 		destroy() {
 			destroyed = true;
 			loop.stop();
+			covers.destroy();
 			clearTimeout(steering);
 			resize.disconnect();
 			onScreen.disconnect();

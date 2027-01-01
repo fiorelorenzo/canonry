@@ -1,5 +1,6 @@
 /** `@canonry/map` (MIT): the living map. Entries, their links and the words come in as data. */
 export * from './draw.ts';
+export * from './covers.ts';
 export * from './engine.ts';
 export * from './flight.ts';
 export * from './grid.ts';

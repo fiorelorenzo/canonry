@@ -20,6 +20,8 @@ export interface Seen {
 }
 
 export interface Flyer {
+	/** The picture on the token, if it has one. */
+	picture?: string | null;
 	/** A token of this kind, or an island and how deep it lies. */
 	what: MapKind | { island: number; nowhere: boolean; card: boolean };
 	from: Seen;
@@ -60,9 +62,6 @@ export function staggered(flyers: Array<Omit<Flyer, 'delay'>>): Flyer[] {
 	}));
 }
 
-/** Half the side of a sprite's picture in shape units, as `draw.ts` paints it. */
-const HALF = 30;
-
 /** One frame of the flight: the islands under, the tokens over. */
 export function drawFlight(
 	context: CanvasRenderingContext2D,
@@ -101,13 +100,16 @@ export function drawFlight(
 		if (a <= 0.01 || x + r < 0 || x - r > width || y + r < 0 || y - r > height) continue;
 		context.globalAlpha = a;
 		// A sprite is wider than its shape by the room for the halo.
-		const half = (HALF / 20) * Math.max(r, 3.5);
-		context.drawImage(
-			sprites.get(what, half * 2 * ratio, r >= 8),
-			x - half,
-			y - half,
-			half * 2,
-			half * 2
+		const radius = Math.max(r, 3.5);
+		sprites.draw(
+			context,
+			{ kind: what, picture: flyer.picture },
+			x,
+			y,
+			radius,
+			radius,
+			ratio,
+			r >= 8
 		);
 	}
 	context.globalAlpha = 1;

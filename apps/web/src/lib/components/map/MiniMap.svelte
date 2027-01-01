@@ -18,7 +18,7 @@
 		onopen,
 		class: className = ''
 	}: {
-		entries: Array<Pick<EngineNode, 'id' | 'name' | 'kind'>>;
+		entries: Array<Pick<EngineNode, 'id' | 'name' | 'kind' | 'picture'>>;
 		links: EngineLink[];
 		/** What the picture shows, for a reader who cannot see it. */
 		label: string;

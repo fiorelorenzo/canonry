@@ -60,10 +60,11 @@
 	let root: HTMLDivElement | undefined = $state();
 	let entryTitle: HTMLHeadingElement | undefined = $state();
 	let lineTitle: HTMLHeadingElement | undefined = $state();
+	export const focusTitle = () => entryTitle?.focus();
 	async function choose(index: number) {
 		onnode(index);
 		await tick();
-		entryTitle?.focus();
+		focusTitle();
 	}
 	async function openLine(next: [number, number]) {
 		onpair(next);

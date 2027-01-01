@@ -26,14 +26,14 @@ import { mediaFileResponse } from '#lib/server/media-response.ts';
 import type { RequestHandler } from './$types';
 import { loadMediaContext } from '../_context.js';
 
-export const GET: RequestHandler = async ({ params, locals }) => {
+export const GET: RequestHandler = async ({ params, locals, url }) => {
 	const context = await loadMediaContext(locals, params.universe, params.slug);
 
 	const missing = () => error(404, messages(locals.locale).entry.errors.noSuchImage);
 
 	const asset = await mediaAssetById(context.conn, context.universe.id, params.id);
 	if (!asset) missing();
-	return mediaFileResponse(asset!, missing);
+	return mediaFileResponse(asset!, missing, url);
 };
 
 export const DELETE: RequestHandler = async ({ params, locals }) => {

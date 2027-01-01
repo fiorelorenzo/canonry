@@ -18,7 +18,6 @@ import type { Places, Said } from './places.ts';
 import { KIND_SHAPE, SHAPE_RADIUS, TINY_RADIUS, TINY_SHAPE, type MapKind } from './shapes.ts';
 
 /** Half the side of a sprite's picture in shape units, as `draw.ts` paints it. */
-const HALF = 30;
 /** A walk between two places, and a move within one. */
 const WALK_SECONDS = 0.9;
 const MOVE_SECONDS = 0.45;
@@ -26,6 +25,7 @@ const MOVE_SECONDS = 0.45;
 const COUNTED_UNDER = 0.24;
 
 export interface Entry {
+	picture?: string | null;
 	/** Stays the same when the numbering of the entries changes. */
 	id: string;
 	name: string;
@@ -33,6 +33,8 @@ export interface Entry {
 }
 
 export interface PlacesScene {
+	/** The words for a place that is inside another one. */
+	inside: (name: string) => string;
 	width: number;
 	height: number;
 	ratio: number;
@@ -500,9 +502,7 @@ export function createPlacesView() {
 					context.stroke(shapeOf(kind));
 					context.restore();
 				}
-				const side = 2 * HALF * unit;
-				const image = scene.sprites.get(kind, side * zoom * ratio, r * zoom >= 8);
-				context.drawImage(image, -side / 2, -side / 2, side, side);
+				scene.sprites.draw(context, entries[spot.node]!, 0, 0, r, r * zoom, ratio, r * zoom >= 8);
 				// Where it is is only proposed or worked out: its own ring says so.
 				if (spot.style !== 'written') {
 					context.setLineDash(spot.style === 'proposed' ? [6, 5] : [1.5, 5]);
@@ -554,10 +554,26 @@ export function createPlacesView() {
 				const font = outer ? palette.serif : palette.font;
 				const weight = outer ? 700 : 600;
 				const name = island.key === UNPLACED ? scene.nowhere : entries[island.key]!.name;
-				const glyph = island.key === UNPLACED ? 0 : size * 0.9 + 5;
+				// The place's own token, with its cover, stands before its name.
+				const mark = size * 0.7;
+				const glyph = island.key === UNPLACED ? 0 : 2 * mark + 6;
 				const widest = island.card ? at.w * zoom - 28 - glyph : Math.max(96, r * 2.2 - glyph);
 				const value = clipped(name, weight, size, widest, font);
-				const half = (measure(value, weight, size, font) + glyph) / 2;
+				// A place inside another says so in words, where there is room for them.
+				const parent =
+					island.level > 0
+						? layout.islands.findLast(
+								(other) =>
+									other.level === island.level - 1 &&
+									Math.abs(other.x - island.x) <= other.w / 2 &&
+									Math.abs(other.y - island.y) <= other.h / 2
+							)
+						: undefined;
+				const said = parent ? scene.inside(entries[parent.key]!.name) : '';
+				const own = measure(value, weight, size, font);
+				const more = said ? measure(said, 400, 12, palette.font) + 6 : 0;
+				const tail = own + more <= widest ? more : 0;
+				const half = (own + tail + glyph) / 2;
 				const x = sx(at.x);
 				const y = island.card
 					? sy(at.y) - r + 21 * zoom
@@ -566,15 +582,23 @@ export function createPlacesView() {
 				if (!room.claim(box)) continue;
 				context.font = `${weight} ${size}px ${font}`;
 				context.fillStyle = outer ? palette.ink : palette.ink2;
-				context.fillText(value, x + glyph / 2, y);
+				context.fillText(value, x + (glyph - tail) / 2, y);
+				if (tail) {
+					context.font = `400 12px ${palette.font}`;
+					context.fillStyle = palette.ink2;
+					context.fillText(said, x + half - (tail - 6) / 2, y);
+				}
 				if (glyph) {
-					// LV2: a place is told by its hexagon here too.
-					context.save();
-					context.translate(x - half + size * 0.45, y);
-					context.scale((size * 0.45) / SHAPE_RADIUS, (size * 0.45) / SHAPE_RADIUS);
-					context.fillStyle = palette.kinds.place;
-					context.fill(shapeOf('place'));
-					context.restore();
+					scene.sprites.draw(
+						context,
+						entries[island.key]!,
+						x - half + mark,
+						y,
+						mark,
+						mark,
+						ratio,
+						false
+					);
 				}
 			}
 			// The numbers, the largest island first, so it is the small ones that go without.

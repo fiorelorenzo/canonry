@@ -62,6 +62,7 @@ describe('the pictures of a card', () => {
 
 	const event = (id: string, extra: object = {}) =>
 		({
+			url: new URL('http://localhost/picture'),
 			params: { universe: slug, proposal: id, ...extra },
 			locals: { user: { id: ownerId }, locale: 'en' } as unknown as App.Locals,
 			request: new Request('http://localhost/review')
