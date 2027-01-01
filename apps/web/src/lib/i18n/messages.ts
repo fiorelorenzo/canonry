@@ -1092,7 +1092,6 @@ export interface Messages {
 			unsaved: string;
 			resume: string;
 			discard: string;
-			changedElsewhere: string;
 			/** The links the list has folded away. */
 			moreLinks: (count: number) => string;
 			/** The way to the map of links, centred on this entry. */
@@ -1648,6 +1647,7 @@ export interface Messages {
 			save: string;
 			saving: string;
 			bodyAriaLabel: string;
+			placeholder: string;
 			names: {
 				linkAsYouType: string;
 				linked: (name: string) => string;
@@ -1655,39 +1655,86 @@ export interface Messages {
 				unknown: string;
 				ambiguous: string;
 			};
-			/** Round twelve, Q4: the write/preview switch over the editor box, plus what
-			 * the preview side of it is called and what it says with nothing written. */
-			view: {
-				ariaLabel: string;
-				write: string;
-				preview: string;
-				previewAriaLabel: string;
-				previewEmpty: string;
-			};
-			/** R9, round thirteen (#384): hovering or focusing an image in the preview
-			 * offers the same three widths `inBody.width` does, and rewrites the token in
-			 * place. Same three labels, a separate copy: this namespace and `media.inBody`
-			 * are two different agents' i18n scope, and the words happen to coincide. */
+			/** The widths an image in the text can take (#384). */
 			imageWidth: {
 				ariaLabel: string;
 				third: string;
 				twoThirds: string;
 				full: string;
 			};
+			/** The block and table controls drawn in the text (LOR-2264). */
+			hidden: string;
+			gmNote: string;
+			table: string;
+			headerCell: (column: number) => string;
+			cell: (row: number, column: number) => string;
+			addRow: string;
+			addColumn: string;
+			removeRow: string;
+			removeColumn: string;
+			removeTable: string;
+			/** The ends of a hidden block, said to a screen reader. */
+			hiddenEnd: string;
+			gmNoteEnd: string;
+			hiddenInCell: string;
+			tableHidden: string;
+			picturesNowHidden: string;
+			pictureStillShown: string;
+			/** Pasted or dropped pictures that cannot go in. */
+			picturesLater: string;
+			picturesNotHere: string;
+			picturesLeft: string;
+			/** The room closed before the upload ended. */
+			pictureNotPlaced: string;
+			/** A picture for a hidden passage that could not be held back. */
+			pictureNotHidden: string;
+			notLoaded: string;
+			tableHead: [string, string];
+			image: string;
+			removeImage: string;
+			linkText: string;
+			linkTarget: string;
+			linkInsert: string;
 		};
-		/** Round twelve, Q4: every string below is now one icon's tooltip *and* its
-		 * `aria-label`, one value doing both jobs, so a translation cannot end up
-		 * labelling the eye and the screen reader differently. `mentionLabel` is gone
-		 * with the visible `@ Mention` text it used to carry. */
+		/** The writing room around the editor (LOR-2264). */
+		room: {
+			more: string;
+			asPlayers: string;
+			playersHidden: string;
+			playersNothing: string;
+			close: string;
+			label: (name: string) => string;
+			restored: string;
+			useSaved: string;
+			draftDropped: string;
+			restoreDraft: string;
+			changedElsewhere: string;
+			keepMine: string;
+			takeSaved: string;
+			difference: string;
+			signedOut: string;
+			signIn: string;
+			notSaved: string;
+			noStorage: string;
+			saved: string;
+		};
+		/** Round twelve, Q4: every icon below is one tooltip *and* its `aria-label`, one value
+		 * doing both jobs, so a translation cannot label the eye and the screen reader
+		 * differently. */
 		toolbar: {
 			ariaLabel: string;
 			bold: string;
+			boldGlyph: string;
 			italic: string;
+			italicGlyph: string;
 			heading: string;
 			list: string;
-			quote: string;
+			table: string;
 			link: string;
-			mention: string;
+			hide: string;
+			show: string;
+			undo: string;
+			redo: string;
 		};
 		mentionMenu: {
 			ariaLabel: string;
@@ -2944,13 +2991,10 @@ export interface Messages {
 		textLabel: string;
 		save: string;
 		saving: string;
-		leaveAsk: string;
-		saveFailed: string;
 		titleRequired: string;
 		titleTooLong: (max: number) => string;
 		bodyTooLong: (max: number) => string;
 		conflict: string;
-		conflictShow: string;
 		saveOver: string;
 		gone: string;
 		saveAsNew: string;
@@ -3141,7 +3185,6 @@ export interface Messages {
 			newEntry: {
 				nameLabel: string;
 				namePlaceholder: string;
-				textLabel: string;
 				kindHeading: string;
 				looksLike: (kind: string) => string;
 				fromName: string;
@@ -3150,7 +3193,6 @@ export interface Messages {
 				confirm: (kind: string) => string;
 				pickAnother: string;
 				change: string;
-				noSignal: string;
 				chosen: (kind: string) => string;
 				needsName: string;
 				needsKind: string;
@@ -3158,8 +3200,9 @@ export interface Messages {
 				existsHint: string;
 				openExisting: (name: string) => string;
 				draftPending: string;
-				/** Asked before leaving a page that holds unsaved text. */
-				leaveAsk: string;
+				/** A draft under another name than the one the page was opened for. */
+				earlier: (name: string) => string;
+				startEmpty: string;
 				playersNote: string;
 				save: string;
 				saving: string;

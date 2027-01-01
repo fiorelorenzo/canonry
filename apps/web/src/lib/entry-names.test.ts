@@ -1,16 +1,10 @@
 /**
- * LOR-1994: the entry page sends only the names its text uses, and writing fetches the rest. The
- * list it fetches must keep guardrail 6 for the players' preview, and the subset must resolve a
- * name as the whole list would.
+ * LOR-1994: the entry page sends only the names its text uses, and writing fetches the rest. The subset must
+ * resolve a name as the whole list would.
  */
 import { resolveMentionName } from '@canonry/lang';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import {
-	entryNameRows,
-	publicMentionTargetsFrom,
-	targetsNamed,
-	type GmMentionTarget
-} from '#lib/server/players.ts';
+import { entryNameRows, targetsNamed, type GmMentionTarget } from '#lib/server/players.ts';
 import { fetchEntryNames, withPageNames } from './entry-names.ts';
 
 const entry = (
@@ -49,16 +43,12 @@ describe('the names of an entry page', () => {
 		}
 	});
 
-	it('gives the players preview what a reveal would link, and no more', async () => {
-		vi.stubGlobal('fetch', async () => Response.json(entryNameRows(WORLD)));
+	it('sends every name with the kind its mention is drawn with', async () => {
+		const rows = entryNameRows(WORLD, new Map([['aldric-vane', 'character']]));
+		vi.stubGlobal('fetch', async () => Response.json(rows));
 		const read = await fetchEntryNames('valdoria');
-		expect(read?.all.map((target) => target.name)).toEqual(WORLD.map((target) => target.name));
-		expect(read?.players).toEqual(publicMentionTargetsFrom(WORLD));
-		expect(read?.players.map((target) => [target.name, target.aliases.length])).toEqual([
-			['Corvin Ashe', 1],
-			['The Gilded Rat', 0],
-			['Aldric Vane', 1]
-		]);
+		expect(read?.map((target) => target.name)).toEqual(WORLD.map((target) => target.name));
+		expect(read?.find((target) => target.slug === 'aldric-vane')?.kind).toBe('character');
 	});
 
 	it('puts what the page has now over a list read before it', () => {

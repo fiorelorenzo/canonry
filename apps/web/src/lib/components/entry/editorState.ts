@@ -1,17 +1,8 @@
 /**
- * Pure text-manipulation logic for the entry editor (#105, decisions B2 = C and G4 = A).
- *
- * Kept free of the DOM and of Svelte on purpose: a `<textarea>` in `MarkdownEditor.svelte`
- * owns typing, caret and undo/redo (a browser gets those right for free); everything this
- * module does is compute what the next string and the next selection should be, so it is
- * exercised directly in tests rather than through a mounted component and a fake DOM.
+ * The editor's own logic that needs no DOM (#105, decision B2 = C): the mention trigger, its
+ * matches and its keys, and the Markdown of an inserted image.
  */
-import {
-	clampImageWidthPercent,
-	matchImageToken,
-	type ImageWidthPercent,
-	type MentionTarget
-} from '../../markdown';
+import type { ImageWidthPercent, MentionTarget } from '../../markdown';
 
 export interface TextEdit {
 	source: string;
@@ -19,67 +10,8 @@ export interface TextEdit {
 	selectionEnd: number;
 }
 
-/** Wraps `[start, end)` in `before`/`after`. An empty selection wraps nothing and leaves
- * the caret between the two markers, ready to type - `**|**` for a fresh bold word. */
-export function wrapSelection(
-	source: string,
-	start: number,
-	end: number,
-	before: string,
-	after: string = before
-): TextEdit {
-	const selected = source.slice(start, end);
-	const next = source.slice(0, start) + before + selected + after + source.slice(end);
-	return {
-		source: next,
-		selectionStart: start + before.length,
-		selectionEnd: start + before.length + selected.length
-	};
-}
-
-/** Prefixes every line touched by `[start, end)` with `prefix`, used for heading, quote and
- * list. Toggles off if every touched line already carries the prefix, so pressing the same
- * button twice undoes it rather than doubling it. */
-export function toggleLinePrefix(
-	source: string,
-	start: number,
-	end: number,
-	prefix: string
-): TextEdit {
-	const lineStart = source.lastIndexOf('\n', Math.max(0, start - 1)) + 1;
-	let lineEnd = source.indexOf('\n', end);
-	if (lineEnd === -1) lineEnd = source.length;
-
-	const block = source.slice(lineStart, lineEnd);
-	const lines = block.split('\n');
-	const allPrefixed = lines.every((line) => line.startsWith(prefix));
-	const nextLines = allPrefixed
-		? lines.map((line) => line.slice(prefix.length))
-		: lines.map((line) => prefix + line);
-	const nextBlock = nextLines.join('\n');
-	const delta = nextBlock.length - block.length;
-
-	return {
-		source: source.slice(0, lineStart) + nextBlock + source.slice(lineEnd),
-		selectionStart: Math.max(lineStart, start + (allPrefixed ? -prefix.length : prefix.length)),
-		selectionEnd: end + delta
-	};
-}
-
-/** `[text](url)`, selection becomes the link text, caret lands inside the empty `()` so the
- * next keystroke types the URL. */
-export function insertLink(source: string, start: number, end: number): TextEdit {
-	const selected = source.slice(start, end) || 'link text';
-	const before = source.slice(0, start);
-	const after = source.slice(end);
-	const next = `${before}[${selected}]()${after}`;
-	const caret = start + selected.length + 3;
-	return { source: next, selectionStart: caret, selectionEnd: caret };
-}
-
-/** `![alt](url)`; a selection becomes the alt text, the same reading `insertLink` gives a
- * selection, with a default alt when there is none. Unlike `insertLink`, `url` is already
- * known when this runs - the picker resolves an asset (or a freshly generated one) before
+/** `![alt](url)`; a selection becomes the alt text, with a default when there is none. `url` is
+ * already known when this runs: the picker resolves an asset (or a freshly generated one) before
  * this is ever called - so the markdown is complete on insert and the caret lands just past
  * it, ready for the next sentence, rather than parked inside an argument still to be typed.
  *
@@ -104,59 +36,6 @@ export function insertImage(
 	return { source: next, selectionStart: caret, selectionEnd: caret };
 }
 
-/** One `![alt](url)`, with or without a size suffix, at its exact position in `source` -
- * what the editor preview's hover-to-resize affordance (#384) scans for so it can tell
- * which on-screen `<img>` a rewrite has to land on. */
-export interface ImageToken {
-	start: number;
-	end: number;
-	alt: string;
-	url: string;
-	/** `null` means this image carries no size suffix yet - offering a width still makes
-	 * sense, it just has nothing to show as "current". */
-	widthPercent: number | null;
-}
-
-/** Scans `source` for every image token in document order, mirroring exactly what
- * `markdown.ts`'s `sized-image` rule turns into an `<img>` - the two share `matchImageToken`
- * so this list and the rendered preview's `<img>` elements can only ever agree. */
-export function findImageTokens(source: string): ImageToken[] {
-	const tokens: ImageToken[] = [];
-	for (let i = 0; i < source.length; i++) {
-		if (source.charCodeAt(i) !== 0x21 /* ! */) continue;
-		const match = matchImageToken(source, i);
-		if (!match) continue;
-		tokens.push({
-			start: i,
-			end: match.end,
-			alt: match.alt,
-			url: match.url,
-			widthPercent: match.widthPercent
-		});
-		i = match.end - 1; // the loop's own `i++` resumes right after this token
-	}
-	return tokens;
-}
-
-/** Rewrites one image token's width suffix in place, replacing whatever suffix (or lack of
- * one) it had - the editor preview's hover control uses this through `applyEdit`, the same
- * path the toolbar's own commands use, so undo and caret restore keep working (#384). */
-export function setImageWidth(source: string, token: ImageToken, widthPercent: number): TextEdit {
-	const markdown = `![${token.alt}](${token.url} =${clampImageWidthPercent(widthPercent)}%)`;
-	const next = source.slice(0, token.start) + markdown + source.slice(token.end);
-	const caret = token.start + markdown.length;
-	return { source: next, selectionStart: caret, selectionEnd: caret };
-}
-
-/** Inserts `[[` at the caret (or wraps a selection as `[[selection`) so the mention menu's
- * own trigger detection picks it up immediately, exactly like typing it by hand. */
-export function insertMentionTrigger(source: string, start: number, end: number): TextEdit {
-	const selected = source.slice(start, end);
-	const next = source.slice(0, start) + '[[' + selected + source.slice(end);
-	const caret = start + 2 + selected.length;
-	return { source: next, selectionStart: caret, selectionEnd: caret };
-}
-
 /** An in-progress, unterminated mention: the trigger characters plus whatever has been
  * typed since, with the caret still inside it. */
 export interface MentionTrigger {
@@ -176,7 +55,12 @@ export function findActiveTrigger(source: string, caret: number): MentionTrigger
 	if (bracket !== -1) {
 		const between = upToCaret.slice(bracket + 2);
 		if (!between.includes(']]') && !between.includes('\n')) {
-			return { kind: '[[', start: bracket, query: between };
+			// A caret inside a name already linked is editing it, not writing a new one.
+			const close = source.indexOf(']]', caret);
+			const next = source.indexOf('[[', caret);
+			const linked =
+				close !== -1 && (next === -1 || close < next) && !source.slice(caret, close).includes('\n');
+			return linked ? null : { kind: '[[', start: bracket, query: between };
 		}
 	}
 
@@ -247,19 +131,4 @@ export function mentionMenuKeyAction(
 	// leave a text field, and letting it escape the textarea instead of confirming the
 	// highlighted match would be the same mouse-only failure Enter had.
 	return { type: 'accept', index: highlightedIndex };
-}
-
-/** Replaces the trigger, from its start through `caretEnd`, with the canonical `[[Name]]`
- * form - the menu always inserts the resolved form directly, so there is nothing left to
- * normalise for a mention picked from the menu itself. */
-export function applyMentionSelection(
-	source: string,
-	trigger: MentionTrigger,
-	caretEnd: number,
-	target: MentionTarget
-): TextEdit {
-	const replacement = `[[${target.name}]]`;
-	const next = source.slice(0, trigger.start) + replacement + source.slice(caretEnd);
-	const caret = trigger.start + replacement.length;
-	return { source: next, selectionStart: caret, selectionEnd: caret };
 }

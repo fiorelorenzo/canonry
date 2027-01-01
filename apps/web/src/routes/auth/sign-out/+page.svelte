@@ -21,7 +21,7 @@
 
 	async function leave() {
 		failed = false;
-		failed = !(await endSession());
+		failed = !(await endSession((page.data.user as { id: string } | null)?.id));
 	}
 
 	onMount(() => void leave());

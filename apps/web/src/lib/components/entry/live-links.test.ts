@@ -1,14 +1,6 @@
 import { resolveMentionName, type MentionTarget } from '@canonry/lang';
 import { describe, expect, it } from 'vitest';
-import {
-	buildNameIndex,
-	linkableAt,
-	linksAt,
-	nameMarks,
-	pausedAt,
-	settleLinks,
-	shiftOffsets
-} from './live-links.ts';
+import { buildNameIndex, linkableAt, linksAt, nameMarks, pausedAt } from './live-links.ts';
 
 const entry = (name: string, ...aliases: string[]): MentionTarget => ({
 	name,
@@ -156,41 +148,6 @@ describe('marking names (LOR-1254)', () => {
 	});
 });
 
-describe('keeping track of the links made', () => {
-	const link = { start: 4, words: 'Aldric', caret: 7 };
-
-	it('forgets one whose brackets were removed by hand, and moves no caret, then or later', () => {
-		const removed = settleLinks([link], 'see Aldric now', false);
-		expect(removed).toEqual({ made: [], refused: [4], caret: null });
-		// The next undo, of anything, is not about that link.
-		expect(settleLinks(removed.made, 'see Aldric', true).caret).toBeNull();
-	});
-
-	it('forgets one with a bracket missing', () => {
-		expect(settleLinks([link], 'see [Aldric]] now', false)).toMatchObject({
-			made: [],
-			refused: [4]
-		});
-	});
-
-	it('puts the caret back only when this undo took the brackets', () => {
-		expect(settleLinks([link], 'see [[Aldric]] ', true)).toEqual({
-			made: [link],
-			refused: [],
-			caret: null
-		});
-		expect(settleLinks([link], 'see Aldric ', true)).toEqual({
-			made: [],
-			refused: [4],
-			caret: 11
-		});
-	});
-
-	it('refuses nothing where the whole name went with the brackets', () => {
-		expect(settleLinks([link], 'see ', false)).toEqual({ made: [], refused: [], caret: null });
-	});
-});
-
 describe('what the GM paused on (LOR-1317)', () => {
 	const paused = (source: string, caret = source.length) =>
 		pausedAt(source, caret, index, nameMarks(source, index));
@@ -232,12 +189,5 @@ describe('what the GM paused on (LOR-1317)', () => {
 			source.indexOf('Borin,')
 		);
 		expect(linkableAt('[[Borin]] again', 'Borin', 'x')).toBeNull();
-	});
-});
-
-describe('following an offset through an edit', () => {
-	it('moves what is after the edit and leaves what is before', () => {
-		const shift = shiftOffsets('one two', 'one and two');
-		expect([shift(0), shift(4)]).toEqual([0, 8]);
 	});
 });

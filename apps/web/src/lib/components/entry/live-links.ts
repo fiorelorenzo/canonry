@@ -2,7 +2,7 @@
  * What the editor does with names on every keystroke (LOR-1254), with no model: a known name or
  * alias, in whichever language, is linked once it is typed, a name two entries go by is marked and
  * never guessed, and a capitalised run no entry goes by is marked. Pure text in, ranges out: the
- * component owns the textarea, the caret and undo.
+ * component owns the editor, the caret and undo.
  *
  * A link only puts `[[ ]]` around the words the GM typed: it never changes one of them.
  */
@@ -463,55 +463,4 @@ export function linkableAt(source: string, name: string, sentence: string): numb
 
 function isProper(word: string): boolean {
 	return word.length > 1 && CAPITAL.test(word) && !SMALL_WORDS.has(wordKey(word));
-}
-
-/** A link the editor made, and where the caret stood after it, from its start. */
-export interface MadeLink {
-	start: number;
-	words: string;
-	caret: number;
-}
-
-/**
- * What became of the links after an edit. A link without its brackets is forgotten, and where its
- * words are still there they are refused from now on. The caret goes back only when this edit is
- * the undo that took the brackets: a link unmade by hand is left to the GM's own caret.
- */
-export function settleLinks(
-	made: MadeLink[],
-	text: string,
-	undo: boolean
-): { made: MadeLink[]; refused: number[]; caret: number | null } {
-	const kept: MadeLink[] = [];
-	const refused: number[] = [];
-	let caret: number | null = null;
-	for (const link of made) {
-		if (text.startsWith(`[[${link.words}]]`, link.start)) {
-			kept.push(link);
-			continue;
-		}
-		// With both brackets gone the words are at the start; with some left, up to two after it.
-		if (![0, 1, 2].some((skip) => text.startsWith(link.words, link.start + skip))) continue;
-		refused.push(link.start);
-		if (undo) caret = link.start + link.caret;
-	}
-	return { made: kept, refused, caret };
-}
-
-/** Where offsets into `before` are in `after`, for one edit between the two. An offset inside
- * what was replaced stays where the edit starts. */
-export function shiftOffsets(before: string, after: string): (offset: number) => number {
-	let prefix = 0;
-	const limit = Math.min(before.length, after.length);
-	while (prefix < limit && before[prefix] === after[prefix]) prefix += 1;
-	let suffix = 0;
-	while (
-		suffix < limit - prefix &&
-		before[before.length - 1 - suffix] === after[after.length - 1 - suffix]
-	) {
-		suffix += 1;
-	}
-	const oldEnd = before.length - suffix;
-	return (offset) =>
-		offset >= oldEnd ? offset + after.length - before.length : Math.min(offset, prefix);
 }

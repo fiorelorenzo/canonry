@@ -5,6 +5,7 @@
 import { goto } from '$app/navigation';
 import { resolve } from '$app/paths';
 import { authClient } from '#lib/auth-client.ts';
+import { forgetDrafts, whyNotSaved } from '../entry/writing-draft.ts';
 
 const CHANNEL = 'canonry-session';
 
@@ -17,24 +18,51 @@ export async function signOut(): Promise<void> {
 	await goto(resolve('auth/sign-out'));
 }
 
-/** Ends the session and loads the front page as a new document. False when the server refused. */
-export async function endSession(): Promise<boolean> {
+function tellOtherTabs(): void {
+	const channel = listening ?? new BroadcastChannel(CHANNEL);
+	channel.postMessage('signed-out');
+	if (channel !== listening) channel.close();
+}
+
+/** Ends the session, takes the account's unsaved texts off this browser and loads the front page
+ * as a new document. False when the server refused. */
+export async function endSession(userId?: string): Promise<boolean> {
 	const ended = await authClient.signOut().then(
 		({ error }) => !error,
 		() => false
 	);
 	if (!ended) return false;
-	const channel = listening ?? new BroadcastChannel(CHANNEL);
-	channel.postMessage('signed-out');
-	if (channel !== listening) channel.close();
+	forgetDrafts(localStorage, userId);
+	tellOtherTabs();
 	location.replace(resolve('/'));
 	return true;
 }
 
-/** Loads the tab again when another one signs out. Answers how to stop. */
-export function watchSession(): () => void {
+/** Whose deletion this browser asked for: the confirmation page cannot know, the account gone. */
+const DELETING = 'canonry:deleting';
+
+export function deletionAsked(userId: string): void {
+	localStorage.setItem(DELETING, userId);
+}
+
+/** On the page that says an account is deleted: its unsaved texts go too, here and in the other
+ * tabs, once there is indeed no session. */
+export async function forgetDeletedAccount(fetcher: typeof fetch = fetch): Promise<void> {
+	const userId = localStorage.getItem(DELETING);
+	if (!userId || (await whyNotSaved(fetcher)) !== 'signedOut') return;
+	forgetDrafts(localStorage, userId);
+	localStorage.removeItem(DELETING);
+	tellOtherTabs();
+}
+
+/** Loads the tab again when another one signs out, its unsaved texts going first so that it
+ * writes none back. Answers how to stop. */
+export function watchSession(userId?: string): () => void {
 	const channel = new BroadcastChannel(CHANNEL);
-	channel.onmessage = () => location.reload();
+	channel.onmessage = () => {
+		if (userId) forgetDrafts(localStorage, userId);
+		location.reload();
+	};
 	listening = channel;
 	return () => {
 		channel.close();

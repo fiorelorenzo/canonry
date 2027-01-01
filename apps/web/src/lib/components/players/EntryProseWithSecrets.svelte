@@ -56,7 +56,6 @@
 		markedSentences = new Map<string, MarkedProposalRef>(),
 		view = $bindable<'gm' | 'player'>('gm'),
 		showViewControl = true,
-		writing = false,
 		surface = 'gm',
 		flags = [],
 		entrySlug = '',
@@ -66,7 +65,6 @@
 		body: string;
 		universeSlug: string;
 		mentionTargets: MentionTarget[];
-		/** Only for a caller that shows the preview of an unsaved draft (the editor). */
 		publicMentionTargets?: MentionTarget[];
 		locale: Locale;
 		/** The language of the entry the body is in (LOR-1232): decides between two entries that
@@ -80,10 +78,8 @@
 		 * meaning in a player preview, which never shows anything but accepted canon. */
 		markedSentences?: ReadonlyMap<string, MarkedProposalRef>;
 		/** #409, S4, round fourteen: the view is a two-option choice, not a checkbox, so it
-		 * is `Segmented`'s own string value. Bindable since round fifteen, for two callers
-		 * that both host the control themselves: the entry page puts it under the title
-		 * (T1, #428) and the editor puts it on its toolbar row (T6, #433). Either way this
-		 * component still derives `playerPreview` and everything downstream from it. */
+		 * is `Segmented`'s own string value. Bindable since round fifteen, for a caller that
+		 * hosts the control itself. Either way this component still derives `playerPreview` and everything downstream from it. */
 		view?: 'gm' | 'player';
 		/** `false` suppresses this component's own copy of the `Segmented` *and* the
 		 * one-line sentence beneath it, for a caller that renders the control itself
@@ -95,8 +91,6 @@
 		 * caller, which must then print the sentence itself. A future lift of this
 		 * control MUST move its sentence along with it, not leave a copy behind. */
 		showViewControl?: boolean;
-		/** This is the editor's preview: a name no entry goes by stays plain (`'draft'`). */
-		writing?: boolean;
 		/** `'table'` keeps the mentions' links in the table view (LOR-1796). */
 		surface?: 'gm' | 'table';
 		/** LOR-1276: the open flags beside the entry `entrySlug`, whose sentences the GM view
@@ -114,14 +108,11 @@
 		linkNames ? { index: buildNameIndex(mentionTargets), self: entrySlug } : undefined
 	);
 
-	const gmSurface = $derived(writing ? 'draft' : surface);
-
 	let t = $derived(messages(locale).entry);
 
 	let playerPreview = $derived(view === 'player');
 
-	// #148/#383, updated #409: this component mounts twice (the entry page, the editor's
-	// preview), and a bare literal `name` would collide if either page ever nested them -
+	// #148/#383, updated #409: this component mounts in more than one place, and a bare literal `name` would collide if either page ever nested them -
 	// `$props.id()` gives each mounted instance its own suffix, the same pattern
 	// `ShellUserRow.svelte` uses for its own locale form for the identical reason. Segmented
 	// groups its native radios by `name`, which is what this now keeps apart between mounts.
@@ -184,7 +175,7 @@
 								block.raw,
 								universeSlug,
 								mentionTargets,
-								gmSurface,
+								surface,
 								language,
 								locale,
 								plain
@@ -203,20 +194,12 @@
 								universeSlug,
 								mentionTargets,
 								local,
-								gmSurface,
+								surface,
 								language,
 								locale,
 								plain
 							)
-						: renderMarkdown(
-								text,
-								universeSlug,
-								mentionTargets,
-								gmSurface,
-								language,
-								locale,
-								plain
-							);
+						: renderMarkdown(text, universeSlug, mentionTargets, surface, language, locale, plain);
 				}
 
 				if (segment.kind === 'body') return html;
@@ -268,8 +251,7 @@
 {#if showViewControl}
 	<div class="mb-4 border-b border-line pb-3">
 		<!-- O4 = B, #409 (S4, round fourteen, amends R8's Switch for this one control): a
-		     binary state gets a segmented control, the same shape the editor's own
-		     write/preview switch (MarkdownEditor.svelte) uses. Two fixed-length labels never
+		     binary state gets a segmented control. Two fixed-length labels never
 		     resize the control's own box, and the sentence below is a second, always-present
 		     line rather than a label that swaps size - so using this never moves the article
 		     that follows it. -->

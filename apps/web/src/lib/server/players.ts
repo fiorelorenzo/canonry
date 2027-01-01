@@ -159,15 +159,13 @@ export function targetsNamed<T extends MentionTarget>(
 	);
 }
 
-/** The whole list as `names` sends it, with each entry's place in the players' view decided here:
- * not there, by its name, or by its aliases too. */
-export function entryNameRows(targets: readonly GmMentionTarget[]): EntryNameRow[] {
-	return targets.map(({ name, slug, aliases, visibility, revealed }) => [
-		name,
-		slug,
-		aliases,
-		!isPubliclyVisible(visibility) ? 0 : revealed ? 2 : 1
-	]);
+/** The whole list as `names` sends it. */
+export function entryNameRows(
+	targets: readonly GmMentionTarget[],
+	/** The kind's token a mention of each is drawn with in the editor. */
+	kinds: ReadonlyMap<string, ShippedEntityKind> = new Map()
+): EntryNameRow[] {
+	return targets.map(({ name, slug, aliases }) => [name, slug, aliases, kinds.get(slug)]);
 }
 
 /**

@@ -58,8 +58,9 @@ export interface SecretSegment {
 
 export type SourceSegment = BodySegment | SecretSegment;
 
-const OPEN_FENCE = /^:::(secret|gmnote)\s*$/;
-const CLOSE_FENCE = /^:::\s*$/;
+/** A hidden block's two fences, asked of a trimmed line. The editor reads them too. */
+export const OPEN_FENCE = /^:::(secret|gmnote)\s*$/;
+export const CLOSE_FENCE = /^:::\s*$/;
 
 /**
  * Parses raw markdown source into an ordered list of body / secret / gmnote segments.

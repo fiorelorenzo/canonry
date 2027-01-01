@@ -4,6 +4,7 @@
 	 * confirmation mail that failed to send from one that left. What goes with it is counted.
 	 */
 	import { enhance } from '$app/forms';
+	import { deletionAsked } from '#lib/components/shell/sign-out.ts';
 	import { resolve } from '$app/paths';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
@@ -53,7 +54,8 @@
 				class="mt-4 flex flex-col gap-3"
 				use:enhance={() => {
 					deleteSending = true;
-					return async ({ update }) => {
+					return async ({ result, update }) => {
+						if (result.type === 'success' && data.user) deletionAsked(data.user.id);
 						await update();
 						deleteSending = false;
 					};

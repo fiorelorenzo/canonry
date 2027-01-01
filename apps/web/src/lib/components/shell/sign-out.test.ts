@@ -6,12 +6,15 @@ vi.mock('#lib/auth-client.ts', () => ({ authClient: auth }));
 vi.mock('$app/navigation', () => navigation);
 vi.mock('$app/paths', () => ({ resolve: (path: string) => `/${path.replace(/^\//, '')}` }));
 
-const { endSession, reloadIfRestored, signOut, watchSession } = await import('./sign-out.ts');
+const { deletionAsked, endSession, forgetDeletedAccount, reloadIfRestored, signOut, watchSession } =
+	await import('./sign-out.ts');
+const { writeDraft } = await import('../entry/writing-draft.ts');
 
 const location = { replace: vi.fn(), reload: vi.fn() };
 
 beforeEach(() => {
 	vi.stubGlobal('location', location);
+	vi.stubGlobal('localStorage', storage({}));
 	auth.signOut.mockResolvedValue({ error: null });
 });
 afterEach(() => {
@@ -30,7 +33,65 @@ async function heard(run: () => Promise<unknown>): Promise<unknown[]> {
 	return messages;
 }
 
+/** This browser's storage, as far as drafts go. */
+function storage(initial: Record<string, string>) {
+	const kept = new Map(Object.entries(initial));
+	return {
+		get length() {
+			return kept.size;
+		},
+		key: (i: number) => [...kept.keys()][i] ?? null,
+		getItem: (key: string) => kept.get(key) ?? null,
+		setItem: (key: string, value: string) => void kept.set(key, value),
+		removeItem: (key: string) => void kept.delete(key),
+		keys: () => [...kept.keys()]
+	};
+}
+
+const DRAFTS = {
+	'canonry:writing:gm:entry:tab1': '{}',
+	'canonry:writing:gm:new:world:tab2': '{}',
+	'canonry:writing:gm:rules:world:page:tab1': '{}',
+	'canonry:writing:other:entry:tab1': '{}',
+	'canonry.linkNames': 'off'
+};
+
 describe('signing out', () => {
+	it('erases this account unsaved texts, and nobody else, once the session has ended', async () => {
+		const kept = storage(DRAFTS);
+		vi.stubGlobal('localStorage', kept);
+		await endSession('gm');
+		expect(kept.keys()).toEqual(['canonry:writing:other:entry:tab1', 'canonry.linkNames']);
+	});
+
+	it('erases every unsaved text when it is not known whose, the session having expired', async () => {
+		const kept = storage(DRAFTS);
+		vi.stubGlobal('localStorage', kept);
+		await endSession();
+		expect(kept.keys()).toEqual(['canonry.linkNames']);
+	});
+
+	it('keeps them when the server refused to end the session', async () => {
+		auth.signOut.mockResolvedValue({ error: { status: 500 } });
+		const kept = storage(DRAFTS);
+		vi.stubGlobal('localStorage', kept);
+		await endSession('gm');
+		expect(kept.keys()).toHaveLength(5);
+	});
+
+	it('erases them in another tab too, which writes none again before it reloads', async () => {
+		const kept = storage(DRAFTS);
+		vi.stubGlobal('localStorage', kept);
+		const stop = watchSession('gm');
+		const tab = new BroadcastChannel('canonry-session');
+		tab.postMessage('signed-out');
+		await vi.waitFor(() => expect(location.reload).toHaveBeenCalled());
+		tab.close();
+		stop();
+		writeDraft(kept, 'canonry:writing:gm:entry:tab2', { body: 'typed after', base: '' });
+		expect(kept.keys()).toEqual(['canonry:writing:other:entry:tab1', 'canonry.linkNames']);
+	});
+
 	it('asks the page on screen to leave before it ends the session', async () => {
 		await signOut();
 		expect(navigation.goto).toHaveBeenCalledWith('/auth/sign-out');
@@ -52,6 +113,17 @@ describe('signing out', () => {
 		expect(ended).toBe(false);
 		expect(location.replace).not.toHaveBeenCalled();
 		expect(messages).toEqual([]);
+	});
+
+	it('erases the texts of a deleted account, once there is no session left', async () => {
+		const kept = storage(DRAFTS);
+		vi.stubGlobal('localStorage', kept);
+		deletionAsked('gm');
+		const answer = (body: string) => (async () => new Response(body)) as typeof fetch;
+		await forgetDeletedAccount(answer('{"session":{}}'));
+		expect(kept.getItem('canonry:writing:gm:entry:tab1')).not.toBeNull();
+		await forgetDeletedAccount(answer('null'));
+		expect(kept.keys()).toEqual(['canonry:writing:other:entry:tab1', 'canonry.linkNames']);
 	});
 
 	it('does not reload the tab that signs out', async () => {

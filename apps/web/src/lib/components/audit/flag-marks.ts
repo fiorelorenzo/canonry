@@ -35,8 +35,8 @@ export interface SentenceMark {
 /** The tint of a marked sentence: neutral, so it is neither the Loremaster's nor a selection,
  * and no line, which RD3 keeps for what is canon, proposed or derived. Forced colours drop it
  * and the link's icon carries the mark. */
-export const FLAG_TINT_OPEN =
-	'<span class="rounded-sm bg-frame-2/60 box-decoration-clone dark:bg-frame-2" data-flagged>';
+export const FLAG_TINT_CLASS = 'rounded-sm bg-frame-2/60 box-decoration-clone dark:bg-frame-2';
+export const FLAG_TINT_OPEN = `<span class="${FLAG_TINT_CLASS}" data-flagged>`;
 
 /** The list, quote and heading markers a sentence begins with when its line does: no part of what
  * it says, and the mark goes after them, or the line would stop being a list item. */
