@@ -240,7 +240,7 @@
 					class="flex flex-wrap items-center gap-3 rounded-surface py-3 pr-3 pl-5 paused"
 					role="status"
 				>
-					<p class="min-w-0 basis-full sm:grow sm:basis-0 font-semibold text-ink">
+					<p class="min-w-0 basis-full font-semibold text-ink sm:grow sm:basis-0">
 						{recorder.pausedBy === 'consent' ? t.consentBand : t.pausedBand}
 					</p>
 					{#if recorder.pausedBy === 'consent'}
@@ -255,7 +255,7 @@
 					class="flex flex-wrap items-center gap-3 rounded-surface bg-danger-bg py-3 pr-3 pl-5"
 					role="alert"
 				>
-					<p class="min-w-0 basis-full sm:grow sm:basis-0 text-ink">
+					<p class="min-w-0 basis-full text-ink sm:grow sm:basis-0">
 						<span class="font-semibold">{trouble.text}</span>
 						{#if trouble.hint}<span class="ml-1">{trouble.hint}</span>{/if}
 					</p>
@@ -267,12 +267,10 @@
 				</div>
 			{/if}
 		{:else if recorder.state === 'ending'}
-			<p class="flex items-center gap-3 text-ink-2" role="status">
-				<Loader />{t.ending}
-			</p>
+			<Loader label={t.ending} size={24} />
 		{:else if recorder.left}
 			<div class="flex flex-wrap items-center gap-2 rounded-surface bg-warn-bg py-3 pr-3 pl-5">
-				<p class="min-w-0 basis-full sm:grow sm:basis-0 font-semibold text-ink">{t.left}</p>
+				<p class="min-w-0 basis-full font-semibold text-ink sm:grow sm:basis-0">{t.left}</p>
 				<Button onclick={() => void attempt(() => recorder.takeUp(recorder.left!))}>
 					{t.goOn}
 				</Button>
@@ -283,7 +281,7 @@
 			</div>
 		{:else if elsewhere}
 			<div class="flex flex-wrap items-center gap-2 rounded-surface bg-panel py-3 pr-3 pl-5">
-				<p class="min-w-0 basis-full sm:grow sm:basis-0 text-ink">{t.elsewhere}</p>
+				<p class="min-w-0 basis-full text-ink sm:grow sm:basis-0">{t.elsewhere}</p>
 				<Button
 					variant="secondary"
 					onclick={() =>

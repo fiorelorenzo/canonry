@@ -184,29 +184,23 @@
 				onSettle={(consentId, voices) => act('settle', { consentId, voices })}
 			/>
 		{:else if WRITING.includes(phase) && !recording.held}
-			<div class="flex flex-wrap items-center gap-4 rounded-surface bg-panel p-6" role="status">
-				<Loader />
-				<div class="min-w-0">
-					<p class="font-display text-head text-ink">{r.writing}</p>
-					<p class="text-body text-ink-2">
-						{#if recording.seconds}{r.writingEta(writingMinutes(recording.seconds))}{/if}
-						{r.leave}
-					</p>
-				</div>
+			<div class="grid gap-2 rounded-surface bg-panel p-6">
+				<Loader label={r.writing} />
+				<p class="text-body text-ink-2">
+					{#if recording.seconds}{r.writingEta(writingMinutes(recording.seconds))}{/if}
+					{r.leave}
+				</p>
 			</div>
 		{:else if phase === 'finishing'}
-			<div class="flex items-center gap-4 rounded-surface bg-panel p-6" role="status">
-				<Loader />
-				<p class="text-body text-ink">{r.sending}</p>
-			</div>
+			<Loader label={r.sending} class="rounded-surface bg-panel p-6" />
 		{:else if phase === 'waiting_for_device'}
 			<div class="flex flex-wrap items-center gap-3 rounded-surface bg-warn-bg p-6">
-				<p class="min-w-0 basis-full sm:grow sm:basis-0 text-body text-ink">{r.waitingDevice}</p>
+				<p class="min-w-0 basis-full text-body text-ink sm:grow sm:basis-0">{r.waitingDevice}</p>
 				<Button {busy} onclick={() => act('stop', {})}>{r.writeNow}</Button>
 			</div>
 		{:else if OPEN.includes(phase)}
 			<div class="flex flex-wrap items-center gap-3 rounded-surface bg-panel p-6">
-				<p class="min-w-0 basis-full sm:grow sm:basis-0 text-body text-ink">{r.open}</p>
+				<p class="min-w-0 basis-full text-body text-ink sm:grow sm:basis-0">{r.open}</p>
 				<Button href={resolve(`w/${slug}/table`)}>{r.openDesk}</Button>
 			</div>
 		{:else if phase === 'failed'}

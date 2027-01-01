@@ -310,7 +310,9 @@
 			<ul class="grid gap-2">
 				{#each data.learned as item, i (i)}
 					<li class="flex flex-wrap items-center gap-3 rounded-surface bg-panel px-4 py-3">
-						<span class="min-w-0 basis-full sm:grow sm:basis-0 font-serif text-body text-ink">{item.text}</span>
+						<span class="min-w-0 basis-full font-serif text-body text-ink sm:grow sm:basis-0">
+							{item.text}
+						</span>
 						{#each item.entryIds.flatMap((id) => data.entries[id] ?? []) as entry (entry.id)}
 							<Button
 								variant="secondary"
