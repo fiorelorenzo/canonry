@@ -210,8 +210,6 @@ export interface Messages {
 			ratio: (remaining: number, total: number) => string;
 			includedPopoverBody: string;
 			warmPopoverBody: string;
-			nearlySpent: (heading: string, ratio: string) => string;
-			spent: (heading: string) => string;
 		};
 		/** Issue #138 (I1 = B): the signed-out door at `/`. The three outbound links
 		 * reuse `auth.footer` (the same bar shape on the auth pages, #139) rather than
@@ -1070,6 +1068,30 @@ export interface Messages {
 	};
 
 	/** LOR-1972: what one request may carry, and what it says when it carries more. */
+	/** LOR-2268: the only place a cost is put in words, for a screen reader and the popover. */
+	credits: {
+		amount: (value: number) => string;
+		upToShort: string;
+		upTo: (value: number) => string;
+		left: (value: number) => string;
+		renews: (date: string) => string;
+		notEnough: string;
+		/** The line a finger gets, before the button to the plans. */
+		short: string;
+		seePlans: string;
+		prepSpent: string;
+		/** What is paid and when, under the number in the popover. */
+		paid: {
+			answer: string;
+			draft: string;
+			save: string;
+			restore: string;
+			image: string;
+			sound: string;
+			importing: string;
+			reading: string;
+		};
+	};
 	limits: {
 		tooLong: (max: number) => string;
 		entryTooLong: (name: string, max: number) => string;
@@ -1194,7 +1216,7 @@ export interface Messages {
 			touches: (count: number) => string;
 			noChange: (count: number) => string;
 			hint: string;
-			draft: (count: number, credits: number) => string;
+			draft: (count: number) => string;
 			drafting: string;
 			drop: (name: string) => string;
 			sentenceChanged: (entryName: string) => string;
@@ -1326,16 +1348,20 @@ export interface Messages {
 		};
 		complete: {
 			button: string;
-			/** The button with its price on it (G11: said before the credits are spent). */
-			buttonPriced: (credits: number) => string;
+			/** Round fifteen T1 (#428): the button became an icon on the title's own line,
+			 * so its name alone no longer says what pressing it does. G11 ("confirm every
+			 * paid action") wants that said before the credits are spent, so this is now
+			 * the tooltip's own text rather than `button` doubling as both the aria-label
+			 * and the tooltip. */
+			hint: string;
 			/** Issue #345: the sentence beside the spinner while the model drafts, in the
 			 * reading flow where the proposal itself will land. It names what is being
 			 * written, never how long it will take. */
 			running: string;
 			empty: string;
 			/** An empty draft past the free ones, after it and before pressing. */
-			emptyCharged: (credits: number) => string;
-			emptyNowCharged: (credits: number) => string;
+			emptyCharged: string;
+			emptyNowCharged: string;
 			genericFailure: string;
 			aiOff: string;
 			/** LOR-1303: something saved here has not been read into claims. */
@@ -1462,8 +1488,6 @@ export interface Messages {
 			seeChangesOf: (n: number) => string;
 			restore: string;
 			restoreOf: (n: number) => string;
-			/** RD9: the button with what a restore can spend. */
-			restoreFor: (credits: number) => string;
 			/** By a version that would unfence a sentence the entry keeps secret. */
 			opensSecret: string;
 			/** The confirmation of a restore, and the way back from one. */
@@ -1473,7 +1497,6 @@ export interface Messages {
 			onlyNames: (now: string, then: string) => string;
 			cancelRestore: string;
 			undoRestore: string;
-			undoRestoreFor: (credits: number) => string;
 			restoreNote: string;
 			restored: (version: number, as: number) => string;
 			/** The entry changed after the page was drawn, so nothing was restored. */
@@ -1551,7 +1574,6 @@ export interface Messages {
 			oneImage: string;
 			notConfigured: string;
 			suggestedForCharacter: string;
-			creditsLabel: (count: number) => string;
 			privateHint: string;
 			generateAction: string;
 			generating: string;
@@ -1583,7 +1605,7 @@ export interface Messages {
 				 * and one price to state. It states it because the Images tab prices
 				 * `portrait` and `variants` only, which leaves this the sole surface where a
 				 * GM can see what an in-body image costs before spending. */
-				sceneCost: (credits: number) => string;
+				sceneCost: string;
 				sceneNotConfigured: string;
 				generateButton: string;
 				insertThisImage: string;
@@ -1687,8 +1709,6 @@ export interface Messages {
 		};
 		editor: {
 			save: string;
-			/** Save with the most it can spend (RD9). */
-			saveFor: (credits: number) => string;
 			saving: string;
 			bodyAriaLabel: string;
 			names: {
@@ -1765,8 +1785,8 @@ export interface Messages {
 			modifierMustBeString: string;
 			featureInvalid: string;
 			generationOff: string;
-			/** Refused for the balance: what it takes and what the account has. */
-			notEnoughCredits: (required: number, available: number) => string;
+			/** Refused for the balance. The control already showed the price. */
+			notEnoughCredits: string;
 			imagesNotSetUp: string;
 			imageServiceFailed: string;
 			mediaAssetIdMustBeString: string;
@@ -1829,7 +1849,6 @@ export interface Messages {
 			editNewer: string;
 			editHidden: string;
 			draftLabel: (count: number) => string;
-			cost: (credits: number) => string;
 			drop: string;
 			/** Over the list, for an import an address asked for that has nothing left. */
 			importDone: string;
@@ -2307,22 +2326,20 @@ export interface Messages {
 				timeLabel: string;
 				estimatedMinutes: (minutes: number) => string;
 				costLabel: string;
-				estimatedCredits: (credits: number) => string;
 				/** LOR-2027: how the cost comes about. `price` is what a document costs, in words. */
-				paidPages: (count: number, price: string) => string;
+				/** The price follows it, as the credit sign and a number. */
+				paidPages: (count: number) => string;
 				freePages: (count: number) => string;
 				/** LOR-1323: what a page is. */
 				pageRule: string;
 				unchangedDocuments: (count: number) => string;
 				/** The button of an import that cannot be started. */
 				start: string;
-				startFor: (credits: string) => string;
-				startFree: string;
 				starting: string;
 			};
 			errors: {
 				/** LOR-2027: the start would take more than its button said, so it did not. */
-				costWentUp: (credits: string) => string;
+				costWentUp: string;
 				/** LOR-2077: a part would read fewer pages than its button said, so none. */
 				fewerPages: (pages: number) => string;
 				chooseFile: string;
@@ -2359,16 +2376,15 @@ export interface Messages {
 			/** LOR-2077: an import that costs more than there is, and the part of it that can
 			 * be read now. */
 			short: {
-				over: (cost: string, left: string) => string;
+				over: string;
 				canRead: (pages: number, total: number) => string;
 				waits: (pages: number, documents: number) => string;
 				/** `names` are the first few, `more` how many beyond them. */
 				passed: (names: string, count: number, more: number) => string;
-				rest: (credits: string) => string;
+				rest: string;
 				none: string;
 				restarts: (date: string) => string;
-				read: (pages: number, credits: string) => string;
-				readFree: (pages: number) => string;
+				read: (pages: number) => string;
 			};
 			sizeLimit: (maxMegabytes: number) => string;
 			dropzone: {
@@ -2419,10 +2435,9 @@ export interface Messages {
 			cancelAsk: string;
 			cancelConfirm: string;
 			keepGoing: string;
-			resumeFor: (credits: string) => string;
+			resume: string;
 			/** LOR-2077: what is left when the credits do not cover all of it. */
-			left: (pages: number, cost: string, left: string) => string;
-			resumeFree: string;
+			left: (pages: number) => string;
 			resuming: string;
 			startAgain: string;
 			startAgainHint: string;
@@ -2473,7 +2488,7 @@ export interface Messages {
 				fileGone: string;
 				noCredits: string;
 				fewerPages: (pages: number) => string;
-				costWentUp: (credits: string) => string;
+				costWentUp: string;
 				jobNotFound: string;
 				signInRequired: string;
 			};
@@ -2700,15 +2715,12 @@ export interface Messages {
 			/** What the button will do and what each sound costs, read before pressing
 			 * (LOR-72). `perSound` is 0 on the GM's own key. */
 			explain: (sounds: number, perSound: number) => string;
-			/** The button, with the most it can cost. */
-			createFor: (credits: number) => string;
 			create: string;
 			creating: string;
 			createFailed: string;
 			someFailed: (count: number) => string;
 			/** A sound made only in part: what is left, with the button that makes just that. */
 			missing: (count: number, perSound: number) => string;
-			createMissingFor: (credits: number) => string;
 			createMissing: string;
 			loopType: Record<'continuous' | 'oneshot' | 'interval', string>;
 			layerSummary: (count: number) => string;
@@ -2787,7 +2799,7 @@ export interface Messages {
 			soundRunning: string;
 			soundNoCredits: string;
 			/** Refused before any model reads the entry: `credits` is one sound's price. */
-			soundNoCreditsToStart: (credits: number) => string;
+			soundNoCreditsToStart: string;
 			soundFailed: string;
 			/** An action pressed on a place the table has since left. */
 			placeMoved: string;
@@ -3289,9 +3301,6 @@ export interface Messages {
 				resume: string;
 				placeholder: string;
 			};
-			price: (credits: number) => string;
-			priceWriting: string;
-			freeSearch: string;
 			newQuestion: string;
 			conversations: string;
 			hero: { heading: (world: string) => string };
@@ -3564,7 +3573,7 @@ export interface Messages {
 				resumeWriting: string;
 				offNotice: (universeName: string) => string;
 				/** LOR-1303: what resuming reads, and its price for each batch of 40 sentences. */
-				waiting: (entries: number, credits: number) => string;
+				waiting: (entries: number) => string;
 			};
 			/** Decision C3 amendment (docs/design/DECISIONS.md "Round nine"): the per-universe
 			 * propagation cap, in the same visual language as `aiToggle` above it. Issue

@@ -1,9 +1,14 @@
 /** LOR-2091: the choices about rules pages as the screen draws them. */
 import { render } from 'svelte/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { RecognisedRulesPage } from '@canonry/import';
 import type { ImportPreview } from '#lib/server/import-flow.ts';
 import ImportIntake from './ImportIntake.svelte';
+
+// The cost on the Start button reads the page's language and balance.
+vi.mock('$app/state', () => ({
+	page: { url: new URL('http://localhost/'), route: { id: null }, data: { locale: 'en' } }
+}));
 
 const page = (id: string, path: string, title = 'Harbour market'): RecognisedRulesPage => ({
 	id,

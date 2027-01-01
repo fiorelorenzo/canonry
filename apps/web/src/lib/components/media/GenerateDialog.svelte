@@ -15,6 +15,7 @@
 	 * prompt carries the source asset's own already-resolved style forward - both give
 	 * way to a thumbnail of what is being refined and the instruction field itself.
 	 */
+	import Cost from '#lib/components/credits/Cost.svelte';
 	import { MAX_INSTRUCTION_CHARS } from '#lib/bounds.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
@@ -134,9 +135,9 @@
 						/>
 					</div>
 				</div>
-				<p class="mt-3 text-meta text-muted">
-					{portraitModel ? t.entry.media.creditsLabel(portraitPrice) : t.entry.media.notConfigured}
-				</p>
+				{#if !portraitModel}
+					<p class="mt-3 text-meta text-muted">{t.entry.media.notConfigured}</p>
+				{/if}
 			{:else}
 				<div
 					class="mt-3 flex items-center gap-2 rounded-full bg-panel-2 px-3 py-1.5 text-meta text-ink-2"
@@ -179,11 +180,12 @@
 									.join(' · ')}
 							</span>
 						</span>
-						<span
-							class="rounded-full bg-panel-2 px-2 py-0.5 text-meta font-medium text-ink-2 tabular-nums"
-						>
-							{t.entry.media.creditsLabel(variantsPrice)}
-						</span>
+						<Cost
+							credits={variantsPrice}
+							what={t.credits.paid.image}
+							gate={false}
+							class="text-meta text-ink-2"
+						/>
 					</label>
 
 					<label
@@ -199,11 +201,12 @@
 								<span class="block text-meta text-ink-2">{t.entry.media.notConfigured}</span>
 							{/if}
 						</span>
-						<span
-							class="rounded-full bg-panel-2 px-2 py-0.5 text-meta font-medium text-ink-2 tabular-nums"
-						>
-							{t.entry.media.creditsLabel(portraitPrice)}
-						</span>
+						<Cost
+							credits={portraitPrice}
+							what={t.credits.paid.image}
+							gate={false}
+							class="text-meta text-ink-2"
+						/>
 					</label>
 				</div>
 
@@ -230,6 +233,10 @@
 					onclick={() => onGenerate(feature, regenerateSource ? instruction.trim() : undefined)}
 				>
 					{regenerateSource ? t.entry.media.regenerate.action : t.entry.media.generateAction}
+					<Cost
+						credits={regenerateSource || feature === 'portrait' ? portraitPrice : variantsPrice}
+						what={t.credits.paid.image}
+					/>
 				</Button>
 				<Button variant="secondary" onclick={close}>{t.entry.media.cancel}</Button>
 			</div>

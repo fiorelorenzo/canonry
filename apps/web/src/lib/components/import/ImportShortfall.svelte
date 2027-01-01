@@ -4,6 +4,7 @@
 	 * now, what waits and until when, and what the plan never covers. Nothing here offers a
 	 * purchase: nothing can be bought.
 	 */
+	import Cost from '#lib/components/credits/Cost.svelte';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import { dateFormat } from '#lib/i18n/intl.ts';
 	import { Notice } from '#lib/components/ui/notice/index.ts';
@@ -13,12 +14,14 @@
 		locale,
 		short,
 		lead,
+		cost,
 		pages
 	}: {
 		locale: Locale;
 		short: ImportShortfall;
-		/** What all of it takes, and what there is. */
+		/** What is wrong, said before the price of all of it. */
 		lead: string;
+		cost: number;
 		/** The pages still to be read. */
 		pages: number;
 	} = $props();
@@ -29,7 +32,10 @@
 </script>
 
 <Notice tone="warn" data-testid="import-short">
-	<p>{lead}</p>
+	<p>
+		{lead}
+		<Cost credits={cost} what={messages(locale).credits.paid.importing} gate={false} />
+	</p>
 	{#if short.part}
 		<p>{t.short.canRead(short.part.pages, pages)}</p>
 	{:else if short.waiting.documents > 0}
@@ -47,7 +53,14 @@
 	{#if short.waiting.documents > 0}
 		{#if short.part}
 			<p>{t.short.waits(short.waiting.pages, short.waiting.documents)}</p>
-			<p>{t.short.rest(t.estimate.estimatedCredits(short.waiting.credits))}</p>
+			<p>
+				{t.short.rest}
+				<Cost
+					credits={short.waiting.credits}
+					what={messages(locale).credits.paid.importing}
+					gate={false}
+				/>
+			</p>
 		{/if}
 		{#if short.restartsOn}
 			<p>{t.short.restarts(day.format(short.restartsOn))}</p>

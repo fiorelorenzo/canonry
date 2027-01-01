@@ -11,6 +11,7 @@
 	 *
 	 * The keys are bound to the window: the page is nothing but the queue.
 	 */
+	import Cost from '#lib/components/credits/Cost.svelte';
 	import { tick, untrack } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { enhance } from '$app/forms';
@@ -36,7 +37,6 @@
 	import { inView, typingIn } from './decision-keys.js';
 	import type { DecisionCardData } from '#lib/server/decision-card.ts';
 	import { CardCache } from './card-cache.svelte.ts';
-	import Cost from './Cost.svelte';
 	import DecisionCard from './DecisionCard.svelte';
 	import ImportJobNotice from './ImportJobNotice.svelte';
 	import UnansweredLinks from './UnansweredLinks.svelte';
@@ -603,7 +603,11 @@
 					onclick={() => void draft(toDraft)}
 				>
 					{tq.draftLabel(toDraft.length)}
-					<Cost credits={toDraft.length * draftPrice} {locale} />
+					<Cost
+						credits={toDraft.length * draftPrice}
+						needs={draftPrice}
+						what={messages(locale).credits.paid.draft}
+					/>
 				</Button>
 			{/if}
 			<ul class="space-y-1">

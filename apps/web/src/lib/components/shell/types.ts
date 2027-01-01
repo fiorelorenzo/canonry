@@ -32,6 +32,8 @@ export interface UniverseSummary {
  * already renders - both popovers state it rather than recomputing a renewal date.
  */
 export interface ShellQuota {
+	/** All that can still be spent: the period's included credits and any bought. */
+	remaining: number;
 	includedRemaining: number;
 	includedTotal: number;
 	warmRemaining: number;

@@ -570,9 +570,7 @@ async function admitStored(
 	if (part && part.pages < stored.pages) return refused(t.fewerPages(part.pages));
 	// Or a change of price moved the figure.
 	if (credits > stored.quoted) {
-		return refused(
-			t.costWentUp(messages(input.locale).import.upload.estimate.estimatedCredits(credits))
-		);
+		return refused(t.costWentUp);
 	}
 
 	const playbook = await loadBuiltinPlaybook(playbookId);

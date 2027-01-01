@@ -137,6 +137,7 @@ describe('the eye', () => {
 					placeNamesHeld: 0,
 					placePlot: [],
 					npcPending: false,
+					npcPrice: 0,
 					locationPending: false,
 					aiOff: false,
 					noteOpen: false,

@@ -117,6 +117,7 @@ describe('the rail', () => {
 
 describe('the quota warning', () => {
 	const quota = {
+		remaining: 21,
 		includedRemaining: 21,
 		includedTotal: 200,
 		warmRemaining: 50,

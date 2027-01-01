@@ -158,8 +158,7 @@ export const actions: Actions = {
 		if (short?.part && short.part.pages < pages)
 			return fail(409, { error: t.fewerPages(short.part.pages) });
 		if (offer.credits > quoted) {
-			const { estimatedCredits } = messages(locals.locale).import.upload.estimate;
-			return fail(409, { error: t.costWentUp(estimatedCredits(offer.credits)) });
+			return fail(409, { error: t.costWentUp });
 		}
 		if (offer.credits > 0 && (await availableCredits(db(), userId, job.id)) < offer.credits)
 			return fail(400, { error: t.noCredits });

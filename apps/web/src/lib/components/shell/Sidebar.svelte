@@ -38,9 +38,9 @@
 		placeHref,
 		type NavId
 	} from './nav.ts';
+	import Balance from '#lib/components/credits/Balance.svelte';
 	import ImportSignLink from '#lib/components/import/ImportSign.svelte';
 	import type { ImportSign } from '#lib/components/import/sign.ts';
-	import QuotaAlert from './QuotaAlert.svelte';
 	import RailTip from './RailTip.svelte';
 	import ShellUserRow from './ShellUserRow.svelte';
 	import UniverseSwitcher from './UniverseSwitcher.svelte';
@@ -282,11 +282,6 @@
 		</nav>
 
 		<div class="flex flex-col gap-0.5">
-			<!-- Issue #201: an account with no universe yet cannot spend either budget. -->
-			{#if quota && universes.length > 0}
-				<QuotaAlert {quota} {locale} compact={!open} />
-			{/if}
-
 			{#if mode === 'universe' && universeSlug}
 				{@render place(
 					SETTINGS_ITEM.id,
@@ -299,7 +294,15 @@
 				)}
 			{/if}
 
-			<ShellUserRow {user} {locale} {quota} {universeSlug} compact={!open} />
+			<!-- Issue #201: an account with no universe yet cannot spend anything. -->
+			{#if quota && universes.length > 0}
+				<Balance
+					{quota}
+					{locale}
+					class="justify-start gap-2.5! px-2.5 rail-closed:justify-center rail-closed:gap-1! rail-closed:px-0 rail-closed:text-meta"
+				/>
+			{/if}
+			<ShellUserRow {user} {locale} {universeSlug} compact={!open} />
 
 			<RailTip label={`${toggleLabel} (${formatShortcut(railShortcut)})`}>
 				{#snippet control(props)}

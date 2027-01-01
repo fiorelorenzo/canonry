@@ -13,6 +13,7 @@
 	 * AppShell does not mount it at the table (O3, its own dock is there) or on the Ask
 	 * pages, which are this conversation already.
 	 */
+	import Cost from '#lib/components/credits/Cost.svelte';
 	import { tick } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -391,28 +392,37 @@
 					autocomplete="off"
 					enterkeyhint="send"
 				/>
-				{#if draft.trim()}
-					<p class="px-2 text-meta text-muted">
-						{aiEnabled ? `${askT.price(askCredits)} ${askT.priceWriting}` : askT.freeSearch}
-					</p>
-				{/if}
 			</div>
 			{#if !draft}
 				<kbd class="font-mono text-meta text-muted max-lg:hidden" aria-hidden="true">
 					{formatShortcut(askShortcut)}
 				</kbd>
 			{/if}
+			<!-- One control: what asking costs, then the arrow. -->
 			<button
 				bind:this={sendEl}
 				type="submit"
-				class={[
-					'grid shrink-0 place-items-center rounded-full transition-transform ease-arrive hover:scale-[1.04] active:scale-[0.92]',
-					shrunk ? 'size-11' : 'size-12',
-					aiEnabled ? 'bg-lore-fill text-on-lore-fill' : 'bg-primary text-primary-foreground'
-				]}
-				aria-label={draft.trim() ? askT.ask : t.openLabel}
+				class="flex shrink-0 items-center gap-1.5 rounded-full transition-transform ease-arrive hover:scale-[1.04] active:scale-[0.92]"
 			>
-				<ArrowRightIcon class="size-5.5" aria-hidden="true" />
+				<!-- Words, not `aria-label`, which would hide the price from a screen reader. -->
+				<span class="sr-only">{draft.trim() ? askT.ask : t.openLabel}</span>
+				{#if aiEnabled}
+					<Cost
+						credits={askCredits}
+						what={messages(locale).credits.paid.answer}
+						gate={draft.trim().length > 0}
+						class="text-meta font-normal text-muted"
+					/>
+				{/if}
+				<span
+					class={[
+						'grid place-items-center rounded-full',
+						shrunk ? 'size-11' : 'size-12',
+						aiEnabled ? 'bg-lore-fill text-on-lore-fill' : 'bg-primary text-primary-foreground'
+					]}
+				>
+					<ArrowRightIcon class="size-5.5" aria-hidden="true" />
+				</span>
 			</button>
 		</form>
 	</div>

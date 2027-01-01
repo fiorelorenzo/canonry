@@ -1,8 +1,10 @@
 <script lang="ts">
 	/**
-	 * Where a question is written, with how long an answer should be and what it costs. The box
+	 * Where a question is written, with how long an answer should be. Its
+	 * send button says what it costs. The box
 	 * itself is the palette's own, docked (#285), so there is one implementation of it.
 	 */
+	import Cost from '#lib/components/credits/Cost.svelte';
 	import CommandPalette from '#lib/components/palette/CommandPalette.svelte';
 	import { Segmented } from '#lib/components/ui/segmented/index.ts';
 	import * as Select from '#lib/components/ui/select/index.ts';
@@ -39,6 +41,15 @@
 	const options = $derived(ASK_DETAIL_LEVELS.map((id) => ({ value: id, label: t.levels[id] })));
 	const uid = $props.id();
 </script>
+
+{#snippet price()}
+	<Cost
+		credits={askCredits}
+		what={messages(locale).credits.paid.answer}
+		gate={question.trim().length > 0}
+		class="text-meta font-normal text-muted"
+	/>
+{/snippet}
 
 <div class="grid gap-2">
 	{#if aiEnabled}
@@ -82,8 +93,6 @@
 		{autofocus}
 		bind:query={question}
 		{onAsk}
+		sendMark={aiEnabled ? price : undefined}
 	/>
-	<p class="text-meta text-muted">
-		{aiEnabled ? `${t.price(askCredits)} ${t.priceWriting}` : t.freeSearch}
-	</p>
 </div>

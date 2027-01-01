@@ -27,7 +27,7 @@ import {
 } from '@canonry/db';
 import { claim, entity } from '@canonry/db/schema';
 import { AMBIENT_LAYER_OPERATION, AMBIENT_MAX_LAYERS, ELEVENLABS_PROVIDER } from '@canonry/media';
-import { priceShown } from '#lib/server/own-key.ts';
+import { priceShown, providerFor } from '#lib/server/own-key.ts';
 import { requestPreparation } from '#lib/server/jobs/index.ts';
 import { isAmbientPackPayload } from '#lib/server/ambient-pack.js';
 import { db } from '#lib/server/db.ts';
@@ -232,7 +232,13 @@ export const load: LayoutServerLoad = async (event) => {
 				}
 			: null;
 
+	// "NPC here" drafts, and charges, only with generation on; 0 on the GM's own key.
+	const npcPrice = access.universe.aiEnabled
+		? await priceShown(conn, access.userId, 'warm.npc_draft', await providerFor(conn, 'cheap'))
+		: 0;
+
 	return {
+		npcPrice,
 		universeId: access.universe.id,
 		universeSlug: access.universe.slug,
 		universeName: access.universe.name,

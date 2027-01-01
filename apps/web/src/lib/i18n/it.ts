@@ -111,9 +111,7 @@ export const it: Messages = {
 			},
 			includedPopoverBody: 'Si usano per bozze, risposte, immagini e importazioni.',
 			warmPopoverBody:
-				'Serve a preparare le bozze prima di una sessione. Non intacca la quota inclusa.',
-			nearlySpent: (heading, ratio) => `${heading}: quasi finita, restano ${ratio}`,
-			spent: (heading) => `${heading}: finita`
+				'Serve a preparare le bozze prima di una sessione. Non intacca la quota inclusa.'
 		},
 		door: {
 			title: 'Ogni scelta ha conseguenze',
@@ -987,6 +985,34 @@ export const it: Messages = {
 			'Il Loremaster risponde nella lingua dell’interfaccia, anche su una voce in un’altra lingua.'
 	},
 
+	credits: {
+		amount: (value) => {
+			const n = numberFormat('it', { maximumFractionDigits: 2, useGrouping: 'always' }).format(
+				value
+			);
+			return pluralRules('it').select(value) === 'one' ? `${n} credito` : `${n} crediti`;
+		},
+		upToShort: 'fino a',
+		upTo: (value) =>
+			`fino a ${numberFormat('it', { maximumFractionDigits: 2 }).format(value)} crediti`,
+		left: (value) =>
+			`${numberFormat('it', { useGrouping: 'always' }).format(value)} crediti rimasti`,
+		renews: (date) => `Si rinnovano il ${date}.`,
+		notEnough: 'Crediti insufficienti. Premi per vedere i piani.',
+		short: 'Crediti insufficienti.',
+		seePlans: 'Vedi i piani',
+		prepSpent: 'La preparazione al tavolo è quasi finita.',
+		paid: {
+			answer: 'Si paga quando mandi la domanda. Scrivere una voce si paga a parte.',
+			draft: 'Si paga quando la bozza arriva.',
+			save: 'Si paga solo se vengono preparate modifiche. Salvare è gratis.',
+			restore: 'Si paga solo se vengono preparate modifiche. Ripristinare è gratis.',
+			image: 'Si paga solo se l’immagine arriva.',
+			sound: 'Si paga ogni suono nuovo creato. Il riuso è gratis.',
+			importing: 'Si paga man mano che le pagine vengono lette.',
+			reading: 'Si paga man mano che le voci vengono lette.'
+		}
+	},
 	limits: {
 		tooLong: (max) =>
 			`Testo troppo lungo: il limite è ${numberFormat('it', { useGrouping: 'always' }).format(max)} caratteri.`,
@@ -1111,8 +1137,7 @@ export const it: Messages = {
 			touches: (count) =>
 				count === 1 ? 'La tua modifica tocca 1 voce' : `La tua modifica tocca ${count} voci`,
 			hint: 'Togli quelle che non c’entrano.',
-			draft: (count, credits) =>
-				`Prepara ${count === 1 ? 'la modifica' : `${count} modifiche`} \u00b7 ${credits} ${credits === 1 ? 'credito' : 'crediti'}`,
+			draft: (count) => `Prepara ${count === 1 ? 'la modifica' : `${count} modifiche`}`,
 			drafting: 'Preparazione delle modifiche',
 			drop: (name) => `Togli ${name}`,
 			sentenceChanged: (entryName) => `${withArticle('da', entryName)}, la frase che hai cambiato`,
@@ -1229,15 +1254,12 @@ export const it: Messages = {
 		},
 
 		complete: {
-			button: 'Completa la voce',
-			buttonPriced: (credits) =>
-				`Completa la voce \u00b7 ${credits} ${credits === 1 ? 'credito' : 'crediti'}`,
+			button: 'Completa',
+			hint: 'Prepara una bozza di tutta la voce. Si paga quando la bozza arriva.',
 			running: 'Il Loremaster prepara la bozza',
 			empty: 'Niente da completare. Nessun addebito.',
-			emptyCharged: (credits) =>
-				`Niente da completare. Addebitati ${credits} ${credits === 1 ? 'credito' : 'crediti'}.`,
-			emptyNowCharged: (credits) =>
-				`Dopo 5 bozze vuote in un giorno, anche una bozza vuota costa ${credits} ${credits === 1 ? 'credito' : 'crediti'}.`,
+			emptyCharged: 'Niente da completare. La bozza è stata addebitata:',
+			emptyNowCharged: 'Dopo 5 bozze vuote in un giorno, si paga anche una bozza vuota:',
 			genericFailure: 'Voce non completata',
 			aiOff: 'La scrittura è spenta in questo mondo.',
 			notReadYet: 'Non ancora letta.'
@@ -1362,8 +1384,6 @@ export const it: Messages = {
 			seeChangesOf: (n) => `Vedi cosa cambia nella versione ${n}`,
 			restore: 'Ripristina',
 			restoreOf: (n) => `Ripristina la versione ${n}`,
-			restoreFor: (credits) =>
-				`Ripristina \u00b7 fino a ${credits} ${credits === 1 ? 'credito' : 'crediti'}`,
 			opensSecret:
 				'Il ripristino riporta in chiaro un testo ora segreto. Controllalo prima di rivelare.',
 			restoreHeading: (n) => `Ripristinare la versione ${n}?`,
@@ -1372,8 +1392,6 @@ export const it: Messages = {
 			onlyNames: (now, then) => `Cambiano solo gli altri nomi: ora ${now}, poi ${then}.`,
 			cancelRestore: 'Annulla',
 			undoRestore: 'Annulla il ripristino',
-			undoRestoreFor: (credits) =>
-				`Annulla il ripristino \u00b7 fino a ${credits} ${credits === 1 ? 'credito' : 'crediti'}`,
 			restoreNote:
 				'Il ripristino crea una nuova versione. I giocatori leggono il testo di prima finché non riveli di nuovo.',
 			restored: (version, as) => `La versione ${version} \u00e8 tornata, come versione ${as}.`,
@@ -1441,13 +1459,6 @@ export const it: Messages = {
 			oneImage: 'Un\u2019immagine',
 			notConfigured: 'non configurato',
 			suggestedForCharacter: 'consigliato per un personaggio',
-			creditsLabel: (count) => {
-				const n = numberFormat('it', { maximumFractionDigits: 0, useGrouping: 'always' }).format(
-					count
-				);
-				const form = pluralRules('it').select(Math.round(count));
-				return form === 'one' ? `${n} credito` : `${n} crediti`;
-			},
 			privateHint: 'I giocatori non vedono niente finché non la inserisci.',
 			generateAction: 'Genera',
 			generating: 'Generazione in corso\u2026',
@@ -1469,8 +1480,7 @@ export const it: Messages = {
 				existingHeading: 'Le immagini di questa voce',
 				emptyExisting: 'Nessuna immagine. Caricane o generane una qui sotto.',
 				generateHeading: 'Generane una nuova',
-				sceneCost: (credits) =>
-					`Un\u2019immagine panoramica della scena di questa voce, ${credits} ${credits === 1 ? 'credito' : 'crediti'}.`,
+				sceneCost: 'Un’immagine panoramica della scena di questa voce.',
 				sceneNotConfigured: 'Nessun modello di immagini per le scene.',
 				generateButton: 'Genera',
 				insertThisImage: 'Inserisci questa immagine',
@@ -1557,8 +1567,6 @@ export const it: Messages = {
 		editor: {
 			save: 'Salva',
 			saving: 'Salvataggio…',
-			saveFor: (credits) =>
-				`Salva \u00b7 fino a ${credits} ${credits === 1 ? 'credito' : 'crediti'}`,
 			bodyAriaLabel: 'Corpo della voce, markdown',
 			names: {
 				linkAsYouType: 'Collega i nomi mentre scrivi',
@@ -1630,8 +1638,7 @@ export const it: Messages = {
 			modifierMustBeString: 'modifier deve essere una stringa',
 			featureInvalid: 'feature deve essere "portrait", "variants" o "scene"',
 			generationOff: 'La generazione è spenta in questo mondo.',
-			notEnoughCredits: (required, available) =>
-				`${required === 1 ? 'Serve 1 credito' : `Servono ${required} crediti`}, ne hai ${available}.`,
+			notEnoughCredits: 'Crediti insufficienti.',
 			imagesNotSetUp: 'La generazione di immagini non è disponibile. Riprova più tardi.',
 			imageServiceFailed: 'Il servizio di immagini non ha risposto. Riprova o cambia istruzione.',
 			mediaAssetIdMustBeString: 'mediaAssetId deve essere una stringa',
@@ -1702,7 +1709,6 @@ export const it: Messages = {
 			editNewer: 'La scheda adesso dice',
 			editHidden: 'Solo per te',
 			draftLabel: (count) => (count === 1 ? 'Prepara la modifica' : `Prepara ${count} modifiche`),
-			cost: (credits) => (credits === 1 ? 'Costa 1 credito' : `Costa ${credits} crediti`),
 			drop: 'Togli',
 			importDone: 'Niente in attesa da questa importazione.',
 			noAnswer: 'Non è arrivata risposta: la tua decisione può essere salvata o no.',
@@ -2270,14 +2276,8 @@ export const it: Messages = {
 				timeLabel: 'Tempo',
 				estimatedMinutes: (minutes) => `circa ${minutes} minut${minutes === 1 ? 'o' : 'i'}`,
 				costLabel: 'Costo',
-				estimatedCredits: (credits) => {
-					const n = numberFormat('it', { maximumFractionDigits: 2, useGrouping: 'always' }).format(
-						credits
-					);
-					return pluralRules('it').select(credits) === 'one' ? `${n} credito` : `${n} crediti`;
-				},
-				paidPages: (count, price) =>
-					count === 1 ? `1 pagina a ${price}.` : `${count} pagine a ${price} ciascuna.`,
+				paidPages: (count) =>
+					count === 1 ? '1 pagina da pagare, a' : `${count} pagine da pagare, ciascuna a`,
 				freePages: (count) =>
 					count === 1
 						? '1 pagina è gratis, una delle prime che il tuo account importa.'
@@ -2288,13 +2288,11 @@ export const it: Messages = {
 						? '1 pagina è uguale all’ultima importazione e non viene riletta.'
 						: `${count} pagine sono uguali all’ultima importazione e non vengono rilette.`,
 				start: 'Avvia l’importazione',
-				startFor: (credits) => `Avvia l’importazione, ${credits}`,
-				startFree: 'Avvia l’importazione, senza crediti',
 				starting: 'Avvio dell’importazione…'
 			},
 			errors: {
-				costWentUp: (credits) =>
-					`Il costo è salito a ${credits}, quindi non è partito niente. Premi di nuovo Avvia per accettare.`,
+				costWentUp:
+					'Il costo è salito, quindi non è partito niente. Premi di nuovo Avvia per accettare.',
 				fewerPages: (pages) =>
 					`Ora si possono leggere meno pagine: ${pages}. Non è partito niente: premi di nuovo per accettare.`,
 				chooseFile: 'Scegli un file da caricare.',
@@ -2336,7 +2334,7 @@ export const it: Messages = {
 				}
 			},
 			short: {
-				over: (cost, left) => `Leggere tutto costa ${cost}; hai a disposizione ${left}.`,
+				over: 'Leggere tutto costa più di quello che hai:',
 				canRead: (pages, total) =>
 					`Ora ${pages === 1 ? 'si può leggere 1 pagina' : `si possono leggere ${pages} pagine`} su ${total}.`,
 				waits: (pages, documents) =>
@@ -2345,11 +2343,10 @@ export const it: Messages = {
 					count === 1
 						? `${names} richiede più crediti di quanti il piano ne dia in un mese, quindi non viene letta.`
 						: `${count} pagine richiedono ciascuna più crediti di quanti il piano ne dia in un mese, quindi non vengono lette: ${names}${more > 0 ? ` e altre ${more}` : ''}.`,
-				rest: (credits) => `Leggere quello che aspetta costa ${credits} in più.`,
+				rest: 'Leggere quello che aspetta costa',
 				none: 'I crediti non coprono nemmeno la prima pagina.',
 				restarts: (date) => `I crediti inclusi si rinnovano il ${date}.`,
-				read: (pages, credits) => `Leggi ${pages} pagin${pages === 1 ? 'a' : 'e'}, ${credits}`,
-				readFree: (pages) => `Leggi ${pages} pagin${pages === 1 ? 'a' : 'e'}, senza crediti`
+				read: (pages) => `Leggi ${pages} pagin${pages === 1 ? 'a' : 'e'}`
 			},
 			sizeLimit: (maxMegabytes) => `Fino a ${maxMegabytes} MB.`,
 			skipped: {
@@ -2406,10 +2403,9 @@ export const it: Messages = {
 			cancelAsk: 'Fermare adesso? Le proposte restano, ma l’importazione non si può riprendere.',
 			cancelConfirm: 'Ferma l’importazione',
 			keepGoing: 'Continua a importare',
-			resumeFor: (credits) => `Continua, ${credits}`,
-			left: (pages, cost, left) =>
-				`Ancora da leggere: ${pages} pagin${pages === 1 ? 'a' : 'e'}, ${cost} in tutto; hai a disposizione ${left}.`,
-			resumeFree: 'Continua, senza crediti',
+			resume: 'Continua',
+			left: (pages) =>
+				`Ancora da leggere: ${pages} pagin${pages === 1 ? 'a' : 'e'}. Costano più di quello che hai:`,
 			resuming: 'Riprendo…',
 			startAgain: 'Ricomincia l’importazione',
 			startAgainHint: 'Ricominciando, il file viene riletto dall’inizio.',
@@ -2482,8 +2478,8 @@ export const it: Messages = {
 				noCredits: 'Non hai abbastanza crediti per continuare l’importazione.',
 				fewerPages: (pages) =>
 					`Ora si possono leggere meno pagine: ${pages}. Non è partito niente: premi di nuovo per accettare.`,
-				costWentUp: (credits) =>
-					`Il costo è salito a ${credits}, quindi non è partito niente. Premi di nuovo Continua per accettare.`,
+				costWentUp:
+					'Il costo è salito, quindi non è partito niente. Premi di nuovo Continua per accettare.',
 				jobNotFound: 'Importazione non trovata.',
 				signInRequired: 'Accesso richiesto.'
 			}
@@ -2673,11 +2669,8 @@ export const it: Messages = {
 			notYet: 'Questo luogo non ha ancora un suono.',
 			explain: (sounds, perSound) => {
 				const read = `Il Loremaster legge la voce del luogo, senza segreti, e crea fino a ${sounds} suoni.`;
-				return perSound > 0
-					? `${read} Ogni suono nuovo costa ${perSound} crediti; il riuso è gratis.`
-					: `${read} Usano la tua chiave e non costano crediti.`;
+				return perSound > 0 ? `${read} Il riuso è gratis.` : `${read} Usano la tua chiave.`;
 			},
-			createFor: (credits) => `Crea il suono · fino a ${credits} crediti`,
 			create: 'Crea il suono',
 			creating: 'Creo il suono…',
 			createFailed: 'Suono non creato.',
@@ -2687,11 +2680,8 @@ export const it: Messages = {
 					: `${count} suoni non sono riusciti e non sono stati addebitati.`,
 			missing: (count, perSound) => {
 				const left = count === 1 ? 'Manca 1 suono.' : `Mancano ${count} suoni.`;
-				return perSound > 0
-					? `${left} Ogni suono nuovo costa ${perSound} crediti; il riuso è gratis.`
-					: `${left} Usano la tua chiave e non costano crediti.`;
+				return perSound > 0 ? `${left} Il riuso è gratis.` : `${left} Usano la tua chiave.`;
 			},
-			createMissingFor: (credits) => `Completa il suono · fino a ${credits} crediti`,
 			createMissing: 'Completa il suono',
 			loopType: { continuous: 'continuo', oneshot: 'una volta', interval: 'a tratti' },
 			layerSummary: (count) => `${count} ${count === 1 ? 'suono' : 'suoni'}`,
@@ -2769,7 +2759,7 @@ export const it: Messages = {
 			soundAiOff: 'La generazione è spenta in questo mondo.',
 			soundRunning: 'Questo suono è già in creazione. Compare qui quando è pronto.',
 			soundNoCredits: 'Crediti insufficienti per creare il suono.',
-			soundNoCreditsToStart: (credits) => `Servono almeno ${credits} crediti per iniziare.`,
+			soundNoCreditsToStart: 'Crediti insufficienti per iniziare.',
 			soundFailed: 'Suono non creato.',
 			placeMoved: 'Il tavolo è passato a un altro luogo: non è stato fatto nulla. Tocca di nuovo.',
 			noteProposalFailed: 'proposta della nota non creata',
@@ -3238,10 +3228,6 @@ export const it: Messages = {
 				resume: 'Riprendi la scrittura',
 				placeholder: 'Cerca nel tuo canone…'
 			},
-			price: (credits) =>
-				credits === 1 ? 'Una risposta costa 1 credito.' : `Una risposta costa ${credits} crediti.`,
-			priceWriting: 'Una voce che scrive si paga a parte.',
-			freeSearch: 'Cercare nel tuo canone non costa niente.',
 			newQuestion: 'Nuova domanda',
 			conversations: 'Conversazioni',
 			hero: {
@@ -3496,13 +3482,13 @@ export const it: Messages = {
 				resumeWriting: 'Riprendi la scrittura',
 				offNotice: (universeName) =>
 					`La scrittura è spenta in ${universeName}. Ricerca e suggerimenti di menzione restano gratis.`,
-				waiting: (entries, credits) =>
-					`${entries === 1 ? '1 voce non è ancora stata letta' : `${entries} voci non sono ancora state lette`}. Riprendendo ${entries === 1 ? 'viene letta' : 'vengono lette'}, ${credits === 0 ? 'senza crediti' : `a ${credits} crediti ogni 40 frasi di ciascuna`}.`
+				waiting: (entries) =>
+					`${entries === 1 ? '1 voce non è ancora stata letta' : `${entries} voci non sono ancora state lette`}. Riprendendo ${entries === 1 ? 'viene letta' : 'vengono lette'}; ogni 40 frasi di una voce costano`
 			},
 			propagationCap: {
 				heading: 'Voci per salvataggio',
 				description: (universeName, ownTextKeys) =>
-					`Quante voci può proporre un salvataggio in ${universeName}. Ogni modifica preparata costa un credito${ownTextKeys ? ', salvo con la tua chiave' : ''}.`,
+					`Quante voci può proporre un salvataggio in ${universeName}. Ogni modifica preparata si paga${ownTextKeys ? ', salvo con la tua chiave' : ''}:`,
 				capLabel: 'Al massimo',
 				noLimitLabel: 'Nessun limite',
 				save: 'Salva',
@@ -3514,7 +3500,7 @@ export const it: Messages = {
 					};
 				},
 				noLimitNotice:
-					'Può essere proposta ogni voce collegata. Ogni bozza costa un credito (nessuno con la tua chiave) e viene scritta solo se confermi.',
+					'Può essere proposta ogni voce collegata. Le bozze si pagano solo quando confermi, e mai con la tua chiave.',
 				invalidCapError: 'Inserisci un numero maggiore o uguale a 1, oppure disattiva il limite.'
 			},
 			imageStyle: {

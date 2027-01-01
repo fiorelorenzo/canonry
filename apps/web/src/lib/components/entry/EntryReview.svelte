@@ -6,6 +6,7 @@
 	 * carries the price. Then one decision at a time (`InlineProposalReview`), with what other
 	 * entries' changes propose for this one. There is no control that decides two at once.
 	 */
+	import Cost from '#lib/components/credits/Cost.svelte';
 	import { tick, untrack } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { refreshAll } from '$app/navigation';
@@ -247,10 +248,12 @@
 							busyLabel={t.entry.review.drafting}
 							disabled={waiting && !gaveUp}
 						>
-							{t.entry.review.draft(
-								review.undrafted.length,
-								review.undrafted.length * review.price
-							)}
+							{t.entry.review.draft(review.undrafted.length)}
+							<Cost
+								credits={review.undrafted.length * review.price}
+								needs={review.price}
+								what={t.credits.paid.draft}
+							/>
 						</Button>
 						{#if drafting}
 							<div class="mt-2">

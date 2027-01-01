@@ -34,9 +34,9 @@
 		currentPlace,
 		placeHref
 	} from './nav.ts';
+	import Balance from '#lib/components/credits/Balance.svelte';
 	import ImportSignLink from '#lib/components/import/ImportSign.svelte';
 	import type { ImportSign } from '#lib/components/import/sign.ts';
-	import QuotaAlert from './QuotaAlert.svelte';
 	import { measureDockElement, shellLayoutState } from './shell-layout-state.svelte';
 	import { TERMS_URL } from '#lib/terms.ts';
 	import { signOut } from './sign-out.ts';
@@ -321,11 +321,12 @@
 				</nav>
 			{/if}
 
-			{#if quota && universes.length > 0}
-				<div class="mt-2">
-					<QuotaAlert {quota} {locale} />
-				</div>
-			{/if}
+			<div class="mt-2 flex min-h-11 items-center justify-between gap-2 px-2.5">
+				<span class="min-w-0 truncate text-body text-ink-2">{user.name}</span>
+				{#if quota && universes.length > 0}
+					<Balance {quota} {locale} />
+				{/if}
+			</div>
 
 			<div class="mt-3 flex items-center justify-between px-2.5">
 				<div class="flex flex-none gap-3">
@@ -343,7 +344,6 @@
 						{messages(locale).auth.footer.terms}
 					</a>
 				</div>
-				<span class="min-w-0 truncate px-2 text-meta text-muted">{user.name}</span>
 				<button
 					type="button"
 					onclick={() => void signOut()}

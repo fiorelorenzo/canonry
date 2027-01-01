@@ -63,3 +63,12 @@ export function selectedRow(input: {
 	if (input.rows.create) return CREATE_ROW;
 	return input.rows.ask ? ASK_ROW : '';
 }
+
+/** What the ask row says it costs: nothing with the world's writing off, where it only searches
+ * (LOR-2268). Read from the universe's layout data. */
+export function askRowPrice(data: {
+	askCredits?: number;
+	loremaster?: { aiEnabled: boolean };
+}): number | undefined {
+	return data.loremaster?.aiEnabled ? data.askCredits : undefined;
+}

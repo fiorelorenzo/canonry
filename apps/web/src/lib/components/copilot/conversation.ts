@@ -5,6 +5,7 @@
 import { page } from '$app/state';
 import { streamAsk, type AskContext } from '#lib/ask/stream.ts';
 import { buildHistory, newTurn, type Turn } from '#lib/ask/turns.ts';
+import { refreshCredits } from '#lib/components/credits/refresh.ts';
 import { refreshLoremaster } from '#lib/components/loremaster/signals.svelte.ts';
 import { quickAskState } from './quick-ask-state.svelte.ts';
 
@@ -78,6 +79,8 @@ export async function ask(question: string, asker: Asker): Promise<void> {
 	} finally {
 		turn.asking = false;
 	}
+	// The stream is no form, so nothing else reads the balance again.
+	void refreshCredits();
 	// A turn that drafted a proposal changed what waits, and no page load says so.
 	if (turn.proposals.length > 0) void refreshLoremaster(asker.universeSlug);
 }

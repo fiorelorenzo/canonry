@@ -6,6 +6,7 @@
 	 * scrolled to. From `md` up it sits under the search. "Who is this" is there only on a
 	 * phone: on a wider screen the search field is already in view.
 	 */
+	import Cost from '#lib/components/credits/Cost.svelte';
 	import EyeIcon from '@lucide/svelte/icons/eye';
 	import MapPinPlusIcon from '@lucide/svelte/icons/map-pin-plus';
 	import NotebookPenIcon from '@lucide/svelte/icons/notebook-pen';
@@ -33,6 +34,7 @@
 		placeNamesHeld,
 		placePlot,
 		npcPending,
+		npcPrice,
 		locationPending,
 		aiOff,
 		noteOpen,
@@ -63,6 +65,8 @@
 		/** LOR-2085: a tap also asks when the reveal would show what may give the plot away. */
 		placePlot: string[];
 		npcPending: boolean;
+		/** What "NPC here" costs, 0 when it costs nothing. */
+		npcPrice: number;
 		locationPending: boolean;
 		/** Generation is off in this world: "NPC here" saves an empty card (guardrail 4). */
 		aiOff: boolean;
@@ -225,6 +229,10 @@
 		>
 			<UserPlusIcon aria-hidden="true" />
 			{npcPending ? t.dock.drafting : t.actionLabels.npcHere}
+			{#if npcPrice > 0 && !npcPending}
+				<!-- Short of it the card is still saved, empty, so the press goes. -->
+				<Cost credits={npcPrice} what={messages(locale).credits.paid.draft} gate={false} />
+			{/if}
 		</Button>
 		<Button
 			type="button"

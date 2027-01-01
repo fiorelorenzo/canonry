@@ -3,6 +3,8 @@
 	 * The turns of a conversation and, above them, what holds for all of them: generation
 	 * switched off in this world. An empty conversation shows what it can be asked.
 	 */
+	import { page } from '$app/state';
+	import Cost from '#lib/components/credits/Cost.svelte';
 	import { resolve } from '$app/paths';
 	import LoremasterFace from '#lib/components/loremaster/LoremasterFace.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
@@ -37,6 +39,8 @@
 		onAskRest: () => void;
 		onOpenEntry?: (slug: string) => void;
 	} = $props();
+	// What asking costs here, said wherever a press asks again.
+	const askCredits = $derived((page.data as { askCredits?: number }).askCredits);
 
 	const t = $derived(messages(locale).universe.ask);
 	const busy = $derived(turns.some((turn) => turn.asking));
@@ -71,6 +75,11 @@
 	{#if turns.length === 0}
 		<div class="empty:hidden">
 			{#if suggestions.length > 0}
+				{#if aiEnabled && askCredits !== undefined}
+					<p class="mb-1.5 flex justify-end text-meta text-muted">
+						<Cost credits={askCredits} what={messages(locale).credits.paid.answer} />
+					</p>
+				{/if}
 				<ul class="divide-y divide-line border-y border-line">
 					{#each suggestions as suggestion (suggestion)}
 						<li>

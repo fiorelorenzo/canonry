@@ -16,6 +16,8 @@
 	 * verification method - reading the live Web Audio graph back with `tab.evaluate` -
 	 * and touches nothing this component does not already expose through its own state.
 	 */
+	import { refreshCredits } from '#lib/components/credits/refresh.ts';
+	import Cost from '#lib/components/credits/Cost.svelte';
 	import { onDestroy, onMount } from 'svelte';
 	import { refreshAll } from '$app/navigation';
 	import Volume2Icon from '@lucide/svelte/icons/volume-2';
@@ -113,6 +115,7 @@
 			createProblem = { placeId: place, message: t.createFailed };
 		} finally {
 			if (creatingFor === place) creatingFor = null;
+			void refreshCredits();
 		}
 	}
 
@@ -281,7 +284,7 @@
 	});
 </script>
 
-{#snippet createButton(label: string)}
+{#snippet createButton(label: string, credits: number)}
 	<Button
 		type="button"
 		class="mt-2 h-auto min-h-11 py-2 whitespace-normal"
@@ -290,6 +293,9 @@
 		busyLabel={t.creating}
 	>
 		{label}
+		{#if credits > 0}
+			<Cost {credits} upTo what={messages(locale).credits.paid.sound} />
+		{/if}
 	</Button>
 	{#if createProblem && createProblem.placeId === placeId}
 		<Notice tone="danger" class="mt-2" role="alert">{createProblem.message}</Notice>
@@ -320,9 +326,7 @@
 		{#if offer}
 			<p class="mt-2 text-body text-ink-2">{t.notYet}</p>
 			<p class="mt-1 text-meta text-muted">{t.explain(offer.sounds, offer.perSound)}</p>
-			{@render createButton(
-				offer.perSound > 0 ? t.createFor(offer.sounds * offer.perSound) : t.create
-			)}
+			{@render createButton(t.create, offer.sounds * offer.perSound)}
 		{:else}
 			<p class="mt-2 text-body text-muted">{t.noSound}</p>
 		{/if}
@@ -461,9 +465,7 @@
 	{#if pack && offer}
 		<div class="mt-3 border-t border-line pt-3">
 			<p class="text-meta text-muted">{t.missing(offer.sounds, offer.perSound)}</p>
-			{@render createButton(
-				offer.perSound > 0 ? t.createMissingFor(offer.sounds * offer.perSound) : t.createMissing
-			)}
+			{@render createButton(t.createMissing, offer.sounds * offer.perSound)}
 		</div>
 	{/if}
 
