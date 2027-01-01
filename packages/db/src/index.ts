@@ -856,6 +856,7 @@ export {
 	desc,
 	eq,
 	gt,
+	gte,
 	getTableColumns,
 	inArray,
 	isNotNull,

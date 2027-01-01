@@ -171,7 +171,7 @@ export async function runRecording(s: SessionDeps, claimed: RecordingRow): Promi
 		if (stage === 'transcribing') await transcribeStage(s, row);
 		else await readStage(s, row);
 	} catch (error) {
-		if (error instanceof Held) await putAside(s, claimed);
+		if (error instanceof Held) await putAside(s, claimed, error.message);
 		else await failed(s, claimed, stage, error);
 	} finally {
 		clearInterval(beat);
@@ -184,14 +184,15 @@ export async function runRecording(s: SessionDeps, claimed: RecordingRow): Promi
 }
 
 /** Sets held work aside until the answers change (`wake`), or the sound's seven days run out. It
- * was no failed attempt. */
-async function putAside(s: SessionStore, claimed: RecordingRow): Promise<void> {
+ * was no failed attempt. Work held because a model changed waits on nothing but the claim, which
+ * skips it while the model differs: putting the old one back takes it up again. */
+async function putAside(s: SessionStore, claimed: RecordingRow, held: string): Promise<void> {
 	await s.db
 		.update(recording)
 		.set({
 			state: sql`case when ${recording.state} = 'transcribing' then 'queued'::recording_state else ${recording.state} end`,
 			attempts: claimed.attempts - 1,
-			runAfter: new Date(s.now().getTime() + AUDIO_MAX_AGE_MS)
+			runAfter: held === 'changed' ? null : new Date(s.now().getTime() + AUDIO_MAX_AGE_MS)
 		})
 		.where(
 			and(
@@ -812,15 +813,14 @@ async function age(s: SweepStore, row: RecordingRow): Promise<void> {
 			since(row.startedAt ?? row.createdAt) > LIVE_CAP_MS ||
 			(row.state !== 'paused' && idle > IDLE_CLOSE_MS)
 		) {
-			// Closed by the server: what arrived is written out, and nothing is what is discarded.
+			// Nothing is what is discarded.
 			if (!(await hasSound(s, row.id))) return end('discarded');
-			await advance(s, row.id, [row.state], 'queued', async (tx) => {
-				await closeBreaks(tx, row.id, sinceStart(row, row.lastSignAt));
-				await tx
-					.update(recording)
-					.set({ stoppedAt: row.lastSignAt })
-					.where(eq(recording.id, row.id));
-			});
+			if (since(row.startedAt ?? row.createdAt) > LIVE_CAP_MS) {
+				await writeWhatArrived(s, row);
+			} else {
+				// A device that is only out of reach still holds the sound: waited for, not closed.
+				await advance(s, row.id, [row.state], 'waiting_for_device');
+			}
 		} else if (row.state === 'recording' && idle > INTERRUPTED_AFTER_MS) {
 			await advance(s, row.id, ['recording'], 'interrupted', async (tx) => {
 				await tx.insert(recordingEvent).values({
@@ -840,8 +840,17 @@ async function age(s: SweepStore, row: RecordingRow): Promise<void> {
 	}
 	if (row.state === 'waiting_for_device' && since(row.stateChangedAt) > DEVICE_WAIT_MS) {
 		if (!(await hasSound(s, row.id))) return end('expired');
-		await advance(s, row.id, ['waiting_for_device'], 'queued');
+		await writeWhatArrived(s, row);
 	}
+}
+
+/** The server closes a recording with what it has. */
+async function writeWhatArrived(s: SweepStore, row: RecordingRow): Promise<void> {
+	const stoppedAt = row.stoppedAt ?? row.lastSignAt;
+	await advance(s, row.id, [row.state], 'queued', async (tx) => {
+		await closeBreaks(tx, row.id, sinceStart(row, stoppedAt));
+		await tx.update(recording).set({ stoppedAt }).where(eq(recording.id, row.id));
+	});
 }
 
 /**

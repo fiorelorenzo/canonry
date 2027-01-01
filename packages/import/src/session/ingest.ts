@@ -3,14 +3,15 @@
  * again is safe, order does not matter, and what is missing can be asked for again.
  */
 import { createHash } from 'node:crypto';
-import { and, eq, renewHold, sql, type Db, type SQL } from '@canonry/db';
+import { and, eq, gte, isNull, renewHold, sql, type Db, type SQL } from '@canonry/db';
 import {
 	recording,
 	recordingChunk,
 	recordingEvent,
 	recordingSegment,
 	recordingTrack,
-	type ExpectedChunks
+	type ExpectedChunks,
+	type RecordingState
 } from '@canonry/db/schema';
 import {
 	CAPS,
@@ -26,11 +27,11 @@ import {
 	consentsOf,
 	ensureHold,
 	findRecording,
+	givenUp,
 	hourPrices,
 	moveTo,
 	requireAi,
 	requireConsent,
-	sinceStart,
 	type RecordingRow
 } from './lifecycle.js';
 
@@ -166,10 +167,12 @@ async function requireRoom(
 	}
 }
 
+/** `state` is the recording's once the chunk is in: a device learns from it that an answer to
+ * the consent question paused the recording. */
 export async function putChunk(
 	s: SessionStore,
 	input: ChunkInput
-): Promise<{ duplicate: boolean }> {
+): Promise<{ duplicate: boolean; state: RecordingState }> {
 	const { recordingId, track, segment, seq, startMs, bytes } = input;
 	if (
 		!within(track, MAX_TRACKS - 1) ||
@@ -201,9 +204,9 @@ export async function putChunk(
 		eq(recordingChunk.segment, segment),
 		eq(recordingChunk.seq, seq)
 	);
-	let duplicate: boolean;
+	let kept: { duplicate: boolean; state: RecordingState };
 	try {
-		duplicate = await s.db.transaction(async (handle) => {
+		kept = await s.db.transaction(async (handle) => {
 			const tx = handle as unknown as Db;
 			const [locked] = await tx
 				.select()
@@ -220,8 +223,9 @@ export async function putChunk(
 						'A different chunk was already received under that number.'
 					);
 				}
-				return true;
+				return { duplicate: true, state: locked.state };
 			}
+			let state = locked.state;
 			const [segmentRow] = await tx
 				.select()
 				.from(recordingSegment)
@@ -260,21 +264,36 @@ export async function putChunk(
 				.insert(recordingChunk)
 				.values({ recordingId, track, segment, seq, sha256, bytes: bytes.length });
 			await tx.update(recording).set({ lastSignAt: s.now() }).where(eq(recording.id, recordingId));
-			if (locked.state === 'interrupted') {
-				await closeBreaks(tx, recordingId, sinceStart(locked, s.now()));
-				await moveTo(tx, recordingId, 'recording', s.now());
+			if (locked.state === 'interrupted' || givenUp(locked)) {
+				// Where this chunk's sound starts. A run that began before a gap went through it: only
+				// the link was down, and the gap the server guessed is none.
+				const from = segmentRow?.startMs ?? startMs;
+				if (segmentRow) {
+					await tx
+						.delete(recordingEvent)
+						.where(
+							and(
+								eq(recordingEvent.recordingId, recordingId),
+								eq(recordingEvent.kind, 'gap'),
+								isNull(recordingEvent.endMs),
+								gte(recordingEvent.atMs, from)
+							)
+						);
+				}
+				await closeBreaks(tx, recordingId, from);
+				await moveTo(tx, recordingId, (state = 'recording'), s.now());
 			} else if (locked.state === 'finishing' || locked.state === 'waiting_for_device') {
 				const missing = await missingChunks(tx, recordingId, locked.expected);
-				if (missing.length === 0) await moveTo(tx, recordingId, 'queued', s.now());
+				if (missing.length === 0) await moveTo(tx, recordingId, (state = 'queued'), s.now());
 			}
-			return false;
+			return { duplicate: false, state };
 		});
 	} catch (refusal) {
 		// The file is this request's alone unless a chunk with the same bytes was kept.
-		const [kept] = await s.db.select().from(recordingChunk).where(here);
-		if (kept?.sha256 !== sha256) await s.files.removeChunk(at);
+		const [other] = await s.db.select().from(recordingChunk).where(here);
+		if (other?.sha256 !== sha256) await s.files.removeChunk(at);
 		throw refusal;
 	}
 	if (row.holdId) await renewHold(s.db, row.holdId);
-	return { duplicate };
+	return kept;
 }
