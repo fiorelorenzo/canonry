@@ -1,14 +1,13 @@
 /**
  * LOR-2014: one preparation job against a real database and a mock model. What the model is
  * given holds no secret, the preparation line pays and the balance does not, and the character it
- * drafts is a proposal that stands on a sentence of the place's entry and can be accepted.
+ * drafts is a proposal that stands on a sentence of the place's entry and can be accepted. It
+ * claims whatever job is due, so this file has a database of its own.
  */
 import { randomUUID } from 'node:crypto';
 import {
 	acceptProposal,
 	claimPreparation,
-	closeDb,
-	createDb,
 	declareSessionContext,
 	eq,
 	enqueuePreparation,
@@ -18,7 +17,6 @@ import {
 import {
 	claim,
 	entity,
-	modelConfig,
 	proposal,
 	relationType,
 	SHIPPED_ENTITY_KIND_ID,
@@ -28,38 +26,28 @@ import {
 	warmJob
 } from '@canonry/db/schema';
 import { MockLanguageModelV4 } from 'ai/test';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { load } from '../../../routes/w/[universe]/table/+layout.server.js';
 import { GET } from '../../../routes/w/[universe]/table/prepared/+server.js';
 import { runPreparationJob } from './preparation.js';
+import { createOwnDatabase } from '../../../test-own-database.ts';
 
-const DATABASE_URL =
-	process.env.TEST_DATABASE_URL ??
-	process.env.DATABASE_URL ??
-	'postgres://canonry:canonry@127.0.0.1:55432/canonry';
+const held = vi.hoisted(() => ({ db: undefined as unknown }));
+vi.mock('#lib/server/db.ts', () => ({ db: () => held.db }));
 
 const unique = (prefix: string) => `${prefix}-${randomUUID().slice(0, 8)}`;
 
 describe('a preparation job', () => {
 	let db: Db;
+	let dropDatabase: () => Promise<void>;
 
 	beforeAll(async () => {
-		db = createDb(DATABASE_URL, { max: 4 });
-		try {
-			await db.insert(modelConfig).values({
-				purpose: 'cheap',
-				provider: 'test-provider',
-				modelId: unique('test-cheap'),
-				active: true,
-				params: {}
-			});
-		} catch {
-			// Another suite already provided one.
-		}
-	});
+		({ db, drop: dropDatabase } = await createOwnDatabase('preparation'));
+		held.db = db;
+	}, 120_000);
 
 	afterAll(async () => {
-		await closeDb(db);
+		await dropDatabase();
 	});
 
 	it('briefs and drafts from what the table may show, on the preparation line alone', async () => {

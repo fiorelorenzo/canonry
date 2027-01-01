@@ -16,23 +16,13 @@
  * what a pass writes is already covered by `canon-save.test.ts`, and what is new here is the
  * join and the shape.
  *
- * **Every database assertion is scoped to the universes this file created**, because the read
- * is deliberately unscoped (an operator wants every universe) and `canon-save.test.ts` writes
- * to the same table in the same run. Per this repo's own rule, the scoped assertions say which
- * rows they found and how many of each, not just a total.
- *
- * **Scoping the assertions is not owning the rows, and LOR-1371 is the proof.** The read is
- * scoped, but `canon-save.test.ts`'s queues are not: they run the sweep and the backfill poller
- * over the whole table, so while that file runs, the `failed` row of one of this file's
- * universes is offered a retry row, the `pending` one is claimed, and its model-swap tests
- * settle every `embedding-model-changed` row in the table with an unscoped `update`. Measured
- * rather than argued: looping this file's scenario beside that one, 12 to 27 of 600 iterations
- * failed, and the rows left behind were exactly those three writes. The DB half therefore
- * takes the session advisory lock `canon-save.test.ts` holds for its whole run, so the two
- * queue instead of overlapping.
+ * **The database half has a database of its own.** The sweep and the backfill poller act on the
+ * whole `universe_index_backfill` table, and both `canon-save.test.ts`'s queues and the
+ * production worker that a saving route starts in another file's process would add to and claim
+ * this file's rows.
  */
 import { randomUUID } from 'node:crypto';
-import { closeDb, createDb, inArray, sql, type Db } from '@canonry/db';
+import { type Db } from '@canonry/db';
 import { universe, universeIndexBackfill, user } from '@canonry/db/schema';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -47,11 +37,7 @@ import {
 	summariseIndexBackfillsByUniverse,
 	type IndexBackfillAttempt
 } from './backfill-report.js';
-
-const DATABASE_URL =
-	process.env.TEST_DATABASE_URL ??
-	process.env.DATABASE_URL ??
-	'postgres://canonry:canonry@127.0.0.1:55432/canonry';
+import { createOwnDatabase } from '../../../test-own-database.ts';
 
 function unique(prefix: string): string {
 	return `${prefix}-${randomUUID().slice(0, 8)}`;
@@ -362,6 +348,7 @@ describe('one universe\u2019s history with the mechanism (#768)', () => {
 
 describe('indexBackfillAttempts reads what the mechanism wrote (#768)', () => {
 	let db: Db;
+	let dropDatabase: () => Promise<void>;
 	/** Real time, not the fixed `NOW` the fixture arrays above use: these rows are compared
 	 * against a live window, so an offset from a hardcoded instant would pass this week and
 	 * fail next month. */
@@ -377,17 +364,7 @@ describe('indexBackfillAttempts reads what the mechanism wrote (#768)', () => {
 	};
 
 	beforeAll(async () => {
-		// `max: 1`, because a session-scoped lock only means something on a connection that
-		// lives as long as the file (the same shape as `relation-label-embedder.test.ts`).
-		db = createDb(DATABASE_URL, { max: 1 });
-		// The lock `canon-save.test.ts` takes in its own `beforeAll` and holds until its
-		// `afterAll`, which is about 13.5 seconds on a quiet box and over a minute on a loaded
-		// one. Its sweep, its backfill poller and its unscoped settling updates all reach
-		// every universe in the table, this file's included, and nothing narrower than "that
-		// file is not running" stops them. The hook timeout below is part of the lock: a hook
-		// that waits past vitest's 10 second default fails the whole file instead of waiting
-		// its turn.
-		await db.execute(sql`select pg_advisory_lock(hashtext('model_config'), 0)`);
+		({ db, drop: dropDatabase } = await createOwnDatabase('backfillreport'));
 
 		for (const label of ['gave-up', 'recovered', 'clean']) {
 			const [owner] = await db
@@ -459,21 +436,13 @@ describe('indexBackfillAttempts reads what the mechanism wrote (#768)', () => {
 				requestedAt: realDaysAgo(1)
 			}
 		]);
-	}, 300_000);
+	}, 120_000);
 
 	afterAll(async () => {
-		try {
-			const ids = worlds.map((world) => world.id);
-			await db.delete(universeIndexBackfill).where(inArray(universeIndexBackfill.universeId, ids));
-			await db.delete(universe).where(inArray(universe.id, ids));
-		} finally {
-			await db.execute(sql`select pg_advisory_unlock(hashtext('model_config'), 0)`);
-			await closeDb(db);
-		}
+		await dropDatabase();
 	});
 
-	/** Only this file's own universes: the read is deliberately unscoped, and
-	 * `canon-save.test.ts` writes to the same table in the same run. */
+	/** Only the universes written above: the read is deliberately unscoped. */
 	async function myAttempts(): Promise<IndexBackfillAttempt[]> {
 		const ids = worlds.map((world) => world.id);
 		return (await indexBackfillAttempts(db)).filter((row) => ids.includes(row.universeId));

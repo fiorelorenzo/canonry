@@ -296,30 +296,21 @@ the same test failed again the only assertion that noticed was the count, which 
 moved and never which entry moved it. One row per id and how many of them is the assertion both
 of those were standing in for, and it is the one to write first.
 
-**Scoping the read is not owning the rows, and LOR-1371 is the case where every assertion was
-scoped and the file still flaked.** `backfill-report.test.ts` read only the universes it
-created, and failed on main's CI (`inFlight` 1 instead of 0) and under load in preflight,
-because the writer was not scoped: `canon-save.test.ts`'s queues act on the whole
-`universe_index_backfill` table. Its sweep inserts a `retry-after-dead-letter` row for any
-universe whose newest row is `failed` and past the cooldown, its 10ms backfill poller claims any
-`pending` row, and its model-swap tests settle every `embedding-model-changed` row with an
-unscoped `update`. Looped 600 times in one process beside that file, the scenario failed 12 to
-27 times, and the rows it left were each one of those three writes (a second row on the
-universe that had given up; the `pending` row claimed, or `done` with `attempt_count` 0 and
-`started_at` null, which is what an unscoped `update` leaves and what CI saw). The same
-scenario holding the `model_config` session lock failed 0 in 600, and removing the lock from
-either file brought it back. A file whose rows live in a table that file's queues sweep takes
-`canon-save.test.ts`'s `model_config` lock, with a hook timeout longer than that file's run,
-and a new test that adds a writer over a whole table is a reason to ask which other file keeps
-rows there.
-
-**The import queue takes any queued job of its database, so a file whose import has to run has a
-database of its own.** `startImport` and the continue action end in `startQueuedImports`, in
-whichever test process called them: a job claimed by a file that does not wait for it stays
-`running` when that process ends, until its three-minute lease does. That reddened `main` on a
-documentation-only commit (`first-screen.test.ts`, `running` after 20 s). A new test file that
-queues an import and waits for it takes `createOwnDatabase` from
-`apps/web/src/test-own-database.ts` and mocks `#lib/server/db.ts` to return it.
+**A queue or a sweep takes any row of its database, so a file that needs to be the only one
+acting on a table has a database of its own.** It takes `createOwnDatabase` from
+`apps/web/src/test-own-database.ts`, and mocks `#lib/server/db.ts` to return it when the code
+under test calls `db()`. Scoping the assertions to rows the file created is not enough, because
+the writer is not scoped. `backfill-report.test.ts` read only its own universes and failed on
+main's CI (`inFlight` 1 instead of 0): `canon-save.test.ts`'s queues sweep, claim and settle
+every `universe_index_backfill` row. `preparation.test.ts` claimed the job another file's table
+screen had queued and ran it with its own mock model. A job `startImport` queued was claimed by
+a file that did not wait for it, and stayed `running` when that process ended. The files that
+claim are these: the import queue's (whatever calls `startImport` or continues a job and waits),
+`preparation.test.ts`, `canon-save.test.ts`, and `backfill-report.test.ts` for the rows it
+keeps in a swept table. A route that saves an entry also starts the production canon-save worker
+in its test process (`scheduleCanonSaveJob` has no vitest guard), on whatever database that file
+uses, so a file with its own database that saves mocks the schedule, as `first-screen.test.ts`
+does, or the worker goes on polling a dropped database.
 
 **A test that forces a race has two failure modes of its own, and #767 hit both in one evening.**
 The technique this repo has settled on is to hold one actor at a seam, such as a row lock held
