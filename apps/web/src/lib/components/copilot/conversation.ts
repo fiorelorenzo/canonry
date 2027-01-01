@@ -3,7 +3,7 @@
  * what writes it. The server keeps each answer (LOR-1985).
  */
 import { page } from '$app/state';
-import { streamAsk, type AskContext } from '#lib/ask/stream.ts';
+import { streamAsk, type AskContext, type AskDetailLevel } from '#lib/ask/stream.ts';
 import { buildHistory, newTurn, type Turn } from '#lib/ask/turns.ts';
 import { refreshCredits } from '#lib/components/credits/refresh.ts';
 import { refreshLoremaster } from '#lib/components/loremaster/signals.svelte.ts';
@@ -29,12 +29,16 @@ export function isAsking(): boolean {
 	return quickAskState.turns.some((turn) => turn.asking);
 }
 
-export async function ask(question: string, asker: Asker): Promise<void> {
+export async function ask(
+	question: string,
+	asker: Asker,
+	detailLevel: AskDetailLevel = 'normal'
+): Promise<void> {
 	const q = question.trim();
 	// One turn in flight at a time: a second would race the first's own fields.
 	if (q.length === 0 || isAsking()) return;
 	const history = buildHistory(quickAskState.turns);
-	quickAskState.turns.push(newTurn(crypto.randomUUID(), q, quickAskState.detailLevel));
+	quickAskState.turns.push(newTurn(crypto.randomUUID(), q, detailLevel));
 	// The pushed object is proxied, so it is read back once. The answer is written to it even if
 	// the GM leaves the conversation before it ends.
 	const turn = quickAskState.turns.at(-1)!;
@@ -44,7 +48,7 @@ export async function ask(question: string, asker: Asker): Promise<void> {
 			{
 				universeSlug: asker.universeSlug,
 				question: q,
-				detailLevel: quickAskState.detailLevel,
+				detailLevel,
 				history,
 				context: asker.context,
 				conversationId,
@@ -90,5 +94,5 @@ export function retry(turnId: string, asker: Asker): void {
 	const turn = quickAskState.turns.find((candidate) => candidate.id === turnId);
 	if (!turn || isAsking()) return;
 	quickAskState.turns = quickAskState.turns.filter((candidate) => candidate.id !== turnId);
-	void ask(turn.question, asker);
+	void ask(turn.question, asker, turn.detailLevel);
 }

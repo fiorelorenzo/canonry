@@ -1,20 +1,19 @@
 <script lang="ts">
 	/**
-	 * What an answer proposed, decided right under it with the one decision component
-	 * (`InlineProposalReview`, RD8): one card at a time, accept or reject, nothing decided for
-	 * the GM (guardrail 1). The card is the one the queue renders, read from the same endpoint.
+	 * What an answer proposed, decided right under it (guardrail 1): one card each, nothing
+	 * decided for the GM. A new entry or a plain change is a compact card; one that needs more
+	 * than a yes or a no (a passage to keep, an entry that moved on) is the queue's own.
 	 */
 	import { refreshAll } from '$app/navigation';
-	import { queueHref } from '#lib/components/proposals/queue.js';
 	import InlineProposalReview from '#lib/components/proposals/InlineProposalReview.svelte';
 	import type { DiffCandidateView } from '#lib/components/proposals/ProposalDiffCard.svelte';
-	import { InlineLink } from '#lib/components/ui/link/index.ts';
 	import { Notice } from '#lib/components/ui/notice/index.ts';
-	import { withOutcome } from '#lib/ask/turns.ts';
 	import { fetchCard } from '#lib/proposals/inline.ts';
 	import type { ReviewSentence } from '#lib/server/entry-review.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import type { AskProposalEvent, AskProposalFailure } from '#lib/ask/stream.ts';
+	import TurnProposalCard, { isCompact } from './TurnProposalCard.svelte';
+	import { loadWorldNames } from './entry-links.svelte.ts';
 
 	let {
 		proposals,
@@ -33,9 +32,7 @@
 
 	const t = $derived(messages(locale).universe.ask);
 
-	let candidates = $state<DiffCandidateView[]>([]);
-	/** The sentence behind each card, by proposal id (guardrail 3). */
-	let sentences = $state<Record<string, ReviewSentence>>({});
+	let cards = $state<{ candidate: DiffCandidateView; sentence: ReviewSentence | null }[]>([]);
 	let unreadable = $state(false);
 	/** The ids already fetched, so a proposal that arrives later is fetched alone. Not state:
 	 * nothing draws it. */
@@ -50,19 +47,44 @@
 				(card) => {
 					// What Ask proposes is always a drafted text, never a flag or a bare name.
 					if (card.type !== 'change') return;
-					candidates = [...candidates, card.candidate];
-					if (card.sentence) sentences = { ...sentences, [proposalId]: card.sentence };
+					cards = [...cards, { candidate: card.candidate, sentence: card.sentence }];
 				},
 				() => (unreadable = true)
 			);
 		}
 	});
 
-	const planId = $derived(proposals.find((proposal) => proposal.planId)?.planId ?? null);
+	/** The card changed, or its entry moved on, since it was shown: read it again. What the
+	 * entry says now turns it into the queue's card at once. */
+	function reread(proposalId: string, currentText?: string) {
+		const shown = (candidate: DiffCandidateView): DiffCandidateView => ({
+			...candidate,
+			currentText: candidate.currentText ?? currentText ?? null
+		});
+		const replace = (next: (old: (typeof cards)[number]) => (typeof cards)[number]) => {
+			cards = cards.map((old) => (old.candidate.id === proposalId ? next(old) : old));
+		};
+		if (currentText !== undefined) {
+			replace((old) => ({ ...old, candidate: shown(old.candidate) }));
+		}
+		fetchCard(universeSlug, proposalId).then(
+			(card) => {
+				if (card.type !== 'change') return;
+				replace(() => ({ candidate: shown(card.candidate), sentence: card.sentence }));
+			},
+			() => (unreadable = true)
+		);
+	}
+
+	function decided() {
+		void refreshAll();
+		void loadWorldNames(universeSlug);
+	}
+
 	const redirected = $derived(proposals.filter((proposal) => proposal.redirected));
 </script>
 
-<div class="grid gap-2">
+<div class="grid grid-cols-[minmax(0,1fr)] gap-2">
 	{#each redirected as proposal (proposal.proposalId)}
 		<p class="text-meta text-ink-2">
 			{proposal.kind === 'update'
@@ -71,19 +93,29 @@
 		</p>
 	{/each}
 
-	{#if candidates.length > 0}
-		<InlineProposalReview
-			{candidates}
-			{sentences}
-			{universeSlug}
-			{locale}
-			headingLevel={3}
-			onDecided={(action, decided) => {
-				candidates = withOutcome(candidates, action, decided.id);
-				void refreshAll();
-			}}
-		/>
-	{:else if proposals.length > 0 && !unreadable}
+	{#each cards as card (card.candidate.id)}
+		{#if isCompact(card.candidate)}
+			<TurnProposalCard
+				candidate={card.candidate}
+				sentence={card.sentence}
+				slug={proposals.find((proposal) => proposal.proposalId === card.candidate.id)?.entitySlug}
+				{universeSlug}
+				{locale}
+				onDecided={decided}
+				onStale={(currentText) => reread(card.candidate.id, currentText)}
+			/>
+		{:else}
+			<InlineProposalReview
+				candidates={[card.candidate]}
+				sentences={card.sentence ? { [card.candidate.id]: card.sentence } : {}}
+				{universeSlug}
+				{locale}
+				headingLevel={3}
+				onDecided={decided}
+			/>
+		{/if}
+	{/each}
+	{#if proposals.length > cards.length && !unreadable}
 		<p class="text-meta text-ink-2" role="status">{t.proposalLoading}</p>
 	{/if}
 
@@ -98,14 +130,4 @@
 	{#each failures as failure, i (i)}
 		<Notice tone="danger">{t.propose.failed(failure.message)}</Notice>
 	{/each}
-
-	{#if planId}
-		<p>
-			<!-- eslint-disable svelte/no-navigation-without-resolve -- queueHref is a resolve() result plus a query -->
-			<InlineLink href={queueHref(universeSlug, { plan: planId })} class="text-meta">
-				{t.openDecide}
-			</InlineLink>
-			<!-- eslint-enable svelte/no-navigation-without-resolve -->
-		</p>
-	{/if}
 </div>

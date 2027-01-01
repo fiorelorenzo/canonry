@@ -167,8 +167,6 @@ export const it: Messages = {
 			dialogDescription: 'Vai a una voce, esegui un comando o fai una domanda.',
 			closeLabel: 'Chiudi la palette dei comandi',
 			placeholder: 'Vai a una voce, esegui un comando o fai una domanda…',
-			askPlaceholder: 'Chiedi di questo mondo…',
-			sendLabel: 'Invia',
 			entriesHeading: 'Voci',
 			noEntryMatches: (query) => `Nessuna voce corrisponde a "${query}".`,
 			loadingMessage: 'Ricerca in corso…',
@@ -194,16 +192,11 @@ export const it: Messages = {
 		// è un nome di prodotto e resta invariato, come "Canonry".
 		quickAsk: {
 			name: 'Loremaster',
-			openLabel: 'Apri il Loremaster',
 			closeLabel: 'Chiudi il Loremaster',
-			launcherHint: 'Chiedi del tuo mondo',
-			/** Where the bar is too narrow for the whole hint. */
-			launcherShort: 'Chiedi al mondo',
 			context: (pageName) => `${withArticle('su', pageName)}`,
 			disclosure:
 				'Ogni domanda e risposta resta conservata finché non elimini la conversazione. I giocatori non le vedono.',
 			disclosureLabel: 'Come vengono gestite le tue domande',
-			openInAsk: 'Apri a tutta larghezza',
 			// R6 (round tredici, #381): tre suggerimenti deterministici, mai da un modello.
 			// `connects` legge il tipo di entità (sei valori), lo stesso schema a una
 			// funzione per catalogo di `entityTypeLabel` più sotto, invece di una chiave
@@ -3211,18 +3204,8 @@ export const it: Messages = {
 			retry: 'Riprova',
 			askRest: 'Chiedi il resto',
 			restQuestion: 'Continua da dove si è fermata l’ultima risposta.',
-			off: {
-				title: (world) => `Il Loremaster non scrive ${withArticle('in', world)}`,
-				body: 'Trovi comunque le frasi del tuo canone, gratis e senza una risposta dell’IA.',
-				resume: 'Riprendi la scrittura',
-				placeholder: 'Cerca nel tuo canone…'
-			},
 			newQuestion: 'Nuova domanda',
 			conversations: 'Conversazioni',
-			hero: {
-				heading: (world) => `Chiedi ${withArticle('di', world)}`
-			},
-			openDecide: 'Apri in Da decidere',
 			proposalLoading: 'Preparo quello che propone…',
 			proposalFailed: 'La proposta non si può mostrare qui.',
 			crumb: (universeName) => `Chiedi · ${universeName}`,
@@ -3234,22 +3217,10 @@ export const it: Messages = {
 			questionRequired: 'Serve una domanda.',
 			methodNotAllowed: 'Invia una domanda con POST.',
 			noLiveModel: 'La generazione è spenta: queste sono frasi del tuo canone, senza costi.',
-			detailLevelLabel: 'Livello di dettaglio',
-			levels: {
-				'1_line': '1 riga',
-				short: 'Breve',
-				normal: 'Normale',
-				detailed: 'Dettagliata',
-				full: 'Completa'
-			},
-			ownCanonLabel: 'il tuo canone',
 			indexedBadge: 'indicizzata',
 			rulesPageLabel: 'la tua pagina di regole',
-			sourcesNote: 'Le sole frasi date al Loremaster, citate dalle loro pagine.',
 			sourcesEmpty: 'Il tuo canone non risponde: qui sopra c’è conoscenza generale.',
 			deletedEntry: 'Questa voce è stata eliminata.',
-			close: 'Chiudi',
-			loading: 'Caricamento…',
 			disclosure:
 				'Ogni domanda e risposta resta conservata finché non elimini la conversazione. I giocatori non le vedono. ',
 			emptyState: {
@@ -3257,6 +3228,33 @@ export const it: Messages = {
 				body: (universeName) => `Chiedi qualsiasi cosa ${withArticle('su', universeName)}.`,
 				tryAsking: 'Prova a chiedere:'
 			},
+			hint: 'Chiedi qualcosa',
+			hintMore: 'Chiedi ancora',
+			searchHint: 'Cerca nel mondo',
+			shorter: 'Più breve',
+			deeper: 'Più a fondo',
+			copy: 'Copia',
+			copied: 'Copiato',
+			slow: 'Ci vuole ancora un momento.',
+			moreSources: (count) => (count === 1 ? 'Un’altra fonte' : `Altre ${count} fonti`),
+			sourcesOutside: 'Fonti',
+			openEntry: 'Apri la voce',
+			openRules: 'Apri le regole',
+			openPage: 'Apri la pagina',
+			newEntry: 'Nuova voce',
+			change: 'Modifica',
+			open: 'Apri',
+			acceptedNew: 'Accettata: ora è nel tuo mondo.',
+			acceptedChange: 'Accettata: la voce è aggiornata.',
+			rejected: 'Rifiutata.',
+			newShort: 'Nuova',
+			all: 'Tutte',
+			onEntry: 'Su questa voce',
+			onWorld: 'Sul tuo mondo',
+			offline: 'Sei offline.',
+			aiOff: 'Il Loremaster è spento.',
+			noResults: 'Nessuna voce trovata.',
+			sourcesNote: 'Dal tuo mondo',
 			propose: {
 				redirectedToEdit: (entityName) =>
 					`${entityName} esiste già, quindi è diventata una proposta di modifica.`,

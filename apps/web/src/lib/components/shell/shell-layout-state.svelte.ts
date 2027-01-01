@@ -4,8 +4,8 @@ import type { TableTheme } from '#lib/theme.ts';
  * Issue #438, decision T11: the shell reserves space for every fixed-position chrome
  * element that can sit over the bottom of the page, so `main` can carry the total as
  * padding and nothing real is ever left underneath one. Two publishers today - PhoneNav's
- * bottom tab bar (mobile, universe mode) and the pane's own launcher/panel (closed pill,
- * open panel, whichever the `{#if quickAskState.open}` block currently mounts) - and one
+ * bottom tab bar (mobile, universe mode) and the room of the Loremaster's folded bar
+ * (`LoremasterBar.svelte`: grown, it lies over the page) - and one
  * reader, `AppShell.svelte`'s `main`.
  *
  * A measured value here rather than a CSS variable set once on the shell: the dock's

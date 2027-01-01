@@ -50,7 +50,7 @@
 	import { importUnderWay, type ImportSign } from '#lib/components/import/sign.ts';
 	import { isPublicReaderPath } from '#lib/publicSurface.ts';
 	import CommandPalette from '../palette/CommandPalette.svelte';
-	import LoremasterPane from '../copilot/LoremasterPane.svelte';
+	import LoremasterBar from '../copilot/LoremasterBar.svelte';
 	import PhoneNav from './PhoneNav.svelte';
 	import { transitionPages } from './page-transition.ts';
 	import RouteLoader from './RouteLoader.svelte';
@@ -194,9 +194,9 @@
 	const bleeds = $derived(page.route.id === '/w/[universe]/map');
 
 	/** Issue #438, decision T11: `main` reserves the band of what is fixed at the bottom, the
-	 * phone's bar and the Loremaster's, each measured from the foot of the window: on a phone
-	 * his stands above the other, so the higher of the two is the band. The open pane stands
-	 * beside the page and reserves nothing, and the map runs under his bar. */
+	 * phone's bar and the Loremaster's folded one, each measured from the foot of the window: on
+	 * a phone his stands above the other, so the higher of the two is the band. Grown, his bar
+	 * lies over the page and reserves no more, and the map runs under it. */
 	const dockReserve = $derived(
 		Math.max(shellLayoutState.phoneNavHeight, bleeds ? 0 : shellLayoutState.dockHeight)
 	);
@@ -338,7 +338,7 @@
 				></div>
 			{/if}
 		</div>
-		<!-- LOR-1604: the Loremaster beside every page of a world, a column of this row. -->
+		<!-- LOR-1604: the Loremaster at the foot of every page of a world. -->
 		{#if data.current && data.universeSlug && hasPane}
 			<div
 				class="contents [--rail-width:14.5rem] rail-closed:[--rail-width:4.75rem]"
@@ -346,10 +346,9 @@
 			>
 				<!-- What was typed for one world is not left in another's bar. -->
 				{#key data.universeSlug}
-					<LoremasterPane
+					<LoremasterBar
 						universeSlug={data.universeSlug}
 						universeName={data.current.name}
-						universes={data.universes}
 						locale={data.locale}
 						aiEnabled={data.loremaster?.aiEnabled ?? true}
 						askCredits={data.askCredits ?? 0}
