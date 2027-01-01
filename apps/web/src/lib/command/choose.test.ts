@@ -76,6 +76,17 @@ describe('what Enter does with what was typed', () => {
 		expect(enter('tmea')).toBe('create');
 	});
 
+	it('goes by how a name begins on one letter, never by a command’s other words', () => {
+		const listed = (text: string) => choose({ ...world, text }).rows.map(said);
+		// "kanka" calls the import, and no name or page begins with k.
+		expect(listed('k')).toEqual(['create', 'ask']);
+		// "il Custode" and "Cairnmouth Harbour" are other names: "c" is Corvin, the Casa after its
+		// article, then the pages.
+		expect(listed('c')).toEqual(['open:corvin', 'open:casa', 'go:nav-campaign', 'create', 'ask']);
+		expect(enter('c')).toBe('open:corvin');
+		expect(enter('i')).toBe('open:iselde');
+	});
+
 	it('does nothing with nothing typed', () => {
 		expect(enter('   ')).toBe('nothing');
 	});

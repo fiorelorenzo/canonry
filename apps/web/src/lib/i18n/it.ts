@@ -165,6 +165,17 @@ export const it: Messages = {
 			count: (n) => (n === 1 ? '1 riga' : `${n} righe`),
 			akaHint: (alias) => `detto anche ${alias}`,
 			pill: 'Cerca o chiedi',
+			states: {
+				reading: 'Sto leggendo',
+				readingSave: 'Controllo',
+				searching: 'Sto cercando',
+				thinking: 'Ci penso',
+				drafting: 'Scrivo',
+				waiting: (count) => `${count} da decidere`,
+				sorry: 'Non riuscita',
+				offline: 'Sei offline',
+				aiOff: 'Scrittura ferma'
+			},
 			pillSearch: 'Cerca o crea',
 			open: (name) => `Apri ${name}`,
 			go: (place) => `Vai a ${place}`,

@@ -86,7 +86,7 @@ export class Field {
 		$effect(() => {
 			const { shown, universeSlug, text } = this.#input();
 			const words = text.trim();
-			if (!shown || !universeSlug || !words) return;
+			if (!shown || !universeSlug || words.length < 2) return;
 			const timer = setTimeout(
 				() => void this.#searchRules(universeSlug, words),
 				RULES_SEARCH_PAUSE
