@@ -272,7 +272,12 @@ export const load: PageServerLoad = async (event) => {
 		session: session ? { id: session.id, name: session.name, slug: session.slug } : null,
 		moments: extra ?? recap,
 		events: status.events
-			.filter((event) => event.kind !== 'pause' || (event.endMs ?? 0) - event.atMs >= 60_000)
+			// A break under a minute is no news: a take over leaves one of a second.
+			.filter(
+				(event) =>
+					(event.kind !== 'pause' && event.kind !== 'gap') ||
+					(event.endMs ?? 0) - event.atMs >= 60_000
+			)
 			.map(({ kind, atMs, endMs, text }) => ({
 				kind,
 				atMs,

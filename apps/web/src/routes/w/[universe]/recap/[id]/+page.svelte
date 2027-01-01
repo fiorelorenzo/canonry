@@ -91,7 +91,7 @@
 </svelte:head>
 
 <Page
-	width={written ? 'wide' : 'working'}
+	width="working"
 	{title}
 	description={recording.seconds
 		? r.meta(
@@ -110,7 +110,7 @@
 		{/if}
 	{/snippet}
 
-	<div class="mx-auto grid max-w-[88rem] gap-8" data-recap-state={phase}>
+	<div class="grid gap-8" data-recap-state={phase}>
 		{#if failure}<Notice tone="danger" role="alert">{failure}</Notice>{/if}
 
 		{#if recording.held === 'refused'}

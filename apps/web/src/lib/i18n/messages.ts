@@ -4844,6 +4844,7 @@ export interface Messages {
 			kept: string;
 			dropped: string;
 			undo: string;
+			more: string;
 			oneSentenceEach: string;
 			note: string;
 			mark: string;

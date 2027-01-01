@@ -1,7 +1,8 @@
 <!--
-	LOR-2284: the evening once it is written: names to settle first, the recap to correct in place,
-	the moments in order with what each proposes and the words it comes from, what stays with the
-	GM, what the players learned, and the version they will read.
+	LOR-2284: the evening once it is written, read as one column: names to settle first, the recap
+	to correct in place, the moments in order, each beside its time with what it proposes and the
+	words it comes from, what stays with the GM, what the players learned, and the version they
+	will read.
 -->
 <script lang="ts">
 	import { untrack } from 'svelte';
@@ -12,8 +13,10 @@
 	import EyeOffIcon from '@lucide/svelte/icons/eye-off';
 	import BookmarkIcon from '@lucide/svelte/icons/bookmark';
 	import NotePenIcon from '@lucide/svelte/icons/pen-line';
+	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
 	import PublicEntryView from '#lib/components/players/PublicEntryView.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
 	import { InlineLink } from '#lib/components/ui/link/index.ts';
 	import { Notice } from '#lib/components/ui/notice/index.ts';
 	import { Textarea } from '#lib/components/ui/textarea/index.ts';
@@ -113,7 +116,7 @@
 	{#if near.length}
 		<section class="grid gap-3" aria-labelledby="names-first">
 			<h2 id="names-first" class="font-display text-head text-ink">{t.names}</h2>
-			<div class="grid gap-3 lg:grid-cols-2">
+			<div class="grid gap-3">
 				{#each near as card (card.id)}
 					<RecapCard {card} {evening} universeSlug={slug} {locale} />
 				{/each}
@@ -122,13 +125,14 @@
 	{/if}
 
 	<section class="grid gap-4" aria-labelledby="evening">
+		<!-- One row on a phone too: what the recap takes is behind the dots there. -->
 		<div
-			class="flex flex-wrap items-center gap-3 outline-none"
+			class="flex items-center gap-2 outline-none"
 			tabindex="-1"
 			data-recap-card={recap?.id}
 			onfocusin={() => recap && evening.look(recap.id)}
 		>
-			<h2 id="evening" class="mr-auto font-display text-head text-ink">{t.recap}</h2>
+			<h2 id="evening" class="mr-auto min-w-0 font-display text-head text-ink">{t.recap}</h2>
 			{#if recap && recapOpen && !correcting}
 				<Button
 					disabled={evening.decisions.busy}
@@ -136,29 +140,47 @@
 				>
 					{t.keep}
 				</Button>
-				<Button variant="secondary" onclick={() => (evening.editing = recap.id)}>
-					{t.correct}
-				</Button>
-				<Button
-					variant="ghost"
-					disabled={evening.decisions.busy}
-					onclick={() => void evening.decide(recap.id, 'reject')}
-				>
-					{t.reject}
-				</Button>
-			{:else if recap && (recapOutcome === 'accepted' || recapOutcome === 'rejected')}
-				<div class="flex items-center gap-2">
-					<p class="font-semibold text-ink-2" data-decided>
-						{recapOutcome === 'accepted' ? t.kept : t.dropped}
-					</p>
+				<div class="hidden items-center gap-2 sm:flex">
+					<Button variant="secondary" onclick={() => (evening.editing = recap.id)}>
+						{t.correct}
+					</Button>
 					<Button
 						variant="ghost"
 						disabled={evening.decisions.busy}
-						onclick={() => void evening.decide(recap.id, 'undo')}
+						onclick={() => void evening.decide(recap.id, 'reject')}
 					>
-						{t.undo}
+						{t.reject}
 					</Button>
 				</div>
+				<DropdownMenu.Root>
+					<DropdownMenu.Trigger>
+						{#snippet child({ props })}
+							<Button {...props} variant="secondary" size="icon" class="size-11 sm:hidden">
+								<EllipsisIcon />
+								<span class="sr-only">{t.more}</span>
+							</Button>
+						{/snippet}
+					</DropdownMenu.Trigger>
+					<DropdownMenu.Content align="end" class="w-auto">
+						<DropdownMenu.Item onSelect={() => (evening.editing = recap.id)}>
+							{t.correct}
+						</DropdownMenu.Item>
+						<DropdownMenu.Item onSelect={() => void evening.decide(recap.id, 'reject')}>
+							{t.reject}
+						</DropdownMenu.Item>
+					</DropdownMenu.Content>
+				</DropdownMenu.Root>
+			{:else if recap && (recapOutcome === 'accepted' || recapOutcome === 'rejected')}
+				<p class="text-right text-meta font-semibold text-ink-2" data-decided>
+					{recapOutcome === 'accepted' ? t.kept : t.dropped}
+				</p>
+				<Button
+					variant="ghost"
+					disabled={evening.decisions.busy}
+					onclick={() => void evening.decide(recap.id, 'undo')}
+				>
+					{t.undo}
+				</Button>
 			{/if}
 		</div>
 
@@ -188,89 +210,86 @@
 		<ol class="grid gap-2">
 			{#each data.moments as moment, at (at)}
 				<li
-					class="grid gap-3 rounded-surface py-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,25rem)] lg:gap-6"
+					class="grid grid-cols-[4.5rem_minmax(0,1fr)] content-start gap-x-3 gap-y-3 py-2"
 					data-moment={moment.atMs}
 				>
-					<!-- The sentence stays in view while its cards are read. -->
-					<div
-						class="grid grid-cols-[4.5rem_minmax(0,1fr)] content-start gap-x-3 gap-y-2 lg:sticky lg:top-4 lg:self-start"
+					<Button
+						variant={shown.has(at) ? 'default' : 'secondary'}
+						size="sm"
+						class="self-start justify-self-start tabular-nums"
+						aria-expanded={shown.has(at)}
+						aria-label={t.quotes(clock(moment.atMs))}
+						onclick={() => (shown.has(at) ? shown.delete(at) : shown.add(at))}
 					>
-						<Button
-							variant={shown.has(at) ? 'default' : 'secondary'}
-							size="sm"
-							class="self-start justify-self-start tabular-nums"
-							aria-expanded={shown.has(at)}
-							aria-label={t.quotes(clock(moment.atMs))}
-							onclick={() => (shown.has(at) ? shown.delete(at) : shown.add(at))}
+						{clock(moment.atMs)}
+					</Button>
+					<div class="grid gap-2">
+						<p
+							class={[
+								'font-serif text-title text-ink',
+								recapOpen &&
+									'underline decoration-lore-line decoration-dashed decoration-1 underline-offset-[6px]',
+								recapOutcome === 'rejected' && 'line-through opacity-60'
+							]}
 						>
-							{clock(moment.atMs)}
-						</Button>
-						<div class="grid gap-2">
-							<p
-								class={[
-									'font-serif text-title text-ink',
-									recapOpen &&
-										'underline decoration-lore-line decoration-dashed decoration-1 underline-offset-[6px]',
-									recapOutcome === 'rejected' && 'line-through opacity-60'
-								]}
-							>
-								{moment.sentence}
+							{moment.sentence}
+						</p>
+						{#if moment.entryIds.some((id) => data.entries[id])}
+							<p class="flex flex-wrap gap-x-3 text-meta">
+								{#each moment.entryIds.flatMap((id) => data.entries[id] ?? []) as entry (entry.id)}
+									<InlineLink href={resolve(`w/${slug}/e/${entry.slug}`)}>
+										{entry.name}
+									</InlineLink>
+								{/each}
 							</p>
-							{#if moment.entryIds.some((id) => data.entries[id])}
-								<p class="flex flex-wrap gap-x-3 text-meta">
-									{#each moment.entryIds.flatMap((id) => data.entries[id] ?? []) as entry (entry.id)}
-										<InlineLink href={resolve(`w/${slug}/e/${entry.slug}`)}>
-											{entry.name}
-										</InlineLink>
-									{/each}
+						{/if}
+						{#each events[at] ?? [] as event, i (i)}
+							{#if event.kind === 'note'}
+								<p class="flex gap-2 rounded-md bg-panel px-3 py-2 text-body text-ink">
+									<NotePenIcon class="mt-1 size-4 shrink-0 text-ink-2" aria-hidden="true" />
+									<span><span class="sr-only">{t.note}: </span>{event.text}</span>
+								</p>
+							{:else if event.kind === 'mark'}
+								<p class="flex items-center gap-2 text-meta font-semibold text-ink-2">
+									<BookmarkIcon class="size-4" aria-hidden="true" />{t.mark} · {clock(event.atMs)}
+								</p>
+							{:else}
+								<p class="text-meta text-ink-2">
+									{event.kind === 'gap'
+										? t.gap(minutes(event.atMs, event.endMs))
+										: t.pausedFor(minutes(event.atMs, event.endMs))} · {clock(event.atMs)}
 								</p>
 							{/if}
-							{#each events[at] ?? [] as event, i (i)}
-								{#if event.kind === 'note'}
-									<p class="flex gap-2 rounded-md bg-panel px-3 py-2 text-body text-ink">
-										<NotePenIcon class="mt-1 size-4 shrink-0 text-ink-2" aria-hidden="true" />
-										<span><span class="sr-only">{t.note}: </span>{event.text}</span>
-									</p>
-								{:else if event.kind === 'mark'}
-									<p class="flex items-center gap-2 text-meta font-semibold text-ink-2">
-										<BookmarkIcon class="size-4" aria-hidden="true" />{t.mark} · {clock(event.atMs)}
-									</p>
-								{:else}
-									<p class="text-meta text-ink-2">
-										{event.kind === 'gap'
-											? t.gap(minutes(event.atMs, event.endMs))
-											: t.pausedFor(minutes(event.atMs, event.endMs))} · {clock(event.atMs)}
-									</p>
-								{/if}
-							{/each}
-						</div>
-						{#if shown.has(at)}
-							<div class="col-start-2 grid gap-1 rounded-surface bg-panel px-4 py-3">
-								{#each moment.quotes as quote, i (i)}
-									<p class="text-body text-ink">
-										<span class="font-semibold text-ink-2">{quote.who}</span>
-										{quote.text}
-									</p>
-								{/each}
-							</div>
-						{/if}
-					</div>
-					<div class="grid content-start gap-3">
-						{#each moments[at] ?? [] as card (card.id)}
-							<RecapCard
-								{card}
-								{evening}
-								universeSlug={slug}
-								{locale}
-								entry={data.entries[card.targetEntityId ?? '']}
-							/>
 						{/each}
 					</div>
+					{#if shown.has(at)}
+						<div class="col-start-2 grid gap-1 rounded-surface bg-panel px-4 py-3">
+							{#each moment.quotes as quote, i (i)}
+								<p class="text-body text-ink">
+									<span class="font-semibold text-ink-2">{quote.who}</span>
+									{quote.text}
+								</p>
+							{/each}
+						</div>
+					{/if}
+					{#if moments[at]?.length}
+						<div class="col-span-2 grid gap-3 sm:col-span-1 sm:col-start-2">
+							{#each moments[at] as card (card.id)}
+								<RecapCard
+									{card}
+									{evening}
+									universeSlug={slug}
+									{locale}
+									entry={data.entries[card.targetEntityId ?? '']}
+								/>
+							{/each}
+						</div>
+					{/if}
 				</li>
 			{/each}
 		</ol>
 		{#if data.moments.length === 0}
-			<div class="grid gap-3 lg:grid-cols-2">
+			<div class="grid gap-3">
 				{#each others as card (card.id)}
 					<RecapCard
 						{card}

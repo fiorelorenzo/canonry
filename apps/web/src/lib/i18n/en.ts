@@ -4747,6 +4747,7 @@ export const en: Messages = {
 			kept: 'In the session entry',
 			dropped: 'Recap left out',
 			undo: 'Undo',
+			more: 'More about the recap',
 			oneSentenceEach: 'One sentence per line.',
 			note: 'Your note',
 			mark: 'Marked moment',

@@ -4850,6 +4850,7 @@ export const it: Messages = {
 			kept: 'Nella voce della sessione',
 			dropped: 'Riassunto lasciato fuori',
 			undo: 'Annulla',
+			more: 'Altro sul riassunto',
 			oneSentenceEach: 'Una frase per riga.',
 			note: 'La tua nota',
 			mark: 'Momento segnato',
