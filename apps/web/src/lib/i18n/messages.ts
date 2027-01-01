@@ -2689,6 +2689,7 @@ export interface Messages {
 			scene: string;
 		};
 		field: {
+			unsaved: (text: string) => string;
 			resumeDetail: string;
 			rest: string;
 			label: string;

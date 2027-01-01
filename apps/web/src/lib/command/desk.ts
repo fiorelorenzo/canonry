@@ -669,6 +669,10 @@ function command(index: WorldIndex, text: string, scene: DeskScene): Intent[] | 
 	const phrase = PHRASES.find(
 		(one) => one.words.length <= folded.length && one.words.every((word, i) => word === folded[i])
 	);
+	// "+2 ore": the quickest way to move the time on, by thumb too.
+	if (/^\+\s*\d{1,3}\s*(?:h|ore|ora|giorni|giorno|g|minuti|min|hours?|days?)$/i.test(line)) {
+		return [{ kind: 'time', words: text.trim() }];
+	}
 	// "+corvin" and "-corvin" with no space.
 	const glued = /^([+-])(\p{L}.*)$/u.exec(line);
 	if (glued) {

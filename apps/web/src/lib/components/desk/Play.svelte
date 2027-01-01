@@ -351,6 +351,9 @@
 	}
 
 	function endPlay() {
+		// Typed and never done: it goes with the evening's notes, where it can be dropped.
+		const left = field?.draft(true);
+		if (left) desk.do({ kind: 'note', text: left, aboutId: null });
 		sound.stop();
 		if (recorder.state === 'on' || recorder.state === 'paused') recorder.stop();
 		desk.do({ kind: 'close' });
@@ -387,17 +390,20 @@
 					plain: true,
 					run: () => recorder.resume()
 				};
-			case 'close':
+			case 'close': {
+				const left = field?.draft() ?? '';
+				const detail =
+					recorder.state === 'on' || recorder.state === 'paused'
+						? f.closeDetailRecording
+						: f.closeDetail;
 				return {
 					title: f.close,
-					body:
-						recorder.state === 'on' || recorder.state === 'paused'
-							? f.closeDetailRecording
-							: f.closeDetail,
+					body: left ? `${detail} ${f.unsaved(left)}` : detail,
 					confirm: f.verbs.close,
 					plain: true,
 					run: endPlay
 				};
+			}
 			case 'cover':
 				return intent.on
 					? null
@@ -478,15 +484,21 @@
 	}
 
 	// The address asked to open an entry or a rules page (the old table views' links).
+	// Once per address, and again when the whole world arrives: the first draw may not have it.
+	let answered = '';
 	$effect(() => {
 		const slug = open;
 		const page = openRules;
 		const opened = field;
-		if (!opened) return;
+		const world = index;
+		const asked = `${slug}\n${page}`;
+		if (!opened || (!slug && !page) || answered === asked) return;
 		untrack(() => {
-			const entry = slug ? index.bySlug.get(slug) : undefined;
+			const entry = slug ? world.bySlug.get(slug) : undefined;
 			if (entry) opened.openEntry(entry.id);
-			else if (page && index.world.rules.some((one) => one.id === page)) opened.openRules(page);
+			else if (page && world.world.rules.some((one) => one.id === page)) opened.openRules(page);
+			else return;
+			answered = asked;
 		});
 	});
 </script>
@@ -574,9 +586,7 @@
 						<span
 							class={[
 								'grid shrink-0 place-items-center rounded-lg bg-panel-2 text-muted',
-								roomy
-									? 'h-28 w-23 md:h-36 md:w-28 min-[86rem]:h-53 min-[86rem]:w-42'
-									: 'h-24 w-20'
+								roomy ? 'h-28 w-23 md:h-36 md:w-28 min-[86rem]:h-53 min-[86rem]:w-38' : 'h-24 w-20'
 							]}
 						>
 							<UserIcon class="size-8" aria-hidden="true" />

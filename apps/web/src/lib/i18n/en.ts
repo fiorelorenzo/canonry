@@ -2663,6 +2663,7 @@ export const en: Messages = {
 			scene: 'Scene'
 		},
 		field: {
+			unsaved: (text) => `The typed line goes with the notes: ${text}`,
 			resumeDetail: 'Everyone here is recorded again.',
 			rest: 'Opening the rest of your world',
 			label: 'Type a name, or what happens',
