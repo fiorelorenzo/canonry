@@ -18,7 +18,8 @@
 import { redirect } from '@sveltejs/kit';
 import { universesForUser } from '@canonry/db';
 import { db } from '#lib/server/db.ts';
-import type { PageServerLoad } from './$types';
+import { chooseLocale } from '#lib/server/auth-forms.ts';
+import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ parent, locals }) => {
 	const { universes } = await parent();
@@ -32,3 +33,6 @@ export const load: PageServerLoad = async ({ parent, locals }) => {
 
 	return { universes };
 };
+
+/** The language switch of the signed-out door (LOR-2273). */
+export const actions: Actions = { setLocale: chooseLocale };

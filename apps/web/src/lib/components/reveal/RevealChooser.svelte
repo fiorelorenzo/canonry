@@ -12,7 +12,7 @@
 	import { resolve } from '$app/paths';
 	import { SvelteSet } from 'svelte/reactivity';
 	import LockIcon from '@lucide/svelte/icons/lock';
-	import { pointsAt, stripMentionSyntax } from '@canonry/lang';
+	import { pointsAt, stripMentionSyntax, playerAddress } from '@canonry/lang';
 	import type { RevealOffer, RevealOfferClaim } from '@canonry/db';
 	import PublicEntryView from '#lib/components/players/PublicEntryView.svelte';
 	import { relationWord } from '#lib/components/relations/types.ts';
@@ -568,7 +568,9 @@
 							{t.done}
 							<a
 								class="ml-2 underline"
-								href={resolve(`p/${universe.slug}/${offer.entity.slug}`)}
+								href={resolve(
+									`p/${universe.slug}/${playerAddress(offer.entity.name, offer.entity.id, 32)}`
+								)}
 								target="_blank"
 								rel="noopener"
 							>

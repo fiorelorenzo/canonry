@@ -92,7 +92,7 @@
 					</InlineLink>
 
 					{#if rel.other.status === 'gap'}
-						<span class="text-meta text-muted">({t.players.notDiscovered})</span>
+						<span class="text-meta text-muted">({t.players.nameOnly})</span>
 					{/if}
 				</li>
 			{/each}

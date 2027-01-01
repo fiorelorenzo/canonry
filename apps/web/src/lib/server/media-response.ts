@@ -11,7 +11,8 @@ import { mediaStorage } from '#lib/server/media.ts';
 export async function mediaFileResponse(
 	asset: { path: string; mimeType: string },
 	missing: () => never,
-	url: URL
+	url: URL,
+	cacheControl = 'private, max-age=31536000, immutable'
 ): Promise<Response> {
 	const thumb = url.searchParams.get('size') === 'thumb' && asset.mimeType.startsWith('image/');
 	let bytes: Uint8Array;
@@ -26,7 +27,7 @@ export async function mediaFileResponse(
 	return new Response(new Uint8Array(bytes), {
 		headers: {
 			'content-type': thumb ? 'image/webp' : asset.mimeType,
-			'cache-control': 'private, max-age=31536000, immutable'
+			'cache-control': cacheControl
 		}
 	});
 }

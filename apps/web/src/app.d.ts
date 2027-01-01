@@ -22,7 +22,10 @@ declare global {
 			locale: Locale;
 		}
 		// interface PageData {}
-		// interface PageState {}
+		interface PageState {
+			/** The picture open on the whole screen, so Back closes it. */
+			picture?: { viewer: string; index: number };
+		}
 		// interface Platform {}
 	}
 }

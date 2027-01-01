@@ -4,6 +4,7 @@
  * `/p/<universe>/<entry>`: the preview rolls it back, so it cannot differ from the page, and the
  * reveal keeps it only when the page is the one the GM was shown.
  */
+import { playerAddress } from '@canonry/lang';
 import { createHash } from 'node:crypto';
 import {
 	revealChosen,
@@ -55,7 +56,8 @@ async function reveal(
 				tx,
 				input.universeId,
 				place.universeSlug,
-				place.entitySlug,
+				// Found by its id, whatever is written beside it.
+				playerAddress(place.entitySlug, input.entityId),
 				locale
 			);
 			const offer = await revealOffer(tx, input.universeId, input.entityId, locale);
