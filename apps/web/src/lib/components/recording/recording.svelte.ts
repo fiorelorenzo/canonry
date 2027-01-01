@@ -351,7 +351,8 @@ export class Recorder {
 		await this.close(running);
 		await this.put('interrupted', { atMs: from });
 		this.notice = { kind: 'slept', minutes };
-		if (this.state === 'on' || this.state === 'trouble') for (const lane of running) this.open(lane);
+		if (this.state === 'on' || this.state === 'trouble')
+			for (const lane of running) this.open(lane);
 	}
 
 	private async muted(lane: Lane, muted: boolean): Promise<void> {

@@ -320,12 +320,7 @@
 				<Button {busy} disabled={!ready} onclick={next}>{s.next}</Button>
 			{:else}
 				<Button variant="ghost" disabled={busy} onclick={() => (step = 'how')}>{s.back}</Button>
-				<Button
-					{busy}
-					disabled={!status || status.consent.block !== null}
-					onclick={go}
-					data-go
-				>
+				<Button {busy} disabled={!status || status.consent.block !== null} onclick={go} data-go>
 					{way === 'file' ? s.upload : s.go}
 				</Button>
 			{/if}

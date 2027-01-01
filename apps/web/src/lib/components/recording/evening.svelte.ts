@@ -1,9 +1,6 @@
 /** LOR-2284: the recap's decisions, one at a time as in the queue (RD8, guardrail 1). */
 import { inView } from '#lib/components/proposals/decision-keys.ts';
-import {
-	Decisions,
-	type DecisionRow
-} from '#lib/components/proposals/decisions.svelte.ts';
+import { Decisions, type DecisionRow } from '#lib/components/proposals/decisions.svelte.ts';
 import type { InlineDecision } from '#lib/proposals/inline.ts';
 import type { EditableText } from '#lib/server/decision-card.ts';
 import type { Locale } from '#lib/i18n/index.ts';

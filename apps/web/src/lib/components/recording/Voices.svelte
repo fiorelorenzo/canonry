@@ -59,8 +59,11 @@
 				<input
 					type="checkbox"
 					class="mt-1 size-5 accent-ink"
-					value={voice.key}
-					bind:group={() => picked[ask.consentId] ?? [], (value) => (picked[ask.consentId] = value)}
+					checked={picked[ask.consentId]?.includes(voice.key) ?? false}
+					onchange={(event) => {
+						const others = (picked[ask.consentId] ?? []).filter((key) => key !== voice.key);
+						picked[ask.consentId] = event.currentTarget.checked ? [...others, voice.key] : others;
+					}}
 				/>
 				<span class="grid gap-2">
 					<span class="font-semibold text-ink">{label(voice.key, voice.name)}</span>

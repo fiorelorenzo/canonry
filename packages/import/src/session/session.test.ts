@@ -224,7 +224,9 @@ describe('chunks (LOR-1265)', () => {
 			chunk(f.deps, where, 0, SOUND, { segment: 1, startMs: 15_000 })
 		).rejects.toMatchObject({ code: 'paused' });
 		await resumeRecording(f.deps, { ...where, atMs: 20_000 });
-		await expect(chunk(f.deps, where, 0, SOUND, { segment: 1, startMs: 20_000 })).resolves.toMatchObject({ duplicate: false });
+		await expect(
+			chunk(f.deps, where, 0, SOUND, { segment: 1, startMs: 20_000 })
+		).resolves.toMatchObject({ duplicate: false });
 	});
 });
 
@@ -1099,9 +1101,9 @@ describe('a network that goes away (LOR-2284)', () => {
 		expect((await recordingStatus(f.deps, where)).state).toBe('waiting_for_device');
 		await expect(chunk(f.deps, where, 1, SOUND)).resolves.toMatchObject({ state: 'recording' });
 		await chunk(f.deps, where, 2, SOUND);
-		await expect(
-			stopRecording(f.deps, { ...where, expected: expected(3) })
-		).resolves.toBe('queued');
+		await expect(stopRecording(f.deps, { ...where, expected: expected(3) })).resolves.toBe(
+			'queued'
+		);
 	});
 
 	it('lets the GM write out what arrived from a device that never came back', async () => {

@@ -54,9 +54,7 @@
 		}
 	});
 
-	const title = $derived(
-		card.type === 'new' ? card.name : t.change(entry?.name ?? card.name)
-	);
+	const title = $derived(card.type === 'new' ? card.name : t.change(entry?.name ?? card.name));
 
 	function save() {
 		void evening.save(card.id, {

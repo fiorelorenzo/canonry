@@ -25,7 +25,13 @@ import { rootKindsBySlug, kindCatalogueFor } from '#lib/server/kinds.ts';
 import { commitReveal, previewReveal, undoReveal } from '#lib/server/reveal.ts';
 import { requireRecordingAccess, sessionStore } from '#lib/server/recordings.ts';
 import { stripMentionSyntax } from '#lib/markdown.ts';
-import { addedBy, plain, recapSentences, splitGm, type Quote } from '#lib/components/recording/recap.ts';
+import {
+	addedBy,
+	plain,
+	recapSentences,
+	splitGm,
+	type Quote
+} from '#lib/components/recording/recap.ts';
 import { messages, type Locale } from '#lib/i18n/index.ts';
 import type { KindCatalogue } from '#lib/kinds.ts';
 import { recordingId } from '../../recordings/_server/request.ts';
@@ -40,10 +46,7 @@ interface SessionRow {
 
 const Items = z.array(z.object({ source: z.string().optional(), quote: z.string().optional() }));
 /** A session proposal's evidence: its quotes, beside the entries a near name may be. */
-const Evidence = z.union([
-	Items,
-	z.object({ items: Items }).transform((found) => found.items)
-]);
+const Evidence = z.union([Items, z.object({ items: Items }).transform((found) => found.items)]);
 const Patch = z.object({
 	before: z.string().default(''),
 	after: z.string().default(''),
@@ -137,7 +140,13 @@ async function playersVersion(
 	const { preview } = await previewReveal(conn, choice, place, locale);
 	if (!preview.changes || !preview.view) return { read: true as const };
 	const plot = (await plotMarks(conn, universe.id, [session.id])).get(session.id) ?? [];
-	return { read: false as const, view: preview.view, fingerprint: preview.fingerprint, choice, plot };
+	return {
+		read: false as const,
+		view: preview.view,
+		fingerprint: preview.fingerprint,
+		choice,
+		plot
+	};
 }
 
 async function recording(event: Parameters<PageServerLoad>[0]) {
@@ -181,7 +190,9 @@ export const load: PageServerLoad = async (event) => {
 
 	// Every entry a sentence or a card is about, for its name and its kind's sign.
 	const ids = new Set([
-		...(view ? [...view.recap, ...view.gmOnly, ...view.reveals].flatMap((one) => one.entryIds) : []),
+		...(view
+			? [...view.recap, ...view.gmOnly, ...view.reveals].flatMap((one) => one.entryIds)
+			: []),
 		...cards.flatMap((card) => (card.targetEntityId ? [card.targetEntityId] : []))
 	]);
 	const found = ids.size

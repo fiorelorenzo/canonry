@@ -155,12 +155,7 @@
 <svelte:window {onkeydown} />
 
 {#if recorder.available && list}
-	<section
-		class="grid gap-2"
-		aria-label={t.label}
-		data-recording-strip
-		data-state={recorder.state}
-	>
+	<section class="grid gap-2" aria-label={t.label} data-recording-strip data-state={recorder.state}>
 		{#if live}
 			<div class="flex flex-wrap items-center gap-2">
 				<div
@@ -242,7 +237,7 @@
 
 			{#if paused}
 				<div
-					class="paused flex flex-wrap items-center gap-3 rounded-surface py-3 pr-3 pl-5"
+					class="flex flex-wrap items-center gap-3 rounded-surface py-3 pr-3 pl-5 paused"
 					role="status"
 				>
 					<p class="min-w-0 flex-1 font-semibold text-ink">

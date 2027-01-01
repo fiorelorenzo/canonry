@@ -43,12 +43,11 @@ function setup(answer: (queued: Queued, tries: number) => Reply | 'down') {
 describe('the line to the server', () => {
 	it('keeps everything through a network that is gone, and sends it in order', async () => {
 		const t = setup((_, tries) => (tries < 6 ? 'down' : { status: 200 }));
-		await t.add(
-			chunk(0),
-			{ kind: 'event', action: 'pause', body: {} },
-			chunk(1),
-			{ kind: 'event', action: 'stop', body: {} }
-		);
+		await t.add(chunk(0), { kind: 'event', action: 'pause', body: {} }, chunk(1), {
+			kind: 'event',
+			action: 'stop',
+			body: {}
+		});
 		await t.sender.kick();
 		expect(t.arrived).toEqual(['sound 0', 'pause', 'sound 1', 'stop']);
 		expect(t.stuck).toContain('network');

@@ -5,14 +5,15 @@
 <script lang="ts">
 	import { encode } from 'uqr';
 
-	let { value, label, class: className = '' }: { value: string; label: string; class?: string } =
-		$props();
+	let {
+		value,
+		label,
+		class: className = ''
+	}: { value: string; label: string; class?: string } = $props();
 
 	const code = $derived(encode(value, { ecc: 'M', border: 2 }));
 	const path = $derived(
-		code.data
-			.flatMap((row, y) => row.map((on, x) => (on ? `M${x} ${y}h1v1h-1z` : '')))
-			.join('')
+		code.data.flatMap((row, y) => row.map((on, x) => (on ? `M${x} ${y}h1v1h-1z` : ''))).join('')
 	);
 </script>
 

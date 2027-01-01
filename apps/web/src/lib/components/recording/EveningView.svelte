@@ -40,7 +40,8 @@
 		[...near, ...(recap ? [recap] : []), ...[...others].sort((a, b) => a.atMs - b.atMs)].map(
 			(card) => ({
 				id: card.id,
-				title: card.type === 'new' ? card.name : (data.entries[card.targetEntityId ?? '']?.name ?? ''),
+				title:
+					card.type === 'new' ? card.name : (data.entries[card.targetEntityId ?? '']?.name ?? ''),
 				outcome: card.outcome,
 				card: 'change' as const,
 				kind: card.type === 'new' ? 'draft_entity' : 'update'
@@ -159,7 +160,11 @@
 					saveRecap();
 				}}
 			>
-				<Textarea bind:value={draft} rows={Math.max(6, data.moments.length + 2)} aria-label={t.correct} />
+				<Textarea
+					bind:value={draft}
+					rows={Math.max(6, data.moments.length + 2)}
+					aria-label={t.correct}
+				/>
 				<p class="text-meta text-ink-2">{t.oneSentenceEach}</p>
 				<div class="flex gap-2">
 					<Button type="submit" busy={evening.decisions.busy}>{t.save}</Button>
@@ -201,7 +206,9 @@
 							{#if moment.entryIds.some((id) => data.entries[id])}
 								<p class="flex flex-wrap gap-x-3 text-meta">
 									{#each moment.entryIds.flatMap((id) => data.entries[id] ?? []) as entry (entry.id)}
-										<InlineLink href={resolve(`w/${slug}/e/${entry.slug}`)}>{entry.name}</InlineLink>
+										<InlineLink href={resolve(`w/${slug}/e/${entry.slug}`)}>
+											{entry.name}
+										</InlineLink>
 									{/each}
 								</p>
 							{/if}
@@ -272,8 +279,10 @@
 			<p class="text-meta text-ink-2">{t.gmOnlyHint}</p>
 			<ul class="grid gap-2">
 				{#each data.gmOnly as item, i (i)}
-					<li class="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-3 rounded-surface bg-panel px-4 py-3">
-						<span class="text-meta font-semibold tabular-nums text-ink-2">{clock(item.atMs)}</span>
+					<li
+						class="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-3 rounded-surface bg-panel px-4 py-3"
+					>
+						<span class="text-meta font-semibold text-ink-2 tabular-nums">{clock(item.atMs)}</span>
 						<span class="font-serif text-body text-ink">{item.text}</span>
 					</li>
 				{/each}
