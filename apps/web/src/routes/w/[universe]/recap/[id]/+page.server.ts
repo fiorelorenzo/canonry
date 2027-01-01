@@ -22,7 +22,7 @@ import {
 import { entity } from '@canonry/db/schema';
 import { readTranscript, recordingStatus, SessionError, type ReadingView } from '@canonry/import';
 import { rootKindsBySlug, kindCatalogueFor } from '#lib/server/kinds.ts';
-import { commitReveal, previewReveal } from '#lib/server/reveal.ts';
+import { commitReveal, previewReveal, undoReveal } from '#lib/server/reveal.ts';
 import { requireRecordingAccess, sessionStore } from '#lib/server/recordings.ts';
 import { stripMentionSyntax } from '#lib/markdown.ts';
 import { addedBy, plain, recapSentences, splitGm, type Quote } from '#lib/components/recording/recap.ts';
@@ -135,6 +135,7 @@ async function playersVersion(
 	};
 	const place = { universeSlug: universe.slug, entitySlug: session.slug };
 	const { preview } = await previewReveal(conn, choice, place, locale);
+	if (!preview.changes || !preview.view) return { read: true as const };
 	const plot = (await plotMarks(conn, universe.id, [session.id])).get(session.id) ?? [];
 	return { read: false as const, view: preview.view, fingerprint: preview.fingerprint, choice, plot };
 }
@@ -294,13 +295,25 @@ export const actions: Actions = {
 			event.locals.locale
 		);
 		if (!version || version.read) return fail(409, { outcome: 'changed' });
-		const outcome = await commitReveal(
+		const made = await commitReveal(
 			conn,
 			version.choice,
 			{ universeSlug: access.universe.slug, entitySlug: session.slug },
 			event.locals.locale,
 			fingerprint
 		);
-		return outcome === 'revealed' ? { outcome } : fail(409, { outcome });
+		return made.outcome === 'revealed' ? made : fail(409, { outcome: made.outcome });
+	},
+
+	/** Takes the publishing back, while it can. */
+	unpublish: async (event) => {
+		const { access, conn } = await recording(event);
+		const token = String((await event.request.formData()).get('token') ?? '');
+		const undone = await undoReveal(conn, {
+			userId: access.userId,
+			universeId: access.universe.id,
+			token
+		});
+		return undone ? { undone } : fail(409, { undone });
 	}
 };

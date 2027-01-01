@@ -17,7 +17,7 @@
 	import { InlineLink } from '#lib/components/ui/link/index.ts';
 	import { Notice } from '#lib/components/ui/notice/index.ts';
 	import { Textarea } from '#lib/components/ui/textarea/index.ts';
-	import { toast } from '#lib/components/ui/toast/index.ts';
+	import { postBack, toast } from '#lib/components/ui/toast/index.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import type { PageData } from '../../../routes/w/[universe]/recap/[id]/$types';
 	import { Evening } from './evening.svelte.ts';
@@ -325,8 +325,10 @@
 					class="flex flex-wrap items-center gap-3"
 					use:enhance={() =>
 						async ({ result }) => {
-							if (result.type === 'success') toast(t.published);
-							else toast(t.publishChanged);
+							if (result.type === 'success') {
+								const token = String(result.data?.undo);
+								toast(t.published, () => void postBack('?/unpublish', { token }));
+							} else toast(t.publishChanged);
 							await refreshAll();
 						}}
 				>
