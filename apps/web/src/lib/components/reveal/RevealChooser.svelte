@@ -313,7 +313,7 @@
 						title: t.hide.pageTitle(offer.entity.name),
 						body: t.hide.pageBody
 					}
-				: { thing, value, title: t.hide.title, body: `“${what}” ${t.hide.body}` };
+				: { thing, value, title: t.hide.title, body: t.hide.body(what) };
 	}
 
 	/** A sentence as a reader meets it: no link syntax, and a picture said to be one. */
