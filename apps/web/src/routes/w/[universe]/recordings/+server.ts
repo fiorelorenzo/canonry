@@ -1,5 +1,6 @@
 /** LOR-1263: a world's recordings, and starting a new one. GM only. */
 import { createRecording, listRecordings } from '@canonry/import';
+import { priceOf } from '@canonry/db';
 import { z } from 'zod';
 import { db } from '#lib/server/db.ts';
 import { answering, requireRecordingAccess, sessionStore } from '#lib/server/recordings.ts';
@@ -8,9 +9,21 @@ import type { RequestHandler } from './$types';
 
 export const GET: RequestHandler = async (event) => {
 	const access = await requireRecordingAccess(event);
-	return answering(async () => ({
-		recordings: await listRecordings(db(), access.universe.id)
-	}));
+	return answering(async () => {
+		const conn = db();
+		const [recordings, transcribe, recap] = await Promise.all([
+			listRecordings(conn, access.universe.id),
+			priceOf(conn, 'session.transcribe'),
+			priceOf(conn, 'session.recap')
+		]);
+		return {
+			recordings,
+			// Per started hour, said before the evening starts.
+			prices: { transcribe: transcribe.credits, recap: recap.credits },
+			// With the AI off nothing is recorded, so nothing of it is offered (guardrail 4).
+			aiOn: access.universe.aiEnabled
+		};
+	});
 };
 
 const Create = z.object({
