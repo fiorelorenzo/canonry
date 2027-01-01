@@ -141,7 +141,7 @@ describe('the history of an entry (LOR-1605)', () => {
 			2
 		]);
 		// Players keep what they read until the GM reveals it again.
-		const read = await publicEntityBySlug(db, universeId, playerAddress(entry.name, entry.id));
+		const read = await publicEntityBySlug(db, universeId, playerAddress('', entry.id));
 		expect(read).toMatchObject({ status: 'full', body: NOW });
 	});
 
