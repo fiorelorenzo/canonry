@@ -35,7 +35,8 @@ function answerFor(prompt: string): string {
 						quote: 'part of One',
 						subject: '@self',
 						predicate: 'part_of',
-						object: 'One'
+						object: 'One',
+						holds: 'now'
 					}
 				]
 			: [],

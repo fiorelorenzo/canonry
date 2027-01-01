@@ -67,6 +67,14 @@ const CONTEXT_LEAD = 3;
 const ATTEMPTS = 3;
 /** The entry's own token for "this entry" in the model's answer. */
 const SELF = '@self';
+/**
+ * When a sentence says that what it states is so (LOR-2254). The model says it of every claim and
+ * code keeps `now` and `past`. A claim's interval is in table sessions and a sentence about the
+ * world's past names none, so a claim read from the past holds from then on: what has `ended` would
+ * be stated as holding still, and what is `not_yet` as holding already.
+ */
+const HOLDS = ['now', 'past', 'ended', 'not_yet'] as const;
+const KEPT: ReadonlySet<string | undefined> = new Set(['now', 'past']);
 
 export interface ReadEntryInput {
 	db: Db;
@@ -259,7 +267,21 @@ function readingSchema(predicateKeys: [string, ...string[]], kindKeys: [string, 
 				quote: z.string(),
 				subject: z.string(),
 				predicate: z.enum(predicateKeys),
-				object: z.string()
+				object: z.string(),
+				// A missing or odd value answers nothing: code drops that claim, and the call
+				// does not fail for it. `catch` to a value would put a `default` in the schema.
+				holds: z
+					.enum(HOLDS)
+					.describe(
+						'When the sentence says this claim is so. now: it is so. past: it happened or ' +
+							'began before, and nothing says it stopped. ended: it was so and the sentence ' +
+							'says it no longer is (used to, formerly, until or before something). not_yet: ' +
+							'it is only to come: planned, wanted, intended, announced, about to happen, on ' +
+							'a condition, or was going to happen. Somebody going, leaving or travelling to ' +
+							'a place is not_yet there, also when they set off in the past, until the ' +
+							'sentence says they arrived or moved there.'
+					)
+					.catch(undefined as unknown as (typeof HOLDS)[number])
 			})
 		),
 		names: z.array(z.object({ name: z.string(), kind: z.enum(kindKeys) }))
@@ -274,6 +296,7 @@ interface Answer {
 		subject: string;
 		predicate: string;
 		object: string;
+		holds?: (typeof HOLDS)[number];
 	}[];
 	names: { name: string; kind: string }[];
 }
@@ -485,6 +508,7 @@ async function readSentences(
 		}
 
 		for (const read of answer.claims) {
+			if (!KEPT.has(read.holds)) continue;
 			const span = locateQuote(batch, read.quote, read.sentence);
 			let predicate = predicates.find((p) => p.key === read.predicate);
 			if (!span || !predicate) continue;

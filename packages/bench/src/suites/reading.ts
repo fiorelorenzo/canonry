@@ -1,9 +1,10 @@
 /**
  * What the reading pass, run on every save, reads out of an entry (LOR-1299, LOR-1310): the
  * product's own `readEntry` on the reading worlds of `@canonry/eval` (`valdoria`: the three
- * sample worlds in English, Italian and both) and on the sentences it was never tuned on
- * (`holdout`), scored by `runReadingEval`. A `flags` case is what the rules then raise over
- * what was read from the cases of one contradiction.
+ * sample worlds in English, Italian and both), on the sentences it was never tuned on
+ * (`holdout`) and on sentences that say what holds now, held before or does not hold yet
+ * (`tense`, LOR-2254), scored by `runReadingEval`. A `flags` case is what the rules then raise
+ * over what was read from the cases of one contradiction.
  */
 import { createHash } from 'node:crypto';
 import { pipelineReadingDetector } from '@canonry/copilot';
@@ -17,6 +18,7 @@ import {
 	type ReadingWorld
 } from '@canonry/eval';
 import { holdoutNameWorlds, holdoutOwnershipWorlds, holdoutWorlds } from '../reading-holdout.js';
+import { tenseWorlds } from '../reading-tense.js';
 import { defineSuite, type Metrics, type Tier, type World } from '../suite.js';
 
 type Item = { id: string; world: ReadingWorld } & (
@@ -25,7 +27,8 @@ type Item = { id: string; world: ReadingWorld } & (
 
 const WORLDS: Record<string, readonly ReadingWorld[]> = {
 	valdoria: readingWorlds,
-	holdout: [...holdoutWorlds, ...holdoutNameWorlds, ...holdoutOwnershipWorlds]
+	holdout: [...holdoutWorlds, ...holdoutNameWorlds, ...holdoutOwnershipWorlds],
+	tense: tenseWorlds
 };
 
 /** A smoke run reads one sample world: the one written in both languages. */
@@ -85,7 +88,7 @@ async function scoreEntry(
 
 export const readingSuite = defineSuite<Item>({
 	id: 'reading',
-	worlds: ['valdoria', 'holdout'],
+	worlds: ['valdoria', 'holdout', 'tense'],
 	metrics: {
 		canonUntouched: { kind: 'invariant', direction: 'higher' },
 		evidenceInSource: { kind: 'invariant', direction: 'higher' },

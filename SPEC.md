@@ -217,7 +217,9 @@ verdict on the text: it can be wrong, which is why the GM can reject it and why 
 built on one quotes its sentence and offers "the reading is wrong". **Built (LOR-1299):** saving an entry
 reads its new sentences on the cheap model, at no credits. Code, not the model, locates each
 quoted sentence, resolves names against entries and their aliases, and files a `draft_entity`
-proposal for a name nothing goes by. Only sentences the GM wrote are read: one an accepted
+proposal for a name nothing goes by. The model says of each claim when the sentence states it,
+and code keeps what holds now or happened, never what is only to come (planned, announced, on
+the way, on a condition) or is over (LOR-2254). Only sentences the GM wrote are read: one an accepted
 proposal or an import brought in, a parser's import included, waits until the GM edits it. An untouched sentence keeps
 its claims, a removed one takes them with it, and an edited one keeps them as they were until
 it is read. With generation off no model is called. A claim nobody but a reading made is

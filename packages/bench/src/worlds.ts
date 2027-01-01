@@ -4,6 +4,7 @@ import type { World } from './suite.js';
 export const WORLDS: readonly World[] = [
 	{ id: 'valdoria', private: false, corpora: [] },
 	{ id: 'holdout', private: false, corpora: [] },
+	{ id: 'tense', private: false, corpora: [] },
 	{ id: 'valdris', private: false, corpora: ['obsidian-valdris'] },
 	{ id: 'atlante', private: false, corpora: ['notes-atlante'] },
 	{ id: 'bassa', private: false, corpora: ['pdf-bassa-stagione'] },

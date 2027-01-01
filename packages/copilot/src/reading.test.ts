@@ -56,6 +56,8 @@ interface Said {
 	subject: string;
 	predicate: string;
 	object: string;
+	/** `now` where a test does not say; `undefined` leaves the field out of the answer. */
+	holds?: string | undefined;
 }
 
 interface Script {
@@ -88,6 +90,7 @@ function scripted(script: Script, seen: string[][] = [], during?: () => Promise<
 			const answer = {
 				claims: (script.claims ?? []).map((said) => ({
 					sentence: sentences.findIndex((s) => s.includes(said.quote)) + 1,
+					holds: 'now',
 					...said
 				})),
 				names: script.names ?? []
@@ -271,6 +274,38 @@ const MEMBER = {
 };
 
 describe('readEntry (LOR-1299)', () => {
+	it.each([
+		['now', true],
+		['past', true],
+		['ended', false],
+		['not_yet', false],
+		['soon', false],
+		[undefined, false]
+	])(
+		'writes a claim the model says holds "%s": %s, beside the others of the answer (LOR-2254)',
+		async (holds, kept) => {
+			const w = await world(CAST);
+			await w.save(
+				'Aldric Vane',
+				'Aldric joined the Valdoria Watch. He leaves tomorrow for the Gilded Rat.'
+			);
+			const leaving = {
+				quote: 'for the Gilded Rat',
+				subject: '@self',
+				predicate: 'located_in',
+				object: 'the Gilded Rat',
+				holds
+			};
+
+			await w.read('Aldric Vane', scripted({ claims: [MEMBER, leaving] }));
+
+			expect((await w.claims()).map((c) => c.says)).toEqual([
+				'Aldric Vane member_of The Valdoria Watch',
+				...(kept ? ['Aldric Vane located_in The Gilded Rat'] : [])
+			]);
+		}
+	);
+
 	it('keeps an untouched sentence\u2019s claim and reads only the edited one, and a removed sentence takes its claim with it', async () => {
 		const w = await world(CAST);
 		await w.save('Aldric Vane', 'Aldric joined the Valdoria Watch. He drinks alone.');
