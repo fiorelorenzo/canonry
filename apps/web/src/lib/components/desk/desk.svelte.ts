@@ -2,10 +2,20 @@
  * The desk's state on this device (LOR-2283): the local copy of the world, the evening as filed
  * and what still waits to be sent, and what the screen covers.
  */
-import { lastUndoable, reduce, type Action, type Deed, type Evening } from '#lib/desk/evening.ts';
+import { coveredEvening, coveredWorld } from '#lib/desk/covered.ts';
+import {
+	lastUndoable,
+	onScreen,
+	reduce,
+	type Action,
+	type Deed,
+	type Evening
+} from '#lib/desk/evening.ts';
 import { DeskQueue, type Sent, type Waiting } from '#lib/desk/queue.ts';
+import { sendAction } from '#lib/desk/send.ts';
 import { indexWorld, type DeskWorld, type WorldIndex } from '#lib/desk/world.ts';
-import { reachable, tableWrite } from '#lib/components/table/table-write.ts';
+import { reachable } from '#lib/components/table/table-write.ts';
+import { deskCoverCookie } from '#lib/theme.ts';
 
 export interface DeskLoad {
 	universeSlug: string;
@@ -13,6 +23,10 @@ export interface DeskLoad {
 	/** The running evening's id, `null` between evenings. */
 	eveningId: string | null;
 	filed: Action[];
+	/** The screen was covered when the page was drawn. */
+	covered?: boolean;
+	/** What the server sent to draw at once, before the whole world is read. */
+	first?: DeskWorld | null;
 }
 
 const WORLD_RETRY_MS = 5_000;
@@ -22,6 +36,8 @@ const idsOf = (actions: readonly Action[]) => new Set(actions.map((action) => ac
 
 export class DeskState {
 	world = $state.raw<WorldIndex | null>(null);
+	/** Only what the server drew with is here yet. */
+	partial = $state(false);
 	waiting = $state.raw<Waiting[]>([]);
 	offline = $state(false);
 	/** A screen the players can see. Kept on this device, so a reload stays covered. */
@@ -44,6 +60,11 @@ export class DeskState {
 		this.#moved = moved;
 		this.#filed = load.filed;
 		this.#eveningId = load.eveningId;
+		this.safe = load.covered ?? false;
+		if (load.first) {
+			this.world = indexWorld(load.first);
+			this.partial = true;
+		}
 		this.#queue = new DeskQueue({
 			userId: load.userId,
 			universeSlug: load.universeSlug,
@@ -55,11 +76,13 @@ export class DeskState {
 	/** In the browser only: what this device kept, and the world. */
 	open(): void {
 		try {
-			this.safe = localStorage.getItem(this.#coverKey) === '1';
+			const kept = localStorage.getItem(this.#coverKey);
+			if (kept !== null) this.safe = kept === '1';
 		} catch {
 			// Storage off: the screen starts uncovered.
 		}
 		this.#queue.restore();
+		window.addEventListener('storage', this.#otherTab);
 		if (!navigator.onLine) this.offline = true;
 		void this.#queue.flush();
 		void this.readWorld();
@@ -86,17 +109,40 @@ export class DeskState {
 	actions = $derived.by((): Action[] => {
 		const id = this.eveningId;
 		if (!id) return [];
-		const filed = idsOf(this.#filed);
-		return [
-			...this.#filed.filter((action) => action.evening === id),
-			...this.waiting
+		return onScreen(
+			this.#filed.filter((action) => action.evening === id),
+			this.waiting
 				.filter((one) => one.action.evening === id && one.refused === null)
 				.map((one) => one.action)
-				.filter((action) => !filed.has(action.id))
-		];
+		);
+	});
+
+	/** What waits for the network before it is true for the players: the entries being hidden
+	 * and the reveals being undone. */
+	pending = $derived.by(() => {
+		// Gathered and returned, never state.
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity
+		const entries = new Set<string>();
+		for (const { action, refused } of this.waiting) {
+			if (refused !== null) continue;
+			if (action.kind === 'hide') entries.add(action.entityId);
+			if (action.kind === 'undo') {
+				const of = this.#filed.find((one) => one.id === action.of);
+				if (of?.kind === 'reveal') entries.add(of.entityId);
+			}
+		}
+		return entries;
 	});
 
 	evening = $derived.by((): Evening => reduce(this.actions));
+
+	#covered = $derived(this.safe && this.world ? indexWorld(coveredWorld(this.world.world)) : null);
+
+	/** What the screen draws from: the world and the evening, or their covered projections. */
+	index = $derived(this.safe ? this.#covered : this.world);
+	shown = $derived(
+		this.safe && this.world ? coveredEvening(this.evening, this.world) : this.evening
+	);
 
 	last = $derived.by(() => lastUndoable(this.evening));
 
@@ -124,6 +170,8 @@ export class DeskState {
 
 	cover(on: boolean): void {
 		this.safe = on;
+		// The server draws the next load the same way.
+		document.cookie = deskCoverCookie(on);
 		try {
 			localStorage.setItem(this.#coverKey, on ? '1' : '0');
 		} catch {
@@ -162,11 +210,13 @@ export class DeskState {
 			});
 			if (!response.ok) return;
 			const world = (await response.json()) as DeskWorld;
-			if (asked === this.#worldAsked) this.world = indexWorld(world);
+			if (asked !== this.#worldAsked) return;
+			this.world = indexWorld(world);
+			this.partial = false;
 		} catch {
 			if (asked !== this.#worldAsked) return;
 			this.offline = true;
-			if (!this.world) {
+			if (!this.world || this.partial) {
 				this.#worldTimer = setTimeout(() => void this.readWorld(), WORLD_RETRY_MS);
 			}
 		}
@@ -174,7 +224,12 @@ export class DeskState {
 
 	destroy(): void {
 		clearTimeout(this.#worldTimer);
+		window.removeEventListener('storage', this.#otherTab);
 	}
+
+	readonly #otherTab = (event: StorageEvent) => {
+		if (this.#queue.holds(event.key)) this.#queue.restore();
+	};
 
 	/** Only what changes entries, or what players have, needs the world read again. */
 	#worldSoon(action: Action): void {
@@ -184,21 +239,15 @@ export class DeskState {
 	}
 
 	async #send(action: Action): Promise<Sent> {
-		const result = await tableWrite(`/w/${this.slug}/table/log`, action);
-		if (result.ok) {
-			this.offline = false;
-			const { actions } = (await result.response.json()) as { actions: Action[] };
-			return { ok: true, actions };
+		const sent = await sendAction(this.slug, action);
+		if (sent.ok) this.offline = false;
+		else if (sent.offline) this.offline = true;
+		else {
+			this.refused = sent.message;
+			// A reveal that cannot be undone any more is not something to try again.
+			if (action.kind === 'undo') queueMicrotask(() => this.#queue.drop(action.id));
 		}
-		if (result.offline || result.status >= 500) {
-			this.offline = true;
-			return { ok: false, offline: true };
-		}
-		const message = result.message ?? String(result.status);
-		this.refused = message;
-		// A reveal that cannot be undone any more is not something to try again.
-		if (action.kind === 'undo') queueMicrotask(() => this.#queue.drop(action.id));
-		return { ok: false, offline: false, message };
+		return sent;
 	}
 
 	#changed(waiting: Waiting[], filed: Action[]): void {

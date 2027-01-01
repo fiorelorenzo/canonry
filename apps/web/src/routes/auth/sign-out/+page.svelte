@@ -9,6 +9,8 @@
 	import { page } from '$app/state';
 	import AuthShell from '#lib/components/auth/AuthShell.svelte';
 	import Loader from '#lib/components/brand/Loader.svelte';
+	import { sendAction } from '#lib/desk/send.ts';
+	import { DeskQueue, waitingWorlds } from '#lib/desk/queue.ts';
 	import { endSession } from '#lib/components/shell/sign-out.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Notice } from '#lib/components/ui/notice/index.ts';
@@ -18,13 +20,51 @@
 	const t = $derived(messages(locale).auth.signOut);
 
 	let failed = $state(false);
+	/** Table actions this device still holds: asked about before they are erased. */
+	let unsent = $state(0);
+	let sending = $state(false);
+	let stuck = $state(false);
+
+	const userId = () => (page.data.user as { id: string } | null)?.id;
+
+	function held(): Map<string, number> {
+		const id = userId();
+		try {
+			return id ? waitingWorlds(localStorage, id) : new Map();
+		} catch {
+			return new Map();
+		}
+	}
+
+	const total = () => [...held().values()].reduce((sum, count) => sum + count, 0);
 
 	async function leave() {
 		failed = false;
-		failed = !(await endSession((page.data.user as { id: string } | null)?.id));
+		unsent = 0;
+		failed = !(await endSession(userId()));
 	}
 
-	onMount(() => void leave());
+	async function send() {
+		sending = true;
+		stuck = false;
+		for (const slug of held().keys()) {
+			await new DeskQueue({
+				userId: userId()!,
+				universeSlug: slug,
+				send: (action) => sendAction(slug, action),
+				changed: () => {}
+			}).flush();
+		}
+		sending = false;
+		unsent = total();
+		if (unsent) stuck = true;
+		else await leave();
+	}
+
+	onMount(() => {
+		unsent = total();
+		if (!unsent) void leave();
+	});
 </script>
 
 <svelte:head>
@@ -32,7 +72,16 @@
 </svelte:head>
 
 <AuthShell {locale} title={failed ? t.title : t.heading} side="none" switcher={false}>
-	{#if failed}
+	{#if unsent}
+		<p class="text-prose text-ink">{t.unsent(unsent)}</p>
+		{#if stuck}
+			<Notice tone="danger" role="alert">{t.unsentFailed}</Notice>
+		{/if}
+		<Button class="h-13 w-full rounded-lg text-title" busy={sending} onclick={send}>
+			{t.send}
+		</Button>
+		<Button variant="ghost" class="h-13 w-full rounded-lg" onclick={leave}>{t.discard}</Button>
+	{:else if failed}
 		<Notice tone="danger" role="alert">{t.failed}</Notice>
 		<Button class="h-13 w-full rounded-lg text-title" onclick={leave}>{t.retry}</Button>
 	{:else}

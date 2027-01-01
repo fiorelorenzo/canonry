@@ -4,13 +4,14 @@
  * copy of the world says what the players have.
  */
 import { randomUUID } from 'node:crypto';
-import { closeDb, createDb, eq, type Db } from '@canonry/db';
+import { closeDb, createDb, eq, isNull, type Db } from '@canonry/db';
 import {
 	entity,
 	proposal,
 	revealedEntry,
 	sessionContext,
 	SHIPPED_ENTITY_KIND_ID,
+	tableAction,
 	universe,
 	universeMember,
 	user
@@ -21,7 +22,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Action, Deed } from '#lib/desk/evening.ts';
 import type { DeskWorld } from '#lib/desk/world.ts';
 import { testDatabaseUrl } from '../../../../test-database-url.js';
+import { eveningActions } from './_server/deeds.js';
 import { GET as offer, POST as actions } from './actions/+server.js';
+import { POST as bring } from './context/+server.js';
 import { POST as log } from './log/+server.js';
 import { GET as world } from './world/+server.js';
 
@@ -33,7 +36,7 @@ describe('the desk', () => {
 	const slug = `desk-${randomUUID().slice(0, 8)}`;
 	let universeId: string;
 	const ids: Record<string, string> = {};
-	const evening = randomUUID();
+	let evening = randomUUID();
 
 	const event = (url: string, body?: unknown) =>
 		({
@@ -69,7 +72,8 @@ describe('the desk', () => {
 		for (const [key, kind, body, visibility] of [
 			['rat', 'place', 'An inn.', 'revealable'],
 			['aldric', 'character', 'A captain. He tore the page.', 'revealable'],
-			['mole', 'character', 'A spy.', 'gm_only']
+			['mole', 'character', 'A spy.', 'gm_only'],
+			['quay', 'place', 'Ropes.', 'revealable']
 		] as const) {
 			const [added] = await db
 				.insert(entity)
@@ -133,9 +137,14 @@ describe('the desk', () => {
 		expect(await asked.json()).toMatchObject({ text: ['A captain.', 'He tore the page.'] });
 
 		const press = randomUUID();
+		const one = await offer(
+			event(`/table/actions?entity=${ids.aldric}&sentence=He%20tore%20the%20page.`)
+		);
+		const { fingerprint } = (await one.json()) as { fingerprint: string };
 		await actions(
 			event('/table/actions', {
 				kind: 'reveal',
+				fingerprint,
 				entityId: ids.aldric,
 				sentence: 'He tore the page.',
 				placeEntityId: ids.rat,
@@ -184,5 +193,81 @@ describe('the desk', () => {
 		]);
 		const [context] = await db.select().from(sessionContext).where(eq(sessionContext.id, evening));
 		expect(context!.endedAt).not.toBeNull();
+	});
+
+	/** A new evening at the inn. */
+	const open = async () => {
+		evening = randomUUID();
+		await send(action({ kind: 'start', sessionId: null, placeId: ids.rat!, present: [] }));
+	};
+
+	it('publishes nothing once the words differ from those on the card', async () => {
+		const asked = await offer(event(`/table/actions?entity=${ids.aldric}`));
+		const { fingerprint } = (await asked.json()) as { fingerprint: string };
+		await open();
+		await db
+			.update(entity)
+			.set({ body: 'A captain. He tore the page. He sold the town.' })
+			.where(eq(entity.id, ids.aldric!));
+
+		const refused = await Promise.resolve(
+			actions(
+				event('/table/actions', {
+					kind: 'reveal',
+					entityId: ids.aldric,
+					placeEntityId: ids.rat,
+					confirmed: true,
+					fingerprint
+				})
+			)
+		).catch((error: unknown) => error);
+		expect(isHttpError(refused) && refused.status).toBe(409);
+		expect(
+			await db.select().from(revealedEntry).where(eq(revealedEntry.entityId, ids.aldric!))
+		).toEqual([]);
+	});
+
+	it('keeps the evening when the campaign brings a place to the table', async () => {
+		await open();
+		await send(action({ kind: 'mark', label: 'before' }));
+		await bring(event('/table/context', { placeEntityId: ids.quay, sessionEntityId: null }));
+
+		const running = await db.select().from(sessionContext).where(isNull(sessionContext.endedAt));
+		const mine = running.filter((one) => one.universeId === universeId);
+		expect(mine.map((one) => [one.id, one.placeEntityId])).toEqual([[evening, ids.quay]]);
+		const filed = await eveningActions(db, universeId, evening);
+		expect(filed.map((one) => one.kind)).toContain('mark');
+		expect(filed.at(-1)).toMatchObject({ kind: 'place', placeId: ids.quay });
+	});
+
+	it('gives an evening begun before the log its start', async () => {
+		await open();
+		await db.delete(tableAction).where(eq(tableAction.eveningId, evening));
+		await bring(event('/table/context', { placeEntityId: ids.quay }));
+		const [first] = await eveningActions(db, universeId, evening);
+		expect(first).toMatchObject({ kind: 'start', placeId: ids.rat, evening });
+	});
+
+	it('does not let what arrives late override what is newer', async () => {
+		await open();
+		const old = new Date(Date.now() - 3_600_000).toISOString();
+		await send(action({ kind: 'place', placeId: ids.rat!, present: [] }));
+		const move = { ...action({ kind: 'place', placeId: ids.quay!, present: [] }), at: old };
+		const refused = await send(move).catch((error: unknown) => error);
+		expect(isHttpError(refused) && refused.status).toBe(409);
+
+		const start = {
+			...action({ kind: 'start', sessionId: null, placeId: ids.quay!, present: [] }),
+			evening: randomUUID(),
+			at: old
+		} as Action;
+		const late = await send(start).catch((error: unknown) => error);
+		expect(isHttpError(late) && late.status).toBe(409);
+		// Pressed again, it is what the GM wants.
+		await send({ ...start, anyway: true } as Action);
+		const running = await db.select().from(sessionContext).where(isNull(sessionContext.endedAt));
+		expect(running.filter((one) => one.universeId === universeId).map((one) => one.id)).toEqual([
+			start.evening
+		]);
 	});
 });

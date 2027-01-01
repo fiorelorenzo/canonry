@@ -3,6 +3,7 @@
 	whether anything waits to be sent. Covering the screen is one press; showing it again is held.
 -->
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import { resolve } from '$app/paths';
 	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
 	import EyeOffIcon from '@lucide/svelte/icons/eye-off';
@@ -51,8 +52,11 @@
 		ontheme,
 		onclose,
 		onretry,
-		ondrop
+		ondrop,
+		recording
 	}: {
+		/** The recording's strip, when this stack records. */
+		recording?: Snippet;
 		slug: string;
 		index: WorldIndex;
 		placeId: string | null;
@@ -96,8 +100,10 @@
 	);
 	const elapsed = $derived.by(() => {
 		if (!startedAt) return '';
-		const minutes = Math.max(0, Math.floor((now - Date.parse(startedAt)) / 60_000));
-		return t.elapsed(Math.floor(minutes / 60), minutes % 60);
+		// The time that grows, to the second.
+		const seconds = Math.max(0, Math.floor((now - Date.parse(startedAt)) / 1000));
+		const two = (value: number) => String(value).padStart(2, '0');
+		return `${Math.floor(seconds / 3600)}:${two(Math.floor(seconds / 60) % 60)}:${two(seconds % 60)}`;
 	});
 	const playing = $derived(sound.placeId ? index.byId.get(sound.placeId) : undefined);
 	const playingName = $derived(
@@ -127,11 +133,19 @@
 			>
 				{placeName}
 			</span>
-			<span class="block truncate text-body text-muted">
+			<span class="block truncate text-body text-muted tabular-nums">
 				{[place ? session : m.desk.prepare.nowhere, clock, elapsed].filter(Boolean).join(' · ')}
 			</span>
 		</span>
 	</button>
+
+	{#if recording}
+		<div
+			class="flex min-w-0 items-center max-sm:order-last max-sm:basis-full sm:max-w-104 sm:flex-1"
+		>
+			{@render recording()}
+		</div>
+	{/if}
 
 	<div class="flex shrink-0 items-center gap-2">
 		{#if offline || waiting.length}

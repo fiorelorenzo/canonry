@@ -24,7 +24,7 @@ import {
 	type WorldIndex
 } from '#lib/desk/world.ts';
 import { saysSomething } from './intent.ts';
-import { CLOSE, EXACT, WORDS, fold, mistyped, strength } from './match.ts';
+import { CLOSE, EXACT, STARTS, WORDS, fold, mistyped, strength } from './match.ts';
 
 export type Look = 'players' | 'place';
 
@@ -67,7 +67,17 @@ export type Intent =
 	/** Nothing to do, said instead of a guess. */
 	| {
 			kind: 'none';
-			why: 'nobody' | 'noPlace' | 'noSentence' | 'known' | 'onlyYou' | 'noNames' | 'noTurns';
+			why:
+				| 'nobody'
+				| 'noPlace'
+				| 'noSentence'
+				| 'known'
+				| 'onlyYou'
+				| 'noNames'
+				| 'noTurns'
+				| 'covered'
+				/** Two fit: the GM picks. */
+				| 'which';
 			text: string;
 	  };
 
@@ -76,7 +86,7 @@ export type IntentKind = Intent['kind'];
 /** The rows that are confirmed before anything happens: they expose or spend. */
 export function asks(intent: Intent): boolean {
 	if (intent.kind === 'cover') return !intent.on;
-	return ['reveal', 'lorePerson', 'soundCreate', 'record', 'close'].includes(intent.kind);
+	return ['reveal', 'lorePerson', 'soundCreate', 'record', 'resume', 'close'].includes(intent.kind);
 }
 
 export interface DeskScene {
@@ -370,7 +380,8 @@ function near(scene: DeskScene): Set<string> {
 	return new Set([...scene.present, ...(scene.placeId ? [scene.placeId] : [])]);
 }
 
-/** What a verb's object names: by name, or by what somebody is. */
+/** What a verb's object names: by name, or by what somebody is. Who is in the room comes first,
+ * then the world, where a name said in full is the one meant. */
 function objects(
 	index: WorldIndex,
 	query: string,
@@ -378,11 +389,25 @@ function objects(
 	kind?: (entry: IndexedEntry) => boolean
 ): Found[] {
 	if (!query) return [];
-	const found = find(index, query, { safe: scene.safe, near: near(scene), kind, limit: 5 });
+	const found = find(index, query, { safe: scene.safe, near: near(scene), kind, limit: 8 });
 	const named = found.filter((one) => one.by !== 'text');
-	// A name said in full is the one meant.
+	const room = named.filter(
+		(one) => one.by === 'name' && one.score <= WORDS && scene.present.includes(one.entry.id)
+	);
+	if (room.length) return room;
 	const exact = named.filter((one) => strength(query, one.entry.name) === EXACT);
-	return exact.length ? exact : named;
+	return exact.length ? exact : named.slice(0, 5);
+}
+
+/** The names that fit what was typed as a name. */
+const fitting = (found: Found[]) => found.filter((one) => one.by === 'name' && one.score <= WORDS);
+
+/** Two fit: nothing runs on Enter until the GM picks one. */
+function which(found: Found[], rows: Intent[]): Intent[] {
+	const fit = fitting(found);
+	if (fit.length < 2) return rows;
+	const names = fit.map((one) => one.entry.name).join(', ');
+	return [{ kind: 'none', why: 'which', text: names }, ...rows];
 }
 
 const opened = (found: Found[], look?: Look): Intent[] =>
@@ -425,24 +450,30 @@ function checkOf(rest: Words): Intent | null {
 	};
 }
 
-/** "Mara 17, Iselde 12", commas or not. */
-function orderOf(
-	index: WorldIndex,
-	text: string,
-	scene: DeskScene
-): { name: string; score: number }[] {
-	const order: { name: string; score: number }[] = [];
-	// The whole world's names even on a covered screen, or one fighter is listed twice; the list
-	// itself is what masks the name.
-	const all = { ...scene, safe: false };
+/** "Mara 17, Iselde 12", commas or not. Where two fit one of the names, a row for each. */
+function turnsOf(index: WorldIndex, text: string, scene: DeskScene): Intent[] {
+	let orders: { name: string; score: number }[][] = [[]];
+	let asked: string[] = [];
 	for (const match of text.matchAll(/([^\d,;]+?)\s*(\d{1,3})(?=$|[\s,;])/g)) {
 		const typed = match[1].replace(/^[\s:]+|[\s:]+$/g, '');
 		if (!typed) continue;
-		const known = objects(index, typed, all, (entry) => entry.kind === 'character')[0];
-		const name = known && known.score <= WORDS ? known.entry.name : capitalized(typed);
-		order.push({ name, score: Number(match[2]) });
+		const made = scene.made.filter((one) => {
+			const value = strength(typed, one);
+			return value !== null && value <= WORDS;
+		});
+		const known = fitting(objects(index, typed, scene, (entry) => entry.kind === 'character'));
+		let names = made.length ? made : known.map((one) => one.entry.name);
+		if (!names.length) names = [capitalized(typed)];
+		// One choice at a time is asked; a second doubtful name takes its first.
+		if (names.length > 1 && orders.length === 1) asked = names;
+		else names = names.slice(0, 1);
+		orders = orders.flatMap((order) =>
+			names.map((name) => [...order, { name, score: Number(match[2]) }])
+		);
 	}
-	return order;
+	if (!orders[0].length) return [];
+	const rows: Intent[] = orders.slice(0, 5).map((order) => ({ kind: 'turns', order }));
+	return asked.length ? [{ kind: 'none', why: 'which', text: asked.join(', ') }, ...rows] : rows;
 }
 
 function matchingTables(index: WorldIndex, query: string): RandomTable[] {
@@ -516,6 +547,8 @@ function hiddenSaying(index: WorldIndex, text: string, scene: DeskScene): Intent
 
 function reveal(index: WorldIndex, rest: Words, sentenceOnly: boolean, scene: DeskScene): Intent[] {
 	const object = rest.raw.join(' ');
+	// The words a reveal would give are words players do not have.
+	if (scene.safe) return [{ kind: 'none', why: 'covered', text: object }];
 	if (!object) {
 		const here = [...scene.present, ...(scene.placeId ? [scene.placeId] : [])]
 			.map((id) => index.byId.get(id))
@@ -552,7 +585,12 @@ function goTo(index: WorldIndex, rest: Words, scene: DeskScene): Intent[] {
 			.map((entry) => ({ kind: 'go', placeId: entry.id }));
 	}
 	const places = objects(index, name, scene, isPlace);
-	if (places.length) return places.map((one) => ({ kind: 'go', placeId: one.entry.id }));
+	if (places.length) {
+		return which(
+			places,
+			places.map((one) => ({ kind: 'go', placeId: one.entry.id }))
+		);
+	}
 	return [
 		{ kind: 'none', why: 'noPlace', text: name },
 		...opened(find(index, name, { safe: scene.safe }))
@@ -569,11 +607,13 @@ function arrive(index: WorldIndex, rest: Words, scene: DeskScene): Intent[] {
 			? { kind: 'go', placeId: one.entry.id }
 			: { kind: 'here', id: one.entry.id, present: true }
 	);
-	// Nobody by that name: somebody new, made up on the spot.
-	if (!found.some((one) => one.score <= CLOSE) && !scene.safe) {
+	// Nobody by that name: somebody new, made up on the spot. "Iselde" is never a second person
+	// beside "Iselde Wrenn", nor beside somebody made up tonight.
+	const made = scene.made.some((one) => strength(name, one) !== null);
+	if (!made && !found.some((one) => one.score <= CLOSE) && !scene.safe) {
 		rows.push({ kind: 'person', name: capitalized(name), role: '' });
 	}
-	return rows;
+	return which(found, rows);
 }
 
 function leave(index: WorldIndex, name: string, scene: DeskScene): Intent[] {
@@ -584,7 +624,7 @@ function leave(index: WorldIndex, name: string, scene: DeskScene): Intent[] {
 		...found.map((one) => ({ kind: 'here' as const, id: one.entry.id, present: false })),
 		...made.map((one) => ({ kind: 'gone' as const, name: one }))
 	];
-	return rows.length ? rows : [{ kind: 'none', why: 'nobody', text: name }];
+	return rows.length ? which(found, rows) : [{ kind: 'none', why: 'nobody', text: name }];
 }
 
 /** "aldric se ne va": who, then the verb. */
@@ -669,9 +709,12 @@ function command(index: WorldIndex, text: string, scene: DeskScene): Intent[] | 
 			);
 		case 'hide': {
 			if (alone) return null;
-			const found = objects(index, object, { ...scene, safe: false }, (e) => e.players !== 'none');
+			const found = objects(index, object, scene, (e) => e.players !== 'none');
 			return found.length
-				? found.map((one) => ({ kind: 'hide', id: one.entry.id }))
+				? which(
+						found,
+						found.map((one) => ({ kind: 'hide', id: one.entry.id }))
+					)
 				: [{ kind: 'none', why: 'nobody', text: object }];
 		}
 		case 'name':
@@ -682,8 +725,8 @@ function command(index: WorldIndex, text: string, scene: DeskScene): Intent[] | 
 			return personFor(index, trim(rest.raw, rest.folded, ARTICLES).raw.join(' '), scene);
 		case 'turns': {
 			if (alone) return [{ kind: 'turnsOpen' }];
-			const order = orderOf(index, object, scene);
-			return order.length ? [{ kind: 'turns', order }] : null;
+			const turns = turnsOf(index, object, scene);
+			return turns.length ? turns : null;
 		}
 		case 'table': {
 			if (alone) return null;
@@ -736,7 +779,20 @@ function finds(index: WorldIndex, text: string, scene: DeskScene, look?: Look): 
 	return [...found, ...rules];
 }
 
+/** A covered screen offers no row about an entry it cannot name. */
+function drawable(index: WorldIndex, rows: Intent[], scene: DeskScene): Intent[] {
+	if (!scene.safe) return rows;
+	return rows.filter((row) => {
+		const id = 'id' in row ? row.id : 'placeId' in row ? row.placeId : null;
+		return !id || !!index.byId.get(id)?.name;
+	});
+}
+
 export function parseDesk(index: WorldIndex, input: string, scene: DeskScene): Intent[] {
+	return drawable(index, rowsFor(index, input, scene), scene);
+}
+
+function rowsFor(index: WorldIndex, input: string, scene: DeskScene): Intent[] {
 	const text = input.trim();
 	if (!text) return [];
 
@@ -750,15 +806,15 @@ export function parseDesk(index: WorldIndex, input: string, scene: DeskScene): I
 
 	const commanded = command(index, text, scene);
 	if (commanded?.length) {
-		// A command word that is also somebody's name finds them: a bare word never changes
-		// anything. Where it is only a word of a name, the entry is one arrow away.
-		const named = text.includes(' ')
-			? []
-			: find(index, text, { safe: scene.safe }).filter(
-					(one) => one.by === 'name' && one.score < CLOSE
-				);
-		if (!named.length) return commanded;
-		return named[0].score < 1 ? [...opened(named), ...commanded] : [...commanded, ...opened(named)];
+		// Words that are also the start of somebody's name, or several of a name's words, find
+		// them first: nothing changes on Enter while a name fits. A single word from inside a
+		// name leaves the command first, the entry one arrow away.
+		const named = find(index, text, { safe: scene.safe }).filter(
+			(one) => one.by === 'name' && one.score < CLOSE
+		);
+		const enough = text.includes(' ') ? WORDS : STARTS;
+		if (named.some((one) => one.score <= enough)) return [...opened(named), ...commanded];
+		return [...commanded, ...opened(named)];
 	}
 
 	const about = ABOUT.exec(text);
@@ -797,5 +853,5 @@ export function suggest(index: WorldIndex, scene: DeskScene): Intent[] {
 		: undefined;
 	if (place) rows.push({ kind: 'go', placeId: place.id });
 	rows.push({ kind: 'mark', label: '' });
-	return rows;
+	return drawable(index, rows, scene);
 }

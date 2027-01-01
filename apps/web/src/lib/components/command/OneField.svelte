@@ -21,7 +21,7 @@
 	import { Field, type Line } from '#lib/command/field.svelte.ts';
 	import { runsAfterWait } from '#lib/command/keys.ts';
 	import { switchTheme } from '#lib/command/set-theme.ts';
-	import type { TableTheme, ThemePreference } from '#lib/theme.ts';
+	import type { ThemePreference } from '#lib/theme.ts';
 	import { appCommands } from '#lib/command/world-commands.ts';
 	import type { UniverseSummary } from '#lib/components/shell/types.ts';
 	import { presenceOf } from '#lib/components/loremaster/face.ts';
@@ -52,8 +52,7 @@
 		universes,
 		locale,
 		aiEnabled,
-		askCredits,
-		onTable = false
+		askCredits
 	}: {
 		/** `null` on the account's pages, where it finds worlds and commands. */
 		universeSlug: string | null;
@@ -62,8 +61,6 @@
 		locale: Locale;
 		aiEnabled: boolean;
 		askCredits: number;
-		/** On the table screen, which has its own Loremaster (O3): it only finds and goes. */
-		onTable?: boolean;
 	} = $props();
 
 	const t = $derived(messages(locale).shell.quickAsk);
@@ -75,7 +72,7 @@
 	const listId = `${uid}-lines`;
 
 	/** The Loremaster is here to be asked. */
-	const lore = $derived(universeSlug !== null && !onTable);
+	const lore = $derived(universeSlug !== null);
 
 	let root = $state<HTMLDivElement>();
 	let field = $state<HTMLTextAreaElement | null>(null);
@@ -90,16 +87,11 @@
 	let online = $state(globalThis.navigator?.onLine !== false);
 
 	function setTheme(theme: 'dark' | 'light') {
-		const { themePreference, tableTheme } = page.data as {
-			themePreference: ThemePreference;
-			tableTheme: TableTheme;
-		};
+		const { themePreference } = page.data as { themePreference: ThemePreference };
 		const words = messages(locale).shell.command;
 		switchTheme({
 			theme,
-			onTable: onTable,
 			app: themePreference,
-			table: tableTheme,
 			said: words.themeSet(words.theme[theme])
 		});
 	}
@@ -109,7 +101,6 @@
 		universeSlug,
 		universes,
 		locale,
-		onTable,
 		canAsk: lore && aiEnabled && online,
 		off: lore && !aiEnabled,
 		shown: open,

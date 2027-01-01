@@ -17,6 +17,7 @@
 		safe,
 		roomy,
 		locale,
+		note,
 		onopen,
 		onreveal,
 		onhide,
@@ -29,6 +30,8 @@
 		/** Few in the room: a large card each. */
 		roomy: boolean;
 		locale: Locale;
+		/** The last thing noted about them tonight, never on a covered screen. */
+		note?: string;
 		onopen: () => void;
 		onreveal: () => void;
 		onhide: () => void;
@@ -107,6 +110,17 @@
 			<p class={['text-prose break-words text-ink-2', roomy ? 'line-clamp-4' : 'line-clamp-2']}>
 				{line}
 			</p>
+		{/if}
+		{#if note}
+			{#key note}
+				<p
+					class="flex animate-in items-start gap-2 rounded-md bg-panel-2 px-3 py-1.5 text-body text-ink duration-change fade-in-0 slide-in-from-bottom-2"
+					data-card-note
+				>
+					<PenIcon aria-hidden="true" class="mt-1 size-3.5 shrink-0 text-muted" />
+					<span class="line-clamp-2 min-w-0 break-words">{note}</span>
+				</p>
+			{/key}
 		{/if}
 		<div class="relative z-10 mt-auto flex flex-wrap justify-end gap-1.5 pt-1">
 			{#if !safe && !entry.onlyYou}

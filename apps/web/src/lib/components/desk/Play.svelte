@@ -4,7 +4,7 @@
 	field at the foot does the rest.
 -->
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { untrack, type Snippet } from 'svelte';
 	import BookmarkIcon from '@lucide/svelte/icons/bookmark';
 	import PauseIcon from '@lucide/svelte/icons/pause';
 	import PlayIcon from '@lucide/svelte/icons/play';
@@ -24,6 +24,7 @@
 	import { UNDOABLE, type Action } from '#lib/desk/evening.ts';
 	import { peopleAt, type IndexedEntry, type WorldIndex } from '#lib/desk/world.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
+	import Avatar from './Avatar.svelte';
 	import DeskField, { type Question } from './DeskField.svelte';
 	import DeskHeader from './DeskHeader.svelte';
 	import PersonCard from './PersonCard.svelte';
@@ -51,8 +52,12 @@
 		prepared,
 		open,
 		openRules,
-		ontheme
+		ontheme,
+		partial,
+		strip
 	}: {
+		partial: boolean;
+		strip: Snippet;
 		desk: DeskState;
 		sound: DeskSound;
 		index: WorldIndex;
@@ -77,7 +82,8 @@
 
 	const m = $derived(messages(locale));
 	const t = $derived(m.desk);
-	const evening = $derived(desk.evening);
+	// What is drawn; covered, it has none of the GM's words.
+	const evening = $derived(desk.shown);
 
 	let field = $state<ReturnType<typeof DeskField> | null>(null);
 	/** What is open above the field takes the room of the buttons on a phone. */
@@ -90,7 +96,7 @@
 	);
 
 	$effect(() => {
-		const timer = setInterval(() => (now = Date.now()), 15_000);
+		const timer = setInterval(() => (now = Date.now()), 1000);
 		return () => clearInterval(timer);
 	});
 
@@ -141,6 +147,20 @@
 		return logLine(done, words, acting);
 	});
 	const lastUndo = $derived(desk.actions.at(-1)?.kind === 'undo' ? null : desk.last);
+	/** Taken back or hidden with no network: still as it was for the players, and said so. */
+	const waitingLine = $derived.by(() => {
+		const held = desk.waiting.findLast(
+			(one) => one.refused === null && (one.action.kind === 'hide' || one.action.kind === 'undo')
+		)?.action;
+		if (held?.kind === 'hide' && desk.pending.has(held.entityId)) {
+			return `${t.close.waiting}: ${logLine(held, words)}`;
+		}
+		if (held?.kind === 'undo') {
+			const of = desk.actions.find((one) => one.id === held.of);
+			if (of?.kind === 'reveal') return `${t.close.waiting}: ${t.field.undo} ${of.name}`;
+		}
+		return '';
+	});
 
 	const present = $derived(
 		evening.present.flatMap((id) => {
@@ -151,6 +171,22 @@
 	const made = $derived(evening.made.filter((one) => one.here));
 	const roomy = $derived(present.length + made.length <= 4);
 	const paused = $derived(recordingState === 'paused');
+
+	/** Whoever just left is drawn once more, going. */
+	let leaving = $state.raw<IndexedEntry[]>([]);
+	let there: IndexedEntry[] = [];
+	$effect.pre(() => {
+		const here = present;
+		untrack(() => {
+			const ids = new Set(here.map((one) => one.id));
+			const gone = there.filter((one) => !ids.has(one.id));
+			there = here;
+			leaving = [...leaving.filter((one) => !ids.has(one.id)), ...gone];
+		});
+	});
+
+	const noted = (id: string) =>
+		desk.safe ? undefined : evening.notes.findLast((one) => one.aboutId === id)?.text;
 
 	function packOf(placeId: string) {
 		return index.world.sounds.find((one) => one.placeId === placeId)?.packId;
@@ -236,8 +272,11 @@
 			case 'turnsOpen':
 				desk.do({
 					kind: 'turns',
+					// The names themselves, whatever the screen covers.
 					order: [
-						...present.filter((one) => one.kind === 'character').map((one) => one.name),
+						...present
+							.filter((one) => one.kind === 'character')
+							.map((one) => desk.world!.byId.get(one.id)!.name),
 						...made.map((one) => one.name)
 					].map((one) => ({ name: one, score: null }))
 				});
@@ -338,6 +377,16 @@
 					cost: { credits: soundPrice, what: m.credits.paid.sound, upTo: true },
 					run: () => createSound()
 				};
+			case 'record':
+				return null;
+			case 'resume':
+				return {
+					title: f.resumeRecording,
+					body: f.resumeDetail,
+					confirm: f.verbs.resume,
+					plain: true,
+					run: () => recorder.resume()
+				};
 			case 'close':
 				return {
 					title: f.close,
@@ -369,7 +418,11 @@
 			placeEntityId: desk.evening.placeId
 		});
 		if (!result.ok) {
-			toast(result.offline ? m.table.network.offline : (result.message ?? t.header.soundFailed));
+			if (!result.offline && result.status === 402) {
+				field?.refused(result.message ?? t.header.soundFailed, soundPrice);
+			} else {
+				toast(result.offline ? m.table.network.offline : (result.message ?? t.header.soundFailed));
+			}
 		}
 		await desk.readWorld();
 	}
@@ -377,7 +430,7 @@
 	async function reveal(
 		entry: IndexedEntry,
 		sentence: string | null,
-		ticked: { pictures: boolean; marked: boolean }
+		ticked: { pictures: boolean; marked: boolean; fingerprint: string }
 	): Promise<string | null> {
 		await desk.sync();
 		const result = await tableWrite(`/w/${desk.slug}/table/actions`, {
@@ -467,6 +520,7 @@
 		onclose={() => field?.askFor(question({ kind: 'close' })!)}
 		onretry={() => desk.retry()}
 		ondrop={(id) => desk.drop(id)}
+		recording={recording ? strip : undefined}
 	/>
 
 	<div
@@ -496,12 +550,23 @@
 						safe={desk.safe}
 						{roomy}
 						{locale}
+						note={noted(entry.id)}
 						onopen={() => field?.openEntry(entry.id)}
 						onreveal={() => field?.reveal(entry.id)}
 						onhide={() => act({ kind: 'hide', id: entry.id })}
 						onnote={() => field?.type(`${entry.name}: `)}
 						onleave={() => presence(entry.id, false)}
 					/>
+				{/each}
+				{#each leaving as entry (entry.id)}
+					<div
+						class="pointer-events-none flex animate-out items-center gap-3 rounded-surface bg-panel p-3 duration-change ease-leave fade-out-0 fill-mode-forwards slide-out-to-right-6"
+						aria-hidden="true"
+						onanimationend={() => (leaving = leaving.filter((one) => one.id !== entry.id))}
+					>
+						<Avatar slug={desk.slug} {entry} safe={desk.safe} class="size-16 rounded-lg" />
+						<span class="font-display text-title text-ink">{entry.name}</span>
+					</div>
 				{/each}
 				{#each made as one (one.id)}
 					<article
@@ -574,10 +639,16 @@
 
 	<div class="flex flex-col gap-2">
 		<div class="flex min-h-11 items-center justify-center gap-2" role="status">
-			{#if lastLine}
+			{#if waitingLine}
+				<p
+					class="line-clamp-2 min-w-0 rounded-lg bg-panel-2 px-4 py-2 text-body font-semibold text-ink"
+				>
+					{waitingLine}
+				</p>
+			{:else if lastLine}
 				{#key lastLine}
 					<p
-						class="line-clamp-2 min-w-0 animate-in text-body font-semibold break-words text-ink duration-change fade-in-0 slide-in-from-bottom-1"
+						class="line-clamp-2 min-w-0 animate-in rounded-lg bg-panel-2 px-4 py-2 text-body font-semibold break-words text-ink duration-change fade-in-0 slide-in-from-bottom-1"
 						data-last
 					>
 						{lastLine}
@@ -615,6 +686,7 @@
 					onreveal={reveal}
 					{question}
 					onpresence={presence}
+					{partial}
 					onopenclose={(value) => (fieldOpen = value)}
 				/>
 			</div>

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Answers } from './answers.ts';
 
-const here = { world: 'w', onTable: false, text: 'nebbia' };
+const here = { world: 'w', text: 'nebbia' };
 
 describe('what the text answered', () => {
 	it('is kept for the words and the place it was asked for', () => {
@@ -22,8 +22,7 @@ describe('what the text answered', () => {
 
 	it('never shows at the table, or in another world, what was read elsewhere', () => {
 		const answers = new Answers<string>();
-		answers.keep(answers.ask(here), ['the GM’s sentence']);
-		expect(answers.get({ ...here, onTable: true })).toBeNull();
+		answers.keep(answers.ask(here), ['a sentence']);
 		expect(answers.get({ ...here, world: 'other' })).toBeNull();
 	});
 });

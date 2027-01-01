@@ -10,8 +10,15 @@ export interface Turn {
 }
 
 export type Deed =
-	| { kind: 'start'; sessionId: string | null; placeId: string | null; present: string[] }
-	| { kind: 'place'; placeId: string | null; present: string[] }
+	/** `anyway`: sent again by a press after the server said something newer is there. */
+	| {
+			kind: 'start';
+			sessionId: string | null;
+			placeId: string | null;
+			present: string[];
+			anyway?: boolean;
+	  }
+	| { kind: 'place'; placeId: string | null; present: string[]; anyway?: boolean }
 	| { kind: 'here'; entityId: string; present: boolean }
 	| { kind: 'note'; text: string; aboutId: string | null }
 	| { kind: 'mark'; label: string }
@@ -111,13 +118,26 @@ export function sortTurns(order: readonly Turn[]): Turn[] {
 
 const key = (name: string) => name.toLocaleLowerCase();
 
+/** "Iselde" and "Iselde Wrenn" are one fighter, where only one of the order fits. */
+function sameAs(order: ReadonlyMap<string, Turn>, name: string): string {
+	const typed = key(name);
+	if (order.has(typed)) return typed;
+	const fits = [...order.keys()].filter(
+		(one) => one.startsWith(`${typed} `) || typed.startsWith(`${one} `)
+	);
+	return fits.length === 1 ? fits[0] : typed;
+}
+
 /** New scores on top of the order there is, keeping whose turn it is. */
 function merged(turns: Evening['turns'], given: readonly Turn[]): Evening['turns'] {
 	const acting = turns ? turns.order[turns.at]?.name : undefined;
 	const order = new Map((turns?.order ?? []).map((one) => [key(one.name), one]));
 	for (const one of given) {
-		if (one.score === null && order.has(key(one.name))) continue;
-		order.set(key(one.name), one);
+		const same = sameAs(order, one.name);
+		const kept = order.get(same);
+		if (one.score === null && kept) continue;
+		// The fuller name stays.
+		order.set(same, kept && kept.name.length > one.name.length ? { ...one, name: kept.name } : one);
 	}
 	const sorted = sortTurns([...order.values()]);
 	const at = acting ? sorted.findIndex((one) => one.name === acting) : 0;
@@ -266,6 +286,19 @@ export function reduce(actions: readonly Action[]): Evening {
 		}
 	}
 	return evening;
+}
+
+/** What the screen shows as done. Hiding from players, and undoing a reveal, change what they
+ * have only once the server says so: while they wait, nothing looks taken back. */
+export function onScreen(filed: readonly Action[], waiting: readonly Action[]): Action[] {
+	const known = new Set(filed.map((action) => action.id));
+	const all = [...filed, ...waiting.filter((action) => !known.has(action.id))];
+	const reveals = new Set(all.flatMap((one) => (one.kind === 'reveal' ? [one.id] : [])));
+	return all.filter(
+		(action) =>
+			known.has(action.id) ||
+			!(action.kind === 'hide' || (action.kind === 'undo' && reveals.has(action.of)))
+	);
 }
 
 /** What "undo" would take back: the last thing done that can be. */

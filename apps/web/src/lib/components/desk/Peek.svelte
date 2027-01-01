@@ -140,7 +140,7 @@
 			<Button type="button" variant="secondary" class="min-h-11" onclick={() => onnote(entry.id)}>
 				{t.note}
 			</Button>
-			{#if !entry.onlyYou && entry.players !== 'whole'}
+			{#if !safe && !entry.onlyYou && entry.players !== 'whole'}
 				<Button
 					type="button"
 					variant="secondary"

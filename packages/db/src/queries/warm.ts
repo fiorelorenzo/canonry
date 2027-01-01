@@ -320,6 +320,24 @@ export async function eveningStartedAt(db: Db, contextId: string): Promise<strin
 	return row.started_at;
 }
 
+/** Puts a scene of the world on the running evening's table. */
+export async function setRunningScene(
+	db: Db,
+	universeId: string,
+	workNodeId: string
+): Promise<void> {
+	const [own] = await db
+		.select({ id: workNode.id })
+		.from(workNode)
+		.innerJoin(work, eq(work.id, workNode.workId))
+		.where(and(eq(workNode.id, workNodeId), eq(work.universeId, universeId)));
+	if (!own) throw new SessionContextEntityError(workNodeId);
+	await db
+		.update(sessionContext)
+		.set({ workNodeId })
+		.where(and(eq(sessionContext.universeId, universeId), isNull(sessionContext.endedAt)));
+}
+
 /** Closes the running context (the table breaks), if there is one. */
 export async function endSessionContext(
 	db: Db,

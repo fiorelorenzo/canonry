@@ -704,6 +704,13 @@ export const it: Messages = {
 			signInLink: 'Accedi'
 		},
 		signOut: {
+			unsent: (n) =>
+				n === 1
+					? '1 azione del tavolo non è ancora partita.'
+					: `${n} azioni del tavolo non sono ancora partite.`,
+			send: 'Invia ed esci',
+			discard: 'Esci senza inviare',
+			unsentFailed: 'Non è partito tutto. Riprova con la rete.',
 			title: 'Uscita',
 			heading: 'Uscita in corso…',
 			failed: 'Uscita non riuscita.',
@@ -2662,7 +2669,6 @@ export const it: Messages = {
 			revealed: (names) => `Hai rivelato ${names}`
 		},
 		header: {
-			elapsed: (hours, minutes) => (hours ? `${hours} h ${minutes} min` : `${minutes} min`),
 			cover: 'Copri quello che vedi solo tu',
 			uncover: 'Tieni premuto per mostrare tutto',
 			covered: 'Coperto',
@@ -2690,10 +2696,10 @@ export const it: Messages = {
 			add: 'Qualcuno',
 			improvise: 'Improvvisa',
 			empty: 'Nessuno in scena.',
-			hidden: 'Nascosta ai giocatori',
+			hidden: 'I giocatori non sanno',
 			part: 'Ne sanno una parte',
-			known: 'La conoscono',
-			onlyYou: 'Solo tua',
+			known: 'I giocatori sanno',
+			onlyYou: 'Solo per te',
 			reveal: 'Rivela',
 			hide: 'Nascondi',
 			note: (name) => `Nota su ${name}`,
@@ -2713,6 +2719,8 @@ export const it: Messages = {
 			scene: 'Scena'
 		},
 		field: {
+			resumeDetail: 'La registrazione riparte per tutti i presenti.',
+			rest: 'Apro il resto del mondo',
 			label: 'Scrivi un nome, o cosa succede',
 			placeholders: [
 				'Un nome, o cosa succede',
@@ -2787,7 +2795,7 @@ export const it: Messages = {
 			readBy: 'Lo leggono nella loro wiki',
 			alreadyHere: 'È già in scena',
 			leavesScene: 'Esce di scena, resta nel mondo',
-			staysHidden: 'Torna nascosta ai giocatori',
+			staysHidden: 'I giocatori smettono di vederla',
 			nameHere: 'Qualcuno di queste parti',
 			nameOf: (about) => `Dal tuo elenco: ${about}`,
 			freePerson: 'Gratis, dal tuo mondo',
@@ -2830,12 +2838,12 @@ export const it: Messages = {
 		},
 		help: [
 			['ostessa', 'Trova per nome, ruolo o testo'],
-			['nota Aldric mente', 'La tiene su Aldric'],
+			['nota Aldric mente', 'Nota su Aldric'],
 			['andiamo al molo', 'Cambi luogo'],
 			['arriva Corvin', 'Entra in scena'],
 			['Corvin se ne va', 'Esce di scena'],
-			['rivela Sennah', 'La mostra ai giocatori'],
-			['nascondi Sennah', 'La riprende'],
+			['rivela Sennah', 'Mostra ai giocatori'],
+			['nascondi Sennah', 'Toglie ai giocatori'],
 			['nome nano', 'Un nome dai tuoi elenchi'],
 			['improvvisa un oste', 'Qualcuno di nuovo'],
 			['turni Mara 17, Iselde 12', 'Ordine dei turni'],
@@ -2846,11 +2854,13 @@ export const it: Messages = {
 			['segna, pausa, copri, annulla', 'Segna, pausa, copri, annulla']
 		],
 		none: {
+			uncoverFirst: 'Scopri lo schermo per rivelare',
+			which: (names) => `Quale? ${names}`,
 			nobody: (text) => `Niente dice "${text}"`,
 			noPlace: (text) => `Nessun luogo si chiama "${text}"`,
 			noSentence: 'Nessuna frase nascosta lo dice',
 			known: (name) => `I giocatori conoscono già ${name}`,
-			onlyYou: (name) => `${name} è solo tua`,
+			onlyYou: (name) => `${name}: solo per te`,
 			noNames: 'Nessun nome da proporre: aggiungi un elenco Nomi a una pagina di regole',
 			noTurns: 'I turni non sono aperti',
 			covered: 'Coperto: cerco solo tra quello che i giocatori sanno'
@@ -2870,6 +2880,7 @@ export const it: Messages = {
 			covered: 'Coperto. Si vede solo quello che sanno i giocatori.'
 		},
 		reveal: {
+			page: 'La loro pagina',
 			lead: 'I giocatori leggeranno questo:',
 			nameOnly: 'Il nome, senza altro.',
 			loading: 'Controllo cosa leggerebbero',
@@ -2889,8 +2900,8 @@ export const it: Messages = {
 			mark: (label) => `Hai segnato: ${label}`,
 			marked: 'Momento segnato',
 			reveal: (name) => `Hai rivelato ${name}`,
-			hide: (name) => `${name} di nuovo nascosta`,
-			made: (name) => `${name} entra in scena, improvvisata`,
+			hide: (name) => `Hai nascosto ${name}`,
+			made: (name) => `${name} entra in scena`,
 			name: (name) => `Nome usato: ${name}`,
 			turns: 'Turni impostati',
 			turnOf: (name) => `Tocca a ${name}`,
@@ -2905,12 +2916,16 @@ export const it: Messages = {
 			empty: 'Ancora niente.'
 		},
 		close: {
+			waiting: 'In attesa di rete',
+			pickDate: 'Scegli la data',
+			noDate: 'Senza data',
+			covered: 'Schermo coperto: le tue note restano nascoste.',
 			title: 'Com’è finita?',
 			done: 'Termina',
 			back: 'Torna al gioco',
 			stopped: 'Una riga basta. La ritrovi la prossima volta.',
 			stoppedLabel: 'Dove vi siete fermati',
-			born: 'Nato al tavolo',
+			born: 'Persone nuove',
 			keep: 'Tieni',
 			same: 'Era già nel mondo',
 			no: 'No',
@@ -3190,6 +3205,8 @@ export const it: Messages = {
 			noteLabel: (when) => `Nota al tavolo, ${when}`,
 			sessionName: (n) => `Sessione ${n}`,
 			eveningGone: 'Questa serata non c’è più.',
+			newerEvening: 'Nel frattempo è iniziata un’altra serata. Riprova per sostituirla.',
+			movedSince: 'Nel frattempo il gruppo si è spostato. Riprova per spostarlo di nuovo.',
 			pickNoteTarget: 'scegli a quale voce si riferisce questa nota',
 			entryNotFound: 'quella voce non esiste in questo mondo',
 			gmOnly: (name) => `${name} è solo GM: i giocatori non possono vederla`,

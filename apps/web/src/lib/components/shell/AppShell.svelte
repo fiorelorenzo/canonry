@@ -100,7 +100,7 @@
 	const pending = $derived(pageSignals(data, loremasterSignals.counts).pending);
 	// While an evening runs the queue says nothing (G8 = B).
 	const badge = $derived(
-		page.route.id === '/w/[universe]/table' && shellLayoutState.evening
+		page.route.id === '/w/[universe]/table' && eveningOnDesk
 			? 0
 			: navPending(page.route.id, pending ?? 0, data.navCounts?.proposals ?? 0)
 	);
@@ -144,6 +144,8 @@
 	// (decision O3), and it starts with the rail closed (B201).
 	const IMPORT_SAID = 'canonry:import-said';
 	const isTableMode = $derived(page.route.id?.startsWith('/w/[universe]/table') ?? false);
+	// Before the desk has said, the page's data does, so the server draws it the same.
+	const eveningOnDesk = $derived(shellLayoutState.evening ?? page.data.evening != null);
 	const railChoice = $derived(railFor(chosenHere ?? data.railChoice, isTableMode));
 	const wide = new MediaQuery(RAIL_WIDE, true);
 	const railOpen = $derived(isRailOpen(railChoice, wide.current));
@@ -212,7 +214,7 @@
 		page.route.id === '/w/[universe]/map' || page.route.id === '/w/[universe]/table'
 	);
 	/** A phone's bar would take the room of the desk's field while an evening runs. */
-	const bare = $derived(isTableMode && shellLayoutState.evening);
+	const bare = $derived(isTableMode && eveningOnDesk);
 
 	/** Issue #438, decision T11: `main` reserves the band of what is fixed at the bottom, the
 	 * phone's bar and the closed pill, each measured from the foot of the window: on a phone the
@@ -376,7 +378,6 @@
 						locale={data.locale}
 						aiEnabled={data.loremaster?.aiEnabled ?? true}
 						askCredits={data.askCredits ?? 0}
-						onTable={isTableMode}
 					/>
 				{/key}
 			</div>

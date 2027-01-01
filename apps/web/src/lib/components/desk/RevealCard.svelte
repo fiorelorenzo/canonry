@@ -4,6 +4,9 @@
 	with the GM unless ticked. Nothing is revealed by Enter: hold, or Ctrl or Cmd and Enter.
 -->
 <script lang="ts">
+	import { page } from '$app/state';
+	import PublicEntryView from '#lib/components/players/PublicEntryView.svelte';
+	import type { PublicEntryPage } from '#lib/server/players.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Notice } from '#lib/components/ui/notice/index.ts';
@@ -26,7 +29,11 @@
 		offline: boolean;
 		locale: Locale;
 		/** Resolves to why it did not happen, or `null`. */
-		onconfirm: (ticked: { pictures: boolean; marked: boolean }) => Promise<string | null>;
+		onconfirm: (ticked: {
+			pictures: boolean;
+			marked: boolean;
+			fingerprint: string;
+		}) => Promise<string | null>;
 		oncancel: () => void;
 	} = $props();
 
@@ -42,6 +49,9 @@
 		names: number;
 		text: string[];
 		markedText: string[];
+		/** Their page as it would be, and the name of exactly that. */
+		page: PublicEntryPage | null;
+		fingerprint: string | null;
 	};
 	let offer = $state<Offer | null>(null);
 	let pictures = $state(false);
@@ -49,36 +59,52 @@
 	let failed = $state<string | null>(null);
 	let busy = $state(false);
 
-	async function ask() {
-		failed = null;
-		const one = sentence ? `&sentence=${encodeURIComponent(sentence)}` : '';
+	let asked = 0;
+	/** The page for these ticks is on its way. */
+	let reading = $state(true);
+
+	async function ask(ticked: { pictures: boolean; marked: boolean }) {
+		const mine = ++asked;
+		reading = true;
+		// A request's address, never state.
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity
+		const query = new URLSearchParams({ entity: entry.id });
+		if (sentence) query.set('sentence', sentence);
+		if (ticked.pictures) query.set('pictures', '1');
+		if (ticked.marked) query.set('marked', '1');
 		try {
-			const response = await fetch(`/w/${slug}/table/actions?entity=${entry.id}${one}`, {
-				cache: 'no-store'
-			});
+			const response = await fetch(`/w/${slug}/table/actions?${query}`, { cache: 'no-store' });
 			if (!response.ok) throw new Error(String(response.status));
-			offer = (await response.json()) as Offer;
+			const answer = (await response.json()) as Offer;
+			if (mine !== asked) return;
+			offer = answer;
+			reading = false;
 		} catch {
-			failed = t.offline;
+			if (mine === asked) failed = t.offline;
 		}
 	}
 
 	$effect(() => {
-		void ask();
+		void ask({ pictures, marked });
 	});
 
 	const held = $derived(
 		offer ? words.things({ pictures: pictures ? 0 : offer.pictures, names: offer.names }) : ''
 	);
-	const text = $derived(offer ? [...offer.text, ...(marked ? offer.markedText : [])] : []);
-	const ready = $derived(offer !== null && !offline && !busy && !(sentence && !offer.sentences));
+	const ready = $derived(!!offer?.fingerprint && !reading && !offline && !busy);
+	const universe = $derived({ slug, name: (page.data.universeName as string) ?? '' });
 
 	async function confirm() {
 		if (!ready) return;
 		busy = true;
-		failed = await onconfirm({ pictures, marked });
+		failed = null;
+		const refused = await onconfirm({ pictures, marked, fingerprint: offer!.fingerprint! });
 		busy = false;
-		if (failed) void ask();
+		// The words may have changed: the card shows them as they are now.
+		if (refused) {
+			await ask({ pictures, marked });
+			failed = refused;
+		}
 	}
 
 	function onkeydown(event: KeyboardEvent) {
@@ -98,16 +124,33 @@
 	<p class="text-body font-semibold text-ink">
 		{entry.players === 'part' && !sentence ? who.confirmRevealRest(entry.name) : t.lead}
 	</p>
-	<blockquote class="max-h-[40dvh] overflow-y-auto rounded-lg bg-panel px-5 py-4">
-		<p class="font-display text-head text-ink">{entry.name}</p>
+	<!-- Their page, as the wiki will draw it; nothing in it is pressed from here. -->
+	<div
+		class="max-h-[40dvh] overflow-y-auto rounded-lg border-[1.5px] border-edge bg-paper px-5 py-4"
+		data-players-page
+	>
+		<p class="mb-2 text-meta font-semibold text-muted">{t.page}</p>
 		{#if !offer}
-			<p class="mt-1 text-body text-muted" role="status">{t.loading}</p>
-		{:else if text.length === 0}
-			<p class="mt-1 text-body text-ink-2">{t.nameOnly}</p>
+			<p class="text-body text-muted" role="status">{t.loading}</p>
+		{:else if offer.page}
+			<div inert>
+				<PublicEntryView
+					{universe}
+					view={offer.page}
+					{locale}
+					mediaUrl={(id) => `/w/${slug}/e/${entry.slug}/media/${id}`}
+				>
+					{#snippet heading()}
+						<h3 class="mb-3 font-display text-page-title break-words text-ink">
+							{offer!.page!.entity.name}
+						</h3>
+					{/snippet}
+				</PublicEntryView>
+			</div>
 		{:else}
-			<p class="mt-1 font-serif text-prose text-ink">{text.join(' ')}</p>
+			<p class="text-body text-ink-2">{t.nameOnly}</p>
 		{/if}
-	</blockquote>
+	</div>
 	{#if offer}
 		{#if offer.pictures > 0}
 			<label class="flex min-h-11 items-center gap-3 text-body text-ink">

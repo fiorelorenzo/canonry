@@ -168,7 +168,8 @@ export function hiddenSentences(entry: DeskEntry): string[] {
 	return found;
 }
 
-/** The entries tied to `id`, each once. */
+/** The entries tied to `id`, each once. A tie read from a secret, or kept by the GM, never
+ * brings anybody onto the screen: it is read behind a press, on the entry. */
 export function neighbours(
 	index: WorldIndex,
 	id: string,
@@ -177,7 +178,7 @@ export function neighbours(
 	const found = new Map<string, IndexedEntry>();
 	for (const link of index.ties.get(id) ?? []) {
 		const entry = index.byId.get(link.other);
-		if (entry && link.other !== id && keep(link)) found.set(link.other, entry);
+		if (entry && link.other !== id && !link.secret && keep(link)) found.set(link.other, entry);
 	}
 	return [...found.values()];
 }

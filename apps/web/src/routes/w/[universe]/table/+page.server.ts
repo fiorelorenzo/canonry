@@ -2,17 +2,30 @@
  * LOR-2283: what the desk shows before the local copy of the world says the rest: the running
  * evening and what was done in it, or what the next one starts from.
  */
-import { and, desc, eq, isNotNull, markShown, sessionsForUniverse, type Db } from '@canonry/db';
-import { sessionContext } from '@canonry/db/schema';
+import {
+	and,
+	desc,
+	entityKindRootKey,
+	eq,
+	isNotNull,
+	markShown,
+	sessionsForUniverse,
+	type Db
+} from '@canonry/db';
+import { entity, entityKind, sessionContext } from '@canonry/db/schema';
 import { AMBIENT_LAYER_OPERATION, AMBIENT_MAX_LAYERS, ELEVENLABS_PROVIDER } from '@canonry/media';
+import { coveredWorld } from '#lib/desk/covered.ts';
+import { reduce } from '#lib/desk/evening.ts';
 import { db } from '#lib/server/db.ts';
 import { requestPreparation } from '#lib/server/jobs/index.ts';
 import { priceShown, providerFor } from '#lib/server/own-key.ts';
 import { recordingEnabled } from '#lib/server/recordings.ts';
+import { DESK_COVER_COOKIE } from '#lib/theme.ts';
 import { sceneRef, tableTarget } from '../campaign/_server/campaign.js';
 import { eveningDrafts } from './_server/arrivals.js';
-import { eveningActions } from './_server/deeds.js';
+import { ensureStart, eveningActions } from './_server/deeds.js';
 import { preparedCharacter } from './_server/prepared.js';
+import { deskWorld } from './_server/world.js';
 import type { PageServerLoad } from './$types';
 
 async function lastEvening(conn: Db, universeId: string) {
@@ -45,7 +58,22 @@ export const load: PageServerLoad = async (event) => {
 		sessionsForUniverse(conn, universeId)
 	]);
 	const aiEnabled = universeRow?.aiEnabled ?? false;
+	// A desk the players can see is drawn covered from the server; `shell` is the copy kept for a
+	// reload without a network, which is covered whatever the screen was.
+	const covered =
+		event.cookies.get(DESK_COVER_COOKIE) === '1' || event.url.searchParams.has('shell');
+	// What the page draws with before the device has read the whole world.
+	const firstWorld = async (ids: (string | null | undefined)[], atSession: number | null) => {
+		const world = await deskWorld(conn, universeId, {
+			atSession,
+			locale,
+			only: [...new Set(ids.filter((id) => id != null))]
+		});
+		return covered ? coveredWorld(world) : world;
+	};
+	const ordinalOf = (id: string | null) => sessions.find((one) => one.id === id)?.ordinal ?? null;
 	const common = {
+		covered,
 		aiEnabled,
 		recording: recordingEnabled(),
 		sessions: sessions.map(({ id, name, ordinal }) => ({ id, name, ordinal })),
@@ -66,8 +94,26 @@ export const load: PageServerLoad = async (event) => {
 		]);
 		// A session played before the desk kept evenings still says where they stopped.
 		const played = target.sessions.findLast((one) => target.playedOn.has(one.id));
+		const known = last ? reduce(last.actions) : null;
+		const places = await conn
+			.select({ id: entity.id })
+			.from(entity)
+			.innerJoin(entityKind, eq(entityKind.id, entity.kindId))
+			.where(and(eq(entity.universeId, universeId), eq(entityKindRootKey(entity.kindId), 'place')));
 		return {
 			...common,
+			first: await firstWorld(
+				[
+					...places.map((one) => one.id),
+					...(known?.present ?? []),
+					known?.placeId,
+					target.lastPlace?.id,
+					target.next?.id,
+					last?.sessionId,
+					played?.id
+				],
+				ordinalOf(target.next?.id ?? null)
+			),
 			evening: null,
 			prepare: {
 				next: target.next && {
@@ -92,6 +138,8 @@ export const load: PageServerLoad = async (event) => {
 	}
 
 	const placeId = context.placeEntityId;
+	// An evening begun before the desk kept a log gets its start from the context.
+	await ensureStart(conn, { universeId, userId, locale }, context);
 	const [actions, drafts, scene, prepared, last] = await Promise.all([
 		eveningActions(conn, universeId, context.id),
 		eveningDrafts(conn, universeId, context),
@@ -108,8 +156,13 @@ export const load: PageServerLoad = async (event) => {
 			(error: unknown) => console.error('preparation_mark_failed', error)
 		);
 	}
+	const running = reduce(actions);
 	return {
 		...common,
+		first: await firstWorld(
+			[running.placeId, running.previousPlaceId, ...running.present],
+			ordinalOf(context.sessionEntityId)
+		),
 		prepare: null,
 		evening: {
 			actions,

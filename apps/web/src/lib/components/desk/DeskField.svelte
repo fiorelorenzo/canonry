@@ -8,6 +8,7 @@
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import CloseIcon from '@lucide/svelte/icons/x';
 	import Cost from '#lib/components/credits/Cost.svelte';
+	import OutOfCredits from '#lib/components/credits/OutOfCredits.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { parseDesk, suggest, type DeskScene, type Intent } from '#lib/command/desk.ts';
 	import { fold } from '#lib/command/match.ts';
@@ -46,7 +47,8 @@
 		onreveal,
 		question,
 		onpresence,
-		onopenclose
+		onopenclose,
+		partial
 	}: {
 		slug: string;
 		userId: string;
@@ -62,8 +64,10 @@
 		onreveal: (
 			entry: IndexedEntry,
 			sentence: string | null,
-			ticked: { pictures: boolean; marked: boolean }
+			ticked: { pictures: boolean; marked: boolean; fingerprint: string }
 		) => Promise<string | null>;
+		/** The world is still being read: what is found so far is not all of it. */
+		partial: boolean;
 		/** The question a row that asks opens, `null` for a reveal or nothing to ask. */
 		question: (intent: Intent) => Question | null;
 		onpresence: (id: string, present: boolean) => void;
@@ -76,12 +80,32 @@
 		| { kind: 'rules'; page: string }
 		| { kind: 'list'; list: 'help' | 'hidden' | 'last' }
 		| { kind: 'reveal'; id: string; sentence: string | null }
-		| { kind: 'question'; question: Question };
+		| { kind: 'question'; question: Question }
+		| { kind: 'credits'; title: string; cost: number };
 
 	const t = $derived(messages(locale).desk);
 	const f = $derived(t.field);
 
 	const draftKey = untrack(() => `canonry:desk-text:${userId}:${slug}`);
+	// The examples teach once or twice, then the panel is only what is likely next.
+	const usedKey = untrack(() => `canonry:desk-used:${userId}`);
+	const EXAMPLES_FOR = 2;
+	let used = $state(EXAMPLES_FOR);
+	$effect(() => {
+		try {
+			used = Number(localStorage.getItem(usedKey) ?? 0);
+		} catch {
+			used = 0;
+		}
+	});
+	function count() {
+		used += 1;
+		try {
+			localStorage.setItem(usedKey, String(used));
+		} catch {
+			// Storage off: the examples stay.
+		}
+	}
 	function kept(): string {
 		try {
 			return localStorage.getItem(draftKey) ?? '';
@@ -161,7 +185,15 @@
 				text: query,
 				rows: hits.flatMap((hit): Intent[] =>
 					'id' in hit && index.byId.has(hit.id)
-						? [{ kind: 'open', id: hit.id, by: 'text', said: hit.excerpt ?? '' }]
+						? [
+								{
+									kind: 'open',
+									id: hit.id,
+									by: 'text',
+									// An entry that is the GM's alone prints none of its text by itself.
+									said: index.byId.get(hit.id)!.onlyYou ? '' : (hit.excerpt ?? '')
+								}
+							]
 						: []
 				)
 			};
@@ -224,6 +256,11 @@
 		input?.blur();
 	}
 
+	export function refused(title: string, cost: number) {
+		panel = { kind: 'credits', title, cost };
+		input?.blur();
+	}
+
 	export function askFor(asked: Question) {
 		panel = { kind: 'question', question: asked };
 		input?.blur();
@@ -238,6 +275,7 @@
 	const touch = () => matchMedia('(pointer: coarse)').matches;
 
 	function run(intent: Intent) {
+		if (intent.kind !== 'none' && typed) count();
 		switch (intent.kind) {
 			case 'none':
 				return;
@@ -358,7 +396,11 @@
 <div bind:this={root} class="relative min-w-0 flex-1">
 	{#if open}
 		<div
-			class="absolute inset-x-0 bottom-full z-30 mb-2 max-h-[calc(100dvh-9rem)] animate-in overflow-hidden rounded-surface bg-panel-2 float-edge duration-change ease-arrive fade-in-0 slide-in-from-bottom-2"
+			class={cn(
+				'absolute bottom-full z-30 mb-2 max-h-[calc(100dvh-9rem)] animate-in overflow-hidden rounded-surface bg-panel-2 float-edge duration-change ease-arrive fade-in-0 slide-in-from-bottom-2',
+				// With nothing typed the panel is as wide as its words.
+				!panel && !typed ? 'left-0 w-max max-w-full' : 'inset-x-0'
+			)}
 			data-field-panel
 		>
 			{#if panel?.kind === 'reveal' && panelEntry}
@@ -381,6 +423,16 @@
 						}}
 					/>
 				{/key}
+			{:else if panel?.kind === 'credits'}
+				<div class="p-3">
+					<OutOfCredits title={panel.title} cost={panel.cost} upTo>
+						{#snippet actions()}
+							<Button type="button" variant="ghost" size="sm" onclick={() => (panel = null)}>
+								{t.peek.close}
+							</Button>
+						{/snippet}
+					</OutOfCredits>
+				</div>
 			{:else if panel?.kind === 'question'}
 				{@const asked = panel.question}
 				<div class="flex flex-col gap-3 p-4 md:p-5" data-question-card>
@@ -499,7 +551,7 @@
 					{/if}
 				</div>
 			{:else}
-				<div class="md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
+				<div class={typed ? 'md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]' : ''}>
 					<div class="min-w-0 p-2">
 						{#if !typed}
 							<p class="px-3 pt-1 pb-1 text-meta font-semibold text-muted">{f.maybe}</p>
@@ -579,9 +631,12 @@
 								</li>
 							{/each}
 						</ul>
-						{#if !typed}
+						{#if partial && typed}
+							<p class="px-3 py-2 text-meta text-muted" role="status">{f.rest}</p>
+						{/if}
+						{#if !typed && used < EXAMPLES_FOR}
 							<p class="px-3 pt-2 pb-1 text-meta font-semibold text-muted">{f.try}</p>
-							<div class="flex flex-wrap gap-1.5 px-1 pb-1">
+							<div class="flex max-w-96 flex-wrap gap-1.5 px-1 pb-1">
 								{#each f.examples as example (example)}
 									<Button
 										type="button"

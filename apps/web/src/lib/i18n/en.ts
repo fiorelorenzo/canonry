@@ -701,6 +701,11 @@ export const en: Messages = {
 			signInLink: 'Sign in'
 		},
 		signOut: {
+			unsent: (n) =>
+				n === 1 ? '1 table action has not been sent.' : `${n} table actions have not been sent.`,
+			send: 'Send and sign out',
+			discard: 'Sign out without sending',
+			unsentFailed: 'Not everything was sent. Try again with a network.',
 			title: 'Signing out',
 			heading: 'Signing out…',
 			failed: 'Sign-out failed.',
@@ -2578,7 +2583,6 @@ export const en: Messages = {
 			revealed: (names) => `Revealed: ${names}`
 		},
 		header: {
-			elapsed: (hours, minutes) => (hours ? `${hours} h ${minutes} min` : `${minutes} min`),
 			cover: 'Cover what only you see',
 			uncover: 'Hold to show everything',
 			covered: 'Covered',
@@ -2629,6 +2633,8 @@ export const en: Messages = {
 			scene: 'Scene'
 		},
 		field: {
+			resumeDetail: 'Everyone here is recorded again.',
+			rest: 'Opening the rest of your world',
 			label: 'Type a name, or what happens',
 			placeholders: [
 				'A name, or what happens',
@@ -2762,6 +2768,8 @@ export const en: Messages = {
 			['mark, pause, cover, undo', 'Mark, pause, cover, undo']
 		],
 		none: {
+			uncoverFirst: 'Uncover the screen to reveal',
+			which: (names) => `Which one? ${names}`,
 			nobody: (text) => `Nothing says "${text}"`,
 			noPlace: (text) => `No place called "${text}"`,
 			noSentence: 'No hidden sentence says that',
@@ -2786,6 +2794,7 @@ export const en: Messages = {
 			covered: 'Covered. Only what the players know is shown.'
 		},
 		reveal: {
+			page: 'Their page',
 			lead: 'Players will read this:',
 			nameOnly: 'The name, with nothing else.',
 			loading: 'Checking what they would read',
@@ -2821,12 +2830,16 @@ export const en: Messages = {
 			empty: 'Nothing yet.'
 		},
 		close: {
+			waiting: 'Waiting for the network',
+			pickDate: 'Pick a date',
+			noDate: 'No date',
+			covered: 'Screen covered: your notes stay hidden.',
 			title: 'How did it end?',
 			done: 'Finish',
 			back: 'Back to play',
 			stopped: 'One line is enough. You find it next time.',
 			stoppedLabel: 'Where you stopped',
-			born: 'Made at the table',
+			born: 'New at the table',
 			keep: 'Keep',
 			same: 'Already in the world',
 			no: 'No',
@@ -3107,6 +3120,8 @@ export const en: Messages = {
 			noteLabel: (when) => `Table note, ${when}`,
 			sessionName: (n) => `Session ${n}`,
 			eveningGone: 'This evening is not there any more.',
+			newerEvening: 'Another evening started in the meantime. Send again to replace it.',
+			movedSince: 'The party moved in the meantime. Send again to move it.',
 			pickNoteTarget: 'pick which entry this note is about',
 			entryNotFound: 'that entry does not exist in this world',
 			gmOnly: (name) => `${name} is GM only: players cannot see it`,

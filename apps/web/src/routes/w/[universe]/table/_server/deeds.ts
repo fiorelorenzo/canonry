@@ -3,6 +3,7 @@
  * and its evening, so one sent again after a lost network or a reload is answered with what was
  * filed the first time, and the actions of an evening replayed give its state (`reduce`).
  */
+import { randomUUID } from 'node:crypto';
 import { error } from '@sveltejs/kit';
 import {
 	and,
@@ -15,16 +16,19 @@ import {
 	ne,
 	sessionsForUniverse,
 	sql,
-	type Db
+	type Db,
+	type SessionContextRow
 } from '@canonry/db';
 import { entity, sessionContext, tableAction } from '@canonry/db/schema';
 import { z } from 'zod';
 import { MAX_NAME_CHARS, MAX_NOTE_CHARS } from '#lib/bounds.ts';
 import { reduce, type Action } from '#lib/desk/evening.ts';
+import { indexWorld, peopleAt } from '#lib/desk/world.ts';
 import { messages, type Locale } from '#lib/i18n/index.ts';
 import { undoReveal } from '#lib/server/reveal.ts';
 import { publishTableEvent } from '#lib/server/table-stream.ts';
 import { dropNote, fileNote } from './notes.ts';
+import { deskWorld } from './world.ts';
 
 const id = z.uuid();
 const name = z.string().trim().min(1).max(MAX_NAME_CHARS);
@@ -38,8 +42,13 @@ const deed = <K extends string, S extends z.ZodRawShape>(kind: K, shape: S) =>
 
 /** What a device may send. A reveal is not among them: the server files it as it reveals. */
 export const ActionInput = z.discriminatedUnion('kind', [
-	deed('start', { sessionId: id.nullable(), placeId: id.nullable(), present }),
-	deed('place', { placeId: id.nullable(), present }),
+	deed('start', {
+		sessionId: id.nullable(),
+		placeId: id.nullable(),
+		present,
+		anyway: z.boolean().optional()
+	}),
+	deed('place', { placeId: id.nullable(), present, anyway: z.boolean().optional() }),
 	deed('here', { entityId: id, present: z.boolean() }),
 	deed('note', { text: note, aboutId: id.nullable() }),
 	deed('mark', { label: short }),
@@ -137,6 +146,21 @@ async function open(
 		});
 		sessionId = created.id;
 	}
+	// Sent late: an evening started since is newer than this one, and ends only on a second press.
+	const [running] = await conn
+		.select({ startedAt: sessionContext.startedAt })
+		.from(sessionContext)
+		.where(
+			and(
+				eq(sessionContext.universeId, filing.universeId),
+				isNull(sessionContext.endedAt),
+				ne(sessionContext.id, action.evening)
+			)
+		);
+	const at = new Date(Math.min(Date.parse(action.at), Date.now()));
+	if (running && running.startedAt > at && !action.anyway) {
+		error(409, messages(filing.locale).table.server.newerEvening);
+	}
 	await conn
 		.update(sessionContext)
 		.set({ endedAt: sql`now()` })
@@ -151,7 +175,8 @@ async function open(
 		id: action.evening,
 		universeId: filing.universeId,
 		placeEntityId: action.placeId,
-		sessionEntityId: sessionId
+		sessionEntityId: sessionId,
+		startedAt: at
 	});
 	return { ...action, sessionId };
 }
@@ -168,13 +193,18 @@ async function effect(conn: Db, filing: Filing, action: Action): Promise<Action>
 	if (!evening) error(409, messages(locale).table.server.eveningGone);
 
 	switch (action.kind) {
-		case 'place':
+		case 'place': {
 			await owned(conn, universeId, [action.placeId, ...action.present]);
+			const moves = await eveningActions(conn, universeId, evening.id);
+			if (!action.anyway && moves.some((one) => one.kind === 'place' && one.at > action.at)) {
+				error(409, messages(locale).table.server.movedSince);
+			}
 			await conn
 				.update(sessionContext)
 				.set({ placeEntityId: action.placeId })
 				.where(eq(sessionContext.id, evening.id));
 			break;
+		}
 		case 'here':
 			await owned(conn, universeId, [action.entityId]);
 			break;
@@ -284,4 +314,63 @@ export async function fileAction(conn: Db, filing: Filing, action: Action): Prom
 		publishTableEvent(filing.universeId, 'deed', { action: filed.action });
 	}
 	return filed.action;
+}
+
+/** Who a statement ties to a place, as the desk puts them in the room. */
+async function peopleOf(conn: Db, universeId: string, placeId: string | null, locale: Locale) {
+	if (!placeId) return [];
+	return peopleAt(
+		indexWorld(await deskWorld(conn, universeId, { atSession: null, locale })),
+		placeId
+	);
+}
+
+/** An evening running without a start in its log, begun before the desk kept one, gets it from
+ * its context: the desk reads the place and the session from there. */
+export async function ensureStart(
+	conn: Db,
+	filing: Filing,
+	context: SessionContextRow
+): Promise<void> {
+	const actions = await eveningActions(conn, filing.universeId, context.id);
+	if (actions.some((one) => one.kind === 'start')) return;
+	await appendAction(conn, filing.universeId, {
+		id: context.id,
+		evening: context.id,
+		at: context.startedAt.toISOString(),
+		kind: 'start',
+		sessionId: context.sessionEntityId,
+		placeId: context.placeEntityId,
+		present: await peopleOf(conn, filing.universeId, context.placeEntityId, filing.locale)
+	});
+}
+
+/** "Bring to the table" during an evening: the evening goes on, and the party is where it says,
+ * in the session it names. */
+export async function bringToEvening(
+	conn: Db,
+	filing: Filing,
+	context: SessionContextRow,
+	placeId: string | null,
+	sessionId: string | null
+): Promise<void> {
+	await ensureStart(conn, filing, context);
+	if (sessionId && sessionId !== context.sessionEntityId) {
+		await owned(conn, filing.universeId, [sessionId]);
+		await conn
+			.update(sessionContext)
+			.set({ sessionEntityId: sessionId })
+			.where(eq(sessionContext.id, context.id));
+	}
+	if (!placeId || placeId === context.placeEntityId) return;
+	await owned(conn, filing.universeId, [placeId]);
+	await fileAction(conn, filing, {
+		id: randomUUID(),
+		evening: context.id,
+		at: new Date().toISOString(),
+		kind: 'place',
+		placeId,
+		present: await peopleOf(conn, filing.universeId, placeId, filing.locale),
+		anyway: true
+	});
 }

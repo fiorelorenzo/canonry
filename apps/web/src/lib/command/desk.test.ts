@@ -489,3 +489,43 @@ describe('the words at the desk', () => {
 		expect(worst).toBeLessThan(100);
 	});
 });
+
+describe('names in a command', () => {
+	const two = indexWorld({
+		...world,
+		entries: [
+			...world.entries,
+			entry('moro', 'Iselde Moro', 'character', 'Una mercante.'),
+			entry('nextor', 'Nextor', 'character', 'Un messo.'),
+			entry('vale', 'Mark Vale', 'character', 'Un messo.'),
+			entry('stopford', 'Stopford', 'place', 'Un guado.')
+		]
+	});
+	const rows = (text: string, over: Partial<DeskScene> = {}) =>
+		parseDesk(two, text, { ...scene, ...over }).map(said);
+
+	it('takes who is in the room first, then the world', () => {
+		expect(rows('arriva iselde', { present: ['moro'] })[0]).toBe('here:moro:+');
+		expect(rows('iniziativa iselde 12', { present: ['iselde'] })[0]).toBe('turns:Iselde Wrenn=12');
+	});
+
+	it('asks only when two fit', () => {
+		expect(rows('arriva iselde')[0]).toBe('none:which');
+		const turns = rows('iniziativa iselde 12');
+		expect(turns[0]).toBe('none:which');
+		expect(turns.slice(1).sort()).toEqual(['turns:Iselde Moro=12', 'turns:Iselde Wrenn=12']);
+		expect(rows('arriva aldric')[0]).toBe('here:aldric:+');
+	});
+
+	it('never makes "Iselde" a second person beside "Iselde Wrenn"', () => {
+		expect(first('arriva Iselde')).toBe('here:iselde:+');
+		expect(rows('arriva Iselde').filter((row) => row.startsWith('person:'))).toEqual([]);
+		expect(rows('arriva bram').filter((row) => row.startsWith('person:'))).toEqual([]);
+	});
+
+	it('puts a name that starts with a command word before the command', () => {
+		expect(rows('next', { turns: true }).slice(0, 2)).toEqual(['open:nextor', 'next']);
+		expect(rows('stop').slice(0, 2)).toEqual(['open:stopford', 'hush']);
+		expect(rows('Mark Vale')[0]).toBe('open:vale');
+	});
+});

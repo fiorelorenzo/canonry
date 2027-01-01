@@ -78,15 +78,6 @@
 		return [...found.values()].slice(0, 6);
 	});
 	let showHidden = $state(false);
-
-	/** On a covered screen a fighter the players have not been told of is not named. */
-	const unknown = $derived(
-		new Set(
-			safe
-				? index.entries.filter((entry) => entry.players === 'none').map((entry) => entry.name)
-				: []
-		)
-	);
 </script>
 
 <div class="flex min-w-0 flex-col gap-3">
@@ -99,15 +90,18 @@
 				</Button>
 			</div>
 			<ol class="flex flex-col gap-1">
-				{#each evening.turns.order as one, i (one.name)}
+				{#each evening.turns.order as one, i (i)}
 					<li
 						aria-current={i === evening.turns.at ? 'true' : undefined}
 						class={[
 							'flex min-h-11 items-center justify-between gap-3 rounded-lg px-3 text-title font-semibold transition-colors duration-change',
-							i === evening.turns.at ? 'bg-primary text-primary-foreground' : 'text-ink'
+							i === evening.turns.at
+								? 'animate-in bg-primary text-primary-foreground ease-arrive slide-in-from-top-3'
+								: 'text-ink'
 						]}
 					>
-						{#if unknown.has(one.name)}
+						{#if !one.name}
+							<!-- A fighter the players have not been told of, on a covered screen. -->
 							<span class="h-4 w-28 rounded-sm bg-panel-2" aria-hidden="true"></span>
 						{:else}
 							<span class="min-w-0 break-words">{one.name}</span>

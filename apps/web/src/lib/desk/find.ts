@@ -98,7 +98,9 @@ export function find(index: WorldIndex, query: string, options: FindOptions = {}
 	found.sort((a, b) => a.score - b.score || a.entry.name.length - b.entry.name.length);
 	const shown = found.slice(0, options.limit ?? 5);
 	for (const one of shown) {
-		if (one.by === 'text') one.said = sentenceWith(openText(one.entry.body), words);
+		if (one.by === 'text' && !one.entry.onlyYou) {
+			one.said = sentenceWith(openText(one.entry.body), words);
+		}
 	}
 	return shown;
 }

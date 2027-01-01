@@ -17,7 +17,10 @@
 		type TableStreamMessage
 	} from '#lib/components/table/stream-client.ts';
 	import type { TableDraft } from '#lib/components/table/types.ts';
+	import { takeOldNote } from '#lib/desk/old-note.ts';
+	import { keepForReload } from '#lib/desk/offline-page.ts';
 	import { lastLines } from '#lib/desk/prepare.ts';
+	import type { DeskWorld } from '#lib/desk/world.ts';
 	import type { Action } from '#lib/desk/evening.ts';
 	import type { LastEvening } from '#lib/desk/prepare.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
@@ -42,6 +45,8 @@
 		recording: boolean;
 		npcPrice: number;
 		soundPrice: number;
+		covered: boolean;
+		first: DeskWorld;
 		sessions: { id: string; name: string; ordinal: number }[];
 		prepare: {
 			next: { id: string; name: string; ordinal: number } | null;
@@ -67,7 +72,9 @@
 					universeSlug: data.universeSlug,
 					userId: data.userId,
 					eveningId: data.context?.id ?? null,
-					filed: data.evening?.actions ?? []
+					filed: data.evening?.actions ?? [],
+					covered: data.covered,
+					first: data.first
 				},
 				() => void refresh()
 			)
@@ -102,7 +109,7 @@
 		shellLayoutState.evening = mode === 'play' || mode === 'close';
 		shellLayoutState.closing = mode === 'close';
 		return () => {
-			shellLayoutState.evening = false;
+			shellLayoutState.evening = null;
 			shellLayoutState.closing = false;
 		};
 	});
@@ -114,8 +121,10 @@
 		shellLayoutState.tableTheme = next;
 	}
 
-	const index = $derived(desk.world);
-	const sessionId = $derived(desk.evening.sessionId ?? data.context?.sessionEntityId ?? null);
+	// The covered projection while the players can see the screen.
+	const index = $derived(desk.index);
+	// The server's word first: "bring to the table" can change the evening's session.
+	const sessionId = $derived(data.context?.sessionEntityId ?? desk.evening.sessionId ?? null);
 	const sessionNumber = $derived(
 		data.sessions.find((one) => one.id === sessionId)?.ordinal ??
 			(sessionId ? (index?.byId.get(sessionId)?.ordinal ?? null) : null)
@@ -186,7 +195,18 @@
 		}
 	});
 
+	// A note the old table screen kept and never sent is filed with the first evening.
+	$effect(() => {
+		const id = desk.eveningId;
+		if (!id) return;
+		untrack(() => {
+			const note = takeOldNote(localStorage, data.userId, data.universeSlug);
+			if (note) desk.do({ kind: 'note', text: note.text, aboutId: note.aboutId }, id);
+		});
+	});
+
 	onMount(() => {
+		void keepForReload(data.userId, data.universeSlug);
 		desk.open();
 		const stream = connectTableStream(data.universeSlug, hear);
 		// A network that came back says nothing on its own everywhere: asked again while it is out.
@@ -213,13 +233,17 @@
 	{#if mode === 'play' || !index}
 		<h1 class="sr-only">{m.table.title}</h1>
 	{/if}
-	{#if data.recording}
+	{#snippet strip()}
 		<RecordingStrip
 			world={data.universeSlug}
 			sessionEntityId={sessionId}
 			locale={data.locale}
 			ended={(id) => (recapId = id)}
 		/>
+	{/snippet}
+	<!-- In the desk's header while the evening is played, above the page otherwise. -->
+	{#if data.recording && mode !== 'play'}
+		{@render strip()}
 	{/if}
 
 	<div class="min-h-0 flex-1">
@@ -244,6 +268,8 @@
 				soundPrice={data.soundPrice}
 				{theme}
 				lastLines={beforeLines}
+				partial={desk.partial}
+				{strip}
 				scene={data.evening?.scene ?? null}
 				drafts={data.evening?.drafts ?? []}
 				prepared={Boolean(data.evening?.preparedCharacterId)}
@@ -255,7 +281,8 @@
 			<Close
 				{desk}
 				{index}
-				evening={desk.evening}
+				evening={desk.shown}
+				safe={desk.safe}
 				userId={data.userId}
 				locale={data.locale}
 				{recapId}

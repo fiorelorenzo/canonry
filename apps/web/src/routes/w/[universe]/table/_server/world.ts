@@ -11,6 +11,7 @@ import {
 	entityRevealedExists,
 	entriesRevealedInPart,
 	eq,
+	inArray,
 	isNotNull,
 	latestArtifacts,
 	listRulesPages,
@@ -36,7 +37,16 @@ import { isAmbientPackPayload } from '#lib/server/ambient-pack.ts';
 export async function deskWorld(
 	conn: Db,
 	universeId: string,
-	{ atSession, locale }: { atSession: number | null; locale: Locale }
+	{
+		atSession,
+		locale,
+		only
+	}: {
+		atSession: number | null;
+		locale: Locale;
+		/** Only these entries and the ties among them: what the page draws with at once. */
+		only?: string[];
+	}
 ): Promise<DeskWorld> {
 	const subject = alias(entity, 'subject');
 	const object = alias(entity, 'object');
@@ -57,7 +67,7 @@ export async function deskWorld(
 			})
 			.from(entity)
 			.innerJoin(entityKind, eq(entityKind.id, entity.kindId))
-			.where(eq(entity.universeId, universeId)),
+			.where(and(eq(entity.universeId, universeId), only ? inArray(entity.id, only) : undefined)),
 		conn
 			.select({ id: revealedEntry.entityId, name: revealedEntry.name, body: revealedEntry.body })
 			.from(revealedEntry)
@@ -88,6 +98,8 @@ export async function deskWorld(
 					eq(claim.universeId, universeId),
 					eq(claim.status, 'active'),
 					isNotNull(claim.objectEntityId),
+					only ? inArray(claim.subjectEntityId, only) : undefined,
+					only ? inArray(claim.objectEntityId, only) : undefined,
 					claimHoldsAtSql(atSession)
 				)
 			),

@@ -115,8 +115,11 @@ export function rollTable(
 	random: () => number = Math.random
 ): { face: number; sides: number; text: string } {
 	const sides = Math.max(...table.rows.map((row) => row.to));
-	const face = 1 + Math.floor(random() * sides);
-	const row = table.rows.find((one) => face >= one.from && face <= one.to) ?? table.rows[0];
+	// Only the faces a row answers to are drawn: a gap in the ranges belongs to nobody.
+	const faces = table.rows.flatMap((row) =>
+		Array.from({ length: row.to - row.from + 1 }, (_, i) => ({ face: row.from + i, row }))
+	);
+	const { face, row } = faces[Math.floor(random() * faces.length)];
 	return { face, sides, text: row.text };
 }
 

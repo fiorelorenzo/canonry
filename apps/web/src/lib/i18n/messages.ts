@@ -788,7 +788,16 @@ export interface Messages {
 			success: string;
 			signInLink: string;
 		};
-		signOut: { title: string; heading: string; failed: string; retry: string };
+		signOut: {
+			title: string;
+			heading: string;
+			failed: string;
+			retry: string;
+			unsent: (n: number) => string;
+			send: string;
+			discard: string;
+			unsentFailed: string;
+		};
 		accountDeleted: { title: string; body: string; homeLink: string };
 		consent: {
 			title: string;
@@ -2604,7 +2613,6 @@ export interface Messages {
 			revealed: (names: string) => string;
 		};
 		header: {
-			elapsed: (hours: number, minutes: number) => string;
 			cover: string;
 			uncover: string;
 			covered: string;
@@ -2655,6 +2663,8 @@ export interface Messages {
 			scene: string;
 		};
 		field: {
+			resumeDetail: string;
+			rest: string;
 			label: string;
 			placeholders: string[];
 			maybe: string;
@@ -2756,6 +2766,8 @@ export interface Messages {
 		};
 		help: [string, string][];
 		none: {
+			uncoverFirst: string;
+			which: (names: string) => string;
 			nobody: (text: string) => string;
 			noPlace: (text: string) => string;
 			noSentence: string;
@@ -2779,6 +2791,7 @@ export interface Messages {
 			covered: string;
 		};
 		reveal: {
+			page: string;
 			lead: string;
 			nameOnly: string;
 			loading: string;
@@ -2814,6 +2827,10 @@ export interface Messages {
 			empty: string;
 		};
 		close: {
+			waiting: string;
+			pickDate: string;
+			noDate: string;
+			covered: string;
 			title: string;
 			done: string;
 			back: string;
@@ -3119,6 +3136,8 @@ export interface Messages {
 			noteLabel: (when: string) => string;
 			sessionName: (n: number) => string;
 			eveningGone: string;
+			newerEvening: string;
+			movedSince: string;
 			pickNoteTarget: string;
 			entryNotFound: string;
 			gmOnly: (name: string) => string;

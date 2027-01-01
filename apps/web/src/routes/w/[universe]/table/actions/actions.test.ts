@@ -21,7 +21,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { subscribeTableStream } from '#lib/server/table-stream.ts';
 import { testDatabaseUrl } from '../../../../../test-database-url.js';
 import { fireNpcHere } from '../_server/quick-actions.js';
-import { POST } from './+server.js';
+import { GET, POST } from './+server.js';
 
 process.env.DATABASE_URL ??= testDatabaseUrl();
 
@@ -108,8 +108,19 @@ describe('POST .../table/actions', () => {
 		} as Parameters<typeof POST>[0];
 	}
 
-	function reveal(entityId?: string, placeEntityId: string | undefined = ids.Harbor) {
-		return POST(event({ kind: 'reveal', placeEntityId, entityId }));
+	/** What the card names for a tap of this entry, asked as the desk asks it. */
+	async function shown(entityId: string): Promise<string> {
+		const asked = await GET({
+			url: new URL(`http://localhost/w/x/table/actions?entity=${entityId}`),
+			params: { universe: slug },
+			locals: { user: { id: userId }, locale: 'en' }
+		} as Parameters<typeof GET>[0]).catch(() => null);
+		return asked ? ((await asked.json()) as { fingerprint: string }).fingerprint : '';
+	}
+
+	async function reveal(entityId?: string, placeEntityId: string | undefined = ids.Harbor) {
+		const fingerprint = await shown(entityId ?? ids.Harbor!);
+		return POST(event({ kind: 'reveal', placeEntityId, entityId, fingerprint }));
 	}
 
 	async function editor() {
@@ -147,7 +158,12 @@ describe('POST .../table/actions', () => {
 	});
 
 	it('lets an editor act', async () => {
-		const action = { kind: 'reveal', placeEntityId: ids.Harbor, entityId: ids.Pell };
+		const action = {
+			kind: 'reveal',
+			placeEntityId: ids.Harbor,
+			entityId: ids.Pell,
+			fingerprint: await shown(ids.Pell!)
+		};
 		expect((await POST(event(action, await editor()))).status).toBe(200);
 		await db.delete(revelation).where(eq(revelation.universeId, universeIds[0]!));
 	});
@@ -224,7 +240,8 @@ describe('POST .../table/actions', () => {
 			kind: 'reveal',
 			placeEntityId: ids.Harbor,
 			entityId: ids.Nell,
-			confirmed: true
+			confirmed: true,
+			fingerprint: await shown(ids.Nell!)
 		};
 		expect((await POST(event(agreed))).status).toBe(200);
 		expect(await read()).toBe('Nell rows. Nell lies.');
