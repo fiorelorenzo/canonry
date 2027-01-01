@@ -72,6 +72,8 @@ import {
 	reconcileRelationEndpoints,
 	recordProposalDiff,
 	cardVersion,
+	gmEdits,
+	shownVersion,
 	ProposalAlreadyDecidedError,
 	ProposalChangedError,
 	ProposalNotFoundError,
@@ -1028,7 +1030,7 @@ export interface EntityIdentityRow {
  * alias as identity would turn that same bad extraction into a false merge, which
  * SPEC.md §6.4 calls the expensive error. */
 export async function entitiesByIdentity(
-	db: Db,
+	db: Pick<Db, 'select'>,
 	universeId: string,
 	slugs: string[],
 	names: string[]
@@ -1384,6 +1386,8 @@ export async function refreshImportCard(db: Db, input: RefreshImportCardInput): 
 			.for('update')
 			.limit(1);
 		if (!existing || existing.outcome !== 'pending') return false;
+		// A card the GM rewrote says what they wrote (LOR-2258).
+		if (gmEdits(existing) > 0) return noteSkipped(tx, existing);
 		const patch = readEntityCreatePatch(existing.patch);
 		const before = existing.evidence as Record<string, unknown>;
 		const own = typeof before.ownText === 'string' ? before.ownText : null;
@@ -1529,6 +1533,8 @@ export async function refreshImportUpdate(
 			.for('update')
 			.limit(1);
 		if (!existing || existing.outcome !== 'pending') return false;
+		// A card the GM rewrote says what they wrote (LOR-2258).
+		if (gmEdits(existing) > 0) return noteSkipped(tx, existing);
 		// What other pages were found to add stays, whatever the entry's page says now.
 		const additions = additionsOf(existing.evidence);
 		let next = rewrite;
@@ -1892,6 +1898,23 @@ export async function foldEntitySightingIntoPendingProposal(
 			typeof existing.evidence === 'object' && existing.evidence !== null
 				? (existing.evidence as Record<string, unknown>)
 				: {};
+		// A card the GM rewrote says what they wrote: the file is noted as read, its words are
+		// not added (LOR-2258).
+		if (gmEdits(existing) > 0) {
+			if (!alreadyRecorded) {
+				await tx
+					.update(proposal)
+					.set({
+						evidence: {
+							...evidenceBase,
+							foldedSources: [...otherSources, folding],
+							sourceSkipped: true
+						}
+					})
+					.where(eq(proposal.id, existing.id));
+			}
+			return true;
+		}
 		const first = evidenceBase as Partial<FoldedSourceRef>;
 		const shown = evidenceBase.hiddenOnly === true ? input.open : undefined;
 		// A card only hidden passages named opens only under a name this page shows openly.
@@ -2597,6 +2620,8 @@ export class SameAsNotOfferedError extends Error {
 /** What the GM can answer a pending new entry with, in the order the matcher named them. A
  * hidden one is never offered an open one, nor the other way round (LOR-1988). */
 export async function sameAsOptions(db: Db, row: ProposalRow): Promise<SameAsOption[]> {
+	// Joining a card the GM rewrote would lose their words or pass others off as theirs.
+	if (gmEdits(row) > 0) return [];
 	if (row.outcome !== 'pending' || (row.kind !== 'create' && row.kind !== 'draft_entity')) {
 		return [];
 	}
@@ -2647,6 +2672,8 @@ export async function sameAsOptions(db: Db, row: ProposalRow): Promise<SameAsOpt
 	return ids.flatMap((id): SameAsOption[] => {
 		const card = cardById.get(id);
 		if (card?.outcome === 'pending') {
+			// Nothing is written into a card the GM rewrote, so joining would lose this one's words.
+			if (gmEdits(card) > 0) return [];
 			const patch = readEntityCreatePatch(card.patch);
 			if ((patch.visibility === 'gm_only') !== hidden) return [];
 			const path = (card.evidence as { sourceRef?: { path?: string } } | null)?.sourceRef?.path;
@@ -2677,7 +2704,7 @@ export async function acceptSameAs(
 	const option = (await sameAsOptions(db, row)).find((one) => one.id === input.sameAsId);
 	if (!option) throw new SameAsNotOfferedError(row.id, input.sameAsId);
 	if (option.entityId) return acceptImportProposal(db, { ...input, onto: option.entityId });
-	if (input.seenVersion !== undefined && cardVersion(row.evidence) !== input.seenVersion) {
+	if (input.seenVersion !== undefined && shownVersion(row) !== input.seenVersion) {
 		throw new ProposalChangedError(row.id);
 	}
 
@@ -3868,7 +3895,7 @@ export async function acceptRelationTypeProposal(
 		if (existing.outcome !== 'pending') {
 			throw new ProposalAlreadyDecidedError(input.proposalId, existing.outcome);
 		}
-		if (input.seenVersion !== undefined && cardVersion(existing.evidence) !== input.seenVersion) {
+		if (input.seenVersion !== undefined && shownVersion(existing) !== input.seenVersion) {
 			throw new ProposalChangedError(existing.id);
 		}
 		// LOR-1236: a predicate's inverse is a rule over the claims that already exist.
@@ -4187,6 +4214,18 @@ async function additionHolder(
 	return row ? { entry: row } : null;
 }
 
+/** Nothing writes into a card the GM rewrote; the card says a file has changed since. */
+async function noteSkipped(
+	tx: Pick<Db, 'update'>,
+	card: { id: string; evidence: unknown }
+): Promise<true> {
+	await tx
+		.update(proposal)
+		.set({ evidence: { ...(card.evidence as Record<string, unknown>), sourceSkipped: true } })
+		.where(eq(proposal.id, card.id));
+	return true;
+}
+
 /**
  * LOR-2011: goes over what pages added to the waiting cards. `change` answers the addition as it
  * stands (kept), another (the page was renamed: it takes its place) or null (taken off, before the
@@ -4213,6 +4252,10 @@ export async function rewriteAdditions(
 		for (const row of rows) {
 			const changes = additionsOf(row.evidence).map((was) => ({ was, now: change(was) }));
 			if (changes.every(({ was, now }) => was === now)) continue;
+			if (gmEdits(row) > 0) {
+				await noteSkipped(tx, row);
+				continue;
+			}
 			const kept = changes.flatMap(({ now }) => (now ? [now] : []));
 			const patch = row.patch as { body?: string; after?: string; before?: string };
 			const field = row.kind === 'update' ? 'after' : 'body';
@@ -4382,6 +4425,10 @@ export async function addStatements(
 			version: cardVersion(evidence) + 1
 		});
 		if (holder.card) {
+			if (gmEdits(holder.card) > 0) {
+				await noteSkipped(tx, holder.card);
+				return { created: false };
+			}
 			await tx
 				.update(proposal)
 				.set({
@@ -4404,6 +4451,10 @@ export async function addStatements(
 			(row) => row.outcome === 'pending'
 		);
 		if (waiting) {
+			if (gmEdits(waiting) > 0) {
+				await noteSkipped(tx, waiting);
+				return { created: false };
+			}
 			const patch = waiting.patch as { after?: string };
 			await tx
 				.update(proposal)

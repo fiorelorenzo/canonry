@@ -269,6 +269,8 @@ export {
 	ProposalAlreadyDecidedError,
 	ProposalChangedError,
 	cardVersion,
+	gmEdits,
+	shownVersion,
 	ProposalHasDiffError,
 	ProposalCannotBeAcceptedError,
 	ProposalNotAcceptedError,
@@ -293,6 +295,13 @@ export {
 	type UndoAcceptedProposalInput,
 	type EntityCreatePatchShape
 } from './queries/proposals.js';
+export {
+	editPendingProposal,
+	pendingLinkRows,
+	ProposalNotEditableError,
+	ProposalNameTakenError,
+	type ProposalEdit
+} from './queries/proposal-review.js';
 export {
 	cardPlot,
 	dismissedPlot,

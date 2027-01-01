@@ -218,7 +218,7 @@
 				void refreshLoremaster(universeSlug);
 			}
 		} catch (err) {
-			failure = err instanceof InlineReviewError ? err.message : t.entry.pause.failed;
+			failure = (err instanceof InlineReviewError && err.message) || t.entry.pause.failed;
 		} finally {
 			busy = null;
 		}
@@ -242,7 +242,7 @@
 			void refreshLoremaster(universeSlug);
 			await refreshAll();
 		} catch (err) {
-			failure = err instanceof InlineReviewError ? err.message : t.entry.pause.failed;
+			failure = (err instanceof InlineReviewError && err.message) || t.entry.pause.failed;
 			busy = null;
 		}
 	}

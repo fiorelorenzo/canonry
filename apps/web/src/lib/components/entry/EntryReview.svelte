@@ -131,7 +131,7 @@
 			touched?.focus({ preventScroll: true });
 			void refreshLoremaster(universeSlug);
 		} catch (err) {
-			failure = err instanceof InlineReviewError ? err.message : t.entry.review.cannotDrop;
+			failure = (err instanceof InlineReviewError && err.message) || t.entry.review.cannotDrop;
 		} finally {
 			restoring = false;
 		}

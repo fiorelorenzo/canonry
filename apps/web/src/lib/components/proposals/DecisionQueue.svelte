@@ -5,19 +5,26 @@
 	 * No control here reaches more than the one thing in view; the only button over a group is
 	 * the one that pays for its drafts, and it decides nothing.
 	 *
+	 * LOR-2258: the page does not scroll. The list scrolls on its own beside the card (under lg
+	 * it is a sheet), the card fills the height left and scrolls inside itself, and what was just
+	 * decided is said in one line under it.
+	 *
 	 * The keys are bound to the window: the page is nothing but the queue.
 	 */
 	import { tick, untrack } from 'svelte';
+	import { SvelteSet } from 'svelte/reactivity';
 	import { enhance } from '$app/forms';
 	import { refreshAll, replaceState } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import CheckIcon from '@lucide/svelte/icons/check';
+	import ListIcon from '@lucide/svelte/icons/list';
 	import FlagIcon from '@lucide/svelte/icons/triangle-alert';
 	import XIcon from '@lucide/svelte/icons/x';
 	import RelationIcon from '@lucide/svelte/icons/spline';
 	import { dateFormat, messages, type Locale } from '#lib/i18n/index.ts';
 	import { getKindCatalogue } from '#lib/kinds-context.ts';
 	import { fetchCard, InlineReviewError } from '#lib/proposals/inline.ts';
+	import * as Sheet from '#lib/components/ui/sheet/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Chip } from '#lib/components/ui/chip/index.ts';
 	import { KeyHint, type KeyHintPair } from '#lib/components/ui/key-hint/index.ts';
@@ -26,17 +33,20 @@
 	import Loader from '#lib/components/brand/Loader.svelte';
 	import LoremasterPresence from '#lib/components/loremaster/LoremasterPresence.svelte';
 	import LoremasterFace from '#lib/components/loremaster/LoremasterFace.svelte';
-	import QueueMap from './QueueMap.svelte';
-	import { inView, startsAbove } from './decision-keys.js';
+	import { inView } from './decision-keys.js';
 	import type { DecisionCardData } from '#lib/server/decision-card.ts';
 	import { CardCache } from './card-cache.svelte.ts';
+	import Cost from './Cost.svelte';
 	import DecisionCard from './DecisionCard.svelte';
 	import ImportJobNotice from './ImportJobNotice.svelte';
+	import UnansweredLinks from './UnansweredLinks.svelte';
+	import type { UnansweredEntry } from '#lib/server/unanswered-links.ts';
 	import TypeFilterChips from './TypeFilterChips.svelte';
 	import { computeFilterBuckets } from './importFilter.js';
-	import { Decisions, queueEnd } from './decisions.svelte.ts';
+	import { Decisions, linkOnKey, queueEnd } from './decisions.svelte.ts';
 	import {
 		itemKind,
+		listedRows,
 		queueHref,
 		SOURCE_ORDER,
 		type QueueCategory,
@@ -53,7 +63,8 @@
 		openId,
 		openCard,
 		openImportId,
-		aiEnabled
+		aiEnabled,
+		unanswered = []
 	}: {
 		data: QueueData;
 		universeSlug: string;
@@ -67,6 +78,8 @@
 		openImportId: string | null;
 		/** False where writing is switched off: nothing is drafted, so nothing is priced. */
 		aiEnabled: boolean;
+		/** Links of the world nobody has answered for (LOR-1895). */
+		unanswered?: UnansweredEntry[];
 	} = $props();
 
 	let t = $derived(messages(locale).proposals);
@@ -79,7 +92,7 @@
 	type Row = QueueItem & { settled?: boolean };
 
 	// svelte-ignore state_referenced_locally
-	const initialId = openId ?? data.items[0]?.id ?? null;
+	const initialId = openId ?? listedRows(data.items)[0]?.id ?? null;
 	/** A card asked for by address that no longer waits is read, never decided. */
 	// svelte-ignore state_referenced_locally
 	const settledRow: Row[] =
@@ -128,17 +141,26 @@
 	/** The row taken from the list since the last decision: it is shown even when all is done. */
 	let picked = $state<string | null>(null);
 	let detail = $state<HTMLElement | null>(null);
+	/** The list, where it is not beside the card. */
+	let listOpen = $state(false);
+	/** What was decided leaves the list a moment later; an undo brings it back. */
+	const gone = new SvelteSet<string>();
+	const LINGER_MS = 1500;
+	let linksOpen = $state(false);
+	let unansweredCount = $derived(unanswered.reduce((sum, entry) => sum + entry.links.length, 0));
 
-	const cards = new CardCache((id) => fetchCard(universeSlug, id, { around: true }));
+	const cards = new CardCache((id) => fetchCard(universeSlug, id));
 	let cardError = $state<string | null>(null);
 
 	const ordered = (rows: Row[]): Row[] => {
-		const wanted = rows.filter(
-			(row) =>
-				row.settled ||
-				((filter === 'all' || row.category === filter) &&
-					(filter !== 'import' || typeFilter === null || row.filterType === typeFilter))
-		);
+		const wanted = listedRows(rows)
+			.filter((row) => !gone.has(row.id))
+			.filter(
+				(row) =>
+					row.settled ||
+					((filter === 'all' || row.category === filter) &&
+						(filter !== 'import' || typeFilter === null || row.filterType === typeFilter))
+			);
 		const byGroup: Record<string, Row[]> = {};
 		for (const row of wanted) (byGroup[row.group] ??= []).push(row);
 		const at = (key: string) => {
@@ -161,25 +183,30 @@
 			// before a card has been read there is nothing to have judged.
 			readable: (row) => cards.has(row) && cardInView(),
 			focus: () => {
-				if (!detail) return;
-				(detail.querySelector<HTMLElement>('[data-top-card], [data-done]') ?? detail).focus({
+				(detail?.querySelector<HTMLElement>('[data-top-card], [data-done]') ?? detail)?.focus({
 					preventScroll: true
 				});
-				// The end of a long card is where it is decided: the next one is read from its start,
-				// or its buttons would be under the finger before its first line was ever seen.
-				const margin = parseFloat(getComputedStyle(detail).scrollMarginTop) || 0;
-				if (startsAbove(detail.getBoundingClientRect(), margin)) {
-					detail.scrollIntoView({ block: 'start' });
-				}
 			},
 			exitMs: () => (window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 220),
-			written: (action) => {
-				// Dropping a candidate, or a reading that was wrong, changes what the list holds:
-				// read it again once that is written, never before.
-				if (action === 'readingWrong' || action === 'drop') void refreshAll();
-				// "It is the same" rewrites the other card, and those that asked about this one.
-				if (action === 'sameAs') cards.clear();
-				void cards.reload(decisions.current, null).catch(() => {});
+			written: () => {
+				// A decision changes what waits, the links other cards hold and the counts the shell
+				// shows: read them all again once it is written, never before.
+				cards.clear();
+				void refreshAll().catch(() => {});
+			},
+			chosen: (row) => {
+				const card = cards.get(row);
+				if (card?.type !== 'change') return [];
+				return (card.links ?? []).filter(
+					(link) => !link.waitingFor && decisions.linksOn.has(linkOnKey(row.id, link.key))
+				);
+			},
+			edited: (id, card) => {
+				const row = decisions.rows.find((found) => found.id === id);
+				if (!row) return;
+				cards.put(row, card);
+				const name = card.type === 'change' ? card.candidate.targetName : null;
+				if (name) row.title = name;
 			},
 			lost: () => {
 				cards.clear();
@@ -190,13 +217,23 @@
 				const card = cards.get(row);
 				return card?.type === 'change' ? card.candidate.version : undefined;
 			},
-			changed: () => void cards.reload(decisions.current, null).catch(() => {}),
+			changed: async (id) => {
+				const row = decisions.rows.find((found) => found.id === id);
+				if (!row) return;
+				await cards.reload(row, null).catch(() => {});
+				// A card read from the server, as the endpoint answers it.
+				return (cards.get(row) ?? undefined) as DecisionCardData | undefined;
+			},
 			notAdmitted: (id, notAdmitted) =>
 				cards.patch(id, (candidate) => ({ ...candidate, notAdmitted })),
 			opened: (id, diff) =>
 				cards.patch(id, (candidate) => ({ ...candidate, diff, openable: false })),
 			plotSettled: (id, diff) => cards.patch(id, (candidate) => ({ ...candidate, diff, plot: [] })),
-			decided: () => (picked = null)
+			decided: (action, row) => {
+				picked = null;
+				if (action === 'undo') gone.clear();
+				else setTimeout(() => gone.add(row.id), LINGER_MS);
+			}
 		},
 		initialId
 	);
@@ -226,7 +263,7 @@
 			await cards.load(row);
 		} catch (err) {
 			if (decisions.currentId === row.id) {
-				cardError = err instanceof InlineReviewError ? err.message : String(err);
+				cardError = (err instanceof InlineReviewError && err.message) || tq.serverError;
 			}
 		}
 	}
@@ -255,6 +292,7 @@
 	let current = $derived(decisions.current);
 	let card = $derived(current ? cards.get(current) : null);
 	let ordering = $derived(ordered(decisions.rows));
+	/** Everything that waits, the links inside cards too: what the shell's own count says. */
 	let left = $derived(
 		decisions.rows.filter((row) => row.outcome === 'pending' && !row.settled).length
 	);
@@ -268,13 +306,13 @@
 	let settledSection = $derived(visible.filter((row) => row.group === 'settled'));
 	let categories = $derived(
 		SOURCE_ORDER.filter((category) =>
-			decisions.rows.some((row) => row.category === category && !row.settled)
+			listedRows(decisions.rows).some((row) => row.category === category && !row.settled)
 		)
 	);
 	let buckets = $derived(
 		filter === 'import'
 			? computeFilterBuckets(
-					decisions.rows.filter((row) => row.category === 'import'),
+					listedRows(decisions.rows).filter((row) => row.category === 'import'),
 					locale
 				)
 			: []
@@ -312,12 +350,10 @@
 		restored = true;
 		if (openId !== null || openImportId !== null) return;
 		const left = localStorage.getItem(storageKey());
-		if (left && untrack(() => decisions.rows).some((row) => row.id === left)) {
+		if (left && untrack(() => ordered(decisions.rows)).some((row) => row.id === left)) {
 			decisions.select(left);
 			void tick().then(() => {
-				if (beside()) {
-					document.querySelector(`[data-row="${left}"]`)?.scrollIntoView({ block: 'nearest' });
-				}
+				document.querySelector(`[data-row="${left}"]`)?.scrollIntoView({ block: 'nearest' });
 			});
 		}
 	});
@@ -333,55 +369,53 @@
 		return !!shown && inView(shown.getBoundingClientRect(), window.innerHeight);
 	}
 
-	/** `j` and `k` bring the card they move to on screen. */
 	function onKeydown(event: KeyboardEvent): void {
-		const was = decisions.currentId;
-		decisions.onKeydown(event);
-		if (decisions.currentId !== was) {
-			void tick().then(() => {
-				if (!cardInView()) detail?.scrollIntoView({ block: 'start' });
-			});
+		// A sheet over the card takes the keys with it.
+		if (listOpen || linksOpen) return;
+		const typing = (event.target as HTMLElement | null)?.closest('input, textarea, select');
+		if (
+			!typing &&
+			event.key === 'e' &&
+			!event.ctrlKey &&
+			!event.metaKey &&
+			!event.altKey &&
+			current?.outcome === 'pending' &&
+			card?.type === 'change' &&
+			card.editable
+		) {
+			event.preventDefault();
+			decisions.startEdit(current.id, card.editable);
+			return;
 		}
+		decisions.onKeydown(event);
 	}
-
-	/** True where the list stands beside the card, not under it. */
-	const beside = () => window.matchMedia('(min-width: 64rem)').matches;
-
-	/** The card's height, which the map beside it takes. */
-	let cardHeight = $state(0);
 
 	function open(id: string): void {
 		decisions.select(id);
 		picked = id;
+		listOpen = false;
 		// A reload of the page stays on this card.
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- queueHref is a resolve() result plus a query
 		replaceState(queueHref(universeSlug, { item: id }), {});
-		detail?.scrollIntoView({ block: 'start' });
 	}
 
-	// The map takes a column of its own, so it is drawn only where the card keeps its size.
-	let wide = $state(false);
-	$effect(() => {
-		const query = window.matchMedia('(min-width: 85rem)');
-		const read = () => (wide = query.matches);
-		read();
-		query.addEventListener('change', read);
-		return () => query.removeEventListener('change', read);
-	});
+	/** The card in view is always one of the filter's: its first waiting one, else its first. */
+	function selectFirst(): void {
+		shown = WINDOW;
+		const order = decisions.order;
+		const first = order.find((row) => row.outcome === 'pending') ?? order[0];
+		if (first) decisions.select(first.id);
+	}
 
 	function choose(category: QueueCategory | 'all'): void {
 		filter = category;
 		typeFilter = null;
-		shown = WINDOW;
-		const first = decisions.order.find((row) => row.outcome === 'pending');
-		if (first) decisions.select(first.id);
+		selectFirst();
 	}
 
 	function chooseType(type: string | null): void {
 		typeFilter = type;
-		shown = WINDOW;
-		const first = decisions.order.find((row) => row.outcome === 'pending');
-		if (first) decisions.select(first.id);
+		selectFirst();
 	}
 
 	/** Draws the next rows when the end of the list is reached. */
@@ -426,7 +460,7 @@
 				return tq.fromDeletion(source.name);
 			case 'import':
 				return tq.fromImport(
-					source.playbook,
+					source.playbook === 'generic' ? null : source.playbook,
 					dateFormat(locale, { dateStyle: 'medium' }).format(new Date(source.createdAt))
 				);
 			case 'assistant':
@@ -453,6 +487,7 @@
 		{ key: 'k', label: tq.keyboardPrevious },
 		{ key: 'a', label: tq.keyboardAccept },
 		{ key: 's', label: tq.keyboardReject },
+		{ key: 'e', label: tq.keyboardEdit },
 		{ key: 'u', label: tq.keyboardUndo }
 	]);
 </script>
@@ -480,11 +515,20 @@
 				<KindSymbol kind={kinds().root(row.entryKind ?? 'character')} size="sm" proposed />
 			{/if}
 			<span class="min-w-0 flex-1">
-				<span class="block truncate text-body font-semibold text-ink">
+				<span class="block truncate text-body font-semibold text-ink" title={row.title}>
 					{row.title ?? t.diffCard.newEntry}
 				</span>
-				<span class="block text-meta text-ink-2">{itemKind(row, t)}</span>
+				<!-- A new entry says no more: the group says where it comes from. -->
+				{#if row.kind !== 'create' || row.card !== 'change'}
+					<span class="block text-meta text-ink-2">{itemKind(row, t)}</span>
+				{/if}
 			</span>
+			{#if row.links && row.outcome === 'pending'}
+				<span class="text-meta text-ink-2" title={tq.linkCount(row.links)}>
+					<span aria-hidden="true">{row.links}</span>
+					<span class="sr-only">{tq.linkCount(row.links)}</span>
+				</span>
+			{/if}
 			{#if row.outcome === 'accepted'}
 				<CheckIcon aria-hidden="true" class="size-4 shrink-0 text-ok" />
 				<span class="sr-only">{t.diffCard.accepted}</span>
@@ -518,61 +562,179 @@
 	{/each}
 </form>
 
-<!-- Over both columns: a phone shows one of the two at a time. -->
+{#snippet list()}
+	{#if categories.length > 1}
+		<div class="mb-3 flex flex-wrap gap-1.5" role="group" aria-label={tq.filterLabel}>
+			{#each ['all', ...categories] as const as category (category)}
+				<Chip
+					selected={filter === category}
+					aria-current={filter === category ? 'true' : undefined}
+					onclick={() => choose(category)}
+				>
+					{FILTER_LABEL[category]}
+				</Chip>
+			{/each}
+		</div>
+	{/if}
+	{#if filter === 'import' && buckets.length > 2}
+		<div class="mb-3">
+			<TypeFilterChips {buckets} selected={typeFilter} onSelect={chooseType} />
+		</div>
+	{/if}
+	{#if settledSection.length > 0}
+		<ul class="mb-4 space-y-1">
+			{#each settledSection as row (row.id)}
+				{@render rowButton(row)}
+			{/each}
+		</ul>
+	{/if}
+	{#each sections as { group, rows } (group.key)}
+		{@const toDraft = undrafted(group.key)}
+		<section class="mb-4" data-group={group.key}>
+			<h2 class="mb-1 text-meta font-semibold break-words text-ink-2">{heading(group)}</h2>
+			{#if toDraft.length > 0 && aiEnabled}
+				<Button
+					type="button"
+					variant="lore"
+					size="sm"
+					class="mb-2 h-auto w-full py-1.5 whitespace-normal"
+					busy={drafting && draftIds.length > 1}
+					disabled={drafting}
+					busyLabel={messages(locale).entry.review.drafting}
+					onclick={() => void draft(toDraft)}
+				>
+					{tq.draftLabel(toDraft.length)}
+					<Cost credits={toDraft.length * draftPrice} {locale} />
+				</Button>
+			{/if}
+			<ul class="space-y-1">
+				{#each rows as row (row.id)}
+					{@render rowButton(row)}
+				{/each}
+			</ul>
+		</section>
+	{/each}
+	{#if visible.length < ordering.length}
+		<div {@attach atEnd}>
+			<Button type="button" variant="ghost" size="sm" onclick={() => (shown += WINDOW)}>
+				{tq.more(Math.min(WINDOW, ordering.length - visible.length))}
+			</Button>
+		</div>
+	{/if}
+	{#if unansweredCount > 0}
+		<Button
+			type="button"
+			variant="ghost"
+			size="sm"
+			class="h-auto py-1.5 text-left whitespace-normal"
+			aria-haspopup="dialog"
+			onclick={() => {
+				listOpen = false;
+				linksOpen = true;
+			}}
+		>
+			{tq.unanswered(unansweredCount)}
+		</Button>
+	{/if}
+{/snippet}
+
+<Sheet.Root bind:open={linksOpen}>
+	<Sheet.Content
+		side="right"
+		class="w-full overflow-y-auto p-5 data-[side=right]:w-full sm:data-[side=right]:w-[32rem]"
+		closeLabel={tq.listClose}
+	>
+		<Sheet.Title class="sr-only">{messages(locale).entry.mark.listHeading}</Sheet.Title>
+		<Sheet.Description class="sr-only">{messages(locale).entry.mark.listNote}</Sheet.Description>
+		<UnansweredLinks groups={unanswered} {universeSlug} {locale} />
+	</Sheet.Content>
+</Sheet.Root>
+
 {#if draftError}
-	<Notice tone="danger" class="mb-3" role="alert">{draftError}</Notice>
+	<Notice tone="danger" class="mb-3 shrink-0" role="alert">{draftError}</Notice>
 {/if}
 {#if unchanged > 0}
-	<Notice class="mb-3" role="status">{messages(locale).entry.review.noChange(unchanged)}</Notice>
+	<Notice class="mb-3 shrink-0" role="status">
+		{messages(locale).entry.review.noChange(unchanged)}
+	</Notice>
 {/if}
 {#if emptyImport}
-	<ImportJobNotice job={emptyImport} {universeSlug} {locale} alone />
-	{#if emptyImport.status !== 'queued' && emptyImport.status !== 'running'}
-		<p class="mb-4 text-body text-ink-2" data-import-done>{tq.importDone}</p>
-	{/if}
+	<div class="shrink-0">
+		<ImportJobNotice job={emptyImport} {universeSlug} {locale} alone />
+		{#if emptyImport.status !== 'queued' && emptyImport.status !== 'running'}
+			<p class="mb-4 text-body text-ink-2" data-import-done>{tq.importDone}</p>
+		{/if}
+	</div>
 {/if}
 
 {#if decisions.rows.length === 0 && data.jobs.length === 0}
-	<div class="mx-auto flex max-w-measure flex-col items-center gap-4 py-10 text-center">
-		<LoremasterPresence {locale} size={120} layout="stack" />
-		<p class="text-title text-ink">{tq.empty}</p>
-		<Button href={resolve(`w/${universeSlug}/entries/new`)}>{tq.emptyAction}</Button>
+	<div class="relative min-h-0 flex-1 overflow-y-auto">
+		<div class="mx-auto flex max-w-measure flex-col items-center gap-4 py-10 text-center">
+			<LoremasterPresence {locale} size={120} layout="stack" />
+			<p class="text-title text-ink">{tq.empty}</p>
+			<Button href={resolve(`w/${universeSlug}/entries/new`)}>{tq.emptyAction}</Button>
+			{#if unansweredCount > 0}
+				<Button variant="ghost" aria-haspopup="dialog" onclick={() => (linksOpen = true)}>
+					{tq.unanswered(unansweredCount)}
+				</Button>
+			{/if}
+		</div>
 	</div>
 {:else}
-	<div
-		class="flex flex-col gap-8 lg:grid lg:grid-cols-[13rem_minmax(0,1fr)] lg:items-start lg:gap-6 min-[85rem]:grid-cols-[13rem_minmax(0,1fr)_15rem]"
-	>
+	<div class="flex min-h-0 flex-1 gap-6" data-queue>
+		<nav aria-label={tq.listLabel} class="flex w-64 min-w-0 shrink-0 flex-col max-lg:hidden">
+			<p class="mb-3 shrink-0 text-body text-ink-2" data-left>{tq.left(left)}</p>
+			<!-- `relative`: the rows' screen-reader words are placed against this scroll, not
+			     against `main`, which they would otherwise make longer (#794). -->
+			<div class="relative min-h-0 flex-1 overflow-y-auto pr-1" data-list>
+				{@render list()}
+			</div>
+		</nav>
 		<section
 			bind:this={detail}
 			tabindex="-1"
 			aria-label={tq.cardLabel}
 			aria-busy={decisions.busy}
-			class="mx-auto w-full max-w-[45rem] min-w-0 scroll-mt-(--page-band-h) overflow-x-clip px-1 pt-6 pb-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus lg:col-start-2 lg:row-start-1 lg:pt-1"
+			class="mx-auto flex min-h-0 w-full max-w-[45rem] min-w-0 flex-1 flex-col overflow-x-clip px-1 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus"
 		>
+			<Button
+				variant="secondary"
+				size="sm"
+				class="mb-5 shrink-0 self-start lg:hidden"
+				aria-haspopup="dialog"
+				onclick={() => (listOpen = true)}
+			>
+				<ListIcon aria-hidden="true" />
+				{tq.left(left)}
+			</Button>
 			{#if job}
-				<ImportJobNotice {job} {universeSlug} {locale} />
+				<div class="shrink-0">
+					<ImportJobNotice {job} {universeSlug} {locale} />
+				</div>
 			{/if}
 			{#if queueEnd(finished, decisions.busy) === 'done'}
-				<div
-					class="mb-4 flex animate-in flex-col items-center gap-5 rounded-surface bg-panel px-6 py-12 text-center duration-change ease-arrive fade-in-0 zoom-in-95 focus-visible:outline-2 focus-visible:outline-focus"
-					tabindex="-1"
-					data-done
-				>
-					<LoremasterFace
-						face="done"
-						sentence={tq.done}
-						size={192}
-						layout="stack"
-						class="[&>span:last-child]:sr-only"
-					/>
-					<p aria-hidden="true" class="font-display text-page-title text-balance text-ink">
-						{tq.done}
-					</p>
-					<div class="flex flex-wrap justify-center gap-3">
-						<Button href={resolve(`w/${universeSlug}`)}>{tq.home}</Button>
-						<Button href={resolve(`w/${universeSlug}/entries`)} variant="secondary">
-							{tq.entries}
-						</Button>
+				<div class="relative min-h-0 flex-1 overflow-y-auto">
+					<div
+						class="flex animate-in flex-col items-center gap-5 rounded-surface bg-panel px-6 py-12 text-center duration-change ease-arrive fade-in-0 zoom-in-95 focus-visible:outline-2 focus-visible:outline-focus"
+						tabindex="-1"
+						data-done
+					>
+						<LoremasterFace
+							face="done"
+							sentence={tq.done}
+							size={192}
+							layout="stack"
+							class="[&>span:last-child]:sr-only"
+						/>
+						<p aria-hidden="true" class="font-display text-page-title text-balance text-ink">
+							{tq.done}
+						</p>
+						<div class="flex flex-wrap justify-center gap-3">
+							<Button href={resolve(`w/${universeSlug}`)}>{tq.home}</Button>
+							<Button href={resolve(`w/${universeSlug}/entries`)} variant="secondary">
+								{tq.entries}
+							</Button>
+						</div>
 					</div>
 				</div>
 			{/if}
@@ -580,7 +742,6 @@
 				{decisions}
 				card={finished ? null : card}
 				{finished}
-				onHeight={(height) => (cardHeight = height)}
 				{universeSlug}
 				{locale}
 				headingLevel={2}
@@ -588,7 +749,11 @@
 				{drafting}
 				{aiEnabled}
 				stack
-				behind={Math.max(0, decisions.pending - (current?.outcome === 'pending' ? 1 : 0))}
+				behind={Math.max(
+					0,
+					ordering.filter((row) => row.outcome === 'pending').length -
+						(current?.outcome === 'pending' ? 1 : 0)
+				)}
 				onDraft={(id) => void draft([id])}
 			/>
 			{#if current && !card && !finished}
@@ -599,82 +764,24 @@
 				{/if}
 			{/if}
 			{#if !finished}
-				<div class="mt-4 flex justify-center max-lg:hidden">
+				<!-- On a short screen the card keeps the height: its buttons carry their keys. -->
+				<div
+					class="hidden shrink-0 justify-center pb-1 lg:pointer-fine:[@media(min-height:50rem)]:flex"
+				>
 					<KeyHint pairs={keyPairs} />
 				</div>
 			{/if}
 		</section>
-		<nav aria-label={tq.listLabel} class="min-w-0 lg:col-start-1 lg:row-start-1">
-			<p class="mb-3 text-body text-ink-2" data-left>{tq.left(left)}</p>
-			{#if categories.length > 1}
-				<div class="mb-3 flex flex-wrap gap-1.5" role="group" aria-label={tq.filterLabel}>
-					{#each ['all', ...categories] as const as category (category)}
-						<Chip
-							selected={filter === category}
-							aria-current={filter === category ? 'true' : undefined}
-							onclick={() => choose(category)}
-						>
-							{FILTER_LABEL[category]}
-						</Chip>
-					{/each}
-				</div>
-			{/if}
-			{#if filter === 'import' && buckets.length > 2}
-				<div class="mb-3">
-					<TypeFilterChips {buckets} selected={typeFilter} onSelect={chooseType} />
-				</div>
-			{/if}
-			{#if settledSection.length > 0}
-				<ul class="mb-4 space-y-1">
-					{#each settledSection as row (row.id)}
-						{@render rowButton(row)}
-					{/each}
-				</ul>
-			{/if}
-			{#each sections as { group, rows } (group.key)}
-				{@const toDraft = undrafted(group.key)}
-				<section class="mb-4" data-group={group.key}>
-					<h2 class="mb-1 text-meta font-semibold text-ink-2">{heading(group)}</h2>
-					{#if toDraft.length > 0 && aiEnabled}
-						<Button
-							type="button"
-							variant="lore"
-							size="sm"
-							class="mb-2"
-							busy={drafting && draftIds.length > 1}
-							disabled={drafting}
-							busyLabel={messages(locale).entry.review.drafting}
-							onclick={() => void draft(toDraft)}
-						>
-							{messages(locale).entry.review.draft(toDraft.length, toDraft.length * draftPrice)}
-						</Button>
-					{/if}
-					<ul class="space-y-1">
-						{#each rows as row (row.id)}
-							{@render rowButton(row)}
-						{/each}
-					</ul>
-				</section>
-			{/each}
-			{#if visible.length < ordering.length}
-				<div {@attach atEnd}>
-					<Button type="button" variant="ghost" size="sm" onclick={() => (shown += WINDOW)}>
-						{tq.more(Math.min(WINDOW, ordering.length - visible.length))}
-					</Button>
-				</div>
-			{/if}
-		</nav>
-		{#if wide}
-			<div class="min-w-0 pt-1 lg:col-start-3 lg:row-start-1">
-				<QueueMap
-					id={current?.id ?? ''}
-					around={card?.around}
-					height={cardHeight}
-					byModel={card?.type === 'change' && card.candidate.origin !== 'gm'}
-					outcome={(id) => decisions.rows.find((row) => row.id === id)?.outcome}
-					label={tq.mapLabel}
-				/>
-			</div>
-		{/if}
 	</div>
+	<Sheet.Root bind:open={listOpen}>
+		<Sheet.Content
+			side="bottom"
+			class="max-h-[85dvh] gap-0 overflow-y-auto p-4"
+			closeLabel={tq.listClose}
+		>
+			<Sheet.Title class="mb-3 text-title font-semibold text-ink">{tq.listLabel}</Sheet.Title>
+			<Sheet.Description class="sr-only">{tq.left(left)}</Sheet.Description>
+			{@render list()}
+		</Sheet.Content>
+	</Sheet.Root>
 {/if}

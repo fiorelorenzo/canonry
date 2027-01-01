@@ -12,9 +12,11 @@
 
 <script lang="ts" generics="Row extends DecisionRow">
 	/**
-	 * The one decision component (RD8): the card in view, whatever it is, with its undo, its
-	 * reject reasons, what went wrong and what a screen reader is told. The queue and the entry's
-	 * pane both draw this; each decides only what is listed around it.
+	 * The one decision component (RD8): the card in view, whatever it is, with the line that says
+	 * what was just decided and takes it back, its reject reasons, what went wrong and what a
+	 * screen reader is told. The queue and the entry's pane both draw this; each decides only what
+	 * is listed around it. In the queue (`stack`) the card fills the height it has, scrolls
+	 * inside itself and keeps its buttons in a foot that does not move (LOR-2258).
 	 */
 	import { untrack } from 'svelte';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
@@ -23,9 +25,12 @@
 	import { InlineLink } from '#lib/components/ui/link/index.ts';
 	import { Notice } from '#lib/components/ui/notice/index.ts';
 	import { ProposalFrame } from '#lib/components/ui/proposal-frame/index.ts';
-	import { Toast } from '#lib/components/ui/toast/index.ts';
 	import FlagCard from '#lib/components/audit/FlagCard.svelte';
 	import CardStack from './CardStack.svelte';
+	import Cost from './Cost.svelte';
+	import { sameLink } from './queue.js';
+	import EditCard from './EditCard.svelte';
+	import LinkRows from './LinkRows.svelte';
 	import { swipeable } from './swipe.ts';
 	import { resolve } from '$app/paths';
 	import NameCard from './NameCard.svelte';
@@ -33,7 +38,9 @@
 	import RejectChips from './RejectChips.svelte';
 	import { citedSentence } from './sentence.js';
 	import { swallowEarlyClick } from './decision-keys.js';
-	import type { DecisionRow, Decisions } from './decisions.svelte.ts';
+	import { keyboardScrollable } from '#lib/utils/keyboard-scrollable.ts';
+	import { watchKeyboard } from '#lib/utils/keyboard-inset.ts';
+	import { linkOnKey, type DecisionRow, type Decisions, type Done } from './decisions.svelte.ts';
 
 	let {
 		decisions,
@@ -47,8 +54,7 @@
 		aiEnabled = true,
 		stack = false,
 		behind = 0,
-		finished = false,
-		onHeight
+		finished = false
 	}: {
 		decisions: Decisions<Row>;
 		/** What is in view, or null while it is read or when nothing is. */
@@ -66,9 +72,8 @@
 		stack?: boolean;
 		/** How many wait under the card in view. */
 		behind?: number;
-		/** The queue is done: nothing is asked any more, only the last accept can be undone. */
+		/** The queue is done: nothing is asked any more, only the last decision can be undone. */
 		finished?: boolean;
-		onHeight?: (height: number) => void;
 	} = $props();
 
 	let t = $derived(messages(locale));
@@ -100,6 +105,67 @@
 		return { accept: t.proposals.diffCard.accept, reject: t.proposals.diffCard.reject };
 	});
 
+	let change = $derived(card?.type === 'change' ? card : null);
+	let links = $derived(change?.links ?? []);
+	let chosen = $derived(
+		new Set(
+			row
+				? links.filter((link) => decisions.linksOn.has(linkOnKey(row!.id, link.key))).map(sameLink)
+				: []
+		).size
+	);
+	let editable = $derived(stack && open && decides ? change?.editable : undefined);
+	let draft = $derived(
+		row && decisions.editing === row.id ? decisions.drafts.get(row.id) : undefined
+	);
+	const editFormId = $props.id();
+	let keyboard = $state(0);
+	$effect(() => watchKeyboard((covered) => (keyboard = covered)));
+	// While the GM writes, the buttons stand above the phone's keyboard.
+	const raised = $derived(Boolean(draft) && keyboard > 0);
+
+	/** Whether there is an accept on this card as it stands. */
+	const acceptable = $derived.by(() => {
+		if (!card) return false;
+		if (card.type === 'name') return true;
+		if (card.type !== 'change' || row?.card === 'undrafted') return false;
+		const candidate = card.candidate;
+		if (candidate.mention) return candidate.mention.linked;
+		return candidate.waitingOnEntries.length === 0 && candidate.currentText === null;
+	});
+
+	/** RD3: dashed amber while proposed, a plain line for the GM's own, ink once accepted. */
+	const frame = $derived.by(() => {
+		if (card?.type === 'flag') return 'border-transparent';
+		if (row?.outcome === 'accepted') return 'border-ink';
+		if (row?.outcome !== 'pending') return 'border-transparent';
+		const own = change && (change.candidate.origin === 'gm' || change.candidate.edited === true);
+		return own ? 'border-line-2' : 'border-dashed border-lore-line';
+	});
+
+	function said(done: Done): string {
+		const tq = t.proposals.queue;
+		if (done.outcome === 'dropped') return tq.droppedLine(done.title);
+		if (done.outcome === 'wrong') return tq.readingLine;
+		if (done.outcome === 'joined') return tq.joinedLine(done.title);
+		if (done.outcome === 'removed') return tq.removedLine(done.title);
+		if (done.outcome === 'rejected') {
+			const line = done.card === 'flag' ? tq.leftLine(done.title) : tq.rejectedLine(done.title);
+			return done.fallen.length > 0 ? `${line} · ${tq.fallen(done.fallen.length)}` : line;
+		}
+		return [
+			tq.acceptedToast(done.title),
+			done.added > 0 ? tq.addedLinks(done.added) : null,
+			done.linkFailure ? tq.linkFailed(done.linkFailure) : null,
+			done.notice
+		]
+			.filter(Boolean)
+			.join(' · ');
+	}
+
+	/** The reasons are asked for on the queue's line, which keeps one height. */
+	let asking = $state<string | null>(null);
+
 	// What is on screen, so a card that has only just appeared is not decided unread. The same
 	// card read again (a reload) is not a new one.
 	let seen = $derived(row && card ? `${row.id}\n${JSON.stringify(card)}` : null);
@@ -117,7 +183,15 @@
 		<fieldset class="contents" disabled={decisions.busy}>
 			<!-- One card per proposal: no button survives from one card into the next. -->
 			{#key row.id}
-				{#if card.type === 'flag'}
+				{#if draft}
+					<EditCard
+						formId={editFormId}
+						{draft}
+						{locale}
+						onSave={(edit) => void decisions.edit(row!.id, edit)}
+						onCancel={() => decisions.cancelEdit()}
+					/>
+				{:else if card.type === 'flag'}
 					<FlagCard
 						flag={card.flag}
 						{universeSlug}
@@ -126,7 +200,7 @@
 						busy={decisions.busy}
 						keys={decides ? KEYS : undefined}
 						{headingLevel}
-						onLeave={decides ? () => void decisions.decide('reject') : undefined}
+						onLeave={decides && !stack ? () => void decisions.decide('reject') : undefined}
 						onReadingWrong={decides
 							? (claimId) => void decisions.decide('readingWrong', { claimId })
 							: undefined}
@@ -146,6 +220,7 @@
 						onCreate={decides ? () => void decisions.decide('accept') : undefined}
 						onDismiss={decides ? () => void decisions.decide('reject') : undefined}
 						onUndo={decides ? () => void decisions.decide('undo') : undefined}
+						footless={stack}
 					/>
 				{:else if row.card === 'undrafted'}
 					<ProposalFrame decided={!open} data-proposal-id={row.id}>
@@ -163,7 +238,7 @@
 							</div>
 						{/if}
 						<div class="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2" data-actions>
-							{#if open && decides}
+							{#if open && decides && !stack}
 								{#if aiEnabled && onDraft}
 									<Button
 										type="button"
@@ -172,7 +247,8 @@
 										busyLabel={t.entry.review.drafting}
 										onclick={() => onDraft(row!.id)}
 									>
-										{t.entry.review.draft(1, draftPrice)}
+										{t.proposals.queue.draftLabel(1)}
+										<Cost credits={draftPrice} {locale} />
 									</Button>
 								{/if}
 								<Button
@@ -224,28 +300,163 @@
 							? (value) =>
 									value ? decisions.onlyYou.add(row.id) : decisions.onlyYou.delete(row.id)
 							: undefined}
+						footless={stack}
+						entryText={card.entryText}
 					/>
+					{#if stack && links.length > 0}
+						<LinkRows
+							{links}
+							isOn={(key) => decisions.linksOn.has(linkOnKey(row!.id, key))}
+							onToggle={open && decides
+								? (key, on) =>
+										on
+											? decisions.linksOn.add(linkOnKey(row!.id, key))
+											: decisions.linksOn.delete(linkOnKey(row!.id, key))
+								: undefined}
+							isOnlyYou={(key) => decisions.onlyYou.has(key)}
+							onOnlyYou={open && decides
+								? (key, on) => (on ? decisions.onlyYou.add(key) : decisions.onlyYou.delete(key))
+								: undefined}
+							shown={card.candidate.evidenceViews}
+							sources={card.sources ?? {}}
+							{universeSlug}
+							{locale}
+							{headingLevel}
+						/>
+					{/if}
 				{/if}
 			{/key}
 		</fieldset>
 	{/if}
 {/snippet}
 
-<div>
+{#snippet failure()}
+	{#if decisions.failure}
+		<Notice tone="danger" class={stack ? 'mb-2' : 'mt-2'} role="alert">
+			{decisions.unsure ? decisions.failure : t.proposals.inline.failed(decisions.failure)}
+		</Notice>
+	{/if}
+{/snippet}
+
+<!-- The card's buttons in the queue: the same places for every kind of card. -->
+{#snippet foot()}
+	{#if !(raised && row && decides)}{@render failure()}{/if}
+	{#if row && decides}
+		<!-- While the GM writes, the buttons stand above the phone's keyboard. -->
+		<div
+			class={[
+				'flex flex-wrap items-stretch gap-2',
+				raised && 'fixed inset-x-3 z-40 rounded-surface bg-paper py-2'
+			]}
+			style:bottom={raised ? `${keyboard + 8}px` : undefined}
+			data-foot
+		>
+			{#if raised && decisions.failure}<div class="w-full">{@render failure()}</div>{/if}
+			{#if draft}
+				<Button variant="secondary" class="min-h-12" onclick={() => decisions.cancelEdit()}>
+					{t.proposals.queue.editCancel}
+				</Button>
+				<Button type="submit" form={editFormId} class="min-h-12 flex-1" busy={decisions.busy}>
+					{t.proposals.queue.editSave}
+				</Button>
+			{:else if !open}
+				<p class="flex flex-1 items-center text-body font-semibold text-ink-2" data-decided>
+					{row.outcome === 'accepted'
+						? t.proposals.diffCard.accepted
+						: t.proposals.diffCard.rejected}
+				</p>
+				<Button
+					variant="secondary"
+					class="min-h-12"
+					disabled={decisions.busy}
+					onclick={() => void decisions.decide('undo')}
+				>
+					{t.proposals.queue.undo}
+				</Button>
+			{:else if row.card === 'undrafted'}
+				<Button
+					variant="secondary"
+					class="min-h-12"
+					disabled={drafting || decisions.busy}
+					onclick={() => void decisions.decide('drop')}
+				>
+					{t.proposals.queue.drop}
+				</Button>
+				{#if aiEnabled && onDraft}
+					<Button
+						variant="lore"
+						class="h-auto min-h-12 flex-1 whitespace-normal"
+						busy={drafting}
+						busyLabel={t.entry.review.drafting}
+						onclick={() => onDraft(row!.id)}
+					>
+						{t.proposals.queue.draftLabel(1)}
+						<Cost credits={draftPrice} {locale} />
+					</Button>
+				{/if}
+			{:else}
+				<Button
+					variant="secondary"
+					class={['min-h-12 whitespace-normal max-sm:px-3', !acceptable && 'flex-1']}
+					disabled={!card || decisions.busy}
+					hint={KEYS.reject}
+					onclick={() => void decisions.decide('reject')}
+				>
+					{words.reject}
+				</Button>
+				{#if editable}
+					<Button
+						variant="ghost"
+						class="min-h-12 max-sm:px-3"
+						disabled={decisions.busy}
+						hint="E"
+						onclick={() => decisions.startEdit(row!.id, editable!)}
+					>
+						{t.proposals.queue.edit}
+					</Button>
+				{/if}
+				{#if acceptable}
+					<Button
+						class="h-auto min-h-12 flex-1 whitespace-normal"
+						disabled={decisions.busy}
+						hint={KEYS.accept}
+						onclick={() => void decisions.decide('accept')}
+					>
+						{#if chosen > 0}
+							<!-- A phone has room for the number, not the words. -->
+							<span class="sm:hidden">{words.accept} +{chosen}</span>
+							<span class="max-sm:hidden">{t.proposals.queue.acceptWith(chosen)}</span>
+						{:else}
+							{words.accept}
+						{/if}
+					</Button>
+				{/if}
+			{/if}
+		</div>
+	{/if}
+{/snippet}
+
+<!-- Once the queue is done only its line is left here, under the words that say so. -->
+<div class={stack ? (finished ? 'shrink-0' : 'flex min-h-0 flex-1 flex-col') : undefined}>
 	<!-- A press meant for the last card does nothing to the one that has taken its place. -->
-	<div onclickcapture={(event) => swallowEarlyClick(event, decisions.settled())}>
+	<div
+		class={stack ? 'flex min-h-0 flex-1 flex-col' : undefined}
+		onclickcapture={(event) => swallowEarlyClick(event, decisions.settled())}
+	>
 		{#if stack && row && can && !finished}
 			<CardStack
 				id={row.id}
 				title={row.title ?? t.proposals.diffCard.newEntry}
 				{behind}
 				behindLabel={t.proposals.queue.behind(behind)}
-				{onHeight}
+				{frame}
+				foot={decides ? foot : undefined}
+				view={draft ? 'edit' : 'read'}
 				leaving={decisions.leaving?.id === row.id ? decisions.leaving.side : null}
 				returned={decisions.returned?.id === row.id ? decisions.returned.side : null}
 				{can}
 				{words}
-				settled={() => !decisions.busy && decisions.settled()}
+				settled={() => !decisions.busy && !draft && decisions.settled()}
 				onSwipe={(side) => void decisions.decide(side === 'right' ? 'accept' : 'reject')}
 			>
 				{#if card}
@@ -264,7 +475,7 @@
 					</ProposalFrame>
 				{/if}
 			</CardStack>
-		{:else}
+		{:else if !stack}
 			{@render body()}
 		{/if}
 	</div>
@@ -274,29 +485,56 @@
 		{decisions.busy ? t.proposals.queue.saving : ''}
 	</p>
 
-	{#if decisions.undoable}
-		<Toast
-			class="mt-2"
-			action={{ label: t.proposals.queue.undo, onclick: () => void decisions.decide('undo') }}
-		>
-			{t.proposals.queue.acceptedToast(
-				decisions.rows.find((item) => item.id === decisions.undoable)?.title ?? null
-			)}
-			{decisions.undoableNotice}
-		</Toast>
-	{/if}
+	<!-- One line for what was just decided, and its way back. In the queue it holds its height,
+	     so the card and its buttons never move. -->
+	<div
+		class={['flex items-center gap-2', stack ? 'h-14 shrink-0' : 'mt-2 flex-wrap']}
+		data-done-line
+		role="status"
+	>
+		{#if stack && asking !== null && asking === decisions.rejectChipsFor}
+			<!-- The reasons in one row that scrolls sideways, so the line keeps its height. -->
+			<div
+				class="relative min-w-0 flex-1 overflow-x-auto"
+				use:keyboardScrollable={t.proposals.rejectChips.prompt}
+			>
+				<div class="min-w-max py-1">
+					<RejectChips onPick={(reason) => void decisions.pickReason(reason)} {locale} />
+				</div>
+			</div>
+		{:else if decisions.last}
+			{@const done = decisions.last}
+			<!-- Small enough on a phone to say it whole in the line's height. -->
+			<p class={['min-w-0 flex-1 text-body text-ink-2', stack && 'line-clamp-3 max-md:text-meta']}>
+				{said(done)}
+			</p>
+			{#if stack && decisions.rejectChipsFor === done.id}
+				<Button variant="ghost" size="sm" onclick={() => (asking = done.id)}>
+					{t.proposals.rejectChips.prompt}
+				</Button>
+			{/if}
+		{/if}
+		{#if decisions.last && decisions.last.steps.length > 0}
+			<Button
+				variant="secondary"
+				size="sm"
+				disabled={decisions.busy}
+				onclick={() => void decisions.undoLast()}
+			>
+				{t.proposals.queue.undo}
+			</Button>
+		{/if}
+	</div>
 
-	{#if decisions.rejectChipsFor && !finished}
+	{#if !stack && decisions.rejectChipsFor && !finished}
 		<div class="mt-2 rounded-lg bg-panel-2 px-3 py-2">
 			<RejectChips onPick={(reason) => void decisions.pickReason(reason)} {locale} />
 		</div>
 	{/if}
 </div>
 
-{#if decisions.failure}
-	<Notice tone="danger" class="mt-2" role="alert">
-		{decisions.unsure ? decisions.failure : t.proposals.inline.failed(decisions.failure)}
-	</Notice>
+{#if !stack || !row || finished}
+	{@render failure()}
 {/if}
 
 <style>

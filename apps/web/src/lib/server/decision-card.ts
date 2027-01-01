@@ -4,7 +4,16 @@
  * universe reads as absent.
  */
 import { importRationaleOf } from '@canonry/copilot';
-import { and, eq, inArray, sameAsOptions, type Db } from '@canonry/db';
+import {
+	and,
+	eq,
+	inArray,
+	readEntityCreatePatch,
+	readEntityUpdatePatch,
+	sameAsOptions,
+	type Db,
+	type ProposalRow
+} from '@canonry/db';
 import { entity } from '@canonry/db/schema';
 import type { FlagView } from '#lib/components/audit/flag-view.js';
 import type { Locale } from '#lib/i18n/index.ts';
@@ -15,7 +24,7 @@ import {
 	type NewName,
 	type ReviewSentence
 } from '#lib/server/entry-review.ts';
-import { mapPicture, type MapPicture } from '#lib/server/map-picture.ts';
+import { entryLinks, type EntryLink } from '#lib/server/entry-links.ts';
 import {
 	enrichCandidates,
 	getProposal,
@@ -24,40 +33,43 @@ import {
 	type DiffCandidate
 } from '#lib/server/proposals.ts';
 
-/** How many entries the map beside a card draws. */
-const AROUND_ENTRIES = 10;
+/** What the GM can rewrite on a card before accepting it: a new entry's name, kind and text, or
+ * the text an update would leave. */
+export interface EditableText {
+	name?: string;
+	type?: string;
+	body: string;
+	/** The card these words start from. */
+	version?: number;
+	/** What the card came to say while the GM was writing. */
+	newer?: string;
+}
 
-export type DecisionCardData = (
+export type DecisionCardData =
 	| {
 			type: 'change';
 			candidate: DiffCandidate;
 			sentence: ReviewSentence | null;
 			/** The slug of each entry the evidence quotes, by its id, to open it from the card. */
 			sources?: Record<string, string>;
+			/** The links a new entry brings with it, each decided on its own row. */
+			links?: EntryLink[];
+			editable?: EditableText;
+			/** What the entry an update changes says now. */
+			entryText?: string;
 	  }
 	| { type: 'flag'; flag: FlagView; outcome: string }
-	| { type: 'name'; name: NewName; entryName: string | null; outcome: string }
-) & {
-	/** What the queue draws beside the card; only asked for there (LV6). */
-	around?: CardSurroundings;
-};
+	| { type: 'name'; name: NewName; entryName: string | null; outcome: string };
 
-export interface CardSurroundings extends MapPicture {
-	/** The link the proposal is about, by the ids of its ends and its predicate; null when it
-	 * is about none. `ends`: it takes the link away instead of adding it (LOR-2172). */
-	proposed: { from: string; to: string; predicate: string; ends: boolean } | null;
-}
-
-async function surroundings(
-	db: Db,
-	universeId: string,
-	ids: ReadonlyArray<string | null>,
-	proposed: CardSurroundings['proposed']
-): Promise<CardSurroundings | undefined> {
-	const around = ids.filter((id): id is string => id !== null);
-	if (around.length === 0) return undefined;
-	const picture = await mapPicture(db, universeId, AROUND_ENTRIES, around);
-	return { ...picture, proposed };
+function editableOf(row: ProposalRow, candidate: DiffCandidate): EditableText | undefined {
+	if (row.outcome !== 'pending' || candidate.mention || !hasDraftedPatch(row.patch)) return;
+	if (row.kind === 'create' || row.kind === 'draft_entity') {
+		const { name, type, body } = readEntityCreatePatch(row.patch);
+		return { name, type, body, version: candidate.version };
+	}
+	if (row.kind !== 'update') return;
+	const { after } = readEntityUpdatePatch(row.patch);
+	return after === undefined ? undefined : { body: after, version: candidate.version };
 }
 
 /** The slugs of the entries quoted as sources, so each can be opened. */
@@ -78,8 +90,7 @@ export async function decisionCard(
 	db: Db,
 	universeId: string,
 	proposalId: string,
-	locale: Locale,
-	options: { around?: boolean } = {}
+	locale: Locale
 ): Promise<DecisionCardData | null> {
 	const row = await getProposal(db, universeId, proposalId);
 	if (!row) return null;
@@ -87,22 +98,7 @@ export async function decisionCard(
 	if (row.kind === 'flag') {
 		const flag = await flagById(db, universeId, proposalId);
 		if (!flag) return null;
-		const view = flagView(flag, locale);
-		return {
-			type: 'flag',
-			flag: view,
-			outcome: row.outcome,
-			...(options.around
-				? {
-						around: await surroundings(
-							db,
-							universeId,
-							view.entries.map((entry) => entry.id),
-							null
-						)
-					}
-				: {})
-		};
+		return { type: 'flag', flag: flagView(flag, locale), outcome: row.outcome };
 	}
 
 	// LOR-1594: a name a reading found has no drafted text; its card is the sentence.
@@ -126,10 +122,7 @@ export async function decisionCard(
 				quote: stripMentionSyntax(first?.quote ?? '')
 			},
 			entryName: source?.name ?? null,
-			outcome: row.outcome,
-			...(options.around && first
-				? { around: await surroundings(db, universeId, [first.entityId], null) }
-				: {})
+			outcome: row.outcome
 		};
 	}
 
@@ -151,7 +144,17 @@ export async function decisionCard(
 				}
 			: row;
 	const rationale = importRationaleOf(asked.evidence, locale) ?? row.rationale;
-	const [candidate] = enrichCandidates(await resolveCandidates(db, [{ ...asked, rationale }]));
+	const resolved = await resolveCandidates(db, [{ ...asked, rationale }]);
+	const [candidate] = enrichCandidates(resolved);
+	const entryText =
+		row.kind === 'update' && row.outcome === 'pending'
+			? resolved[0]!.targetEntity?.body
+			: undefined;
+	const links =
+		(row.kind === 'create' || row.kind === 'draft_entity') && row.outcome === 'pending'
+			? await entryLinks(db, universeId, row.id, locale)
+			: [];
+	const editable = editableOf(row, candidate!);
 	const sameAs = offered.map(({ id, name, text, path }) => ({
 		id,
 		name,
@@ -168,32 +171,21 @@ export async function decisionCard(
 		.flatMap((view) =>
 			view.reason.kind === 'entryQuote' && view.reason.entityId ? [view.reason.entityId] : []
 		);
-	const proposed =
-		row.kind === 'relation' && row.targetEntityId && row.relatedEntityId && row.relationTypeId
-			? {
-					from: row.targetEntityId,
-					to: row.relatedEntityId,
-					predicate: row.relationTypeId,
-					ends: candidate!.endsTie
-				}
-			: null;
 	return {
 		type: 'change',
 		candidate: { ...candidate!, sameAs },
 		sentence,
 		sources: await sourceSlugs(db, universeId, [
 			...quoted,
+			...links.flatMap((link) =>
+				link.evidence.flatMap((view) =>
+					view.reason.kind === 'entryQuote' && view.reason.entityId ? [view.reason.entityId] : []
+				)
+			),
 			...(sentence?.entryId ? [sentence.entryId] : [])
 		]),
-		...(options.around
-			? {
-					around: await surroundings(
-						db,
-						universeId,
-						[row.targetEntityId, row.relatedEntityId],
-						proposed
-					)
-				}
-			: {})
+		...(links.length > 0 ? { links } : {}),
+		...(editable ? { editable } : {}),
+		...(entryText ? { entryText: stripMentionSyntax(entryText) } : {})
 	};
 }

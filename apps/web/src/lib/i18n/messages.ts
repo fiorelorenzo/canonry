@@ -1745,7 +1745,7 @@ export interface Messages {
 			fromDeletion: (name: string) => string;
 			/** A line of the list asking about a deleted entry's mentions (LOR-1319). */
 			mentions: string;
-			fromImport: (playbook: string, when: string) => string;
+			fromImport: (playbook: string | null, when: string) => string;
 			fromAssistant: (client: string) => string;
 			/** A plan no save and no import made (a question in Ask, a completion), around the
 			 * shared `provenance` phrase. */
@@ -1760,6 +1760,12 @@ export interface Messages {
 			newName: string;
 			/** The card of a candidate nobody has drafted yet. */
 			noText: string;
+			linkInverse: (words: string) => string;
+			linkNoSource: string;
+			editNewer: string;
+			editHidden: string;
+			draftLabel: (count: number) => string;
+			cost: (credits: number) => string;
 			drop: string;
 			/** Over the list, for an import an address asked for that has nothing left. */
 			importDone: string;
@@ -1771,7 +1777,33 @@ export interface Messages {
 			why: string;
 			entries: string;
 			offline: string;
-			mapLabel: string;
+			serverError: string;
+			edit: string;
+			editSave: string;
+			editCancel: string;
+			editName: string;
+			editKind: string;
+			editText: string;
+			keyboardEdit: string;
+			appended: string;
+			acceptWith: (count: number) => string;
+			links: (count: number) => string;
+			linksHint: string;
+			linkCount: (count: number) => string;
+			linkType: (type: 'new' | 'widen' | 'reuse', label: string) => string;
+			linkTypeSummary: (type: 'new' | 'widen' | 'reuse') => string;
+			linkWaits: (name: string) => string;
+			listClose: string;
+			unanswered: (count: number) => string;
+			rejectedLine: (name: string | null) => string;
+			leftLine: (name: string | null) => string;
+			droppedLine: (name: string | null) => string;
+			joinedLine: (name: string | null) => string;
+			removedLine: (name: string | null) => string;
+			readingLine: string;
+			fallen: (count: number) => string;
+			addedLinks: (count: number) => string;
+			linkFailed: (reason: string) => string;
 			listLabel: string;
 			cardLabel: string;
 			loading: string;
@@ -1786,6 +1818,8 @@ export interface Messages {
 			keyboardUndo: string;
 		};
 		diffCard: {
+			sourceSkipped: string;
+			edited: string;
 			/** LOR-1979: the label over a passage of a diff that players are not shown. */
 			keptPassage: (block: 'secret' | 'gmnote') => string;
 			openKept: string;
@@ -1940,7 +1974,6 @@ export interface Messages {
 			 * number is what tells a GM triaging the queue which ones are worth the thought.
 			 * Lower case: it sits in the meta line next to the kind badge, not as a sentence. */
 			unblocks: (count: number) => string;
-			cardinalityLabel: (cardinality: string) => string;
 		};
 		evidence: {
 			button: string;
@@ -2017,6 +2050,11 @@ export interface Messages {
 			unknownAction: string;
 			missingRejectReason: string;
 			notRejected: string;
+			nameTaken: (name: string) => string;
+			notEditable: string;
+			alreadyDecided: string;
+			cannotAccept: string;
+			nothingToUndo: string;
 			/** LOR-2085: a keep that would have left a sentence readable. */
 			plotNotKept: string;
 			/** LOR-1231: accepting a predicate the world has moved under since it was proposed.

@@ -243,3 +243,20 @@ html[data-nav='back'] {
 		translate: var(--page-from-x) var(--page-from-y);
 	}
 }
+
+/* Every scrollbar of the app: thin, in the ground's own colours, and drawn while the pointer or
+ * the keyboard is in the box it scrolls. In the base layer, so `no-scrollbar` and a row that hides
+ * its own stay hidden. */
+@layer base {
+	* {
+		scrollbar-width: thin;
+		scrollbar-color: transparent transparent;
+	}
+	*:hover,
+	*:focus-visible,
+	*:focus-within,
+	/* A card with more below says so without being pointed at. */
+	[data-card-scroll] {
+		scrollbar-color: var(--color-line-2) transparent;
+	}
+}

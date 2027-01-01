@@ -1583,7 +1583,8 @@ export const en: Messages = {
 			flagsGroup: 'Contradictions',
 			fromDeletion: (name) => `After deleting ${name}`,
 			mentions: 'a mention to settle',
-			fromImport: (playbook, when) => `From a ${playbook} import, ${when}`,
+			fromImport: (playbook, when) =>
+				playbook ? `From a ${playbook} import, ${when}` : `From an import, ${when}`,
 			fromAssistant: (client) => `From ${client}`,
 			fromPlan: (provenance) => `After ${provenance}`,
 			fromTable: 'Drafted while preparing the table',
@@ -1592,7 +1593,13 @@ export const en: Messages = {
 			twoSentences: 'two sentences',
 			severalSentences: 'several sentences',
 			newName: 'a name with no entry',
-			noText: 'Not written yet. Drafting costs credits.',
+			noText: 'Not written yet.',
+			linkInverse: (words) => `backwards: ${words}`,
+			linkNoSource: 'No source: decided on its own card.',
+			editNewer: 'The card now says',
+			editHidden: 'Only for you',
+			draftLabel: (count) => (count === 1 ? 'Draft the change' : `Draft ${count} changes`),
+			cost: (credits) => (credits === 1 ? 'Costs 1 credit' : `Costs ${credits} credits`),
 			drop: 'Drop',
 			importDone: 'Nothing from this import is waiting.',
 			noAnswer: 'No answer came back, so your decision may or may not be saved.',
@@ -1603,7 +1610,38 @@ export const en: Messages = {
 			why: 'Why',
 			entries: 'All entries',
 			offline: 'you are offline.',
-			mapLabel: 'The entries around this proposal',
+			serverError: 'Not saved. Try again.',
+			edit: 'Edit',
+			editSave: 'Save',
+			editCancel: 'Discard',
+			editName: 'Name',
+			editKind: 'Kind',
+			editText: 'Text',
+			appended: 'Added at the end',
+			acceptWith: (count) => (count === 1 ? 'Accept with 1 link' : `Accept with ${count} links`),
+			links: (count) => (count === 1 ? 'One link of this entry' : `${count} links of this entry`),
+			linksHint: 'Ticked ones come with the entry. The others stay to decide.',
+			linkCount: (count) => (count === 1 ? '1 link' : `${count} links`),
+			linkType: (type, label) =>
+				type === 'new'
+					? `New link type: "${label}"`
+					: type === 'widen'
+						? `The type "${label}" widens to this pair`
+						: `Uses your type "${label}"`,
+			linkTypeSummary: (type) =>
+				type === 'new' ? 'New link type' : type === 'widen' ? 'Wider type' : 'One of your types',
+			linkWaits: (name) => `added after ${name}`,
+			listClose: 'Close',
+			unanswered: (count) => (count === 1 ? '1 unanswered link' : `${count} unanswered links`),
+			rejectedLine: (name) => (name ? `Proposal rejected: ${name}` : 'Proposal rejected'),
+			leftLine: (name) => (name ? `Left as it is: ${name}` : 'Left as it is'),
+			droppedLine: (name) => (name ? `Draft removed: ${name}` : 'Draft removed'),
+			joinedLine: (name) => (name ? `Joined to another entry: ${name}` : 'Joined to another entry'),
+			removedLine: (name) => (name ? `Mention removed: ${name}` : 'Mention removed'),
+			readingLine: 'Reading marked as wrong',
+			fallen: (count) => (count === 1 ? '1 link falls with it' : `${count} links fall with it`),
+			addedLinks: (count) => (count === 1 ? '1 link added' : `${count} links added`),
+			linkFailed: (reason) => `A link was not added: ${reason}`,
 			listLabel: 'Waiting for a decision',
 			cardLabel: 'The decision in view',
 			loading: 'Opening the card',
@@ -1615,10 +1653,13 @@ export const en: Messages = {
 			keyboardPrevious: 'previous',
 			keyboardAccept: 'accept',
 			keyboardReject: 'reject',
-			keyboardUndo: 'undo'
+			keyboardUndo: 'undo',
+			keyboardEdit: 'edit'
 		},
 
 		diffCard: {
+			sourceSkipped: 'The file changed after your edit. The text stays yours.',
+			edited: 'Edited by you',
 			keptPassage: (block) =>
 				block === 'secret' ? 'Kept from the players: a secret' : 'Kept from the players: a GM note',
 			openKept: 'Write the new passage in the open',
@@ -1736,22 +1777,13 @@ export const en: Messages = {
 			askNew: 'This world does not have this link type yet.',
 			reuseType: (label, inverseLabel) =>
 				`Reuses your existing type "${label}" / "${inverseLabel}"`,
-			admitsCurrently: (pairs) => `Currently admits ${pairs}.`,
+			admitsCurrently: (pairs) => `Now applies to ${pairs}.`,
 			widensTo: (fromLabel, toLabel) => `Widens it to also admit ${fromLabel} \u2192 ${toLabel}.`,
-			newAdmits: (pairs) => `Would admit ${pairs}.`,
+			newAdmits: (pairs) => `Applies to ${pairs}.`,
 			writtenByYou: 'You wrote this type. It joins the catalogue when you accept it.',
 			yourReason: 'Your reason',
 			waitingCount: (count) => `${count} link${count === 1 ? '' : 's'} waiting on this`,
-			unblocks: (count) => `unblocks ${count} link${count === 1 ? '' : 's'}`,
-			cardinalityLabel: (cardinality) => {
-				const labels: Record<string, string> = {
-					one_to_one: 'one to one',
-					one_to_many: 'one to many',
-					many_to_one: 'many to one',
-					many_to_many: 'many to many'
-				};
-				return labels[cardinality] ?? cardinality;
-			}
+			unblocks: (count) => `unblocks ${count} link${count === 1 ? '' : 's'}`
 		},
 
 		evidence: {
@@ -1829,6 +1861,11 @@ export const en: Messages = {
 			unknownAction: 'Unknown decision.',
 			missingRejectReason: 'That reject reason is missing.',
 			notRejected: 'This proposal is not rejected.',
+			nameTaken: (name) => `There is already an entry "${name}".`,
+			notEditable: 'This proposal has no text to edit.',
+			alreadyDecided: 'This proposal was already decided.',
+			cannotAccept: 'This proposal cannot be accepted.',
+			nothingToUndo: 'There is nothing to undo.',
 			plotNotKept:
 				'Could not hide these sentences from players, so nothing changed. Accept, then edit the entry.',
 			cardChanged: 'An import changed this card. Read it again, then decide.',

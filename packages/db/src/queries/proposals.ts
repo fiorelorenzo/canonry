@@ -34,7 +34,7 @@ import {
 } from './taken-names.js';
 import { bareKeyOf, entriesGoingBy } from './entry-names.js';
 import { keepPatch } from './kept.js';
-import { sightingsOf, type RelationTypeWaitingRelation } from './import.js';
+import { leaveOffTakenNames, sightingsOf, type RelationTypeWaitingRelation } from './import.js';
 import { entity } from '../schema/entity.js';
 import { importJob } from '../schema/source.js';
 import { entityKind, entityKindAdmitted } from '../schema/entity-kind.js';
@@ -160,6 +160,17 @@ export class ProposalChangedError extends ProposalNotFoundError {
 /** How many times a card's content was changed after it was filed. */
 export function cardVersion(evidence: unknown): number {
 	return (evidence as { version?: number } | null)?.version ?? 0;
+}
+
+/** Whether the GM rewrote a waiting card, its name and kind included (LOR-2258). */
+export function gmEdits(row: { patch: unknown }): number {
+	return (row.patch as { edits?: number } | null)?.edits ?? 0;
+}
+
+/** The version of a card as it is shown: what imports changed of it, and what the GM did. The
+ * GM's count is in the patch, which every card has; the evidence of some is a list. */
+export function shownVersion(row: { patch: unknown; evidence: unknown }): number {
+	return cardVersion(row.evidence) + gmEdits(row);
 }
 
 export class ProposalPlanNotFoundError extends Error {
@@ -855,15 +866,16 @@ export async function dropCandidateFromPlan(
 
 /**
  * Takes a "no" back: a proposal the GM rejected, or a candidate they dropped from a plan, waits
- * again, with the links that were waiting on it. A corrected reading is undone by
- * `unmarkReadingWrong`, and an import's card is decided in the import, where a rejection also
- * moves names between cards.
+ * again, with the links that were waiting on it, except one whose other end was rejected too.
+ * An import's card takes back the names its rejection gave to others. A corrected reading is
+ * undone by `unmarkReadingWrong`.
  */
 export async function reopenProposal(
 	db: Db,
 	input: { universeId: string; proposalId: string }
 ): Promise<ProposalRow> {
 	return db.transaction(async (tx) => {
+		await lockImportCards(tx, input.universeId);
 		const [existing] = await tx
 			.select()
 			.from(proposal)
@@ -873,10 +885,9 @@ export async function reopenProposal(
 		if (!existing) throw new ProposalNotFoundError(input.proposalId);
 		if (existing.outcome === 'pending') return existing;
 		const undoable =
-			existing.trigger !== 'import' &&
-			(existing.outcome === 'rejected'
+			existing.outcome === 'rejected'
 				? existing.rejectReason !== READING_WRONG_REASON
-				: existing.outcome === 'superseded' && existing.rejectReason === DROPPED_FROM_PLAN);
+				: existing.outcome === 'superseded' && existing.rejectReason === DROPPED_FROM_PLAN;
 		/** Which of these proposed ends are turned down, so that nothing will ever make them. */
 		const refusedEnds = async (ids: (string | null)[]): Promise<Set<string>> => {
 			const asked = ids.filter((id) => id !== null);
@@ -935,6 +946,7 @@ export async function reopenProposal(
 				);
 		}
 		if (existing.planId) await shiftPlanEstimate(tx, existing.planId, 1);
+		if (existing.trigger === 'import') await leaveOffTakenNames(tx, input.universeId);
 		return updated;
 	});
 }
@@ -1541,7 +1553,7 @@ async function acceptProposalTx(db: Db, input: AcceptProposalInput): Promise<Pro
 		if (existing.outcome !== 'pending') {
 			throw new ProposalAlreadyDecidedError(input.proposalId, existing.outcome);
 		}
-		if (input.seenVersion !== undefined && cardVersion(existing.evidence) !== input.seenVersion) {
+		if (input.seenVersion !== undefined && shownVersion(existing) !== input.seenVersion) {
 			throw new ProposalChangedError(existing.id);
 		}
 		// LOR-1236: a claim is a premise, so the derivation lock comes before the first write.

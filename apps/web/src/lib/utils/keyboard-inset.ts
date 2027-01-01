@@ -1,0 +1,21 @@
+/**
+ * How much of the window's foot a phone's keyboard covers, in pixels: it covers the page without
+ * resizing it, so what stands at the foot has to move up by this. `set` hears every change; the
+ * answer stops listening.
+ */
+export function watchKeyboard(set: (covered: number) => void): (() => void) | undefined {
+	const view = window.visualViewport;
+	if (!view) return;
+	const read = () => {
+		const covered = Math.max(0, window.innerHeight - view.height - view.offsetTop);
+		// Less than this is a browser's own bar coming and going, and a zoomed page is no keyboard.
+		set(covered > 100 && view.scale <= 1 ? covered : 0);
+	};
+	read();
+	view.addEventListener('resize', read);
+	view.addEventListener('scroll', read);
+	return () => {
+		view.removeEventListener('resize', read);
+		view.removeEventListener('scroll', read);
+	};
+}

@@ -76,7 +76,7 @@
 			// The pressed button went with the question it answered.
 			list?.focus({ preventScroll: true });
 		} catch (err) {
-			failure = err instanceof InlineReviewError ? err.message : String(err);
+			failure = (err instanceof InlineReviewError && err.message) || t.proposals.queue.serverError;
 		} finally {
 			busy = null;
 		}

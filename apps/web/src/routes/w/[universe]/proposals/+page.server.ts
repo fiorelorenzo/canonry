@@ -48,15 +48,17 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 		),
 		unansweredLinks(conn, access.universe.id, locals.locale)
 	]);
+	// A link held on a new entry's card has no line of its own, so it is not what opens.
+	const listed = queue.items.filter((row) => !row.within);
 	const openId =
 		item ??
-		queue.items.find((row) => row.planId === planId && planId !== null)?.id ??
-		queue.items.find((row) => row.importJobId === openImportId && openImportId !== null)?.id ??
+		listed.find((row) => row.planId === planId && planId !== null)?.id ??
+		listed.find((row) => row.importJobId === openImportId && openImportId !== null)?.id ??
 		null;
-	const firstId = openId ?? queue.items[0]?.id ?? null;
+	const firstId = openId ?? listed[0]?.id ?? null;
 	// An address that names nothing this universe holds opens the list.
 	const openCard = firstId
-		? await decisionCard(conn, access.universe.id, firstId, locals.locale, { around: true })
+		? await decisionCard(conn, access.universe.id, firstId, locals.locale)
 		: null;
 
 	return {

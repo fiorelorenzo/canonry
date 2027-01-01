@@ -26,7 +26,8 @@
 		keys,
 		onCreate,
 		onDismiss,
-		onUndo
+		onUndo,
+		footless = false
 	}: {
 		name: string;
 		kind: string;
@@ -44,6 +45,8 @@
 		onCreate?: () => void;
 		onDismiss?: () => void;
 		onUndo?: () => void;
+		/** The surface draws the buttons itself, outside the card's scroll. */
+		footless?: boolean;
 	} = $props();
 
 	let t = $derived(messages(locale));
@@ -60,7 +63,7 @@
 				</InlineLink>
 			{/if}
 		</p>
-		{#if onUndo}
+		{#if onUndo && !footless}
 			<Button type="button" variant="ghost" size="sm" {disabled} onclick={onUndo}>
 				{t.entry.page.undo}
 			</Button>
@@ -72,7 +75,7 @@
 		<EvidenceQuote {quote}>
 			{entryName ? t.entry.review.sentenceMentions(entryName) : null}
 		</EvidenceQuote>
-		{#if outcome === 'pending' && onCreate && onDismiss}
+		{#if outcome === 'pending' && onCreate && onDismiss && !footless}
 			<div class="flex flex-wrap gap-2" data-actions>
 				<Button type="button" size="sm" {busy} hint={keys?.accept} onclick={onCreate}>
 					{t.entry.review.createEntry}

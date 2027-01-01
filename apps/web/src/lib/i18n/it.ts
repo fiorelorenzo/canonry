@@ -1182,7 +1182,7 @@ export const it: Messages = {
 
 		mark: {
 			listHeading: 'Legami da decidere',
-			listNote: 'Creati prima di «Solo per te». Restano nascosti al tavolo finché non decidi.',
+			listNote: 'Creati prima di "Solo per te". Restano nascosti al tavolo finché non decidi.',
 			keepAll: 'Solo per te, tutti questi',
 			notSecretAll: 'Nessuno di questi è un segreto',
 			keepAllFor: (entry) => `Solo per te, tutti quelli ${withArticle('di', entry)}`,
@@ -1606,7 +1606,8 @@ export const it: Messages = {
 			flagsGroup: 'Contraddizioni',
 			fromDeletion: (name) => `Dopo aver eliminato ${name}`,
 			mentions: 'una menzione da sistemare',
-			fromImport: (playbook, when) => `Dall\u2019importazione ${playbook}, ${when}`,
+			fromImport: (playbook, when) =>
+				playbook ? `Dall’importazione ${playbook}, ${when}` : `Dall’importazione del ${when}`,
 			fromAssistant: (client) => `Da ${client}`,
 			fromPlan: (provenance) => `Dopo ${provenance}`,
 			fromTable: 'Abbozzate preparando il tavolo',
@@ -1615,7 +1616,13 @@ export const it: Messages = {
 			twoSentences: 'due frasi',
 			severalSentences: 'più frasi',
 			newName: 'un nome senza voce',
-			noText: 'Non ancora scritto. La bozza costa crediti.',
+			noText: 'Non ancora scritto.',
+			linkInverse: (words) => `al contrario: ${words}`,
+			linkNoSource: 'Nessuna fonte: si decide nella sua scheda.',
+			editNewer: 'La scheda adesso dice',
+			editHidden: 'Solo per te',
+			draftLabel: (count) => (count === 1 ? 'Prepara la modifica' : `Prepara ${count} modifiche`),
+			cost: (credits) => (credits === 1 ? 'Costa 1 credito' : `Costa ${credits} crediti`),
 			drop: 'Togli',
 			importDone: 'Niente in attesa da questa importazione.',
 			noAnswer: 'Non è arrivata risposta: la tua decisione può essere salvata o no.',
@@ -1626,7 +1633,44 @@ export const it: Messages = {
 			why: 'Perché',
 			entries: 'Tutte le voci',
 			offline: 'sei offline.',
-			mapLabel: 'Le voci attorno a questa proposta',
+			serverError: 'Salvataggio non riuscito. Riprova.',
+			edit: 'Modifica',
+			editSave: 'Salva',
+			editCancel: 'Scarta',
+			editName: 'Nome',
+			editKind: 'Tipo',
+			editText: 'Testo',
+			appended: 'Si aggiunge in fondo',
+			acceptWith: (count) => (count === 1 ? 'Accetta con 1 legame' : `Accetta con ${count} legami`),
+			links: (count) =>
+				count === 1 ? 'Un legame di questa voce' : `${count} legami di questa voce`,
+			linksHint: 'Quelli spuntati entrano con la voce. Gli altri restano da decidere.',
+			linkCount: (count) => (count === 1 ? '1 legame' : `${count} legami`),
+			linkType: (type, label) =>
+				type === 'new'
+					? `Nuovo tipo di legame: "${label}"`
+					: type === 'widen'
+						? `Il tipo "${label}" si allarga a questa coppia`
+						: `Usa il tuo tipo "${label}"`,
+			linkTypeSummary: (type) =>
+				type === 'new'
+					? 'Nuovo tipo di legame'
+					: type === 'widen'
+						? 'Tipo allargato'
+						: 'Un tuo tipo di legame',
+			linkWaits: (name) => `si aggiunge dopo ${name}`,
+			listClose: 'Chiudi',
+			unanswered: (count) =>
+				count === 1 ? '1 legame senza risposta' : `${count} legami senza risposta`,
+			rejectedLine: (name) => (name ? `Proposta rifiutata: ${name}` : 'Proposta rifiutata'),
+			leftLine: (name) => (name ? `Lasciata com’è: ${name}` : 'Lasciata com’è'),
+			droppedLine: (name) => (name ? `Bozza tolta: ${name}` : 'Bozza tolta'),
+			joinedLine: (name) => (name ? `Unita a un’altra voce: ${name}` : 'Unita a un’altra voce'),
+			removedLine: (name) => (name ? `Menzione rimossa: ${name}` : 'Menzione rimossa'),
+			readingLine: 'Lettura segnata come sbagliata',
+			fallen: (count) => (count === 1 ? '1 legame cade con lei' : `${count} legami cadono con lei`),
+			addedLinks: (count) => (count === 1 ? '1 legame aggiunto' : `${count} legami aggiunti`),
+			linkFailed: (reason) => `Un legame non è stato aggiunto: ${reason}`,
 			listLabel: 'In attesa di decisione',
 			cardLabel: 'La decisione in vista',
 			loading: 'Apertura della scheda',
@@ -1638,10 +1682,13 @@ export const it: Messages = {
 			keyboardPrevious: 'precedente',
 			keyboardAccept: 'accetta',
 			keyboardReject: 'rifiuta',
-			keyboardUndo: 'annulla'
+			keyboardUndo: 'annulla',
+			keyboardEdit: 'modifica'
 		},
 
 		diffCard: {
+			sourceSkipped: 'Il file è cambiato dopo la tua modifica. Il testo resta il tuo.',
+			edited: 'Modificata da te',
 			keptPassage: (block) =>
 				block === 'secret'
 					? 'Nascosto ai giocatori: un segreto'
@@ -1763,10 +1810,10 @@ export const it: Messages = {
 			askNew: 'Questo mondo non ha ancora questo tipo di legame.',
 			reuseType: (label, inverseLabel) =>
 				`Riusa il tuo tipo esistente "${label}" / "${inverseLabel}"`,
-			admitsCurrently: (pairs) => `Attualmente ammette ${pairs}.`,
+			admitsCurrently: (pairs) => `Ora vale per ${pairs}.`,
 			widensTo: (fromLabel, toLabel) =>
 				`Lo amplia per ammettere anche ${fromLabel} \u2192 ${toLabel}.`,
-			newAdmits: (pairs) => `Ammetterebbe ${pairs}.`,
+			newAdmits: (pairs) => `Vale per ${pairs}.`,
 			writtenByYou: 'Hai scritto tu questo tipo. Entra nel catalogo quando lo accetti.',
 			yourReason: 'Il tuo motivo',
 			waitingCount: (count) => {
@@ -1776,15 +1823,6 @@ export const it: Messages = {
 			unblocks: (count) => {
 				const form = pluralRules('it').select(count);
 				return `sblocca ${count} ${form === 'one' ? 'legame' : 'legami'}`;
-			},
-			cardinalityLabel: (cardinality) => {
-				const labels: Record<string, string> = {
-					one_to_one: 'uno a uno',
-					one_to_many: 'uno a molti',
-					many_to_one: 'molti a uno',
-					many_to_many: 'molti a molti'
-				};
-				return labels[cardinality] ?? cardinality;
 			}
 		},
 
@@ -1796,7 +1834,7 @@ export const it: Messages = {
 			reasonRelation: (path, hops) => {
 				const labels = path
 					.split(' → ')
-					.map((key) => `«${RELATION_TYPE_CATALOGUE_IT[key]?.label ?? key}»`)
+					.map((key) => `"${RELATION_TYPE_CATALOGUE_IT[key]?.label ?? key}"`)
 					.join(' → ');
 				return `${hops > 1 ? 'legame indiretto' : 'legame'}: ${labels}`;
 			},
@@ -1804,8 +1842,8 @@ export const it: Messages = {
 			reasonRelationDerived: 'tramite un legame dedotto da una regola',
 			reasonMention: (direction, matchedText) =>
 				direction === 'forward'
-					? `la frase che hai scritto nomina «${matchedText}»`
-					: `il suo testo nomina «${matchedText}»`,
+					? `la frase che hai scritto nomina "${matchedText}"`
+					: `il suo testo nomina "${matchedText}"`,
 			reasonEmbedding: 'solo testo simile, nessun legame',
 			reasonInstruction: 'scritta dalla tua richiesta al Loremaster',
 			reasonEntryQuote: (entryName) => `una frase di "${entryName}"`,
@@ -1863,6 +1901,11 @@ export const it: Messages = {
 			unknownAction: 'Decisione non riconosciuta.',
 			missingRejectReason: 'Manca il motivo del rifiuto.',
 			notRejected: 'Questa proposta non è stata rifiutata.',
+			nameTaken: (name) => `C’è già una voce "${name}".`,
+			notEditable: 'Questa proposta non ha testo da modificare.',
+			alreadyDecided: 'Questa proposta è già stata decisa.',
+			cannotAccept: 'Questa proposta non si può accettare.',
+			nothingToUndo: 'Non c’è niente da annullare.',
 			plotNotKept:
 				'Non è stato possibile nascondere le frasi ai giocatori: nulla è cambiato. Accetta, poi modifica la voce.',
 			cardChanged: 'Un’importazione ha cambiato la scheda. Rileggila, poi decidi.',

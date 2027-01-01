@@ -29,7 +29,9 @@ export type InlineDecision =
 	| 'keepPlot'
 	| 'showPlot'
 	/** A new entry is one the import already knows under another name (LOR-2002). */
-	| 'sameAs';
+	| 'sameAs'
+	/** The GM rewrites what a waiting card would write (LOR-2258). */
+	| 'edit';
 
 export class InlineReviewError extends Error {
 	constructor(
@@ -49,8 +51,8 @@ export class InlineReviewError extends Error {
 }
 
 /** SvelteKit's `error()` answers with `{ message }`, which is the only field this layer
- * shows; anything else (a proxy's HTML, a dropped connection) falls back to the status
- * line rather than rendering a blank error. */
+ * shows. A server's own failure, or anything else (a proxy's HTML), has no message in the
+ * reader's language: the message is empty, and the surface says its own. */
 const failureSchema = z.object({
 	message: z.string().min(1),
 	movedOn: z.object({ currentText: z.string() }).optional(),
@@ -60,14 +62,14 @@ const failureSchema = z.object({
 
 async function failure(response: Response): Promise<InlineReviewError> {
 	const parsed = failureSchema.safeParse(await response.json().catch(() => null));
-	return parsed.success
+	return parsed.success && response.status < 500
 		? new InlineReviewError(
 				parsed.data.message,
 				parsed.data.movedOn ?? null,
 				(parsed.data.notAdmitted as DiffCandidateNotAdmittedView | undefined) ?? null,
 				parsed.data.cardChanged ?? false
 			)
-		: new InlineReviewError(`${response.status} ${response.statusText}`);
+		: new InlineReviewError('');
 }
 
 function reviewUrl(universeSlug: string, proposalId: string): string {
@@ -78,20 +80,25 @@ function reviewUrl(universeSlug: string, proposalId: string): string {
  * serialised straight out of this app, so it is not validated a second time. */
 export async function fetchCard(
 	universeSlug: string,
-	proposalId: string,
-	/** `around`: with the entries round it, for the map beside the queue's card. */
-	options: { around?: boolean } = {}
+	proposalId: string
 ): Promise<DecisionCardData> {
-	const url = `${reviewUrl(universeSlug, proposalId)}${options.around ? '?around' : ''}`;
-	const response = await fetch(url, {
+	const response = await fetch(reviewUrl(universeSlug, proposalId), {
 		headers: { accept: 'application/json' }
 	});
 	if (!response.ok) throw await failure(response);
 	return (await response.json()) as DecisionCardData;
 }
 
-/** Answers with what became of the proposal, where the server says, and with what an accept did
- * not write that the card had (LOR-2078). */
+/** A link an accepted link type queued, by the ends that say which of its links it is. */
+export interface QueuedLink {
+	id: string;
+	fromEnd: string | null;
+	toEnd: string | null;
+}
+
+/** Answers with what became of the proposal, where the server says, with what an accept did not
+ * write that the card had (LOR-2078), with the links a rejection took down and with the links an
+ * accepted link type queued. */
 export async function decideProposal(
 	universeSlug: string,
 	proposalId: string,
@@ -105,9 +112,26 @@ export async function decideProposal(
 		sameAsId?: string;
 		version?: number;
 	} = {}
-): Promise<{ outcome?: string; notice?: string }> {
+): Promise<{
+	outcome?: string;
+	notice?: string;
+	dropped?: string[];
+	queued?: QueuedLink[];
+	/** What one drop took off, each brought back by its own undo. */
+	ids?: string[];
+}> {
 	const response = await post(universeSlug, proposalId, action, extra);
-	return (await response.json()) as { outcome?: string; notice?: string };
+	return await response.json();
+}
+
+/** Writes the GM's words into a waiting card and answers the card as it now reads. */
+export async function editProposal(
+	universeSlug: string,
+	proposalId: string,
+	edit: { name?: string; type?: string; body: string; version?: number }
+): Promise<DecisionCardData> {
+	const response = await post(universeSlug, proposalId, 'edit', edit);
+	return (await response.json()) as DecisionCardData;
 }
 
 async function post(
