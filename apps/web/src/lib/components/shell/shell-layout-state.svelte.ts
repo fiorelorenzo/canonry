@@ -5,7 +5,7 @@ import type { TableTheme } from '#lib/theme.ts';
  * element that can sit over the bottom of the page, so `main` can carry the total as
  * padding and nothing real is ever left underneath one. Two publishers today - PhoneNav's
  * bottom tab bar (mobile, universe mode) and the room of the Loremaster's folded bar
- * (`LoremasterBar.svelte`: grown, it lies over the page) - and one
+ * (`OneField.svelte`: grown, it lies over the page) - and one
  * reader, `AppShell.svelte`'s `main`.
  *
  * A measured value here rather than a CSS variable set once on the shell: the dock's
@@ -13,7 +13,7 @@ import type { TableTheme } from '#lib/theme.ts';
  * conversation up to `max-h-[70vh]`, and only a real measurement tracks that without
  * hardcoding a worst case that would over-reserve for a two-line answer and under-reserve
  * for nothing, since 70vh already is the worst case. Svelte's reactive module state is
- * already how `quickAskState` and `paletteState` cross this exact component boundary, so
+ * already how `quickAskState` and `shortcutHelp` cross this exact component boundary, so
  * this follows that pattern rather than introducing a `document.documentElement.style`
  * side channel a CSS variable would need to be pushed through by the same JS anyway.
  *

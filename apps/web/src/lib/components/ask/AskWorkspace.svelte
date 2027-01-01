@@ -4,12 +4,17 @@
 	 * conversation of the Loremaster's bar with more room: the same components in the same
 	 * order, and his field at the foot.
 	 */
-	import { tick, untrack } from 'svelte';
+	import { tick } from 'svelte';
 	import { page } from '$app/state';
 	import ConversationList from './ConversationList.svelte';
 	import AskField from '#lib/components/copilot/AskField.svelte';
 	import ConversationBody from '#lib/components/copilot/ConversationBody.svelte';
-	import type SearchResults from '#lib/components/copilot/SearchResults.svelte';
+	import CommandList from '#lib/components/command/CommandList.svelte';
+	import { Field, type Line } from '#lib/command/field.svelte.ts';
+	import { runsAfterWait } from '#lib/command/keys.ts';
+	import { appCommands } from '#lib/command/world-commands.ts';
+	import { matchesShortcut, SHORTCUTS } from '#lib/keys.ts';
+	import { goto } from '$app/navigation';
 	import {
 		ask,
 		continueConversation,
@@ -76,7 +81,9 @@
 	});
 
 	let showList = $state(false);
-	let search = $state<ReturnType<typeof SearchResults>>();
+	let field = $state<HTMLTextAreaElement | null>(null);
+	const listId = $props.id();
+	const shortcuts = SHORTCUTS.filter((shortcut) => ['palette', 'ask'].includes(shortcut.id));
 
 	const suggestions = $derived(
 		quickAskSuggestions(
@@ -101,6 +108,26 @@
 	// The server's render has no `navigator`, and is online.
 	let online = $state(globalThis.navigator?.onLine !== false);
 
+	const found = new Field(() => ({
+		text: quickAskState.draft,
+		universeSlug,
+		universes: [],
+		locale,
+		onTable: false,
+		canAsk: aiEnabled && online,
+		shown: true,
+		commands,
+		browse: turns.length === 0
+	}));
+	const commands = $derived(appCommands(universeSlug, locale));
+	const listed = $derived(found.lines.length > 0);
+	const selectedAt = $derived(found.lines.findIndex((line) => line.key === found.selected?.key));
+	const sendable = $derived(
+		found.selected !== null
+			? !(found.selected.kind === 'ask' && isAsking())
+			: quickAskState.draft.trim() !== '' && !found.ready
+	);
+
 	/** With nothing kept, searched or said, the record has nothing to act on. */
 	const hasRecord = $derived(
 		turns.length > 0 || record.conversations.length > 0 || !!record.query || !!record.confirmingId
@@ -121,22 +148,47 @@
 		void ask(question, asker, level);
 	}
 
-	function submit() {
-		if (!aiEnabled) {
-			void search?.openFirst();
-			return;
-		}
+	function ran(line: Line) {
+		found.ran(line);
+		line.run?.();
 		const question = quickAskState.draft.trim();
 		quickAskState.draft = '';
-		send(question);
+		if (line.kind === 'ask') send(question);
 	}
 
-	// #531: the palette hands its typed question here.
+	/** Enter before the names are read waits for them, then runs what costs nothing. */
+	let waiting = 0;
+	async function submit() {
+		const press = ++waiting;
+		if (!found.ready) {
+			const text = quickAskState.draft;
+			await found.settled();
+			await tick();
+			const now = { open: true, sameText: quickAskState.draft === text };
+			if (press !== waiting || !runsAfterWait(found.selected, now)) return;
+		}
+		const line = found.selected;
+		if (!line || !sendable) return;
+		const href = line.href;
+		ran(line);
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved by `Field`
+		if (href !== null) void goto(href);
+	}
+
+	// This page is the field with more room: its keys, and the shell's button, come here.
+	function onWindowKeydown(event: KeyboardEvent) {
+		if (shortcuts.some((shortcut) => matchesShortcut(event, shortcut))) {
+			event.preventDefault();
+			field?.focus();
+		} else if (event.key === 'Escape' && !event.defaultPrevented && quickAskState.draft) {
+			quickAskState.draft = '';
+		}
+	}
+	let asked = quickAskState.requested;
 	$effect(() => {
-		const pending = quickAskState.pendingQuestion;
-		if (pending === null) return;
-		quickAskState.pendingQuestion = null;
-		untrack(() => send(pending));
+		if (quickAskState.requested === asked) return;
+		asked = quickAskState.requested;
+		field?.focus();
 	});
 
 	// A new question is brought to the top, and so is the one an address names.
@@ -147,7 +199,11 @@
 	});
 </script>
 
-<svelte:window ononline={() => (online = true)} onoffline={() => (online = false)} />
+<svelte:window
+	onkeydown={onWindowKeydown}
+	ononline={() => (online = true)}
+	onoffline={() => (online = false)}
+/>
 
 {#if errorMessage}
 	<p class="mb-4 text-body text-danger" role="alert">{errorMessage}</p>
@@ -181,14 +237,12 @@
 	<div class="mx-auto flex w-full max-w-180 min-w-0 flex-1 flex-col self-stretch">
 		<div class="min-h-[55dvh] flex-1 rounded-t-surface bg-panel px-5 pt-6 pb-2 sm:px-7">
 			<ConversationBody
-				bind:search
 				{turns}
 				{universeSlug}
 				{locale}
 				{aiEnabled}
 				{askCredits}
 				{periodEnd}
-				query={quickAskState.draft}
 				heading={t.onWorld}
 				{suggestions}
 				onAsk={send}
@@ -206,21 +260,44 @@
 						{!online ? t.offline : t.aiOff}
 					</p>
 				{/if}
+				<p class="sr-only" role="status">
+					{listed ? messages(locale).shell.command.count(found.lines.length) : ''}
+				</p>
+				{#if listed}
+					<div class="max-h-72 overflow-y-auto overscroll-contain px-2 py-2 sm:px-3">
+						<CommandList
+							id={listId}
+							lines={found.lines}
+							selected={found.selected}
+							{askCredits}
+							{locale}
+							onSelect={(line) => found.select(line)}
+							onRun={ran}
+						/>
+					</div>
+				{/if}
 				<AskField
 					bind:value={quickAskState.draft}
+					bind:field
 					{presence}
 					{locale}
 					open
 					search={!aiEnabled}
-					sendable={quickAskState.draft.trim() !== '' && (!aiEnabled || (online && !isAsking()))}
-					credits={askCredits}
-					placeholder={!aiEnabled
-						? t.searchHint
-						: turns.some((turn) => turn.answer !== '')
-							? t.hintMore
-							: t.hint}
-					label={aiEnabled ? messages(locale).shell.quickAsk.name : t.searchHint}
-					sendLabel={aiEnabled ? t.ask : t.searchHint}
+					{sendable}
+					credits={quickAskState.draft.trim() === '' ? askCredits : 0}
+					placeholder={turns.some((turn) => turn.answer !== '')
+						? t.hintMore
+						: aiEnabled
+							? messages(locale).shell.command.pill
+							: messages(locale).shell.command.pillSearch}
+					label={aiEnabled
+						? messages(locale).shell.quickAsk.name
+						: messages(locale).shell.command.pillSearch}
+					sendLabel={found.selected?.words ?? t.ask}
+					aria-autocomplete="list"
+					aria-controls={listed ? listId : undefined}
+					aria-activedescendant={listed && selectedAt >= 0 ? `${listId}-${selectedAt}` : undefined}
+					onkeydown={(event) => found.keydown(event)}
 					onSubmit={submit}
 				/>
 			</div>

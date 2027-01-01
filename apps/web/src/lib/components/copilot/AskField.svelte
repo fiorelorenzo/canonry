@@ -1,12 +1,10 @@
 <script lang="ts">
 	/**
-	 * The field the Loremaster is asked in, with him at its side (LOR-2256): one line that grows
-	 * to six, and a send button that is off while there is nothing to send. The bar and the Ask
-	 * page draw this one, so he is in the same spot and at the same size from first to last.
-	 * With writing off it is a plain search field and he sleeps.
+	 * The one field (LOR-2256), with the Loremaster at its side: one line that grows to six, and
+	 * a button that does the highlighted line, off while there is none. The foot of the page and
+	 * the Ask page draw this one.
 	 */
 	import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
-	import SearchIcon from '@lucide/svelte/icons/search';
 	import type { HTMLTextareaAttributes } from 'svelte/elements';
 	import LoremasterFace from '#lib/components/loremaster/LoremasterFace.svelte';
 	import type { Presence } from '#lib/components/loremaster/face.ts';
@@ -33,11 +31,12 @@
 		value?: string;
 		field?: HTMLTextAreaElement | null;
 		send?: HTMLButtonElement | null;
-		presence: Presence;
+		/** `null` where he has no part: an account page, the table. */
+		presence: Presence | null;
 		locale: Locale;
 		/** Taller, with the field on its own fill: the conversation stands over it. */
 		open: boolean;
-		/** Writing is off: the field searches. */
+		/** Nothing can be asked here: the field finds and goes. */
 		search: boolean;
 		sendable: boolean;
 		credits: number;
@@ -69,20 +68,23 @@
 
 <form
 	class={[
-		'relative flex items-end gap-2 pr-2.5 pl-26 ease-arrive motion-safe:transition-[min-height,padding] motion-safe:duration-spring sm:pl-32',
+		'relative flex items-end gap-2 pr-2.5 ease-arrive motion-safe:transition-[min-height,padding] motion-safe:duration-spring',
+		presence ? 'pl-26 sm:pl-32' : 'pl-2.5',
 		open ? 'min-h-26 py-3' : 'min-h-17 py-2'
 	]}
-	aria-label="Loremaster"
+	aria-label={presence ? 'Loremaster' : label}
 	onsubmit={submit}
 >
-	<LoremasterFace
-		face={presence.face}
-		sentence={presence.sentence}
-		sentenceId="{uid}-state"
-		size={96}
-		figureClass="max-sm:h-auto! max-sm:w-21! [&>svg]:size-full"
-		class="pointer-events-none absolute bottom-0 left-3 sm:left-6 [&>span:last-child]:sr-only"
-	/>
+	{#if presence}
+		<LoremasterFace
+			face={presence.face}
+			sentence={presence.sentence}
+			sentenceId="{uid}-state"
+			size={96}
+			figureClass="max-sm:h-auto! max-sm:w-21! [&>svg]:size-full"
+			class="pointer-events-none absolute bottom-0 left-3 sm:left-6 [&>span:last-child]:sr-only"
+		/>
+	{/if}
 	<div class="relative min-w-0 flex-1 self-end">
 		<textarea
 			{...restProps}
@@ -96,9 +98,9 @@
 				priced && 'pr-16'
 			]}
 			aria-label={label}
-			aria-describedby="{uid}-state"
+			aria-describedby={presence ? `${uid}-state` : undefined}
 			{placeholder}
-			enterkeyhint={search ? 'search' : 'send'}
+			enterkeyhint={search ? 'go' : 'send'}
 			autocomplete="off"
 			onkeydown={keydown}></textarea>
 		{#if priced}
@@ -122,10 +124,6 @@
 		aria-disabled={!sendable}
 	>
 		<span class="sr-only">{sendLabel}</span>
-		{#if search}
-			<SearchIcon class="size-5.5" aria-hidden="true" />
-		{:else}
-			<ArrowRightIcon class="size-5.5" aria-hidden="true" />
-		{/if}
+		<ArrowRightIcon class="size-5.5" aria-hidden="true" />
 	</button>
 </form>

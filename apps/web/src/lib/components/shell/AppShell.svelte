@@ -30,14 +30,10 @@
 	 */
 	import { onMount, type Snippet } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
-	import { beforeNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import LeaveTableGuard from '#lib/components/table/LeaveTableGuard.svelte';
 	import { resolve } from '$app/paths';
-	import {
-		quickAskState,
-		scopeConversation
-	} from '#lib/components/copilot/quick-ask-state.svelte.ts';
+	import { scopeConversation } from '#lib/components/copilot/quick-ask-state.svelte.ts';
 	import { navPending } from './nav.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import { pageSignals } from '#lib/components/loremaster/page-signals.ts';
@@ -49,8 +45,7 @@
 	import { matchesShortcut, SHORTCUTS } from '#lib/keys.ts';
 	import { importUnderWay, type ImportSign } from '#lib/components/import/sign.ts';
 	import { isPublicReaderPath } from '#lib/publicSurface.ts';
-	import CommandPalette from '../palette/CommandPalette.svelte';
-	import LoremasterBar from '../copilot/LoremasterBar.svelte';
+	import OneField from '../command/OneField.svelte';
 	import PhoneNav from './PhoneNav.svelte';
 	import { transitionPages } from './page-transition.ts';
 	import RouteLoader from './RouteLoader.svelte';
@@ -172,31 +167,26 @@
 		toggleRail();
 	}
 
-	// A question handed to the Loremaster is for the page it was asked on: one nobody took
-	// must not be sent, and paid for, by the next page that has a Loremaster.
-	beforeNavigate(() => {
-		quickAskState.pendingQuestion = null;
-	});
 	// Before anything draws the conversation: it is this account's and this world's only.
 	$effect.pre(() => {
 		scopeConversation(data.user?.id ?? null, data.universeSlug ?? null);
 	});
 
-	// The Ask pages are the conversation already, and the table has its own dock (O3).
-	const hasPane = $derived(!isTableMode && !page.route.id?.startsWith('/w/[universe]/ask'));
-	// A page to write on keeps a phone's height for the writing: the Loremaster's bar leaves it.
+	// The Ask pages have the one field themselves, with the conversation around it.
+	const hasField = $derived(!page.route.id?.startsWith('/w/[universe]/ask'));
+	// A page to write on keeps a phone's height for the writing: the closed pill leaves it.
 	const isWriting = $derived(/\/(new|edit)$/.test(page.route.id ?? ''));
-	// LOR-2258: the queue's buttons stand at the foot of the page, so his bar does not.
-	const barless = $derived(page.route.id === '/w/[universe]/proposals');
+	// LOR-2258, O3: the queue's buttons and the table's dock stand at the foot, so no pill does.
+	const pill = $derived(hasField && !isTableMode && page.route.id !== '/w/[universe]/proposals');
 
 	/** LOR-2234: the map is the page. It runs to every edge of `main`, under the Loremaster's
 	 * launcher, and keeps its own controls clear of it. */
 	const bleeds = $derived(page.route.id === '/w/[universe]/map');
 
 	/** Issue #438, decision T11: `main` reserves the band of what is fixed at the bottom, the
-	 * phone's bar and the Loremaster's folded one, each measured from the foot of the window: on
-	 * a phone his stands above the other, so the higher of the two is the band. Grown, his bar
-	 * lies over the page and reserves no more, and the map runs under it. */
+	 * phone's bar and the closed pill, each measured from the foot of the window: on a phone the
+	 * pill stands above the bar, so the higher of the two is the band. Open, the field lies over
+	 * the page and reserves no more, and the map runs under it. */
 	const dockReserve = $derived(
 		Math.max(shellLayoutState.phoneNavHeight, bleeds ? 0 : shellLayoutState.dockHeight)
 	);
@@ -208,9 +198,8 @@
 		measured = true;
 	});
 	const assumedReserve = $derived.by(() => {
-		if (!data.current) return 'mb-16 md:mb-0';
-		if (!hasPane || bleeds || barless) return 'mb-16 md:mb-0';
-		return isWriting ? 'mb-16 md:mb-23' : 'mb-37 md:mb-23';
+		if (!pill || bleeds) return 'mb-16 md:mb-0';
+		return isWriting ? 'mb-16 md:mb-16' : 'mb-30 md:mb-16';
 	});
 </script>
 
@@ -238,6 +227,7 @@
 			user={data.user}
 			quota={data.shellQuota}
 			{importSign}
+			searchButton={!pill && hasField}
 		/>
 		<div class="relative flex min-w-0 flex-1 flex-col">
 			<PhoneNav
@@ -251,6 +241,7 @@
 				user={data.user}
 				quota={data.shellQuota}
 				{importSign}
+				searchButton={hasField && (!pill || isWriting)}
 			/>
 			<!-- Issue #438, decision T11, and issue #488 which finished it: the reserve
 			     used to be `padding-bottom` on this scroll container, which only lengthens
@@ -338,23 +329,25 @@
 				></div>
 			{/if}
 		</div>
-		<!-- LOR-1604: the Loremaster at the foot of every page of a world. -->
-		{#if data.current && data.universeSlug && hasPane}
+		<!-- LOR-2256: the one field, at the foot of every page a member is signed in to. -->
+		{#if hasField}
 			<div
 				class="contents [--rail-width:14.5rem] rail-closed:[--rail-width:4.75rem]"
 				data-rail={railChoice ?? 'auto'}
 			>
-				<!-- What was typed for one world is not left in another's bar. -->
+				<!-- What was typed for one world is not left in another's field. -->
 				{#key data.universeSlug}
-					<LoremasterBar
-						universeSlug={data.universeSlug}
-						universeName={data.current.name}
+					<OneField
+						universeSlug={data.current ? (data.universeSlug ?? null) : null}
+						universeName={data.current?.name ?? ''}
+						universes={data.universes}
 						locale={data.locale}
 						aiEnabled={data.loremaster?.aiEnabled ?? true}
 						askCredits={data.askCredits ?? 0}
 						periodEnd={data.shellQuota?.periodEnd ?? null}
-						barOnPhone={!isWriting}
-						bar={!barless}
+						onTable={isTableMode}
+						pillOnPhone={!isWriting}
+						{pill}
 					/>
 				{/key}
 			</div>
@@ -368,12 +361,4 @@
 		/>
 	{/if}
 	<ShortcutHelp locale={data.locale} />
-	<CommandPalette
-		mode={data.current ? 'universe' : 'account'}
-		universeSlug={data.universeSlug ?? null}
-		universes={data.universes}
-		locale={data.locale}
-		canAsk={!isTableMode}
-		onTable={isTableMode}
-	/>
 {/if}

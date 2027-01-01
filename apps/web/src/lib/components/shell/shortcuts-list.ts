@@ -22,8 +22,7 @@ export function shortcutGroups(t: ShortcutsMessages, platform: Platform): Shortc
 		{
 			title: t.anywhere,
 			rows: [
-				{ keys: [chord('palette')], label: t.palette },
-				{ keys: [chord('ask')], label: t.ask },
+				{ keys: [chord('palette'), chord('ask')], label: t.palette },
 				{ keys: [chord('rail')], label: t.rail },
 				{ keys: ['?'], label: t.help }
 			]

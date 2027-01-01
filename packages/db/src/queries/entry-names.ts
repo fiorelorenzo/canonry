@@ -146,11 +146,18 @@ export async function entriesNamedPartly(
 	);
 }
 
-/** Every entry's names and kind: what an answer of the Loremaster links its names by
- * (LOR-2256). */
+/** Every entry's names and kind: what the one field finds an entry by, and an answer of the
+ * Loremaster links its names by (LOR-2256). */
 export async function entryLinks(db: Db, universeId: string) {
 	return db
-		.select({ name: entity.name, slug: entity.slug, aliases: entity.aliases, kind: entityKind.key })
+		.select({
+			name: entity.name,
+			slug: entity.slug,
+			aliases: entity.aliases,
+			kind: entityKind.key,
+			onlyYou: sql<boolean>`${entity.visibility} = 'gm_only'`,
+			updatedAt: entity.updatedAt
+		})
 		.from(entity)
 		.innerJoin(entityKind, eq(entityKind.id, entity.kindId))
 		.where(eq(entity.universeId, universeId))

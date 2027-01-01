@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { paletteActions } from '#lib/components/palette/actions.ts';
+import { appCommands } from '#lib/command/world-commands.ts';
 import { messages } from '#lib/i18n/index.ts';
 import { SHORTCUTS } from '#lib/keys.ts';
 import {
@@ -48,7 +48,7 @@ describe('the places of the app (RD7)', () => {
 describe('the places without a world', () => {
 	it('calls the person’s pages Account and opens them, once', () => {
 		for (const locale of ['en', 'it'] as const) {
-			const actions = paletteActions('account', null, locale);
+			const actions = appCommands(null, locale);
 			const hrefs = actions.map((action) => action.href);
 			expect(new Set(hrefs).size).toBe(hrefs.length);
 		}
