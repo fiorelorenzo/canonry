@@ -145,3 +145,14 @@ export async function entriesNamedPartly(
 		anyName((name) => sql`${bareKeyOf(name)} like any(${textList(patterns)})`)
 	);
 }
+
+/** Every entry's names and kind: what an answer of the Loremaster links its names by
+ * (LOR-2256). */
+export async function entryLinks(db: Db, universeId: string) {
+	return db
+		.select({ name: entity.name, slug: entity.slug, aliases: entity.aliases, kind: entityKind.key })
+		.from(entity)
+		.innerJoin(entityKind, eq(entityKind.id, entity.kindId))
+		.where(eq(entity.universeId, universeId))
+		.orderBy(entity.id);
+}

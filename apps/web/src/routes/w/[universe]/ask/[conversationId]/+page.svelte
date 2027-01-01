@@ -51,7 +51,6 @@
 	<AskWorkspace
 		universeSlug={data.universeSlug}
 		universeName={data.current.name}
-		universes={data.universes}
 		locale={data.locale}
 		aiEnabled={data.loremaster.aiEnabled}
 		askCredits={data.askCredits}

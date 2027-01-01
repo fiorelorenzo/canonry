@@ -11,6 +11,7 @@ import {
 const row = {
 	id: 'k1',
 	question: 'Who was Aldric?',
+	detailLevel: 'normal' as const,
 	answer: 'The captain.',
 	preview: 'The captain.',
 	keptAt: '2026-12-01T10:00:00.000Z',

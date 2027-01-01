@@ -25,6 +25,12 @@ export const ASK_DETAIL_LEVELS: readonly AskDetailLevel[] = [
 	'full'
 ];
 
+/** The level one step shorter (-1) or deeper (1), or `null` at either end: what "Shorter" and
+ * "Go deeper" ask again at (LOR-2256). */
+export function stepLevel(level: AskDetailLevel, step: -1 | 1): AskDetailLevel | null {
+	return ASK_DETAIL_LEVELS[ASK_DETAIL_LEVELS.indexOf(level) + step] ?? null;
+}
+
 /** issue #380, decision R5: mirrors `AskHistoryTurn`/`AskContext` from
  * `packages/copilot/src/ask.ts` for the same reason every other type on this page does
  * (see this file's own header comment) - that package is server-side, and importing it

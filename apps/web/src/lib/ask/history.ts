@@ -9,6 +9,7 @@
  */
 import type { KeptAnswerRecord, KeptAnswerSourceRecord, KeptConversation } from '@canonry/db';
 import { rulesPageIdOfUrl } from '@canonry/lang';
+import type { AskDetailLevel } from './stream.ts';
 
 export type AskSourceView =
 	| { kind: 'own_canon'; entity: { name: string; slug: string } | null; statement: string }
@@ -27,6 +28,7 @@ export type AskSourceView =
 export interface AskRowView {
 	id: string;
 	question: string;
+	detailLevel: AskDetailLevel;
 	answer: string;
 	/** The row's own collapsed preview: the real first line of `answer`, not a
 	 * character-count truncation - a multi-paragraph answer's first line stands in for
@@ -94,6 +96,7 @@ export function toAskRowView(turn: KeptAnswerRecord): AskRowView {
 	return {
 		id: turn.id,
 		question: turn.question,
+		detailLevel: turn.detailLevel,
 		answer: turn.answer,
 		preview: firstLine(turn.answer),
 		keptAt: turn.keptAt.toISOString(),

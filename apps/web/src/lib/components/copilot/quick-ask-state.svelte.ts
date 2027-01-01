@@ -1,21 +1,19 @@
 /**
- * The conversation with the Loremaster, outside any component: the pane beside a page and the
- * Ask page at full width draw the same one, his bar opens the pane, and a navigation changes
- * neither (R5). The server keeps every turn as it completes (#437, LOR-1985), so `turns` is a
+ * The conversation with the Loremaster, outside any component: his bar grown into it and the
+ * Ask page draw the same one, and neither folding it nor a navigation loses it (R5). The server keeps every turn as it completes (#437, LOR-1985), so `turns` is a
  * view of the conversation and not its only copy; `conversationId` is what ties the kept rows
  * together, fresh whenever a new conversation starts.
  */
-import type { AskDetailLevel } from '#lib/ask/stream.ts';
 import type { Turn } from '#lib/ask/turns.ts';
 
 export const quickAskState = $state({
-	/** Whether the pane beside the page is open. */
+	/** Whether the Loremaster's bar is grown into the conversation. */
 	open: false,
 	turns: [] as Turn[],
 	conversationId: crypto.randomUUID() as string,
-	/** C8's five levels, chosen beside the composer. */
-	detailLevel: 'normal' as AskDetailLevel,
-	/** Set by the palette's typed question (#531): the pane opens and asks it, and clears it. */
+	/** What is written in the field and not sent yet. */
+	draft: '',
+	/** Set by the palette's typed question (#531): the bar opens and asks it, and clears it. */
 	pendingQuestion: null as string | null
 });
 
@@ -23,7 +21,6 @@ export const quickAskState = $state({
 export function startConversation(): void {
 	quickAskState.turns = [];
 	quickAskState.conversationId = crypto.randomUUID();
-	quickAskState.detailLevel = 'normal';
 }
 
 /** Whose conversation the state holds, and in which world. Not state: nothing draws it. */
@@ -43,6 +40,7 @@ export function scopeConversation(userId: string | null, universeSlug: string | 
 		startConversation();
 		quickAskState.open = false;
 		quickAskState.pendingQuestion = null;
+		quickAskState.draft = '';
 	}
 	if (userId === null) scope = null;
 	else {

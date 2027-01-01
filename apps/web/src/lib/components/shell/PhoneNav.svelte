@@ -6,7 +6,7 @@
 	 * and campaign; without one they are the worlds, the account and the guides. "More" is a
 	 * sheet with the rest of `nav.ts`, the world switcher, the settings and the account; the
 	 * switcher, once opened, takes the sheet's room. The Loremaster's own bar stands above the
-	 * bottom one (`LoremasterPane.svelte`).
+	 * bottom one (`LoremasterBar.svelte`).
 	 *
 	 * A place is painted on its own page and on every page inside it (`currentPlace`).
 	 *

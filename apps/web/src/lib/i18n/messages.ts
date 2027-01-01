@@ -286,13 +286,6 @@ export interface Messages {
 			dialogDescription: string;
 			closeLabel: string;
 			placeholder: string;
-			/** #285: the same input, docked in the Loremaster panel, where the box is the
-			 * copilot's own composer rather than a router. */
-			askPlaceholder: string;
-			/** #416, S11: the docked composer's own send control, next to the input
-			 * rather than a row below it - the accessible name on the icon-only button,
-			 * and its tooltip. */
-			sendLabel: string;
 			/** #416, S11: dialog placement only now - the docked composer's Enter and
 			 * send control do this job without a row to click. */
 			entriesHeading: string;
@@ -323,12 +316,7 @@ export interface Messages {
 		 * carry that weight. */
 		quickAsk: {
 			name: string;
-			openLabel: string;
 			closeLabel: string;
-			/** R6: the sentence on the wide launcher naming what it can be asked, so the
-			 * front door says what the feature is for instead of a bare pill. */
-			launcherHint: string;
-			launcherShort: string;
 			context: (pageName: string) => string;
 			/** Issue #437, decision T10, amended by issue #797 (round twenty-one): guardrail
 			 * 5's disclosure. It used to stand on its own line, read before anything is
@@ -342,10 +330,6 @@ export interface Messages {
 			 * title (`Popover.Title`) - same word either way a reader meets it, the same
 			 * pattern `shell.quota.includedExplainLabel` already uses for its own popover. */
 			disclosureLabel: string;
-			/** Issue #437: the icon button on a settled turn, opening it on the Ask page.
-			 * Doubles as the button's `aria-label` and its `Tooltip.Content` (Q4) - same word
-			 * either way a reader meets it. */
-			openInAsk: string;
 			/** R6: three deterministic chips picked by `quick-ask-suggestions.ts` from the
 			 * route and the entity type, never from a model. They fill the composer and
 			 * disappear once the conversation has a turn. */
@@ -3251,17 +3235,8 @@ export interface Messages {
 			heading: string;
 			newUniverse: string;
 		};
-		/** Issue #531, W3 = B (DECISIONS.md "Round eighteen"): reverses U11. The dock asks
-		 * now (`LoremasterPane.svelte`, `shell.quickAsk`); this namespace is what a stored answer
-		 * says wherever it is shown - the per-answer vocabulary (`sourcesNote`,
-		 * `ownCanonLabel`, `propose`, `keep`) shared with the dock, and `history` below,
-		 * this page's own searchable record. `placeholder`/`placeholderFollowUp`/`ask`/
-		 * `asking`/`close`/`loading`/`disclosure`/`emptyState`/`kept` were the old
-		 * composer's own (`AskConversation.svelte`, deleted): `close`/`loading` moved to
-		 * the record's own G5 side panel, `detailLevelLabel`/`levels` moved beside the
-		 * dock's own composer, and the rest go unread now - kept rather than deleted,
-		 * since a shared i18n file never deletes a key a concurrent edit might still be
-		 * touching (said again in the PR body). */
+		/** The conversation with the Loremaster, in his bar and on the Ask page (LOR-2256), and
+		 * `history` for that page's record of past ones. */
 		ask: {
 			failedWithDraftBody: string;
 			answerReady: string;
@@ -3278,17 +3253,8 @@ export interface Messages {
 			askRest: string;
 			/** Sent as the GM's next question by `askRest`. */
 			restQuestion: string;
-			/** Generation switched off in this world. */
-			off: {
-				title: (world: string) => string;
-				body: string;
-				resume: string;
-				placeholder: string;
-			};
 			newQuestion: string;
 			conversations: string;
-			hero: { heading: (world: string) => string };
-			openDecide: string;
 			proposalLoading: string;
 			proposalFailed: string;
 			crumb: (universeName: string) => string;
@@ -3303,28 +3269,9 @@ export interface Messages {
 			questionRequired: string;
 			methodNotAllowed: string;
 			noLiveModel: string;
-			/** Issue #531, W3 = B: C8's five detail levels moved from this page's own
-			 * composer to the dock's - the visible label and the `aria-label` on the
-			 * five-level group beside `LoremasterPane.svelte`'s composer now. */
-			detailLevelLabel: string;
-			levels: {
-				'1_line': string;
-				short: string;
-				normal: string;
-				detailed: string;
-				full: string;
-			};
-			ownCanonLabel: string;
 			indexedBadge: string;
 			/** LOR-2090: what marks a source that is one of the GM's rules pages. */
 			rulesPageLabel: string;
-			/** issue #346: what the source list actually is, said once above it. It used to be
-			 * rendered as a bare list of chips, which reads as "here is what backed each claim"
-			 * when what it is is the entries whose own wording matched the question. Issue #535
-			 * rewords it around the sentence, since the list is quoted sentences now, and keeps
-			 * it to what is true: these are what the Loremaster was handed, never a claim about
-			 * which of them the answer leaned on hardest. */
-			sourcesNote: string;
 			/** issue #346: shown in the source list's place when retrieval found nothing worth
 			 * citing. A floor with no empty state behind it is six wrong chips replaced by
 			 * silence, which tells a reader less rather than more. Issue #535: it opens with
@@ -3341,11 +3288,6 @@ export interface Messages {
 			 * says so, on the conversation view, rather than dropping the citation and making
 			 * an old answer look less grounded than it was. */
 			deletedEntry: string;
-			/** Issue #531, W3 = B: the record's own G5 side panel - a source click opens this
-			 * rather than navigating, exactly as it always has (G5 is unamended by the
-			 * reversal). */
-			close: string;
-			loading: string;
 			/** Issue #455, decision U11. Unread since #531 deleted the composer this was
 			 * written for; guardrail 5's disclosure lives in `history.note` now. */
 			disclosure: string;
@@ -3356,6 +3298,33 @@ export interface Messages {
 				body: (universeName: string) => string;
 				tryAsking: string;
 			};
+			hint: string;
+			hintMore: string;
+			searchHint: string;
+			shorter: string;
+			deeper: string;
+			copy: string;
+			copied: string;
+			slow: string;
+			moreSources: (count: number) => string;
+			sourcesOutside: string;
+			openEntry: string;
+			openRules: string;
+			openPage: string;
+			newEntry: string;
+			change: string;
+			open: string;
+			acceptedNew: string;
+			acceptedChange: string;
+			rejected: string;
+			newShort: string;
+			all: string;
+			onEntry: string;
+			onWorld: string;
+			offline: string;
+			aiOff: string;
+			noResults: string;
+			sourcesNote: string;
 			/** issue #256: the `entry_propose`/`entry_edit_propose` tools' own reserved
 			 * sub-object (wave i18n contract) - what a pending Ask-drafted proposal chip says. */
 			propose: {

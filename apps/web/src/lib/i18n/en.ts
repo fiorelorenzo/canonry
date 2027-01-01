@@ -163,8 +163,6 @@ export const en: Messages = {
 			dialogDescription: 'Jump to an entry, run a command, or ask a question.',
 			closeLabel: 'Close the command palette',
 			placeholder: 'Jump to an entry, run a command, or ask a question…',
-			askPlaceholder: 'Ask about this world…',
-			sendLabel: 'Send',
 			entriesHeading: 'Entries',
 			noEntryMatches: (query) => `No entries match "${query}".`,
 			loadingMessage: 'Searching…',
@@ -190,16 +188,11 @@ export const en: Messages = {
 		// product name and stays untranslated in both catalogues, like "Canonry" itself.
 		quickAsk: {
 			name: 'Loremaster',
-			openLabel: 'Open the Loremaster',
 			closeLabel: 'Close the Loremaster',
-			launcherHint: 'Ask about your world',
-			/** Where the bar is too narrow for the whole hint. */
-			launcherShort: 'Ask your world',
 			context: (pageName) => `about ${pageName}`,
 			disclosure:
 				'Each question and answer is saved until you delete the conversation. Players never see them.',
 			disclosureLabel: 'How your questions are handled',
-			openInAsk: 'Open full width',
 			// R6 (round thirteen, #381): three deterministic suggestions, never from a model.
 			// `connects` reads the six-value entity type, the same one-function-per-catalogue
 			// pattern `entityTypeLabel` uses below rather than a key per type.
@@ -3153,18 +3146,8 @@ export const en: Messages = {
 			retry: 'Try again',
 			askRest: 'Ask for the rest',
 			restQuestion: 'Go on from where the last answer stopped.',
-			off: {
-				title: (world) => `The Loremaster does not write in ${world}`,
-				body: 'You still get sentences from your canon, at no cost and with no AI answer.',
-				resume: 'Turn writing back on',
-				placeholder: 'Search your canon…'
-			},
 			newQuestion: 'New question',
 			conversations: 'Conversations',
-			hero: {
-				heading: (world) => `Ask about ${world}`
-			},
-			openDecide: 'Open in Decide',
 			proposalLoading: 'Laying out what it proposes…',
 			proposalFailed: 'The proposal could not be shown here.',
 			crumb: (universeName) => `Ask · ${universeName}`,
@@ -3177,22 +3160,10 @@ export const en: Messages = {
 			methodNotAllowed: 'POST a question to ask.',
 			noLiveModel:
 				'Generation is off in this world: these are sentences from your canon, at no cost.',
-			detailLevelLabel: 'Detail level',
-			levels: {
-				'1_line': '1 line',
-				short: 'Short',
-				normal: 'Normal',
-				detailed: 'Detailed',
-				full: 'Full'
-			},
-			ownCanonLabel: 'your canon',
 			indexedBadge: 'indexed',
 			rulesPageLabel: 'your rules page',
-			sourcesNote: 'The only sentences the Loremaster was given, quoted from their pages.',
 			sourcesEmpty: 'Your canon does not answer this: the answer above is general knowledge.',
 			deletedEntry: 'This entry has since been deleted.',
-			close: 'Close',
-			loading: 'Loading…',
 			disclosure:
 				'Each question and answer is saved until you delete the conversation. Players never see them. ',
 			emptyState: {
@@ -3200,6 +3171,33 @@ export const en: Messages = {
 				body: (universeName) => `Ask about anything in ${universeName}.`,
 				tryAsking: 'Try asking:'
 			},
+			hint: 'Ask something',
+			hintMore: 'Ask more',
+			searchHint: 'Search your world',
+			shorter: 'Shorter',
+			deeper: 'Go deeper',
+			copy: 'Copy',
+			copied: 'Copied',
+			slow: 'This is taking a little longer.',
+			moreSources: (count) => (count === 1 ? '1 more source' : `${count} more sources`),
+			sourcesOutside: 'Sources',
+			openEntry: 'Open the entry',
+			openRules: 'Open the rules',
+			openPage: 'Open the page',
+			newEntry: 'New entry',
+			change: 'Change',
+			open: 'Open',
+			acceptedNew: 'Accepted: it is in your world now.',
+			acceptedChange: 'Accepted: the entry is updated.',
+			rejected: 'Rejected.',
+			newShort: 'New',
+			all: 'All',
+			onEntry: 'On this entry',
+			onWorld: 'On your world',
+			offline: 'You are offline.',
+			aiOff: 'The Loremaster is off.',
+			noResults: 'No entry found.',
+			sourcesNote: 'From your world',
 			propose: {
 				redirectedToEdit: (entityName) =>
 					`${entityName} already exists, so this became a proposed edit instead.`,

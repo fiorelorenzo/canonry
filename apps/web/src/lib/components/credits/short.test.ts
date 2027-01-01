@@ -1,7 +1,6 @@
 import { render } from 'svelte/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import Composer from '#lib/components/copilot/Composer.svelte';
-import LoremasterPane from '#lib/components/copilot/LoremasterPane.svelte';
+import AskField from '#lib/components/copilot/AskField.svelte';
 import Cost from './Cost.svelte';
 
 const account = vi.hoisted(() => ({ remaining: 0 }));
@@ -38,24 +37,25 @@ describe('when a short balance stops a press', () => {
 		expect(short({ credits: 3, needs: 1 })).toBe(true);
 	});
 
-	const world = { universeSlug: 'reach', universes: [], locale: 'en', aiEnabled: true } as const;
-
-	it('leaves the bar that opens the Loremaster alone while nothing is written', () => {
-		const { body } = render(LoremasterPane, {
-			props: { ...world, universeName: 'Reach', askCredits: 2, periodEnd: null } as never
-		});
-		expect(body).not.toContain('data-short');
-		// The price in words, which an `aria-label` on the button would hide.
-		expect(body).toMatch(/<button[^>]*type="submit"(?![^>]*aria-label)[^>]*>[\s\S]*?2 credits/);
-	});
-
-	it('stops the composer only once there is a question, and says its price in words', () => {
-		const send = (question: string) =>
-			render(Composer, { props: { ...world, askCredits: 2, question, onAsk: () => {} } as never })
-				.body;
-		expect(send('')).not.toContain('data-short');
-		expect(send('Who is Aldric?')).toContain('data-short');
-		expect(send('')).toContain('2 credits');
-		expect(send('')).not.toContain('aria-label="Send');
+	it("stops the Loremaster's field only once there is a question", () => {
+		const field = (value: string) =>
+			render(AskField, {
+				props: {
+					value,
+					presence: { face: 'idle', sentence: 'Ready.' },
+					locale: 'en',
+					open: false,
+					search: false,
+					sendable: value !== '',
+					credits: 2,
+					placeholder: 'Ask something',
+					label: 'Loremaster',
+					sendLabel: 'Ask',
+					onSubmit: () => {}
+				}
+			}).body;
+		expect(field('')).not.toContain('data-short');
+		expect(field('Who is Aldric?')).toContain('data-short');
+		expect(field('')).toContain('2 credits');
 	});
 });

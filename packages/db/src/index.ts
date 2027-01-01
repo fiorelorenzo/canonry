@@ -104,6 +104,7 @@ export {
 export { endedEntries, rejectedNames, type EndedEntry } from './queries/pause.js';
 export {
 	entriesGoingBy,
+	entryLinks,
 	entriesNamedIn,
 	entriesNamedPartly,
 	entriesWriting,

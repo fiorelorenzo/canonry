@@ -1,6 +1,6 @@
 /**
  * One turn of a conversation with the Loremaster, live or read back from the record, and the
- * plain functions on it. The same turn is drawn in the pane beside a page and on the Ask
+ * plain functions on it. The same turn is drawn in the Loremaster's bar and on the Ask
  * page, so both shapes a source arrives in end up as one here.
  */
 import { plainQuote } from '@canonry/lang';
@@ -74,7 +74,7 @@ export function newTurn(id: string, question: string, detailLevel: AskDetailLeve
 
 export function turnFromKept(row: AskRowView): Turn {
 	return {
-		...newTurn(row.id, row.question, 'normal'),
+		...newTurn(row.id, row.question, row.detailLevel),
 		asking: false,
 		answer: row.answer,
 		record: row.sources.map(keptSource),
