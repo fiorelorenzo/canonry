@@ -7,6 +7,7 @@ import { error } from '@sveltejs/kit';
 import { gmMentionTargets, universeAccessBySlug } from '@canonry/db';
 import { db } from '#lib/server/db.ts';
 import { entryNameRows } from '#lib/server/players.ts';
+import { rootKindsBySlug } from '#lib/server/kinds.ts';
 import type { RequestHandler } from './$types';
 
 export const GET: RequestHandler = async ({ params, request, locals }) => {
@@ -15,7 +16,13 @@ export const GET: RequestHandler = async ({ params, request, locals }) => {
 	const access = await universeAccessBySlug(conn, params.universe, locals.user.id);
 	if (!access) error(404, `no world called "${params.universe}"`);
 
-	const body = JSON.stringify(entryNameRows(await gmMentionTargets(conn, access.universe.id)));
+	const targets = await gmMentionTargets(conn, access.universe.id);
+	const kinds = await rootKindsBySlug(
+		conn,
+		access.universe.id,
+		targets.map((target) => target.slug)
+	);
+	const body = JSON.stringify(entryNameRows(targets, kinds));
 	const etag = `"${createHash('sha1').update(body).digest('base64url')}"`;
 	const headers = { etag, 'cache-control': 'private, no-cache' };
 	if (request.headers.get('if-none-match') === etag) {

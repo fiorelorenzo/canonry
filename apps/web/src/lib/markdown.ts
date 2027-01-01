@@ -45,7 +45,7 @@ export { resolveMentionName, stripMentionSyntax, type MentionTarget };
 export type KindedTarget = MentionTarget & { kind?: MapKind };
 
 /** The token beside a name: the same shape, colour and glyph as `KindSymbol` and the map. */
-function kindToken(kind: MapKind): string {
+export function kindToken(kind: MapKind): string {
 	const at = -GLYPH_SIZE / 2;
 	return `<svg class="mention-token" style="color:var(--color-kind-${kind})" viewBox="-24 -24 48 48" aria-hidden="true"><path d="${KIND_SHAPE[kind]}" fill="currentColor"/><path d="${KIND_GLYPH[kind]}" transform="translate(${at} ${at + glyphDrop(kind)}) scale(${GLYPH_SIZE / 24})" fill="none" stroke="var(--color-on-kind)" stroke-width="${GLYPH_STROKE}" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 }
@@ -54,12 +54,10 @@ function kindToken(kind: MapKind): string {
  * membership required; `'public'` is `/p/**`, open to anyone with the link. A mention's
  * href depends on this, because a link built for one surface is either a sign-in wall
  * (`'gm'` href shown to a signed-out player) or a route that does not exist on the other
- * (#159, guardrail 6: never a link off a public page into the GM surface). `'draft'` is the GM
- * surface where text is being written: the same links, except that a name no entry goes by
- * stays plain, since following it would leave what has not been saved. `'table'` is an entry
+ * (#159, guardrail 6: never a link off a public page into the GM surface). `'table'` is an entry
  * opened from the table (LOR-1796): its links open the next entry the same way, and a name no
  * entry goes by stays plain. */
-export type MentionSurface = 'gm' | 'draft' | 'public' | 'table';
+export type MentionSurface = 'gm' | 'public' | 'table';
 
 interface MentionEnv extends Env {
 	universeSlug: string;
@@ -214,15 +212,12 @@ md.renderer.rules.mention = (tokens: Token[], idx: number, _options, env) => {
  * R9, round thirteen (#384): an inserted image can carry a width, `![alt](/path =50%)` -
  * markdown-it's own image-resize convention, restricted to a bare percentage.
  * `matchImageToken` is the one definition of that grammar: the inline rule just below uses
- * it to decide whether an `<img>` gets a `style="width:…"`, and `editorState.ts`'s
- * `findImageTokens` (the editor preview's "hover an image, change its width" affordance)
- * uses the same function to find and rewrite a token at its exact position in the raw
- * body - one grammar, so rendering and editing can never disagree about what counts as a
- * sized image.
+ * it to decide whether an `<img>` gets a `style="width:…"`, and the writing editor
+ * (`live-editor.ts`) uses the same function to find and draw a token in the raw body - one
+ * grammar, so rendering and editing can never disagree about what counts as a sized image.
  *
  * Deliberately simpler than CommonMark's own image grammar: no title, no reference form, no
- * escaped brackets in the alt text - nothing this app ever writes uses any of those, and
- * `decorate.ts`'s own live-typing heuristic already draws the same boundary. Anything this
+ * escaped brackets in the alt text - nothing this app ever writes uses any of those. Anything this
  * function does not recognise, including a malformed size suffix, returns `null`; the
  * inline rule then defers entirely to markdown-it's own `image` rule, so an ordinary image
  * and a botched suffix alike render exactly as they did before this existed - a malformed
@@ -243,7 +238,7 @@ export interface ParsedImageToken {
 export const IMAGE_WIDTH_MIN = 1;
 export const IMAGE_WIDTH_MAX = 100;
 
-/** The three widths `ImageInsertDialog.svelte` and the editor's preview offer - a measure,
+/** The three widths `ImageInsertDialog.svelte` and the writing editor offer - a measure,
  * never a pixel value: "the measure is responsive and a pixel value is a promise the
  * layout cannot keep." A third and two thirds round to the nearest percentage point. */
 export const IMAGE_WIDTH_PERCENTS = [33, 67, 100] as const;
@@ -305,8 +300,7 @@ export function matchImageToken(
  * issue #385: what a delete confirms against before removing a `media_asset` row, so
  * a body pointing at a missing image (a broken reference nobody can fix without also
  * knowing to re-type the alt text) never happens. Shares `matchImageToken` with
- * `editorState.ts`'s own `findImageTokens`, the editor preview's hover-to-resize scan
- * - same grammar, so a delete and a render can never disagree about what the body
+ * the writing editor - same grammar, so a delete and a render can never disagree about what the body
  * still points at. */
 export function imageUrlsIn(source: string): string[] {
 	const urls: string[] = [];

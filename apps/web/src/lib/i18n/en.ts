@@ -1034,8 +1034,6 @@ export const en: Messages = {
 			unsaved: 'Unsaved writing',
 			resume: 'Continue',
 			discard: 'Discard',
-			changedElsewhere:
-				'The entry changed while you were writing. Saving puts your text on top; the other version stays in History.',
 			moreLinks: (count) => `${count} more`,
 			openInMap: 'Open the map',
 			map: (name) => `Links of ${name}`,
@@ -1543,7 +1541,8 @@ export const en: Messages = {
 		editor: {
 			save: 'Save',
 			saving: 'Saving…',
-			bodyAriaLabel: 'Entry body, markdown',
+			bodyAriaLabel: 'Entry text',
+			placeholder: 'Write here',
 			names: {
 				linkAsYouType: 'Link names as you type',
 				linked: (name) => `Linked ${name}. Undo takes the link back.`,
@@ -1551,30 +1550,79 @@ export const en: Messages = {
 				unknown: 'a name with no entry yet.',
 				ambiguous: 'a name of two entries: pick one with [[.'
 			},
-			view: {
-				ariaLabel: 'Editor view',
-				write: 'Write',
-				preview: 'Preview',
-				previewAriaLabel: 'Preview of the entry, as the page renders it',
-				previewEmpty: 'Nothing to preview yet.'
-			},
 			imageWidth: {
 				ariaLabel: "Change this image's width",
 				third: 'A third',
 				twoThirds: 'Two thirds',
 				full: 'Full'
-			}
+			},
+			hidden: 'Only you',
+			gmNote: 'Note for you',
+			table: 'Table',
+			headerCell: (column) => `Heading, column ${column}`,
+			cell: (row, column) => `Row ${row}, column ${column}`,
+			addRow: 'Add row',
+			addColumn: 'Add column',
+			removeRow: 'Remove row',
+			removeColumn: 'Remove column',
+			removeTable: 'Remove table',
+			hiddenEnd: 'End of hidden text',
+			gmNoteEnd: 'End of your note',
+			hiddenInCell: 'Hidden text cannot go into a table your players read.',
+			tableHidden: 'The table is now only for you.',
+			picturesNowHidden: 'The pictures in this passage are now only for you too.',
+			pictureStillShown:
+				'A picture could not be kept only for you: check it among the entry’s pictures.',
+			picturesLater: 'Save the entry, then add pictures.',
+			picturesNotHere: 'Pictures cannot be added here.',
+			picturesLeft: 'The pictures in the pasted text are missing: add them with Image.',
+			pictureNotPlaced: 'The picture is among the entry’s pictures: it was not put in the text.',
+			pictureNotHidden: 'The picture could not be kept only for you: it is not in the text.',
+			notLoaded: 'The editor did not load. Reload the page.',
+			tableHead: ['Name', 'Value'],
+			image: 'Image',
+			removeImage: 'Remove image',
+			linkText: 'Text',
+			linkTarget: 'Address or entry',
+			linkInsert: 'Add link'
+		},
+
+		room: {
+			more: 'More',
+			asPlayers: 'How your players read it',
+			playersHidden: 'Your players do not see this entry.',
+			playersNothing: 'Your players read nothing of this text.',
+			close: 'Close',
+			label: (name) => `Writing ${name}`,
+			restored: 'This is the unsaved text kept in this browser.',
+			useSaved: 'Use the saved text',
+			draftDropped: 'This is the saved text.',
+			restoreDraft: 'Use the unsaved text',
+			changedElsewhere: 'The entry was saved elsewhere while you were writing.',
+			keepMine: 'Keep my text',
+			takeSaved: 'Use the other text',
+			difference: 'The other text, and what yours changes in it',
+			signedOut: 'Not saved: you are signed out.',
+			signIn: 'Sign in, then save',
+			notSaved: 'Not saved. The text is kept in this browser.',
+			noStorage: 'This browser keeps no draft. Save before you leave.',
+			saved: 'Saved'
 		},
 
 		toolbar: {
 			ariaLabel: 'Formatting',
 			bold: 'Bold',
+			boldGlyph: 'B',
 			italic: 'Italic',
+			italicGlyph: 'I',
 			heading: 'Heading',
 			list: 'Bulleted list',
-			quote: 'Quote',
+			table: 'Table',
 			link: 'Link',
-			mention: 'Mention'
+			hide: 'Hide from players',
+			show: 'Show to players',
+			undo: 'Undo',
+			redo: 'Redo'
 		},
 
 		mentionMenu: {
@@ -2891,19 +2939,15 @@ export const en: Messages = {
 		editTitle: 'Edit the page',
 		titleLabel: 'Title',
 		titlePlaceholder: 'Price list, house rules, a table',
-		textLabel: 'Page text, markdown',
+		textLabel: 'Page text',
 		save: 'Save',
 		saving: 'Saving\u2026',
-		leaveAsk: 'Leave without saving? What you typed is lost.',
-		saveFailed:
-			'Not saved. Your text is still here. If you were signed out, sign in in another tab and save again.',
 		titleRequired: 'Give the page a title.',
 		titleTooLong: (max) =>
 			`A title holds at most ${numberFormat('en', { useGrouping: 'always' }).format(max)} characters.`,
 		bodyTooLong: (max) =>
 			`A rules page holds at most ${numberFormat('en', { useGrouping: 'always' }).format(max)} characters.`,
 		conflict: 'The page changed. Nothing was saved and your text is still here.',
-		conflictShow: 'What the page says now',
 		saveOver: 'Save mine over it',
 		gone: 'The page was deleted. Your text is still here.',
 		saveAsNew: 'Save it as a new page',
@@ -3079,7 +3123,6 @@ export const en: Messages = {
 			newEntry: {
 				nameLabel: 'Name of the entry',
 				namePlaceholder: 'What is it called?',
-				textLabel: 'Text of the entry',
 				kindHeading: 'Kind',
 				looksLike: (kind) => `It reads like: ${kind}.`,
 				fromName: 'from the name you gave it',
@@ -3088,7 +3131,6 @@ export const en: Messages = {
 				confirm: (kind) => `Yes: ${kind}`,
 				pickAnother: 'Pick another kind',
 				change: 'Change',
-				noSignal: 'Pick the kind of entry.',
 				chosen: (kind) => `Kind: ${kind}`,
 				needsName: 'Give it a name to save.',
 				needsKind: 'Confirm the kind to save.',
@@ -3097,7 +3139,8 @@ export const en: Messages = {
 				openExisting: (name) => `Open ${name}`,
 				draftPending:
 					'This name is also proposed in To decide. Saving here leaves that proposal open.',
-				leaveAsk: 'Leave without saving?',
+				earlier: (name) => `Unsaved text: ${name || 'no name'}`,
+				startEmpty: 'Start empty',
 				playersNote: 'The players do not see it until you reveal it.',
 				save: 'Save',
 				saving: 'Saving\u2026',

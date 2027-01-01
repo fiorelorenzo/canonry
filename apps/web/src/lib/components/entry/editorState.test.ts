@@ -1,17 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-	applyMentionSelection,
-	findActiveTrigger,
-	findImageTokens,
-	insertImage,
-	insertLink,
-	insertMentionTrigger,
-	matchTargets,
-	mentionMenuKeyAction,
-	setImageWidth,
-	toggleLinePrefix,
-	wrapSelection
-} from './editorState';
+import { findActiveTrigger, insertImage, matchTargets, mentionMenuKeyAction } from './editorState';
 import type { MentionTarget } from '../../markdown';
 
 const TARGETS: MentionTarget[] = [
@@ -26,47 +14,6 @@ const TARGETS: MentionTarget[] = [
 	},
 	{ name: 'Aldric Vane', slug: 'aldric-vane', aliases: [{ text: 'Captain Vane', language: 'en' }] }
 ];
-
-describe('wrapSelection', () => {
-	it('wraps a selection in matching markers', () => {
-		const result = wrapSelection('He drinks at the Rat.', 13, 20, '**');
-		expect(result.source).toBe('He drinks at **the Rat**.');
-	});
-
-	it('leaves the caret between the markers for an empty selection', () => {
-		const result = wrapSelection('word ', 5, 5, '**');
-		expect(result.source).toBe('word ****');
-		expect(result.selectionStart).toBe(7);
-		expect(result.selectionEnd).toBe(7);
-	});
-});
-
-describe('toggleLinePrefix', () => {
-	it('adds a heading marker to the touched line', () => {
-		const result = toggleLinePrefix('Standing in the city', 0, 5, '## ');
-		expect(result.source).toBe('## Standing in the city');
-	});
-
-	it('removes the marker on a second press', () => {
-		const once = toggleLinePrefix('Standing in the city', 0, 5, '## ');
-		const twice = toggleLinePrefix(once.source, once.selectionStart, once.selectionEnd, '## ');
-		expect(twice.source).toBe('Standing in the city');
-	});
-
-	it('prefixes every line a multi-line selection touches', () => {
-		const result = toggleLinePrefix('one\ntwo\nthree', 0, 11, '> ');
-		expect(result.source).toBe('> one\n> two\n> three');
-	});
-});
-
-describe('insertLink', () => {
-	it('wraps the selection as link text and leaves the caret inside the url parens', () => {
-		const result = insertLink('See the Rat.', 8, 11);
-		expect(result.source).toBe('See the [Rat]().');
-		expect(result.selectionStart).toBe(result.selectionEnd);
-		expect(result.source.slice(0, result.selectionStart)).toBe('See the [Rat](');
-	});
-});
 
 describe('insertImage', () => {
 	it('writes the image markdown with a default alt when the selection is empty', () => {
@@ -108,66 +55,6 @@ describe('insertImage', () => {
 		const inserted = '![Rat](/w/w1/e/rat/media/a1 =67%)';
 		expect(result.selectionStart).toBe(result.selectionEnd);
 		expect(result.selectionStart).toBe(8 + inserted.length);
-	});
-});
-
-describe('findImageTokens', () => {
-	it('finds a plain image with no width, in order, at its exact offsets', () => {
-		const source = 'Two images: ![A](/media/1) and ![B](/media/2 =67%).';
-		const tokens = findImageTokens(source);
-		expect(tokens).toHaveLength(2);
-		expect(tokens[0]).toMatchObject({ alt: 'A', url: '/media/1', widthPercent: null });
-		expect(source.slice(tokens[0]!.start, tokens[0]!.end)).toBe('![A](/media/1)');
-		expect(tokens[1]).toMatchObject({ alt: 'B', url: '/media/2', widthPercent: 67 });
-		expect(source.slice(tokens[1]!.start, tokens[1]!.end)).toBe('![B](/media/2 =67%)');
-	});
-
-	it('skips a malformed suffix, the same one markdown.ts leaves inert', () => {
-		const tokens = findImageTokens('![A](/media/1 =50px)');
-		expect(tokens).toHaveLength(0);
-	});
-
-	it('finds nothing in prose with no image markdown', () => {
-		expect(findImageTokens('Just an ordinary sentence about a cat.')).toHaveLength(0);
-	});
-});
-
-describe('setImageWidth', () => {
-	it('adds a width suffix to a token that had none', () => {
-		const source = 'See ![Rat](/media/1) here.';
-		const [token] = findImageTokens(source);
-		const result = setImageWidth(source, token!, 33);
-		expect(result.source).toBe('See ![Rat](/media/1 =33%) here.');
-	});
-
-	it('replaces an existing width suffix rather than appending a second one', () => {
-		const source = 'See ![Rat](/media/1 =33%) here.';
-		const [token] = findImageTokens(source);
-		const result = setImageWidth(source, token!, 100);
-		expect(result.source).toBe('See ![Rat](/media/1 =100%) here.');
-	});
-
-	it('clamps an out-of-range width the same way the parser does', () => {
-		const source = '![Rat](/media/1)';
-		const [token] = findImageTokens(source);
-		const result = setImageWidth(source, token!, 500);
-		expect(result.source).toBe('![Rat](/media/1 =100%)');
-	});
-
-	it('lands the caret just past the rewritten token, ready for applyEdit to restore it', () => {
-		const source = '![Rat](/media/1)';
-		const [token] = findImageTokens(source);
-		const result = setImageWidth(source, token!, 33);
-		expect(result.selectionStart).toBe(result.selectionEnd);
-		expect(result.selectionStart).toBe(result.source.length);
-	});
-});
-
-describe('insertMentionTrigger', () => {
-	it('inserts [[ at the caret so trigger detection picks it up', () => {
-		const result = insertMentionTrigger('He drinks at ', 13, 13);
-		expect(result.source).toBe('He drinks at [[');
-		expect(findActiveTrigger(result.source, result.selectionStart)?.kind).toBe('[[');
 	});
 });
 
@@ -228,26 +115,6 @@ describe('matchTargets', () => {
 
 	it('returns every target for an empty query', () => {
 		expect(matchTargets(TARGETS, '')).toHaveLength(TARGETS.length);
-	});
-});
-
-describe('applyMentionSelection', () => {
-	it('replaces the trigger and query with the canonical [[Name]] form', () => {
-		const source = 'He answers to [[Ashen now';
-		const trigger = findActiveTrigger(source, 21);
-		expect(trigger).not.toBeNull();
-		const target = TARGETS[0];
-		const result = applyMentionSelection(source, trigger!, 21, target);
-		expect(result.source).toBe('He answers to [[The Ashen Ledger]] now');
-	});
-
-	it('normalises an @ trigger to the bracketed canonical form too', () => {
-		const source = 'He drinks at @Dorato';
-		const trigger = findActiveTrigger(source, source.length);
-		expect(trigger).not.toBeNull();
-		const target = TARGETS[1];
-		const result = applyMentionSelection(source, trigger!, source.length, target);
-		expect(result.source).toBe('He drinks at [[The Gilded Rat]]');
 	});
 });
 

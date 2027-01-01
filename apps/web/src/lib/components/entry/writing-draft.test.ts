@@ -13,7 +13,11 @@ function memory(): DraftStorage {
 	return {
 		getItem: (key) => map.get(key) ?? null,
 		setItem: (key, value) => void map.set(key, value),
-		removeItem: (key) => void map.delete(key)
+		removeItem: (key) => void map.delete(key),
+		key: (i) => [...map.keys()][i] ?? null,
+		get length() {
+			return map.size;
+		}
 	};
 }
 
@@ -26,7 +30,9 @@ const broken: DraftStorage = {
 	},
 	removeItem: () => {
 		throw new Error('blocked');
-	}
+	},
+	key: () => null,
+	length: 0
 };
 
 describe('the unsaved writing draft', () => {

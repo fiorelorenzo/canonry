@@ -116,8 +116,13 @@ describe('POST .../media/upload (#252)', () => {
 		await closeDb(db);
 	});
 
-	function uploadEvent(file: File | undefined, asUserId = userId): Parameters<typeof POST>[0] {
+	function uploadEvent(
+		file: File | undefined,
+		asUserId = userId,
+		fields: Record<string, string> = {}
+	): Parameters<typeof POST>[0] {
 		const form = new FormData();
+		for (const [name, value] of Object.entries(fields)) form.set(name, value);
 		if (file) form.set('file', file);
 		return {
 			request: new Request('http://localhost/w/x/e/y/media/upload', { method: 'POST', body: form }),
@@ -164,9 +169,15 @@ describe('POST .../media/upload (#252)', () => {
 		expect(row?.bytes).toBe(bytes.byteLength);
 		expect(row?.entityId).toBe(entityId);
 		expect(row?.kind).toBe('image');
-		// Guardrail 6: createMediaAsset does not accept gmOnly as an input, so this can
-		// only ever be the schema default.
+		// Guardrail 6: nothing is held back unless the upload asks for it.
 		expect(row?.gmOnly).toBe(false);
+	});
+
+	it('holds back from the players a picture pasted into a hidden passage', async () => {
+		const file = new File([pngBytes()], 'map.png', { type: 'image/png' });
+		const res = await POST(uploadEvent(file, userId, { gmOnly: 'true' }));
+		const { id } = (await res.json()) as { id: string };
+		expect((await rowsFor(db, entityId)).find((row) => row.id === id)?.gmOnly).toBe(true);
 	});
 
 	it('refuses a disallowed mime type and stores nothing', async () => {

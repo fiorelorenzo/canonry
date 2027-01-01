@@ -77,8 +77,7 @@ export const POST: RequestHandler = async ({ request, params, locals }) => {
 
 	// `generated: false`, `prompt`/`provider`/`modelId` all null: this file is not a
 	// model's work, and must never carry the mark that says it is (schema comment on
-	// `media_asset.generated`, packages/db/src/schema/media.ts). `gmOnly` is not passed -
-	// `createMediaAsset` does not even accept it as an input (guardrail 6, issue #382).
+	// `media_asset.generated`, packages/db/src/schema/media.ts).
 	const asset = await createMediaAsset(context.conn, {
 		universeId: context.universe.id,
 		entityId: context.entity.id,
@@ -86,7 +85,9 @@ export const POST: RequestHandler = async ({ request, params, locals }) => {
 		path: stored.path,
 		mimeType: sniffed,
 		bytes: stored.bytes,
-		generated: false
+		generated: false,
+		// Only ever to hold back: a picture pasted into a hidden passage (guardrail 6).
+		gmOnly: form.get('gmOnly') === 'true'
 	});
 
 	return Response.json({

@@ -3,6 +3,8 @@
 	 * `/auth/account-deleted` (#154): the landing page after the emailed confirmation link
 	 * deletes the account. No form and no session check: the account it would check is gone.
 	 */
+	import { onMount } from 'svelte';
+	import { forgetDeletedAccount } from '#lib/components/shell/sign-out.ts';
 	import { tabTitle } from '#lib/tab-title.ts';
 	import { resolve } from '$app/paths';
 	import AuthShell from '#lib/components/auth/AuthShell.svelte';
@@ -13,6 +15,9 @@
 	let { data }: { data: PageData } = $props();
 
 	const t = $derived(messages(data.locale).auth.accountDeleted);
+
+	// The account's unsaved texts go with it.
+	onMount(() => void forgetDeletedAccount());
 </script>
 
 <svelte:head>

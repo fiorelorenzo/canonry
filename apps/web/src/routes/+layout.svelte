@@ -40,7 +40,7 @@
 
 	// Another tab signing out takes this one with it (LOR-2257).
 	$effect(() => {
-		if (data.user) return watchSession();
+		if (data.user) return watchSession(data.user.id);
 	});
 
 	// The same thing for the theme (#752), and for the same reason: `app.html` carries

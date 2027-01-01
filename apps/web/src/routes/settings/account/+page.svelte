@@ -68,7 +68,7 @@
 			return;
 		}
 		// The session is revoked whatever the answer: loading the page again shows it.
-		if (!(await endSession())) location.reload();
+		if (!(await endSession(data.user?.id))) location.reload();
 	}
 </script>
 

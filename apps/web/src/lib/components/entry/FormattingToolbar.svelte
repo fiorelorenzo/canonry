@@ -1,138 +1,168 @@
 <script lang="ts">
 	/**
-	 * G4 = A: an always-visible toolbar above the editor, because a trigger character is
-	 * not free on an Italian keyboard. Every button inserts real markdown characters
-	 * (`editorState.ts`'s pure edits) - never a shortcut around the mention resolve menu.
-	 *
-	 * Round twelve, Q4: every control here is an icon, and the rule that comes with that
-	 * is the reason this file changed. An icon carries its name in a tooltip *and* in
-	 * `aria-label`, both, everywhere - the tooltip is for the person who can see the
-	 * button and does not recognise the glyph, the `aria-label` is for the person who
-	 * never sees it at all, and neither one substitutes for the other. `ui/tooltip/` was
-	 * vendored with the rest of the control layer (I9 = C) and unused until now, so this
-	 * is the first call site rather than a new primitive.
-	 *
-	 * `title` is deliberately gone. It used to be the whole hint; keeping it beside a
-	 * real tooltip would draw the browser's own yellow box on top of ours a second later,
-	 * saying the same words in a different typeface. The toolbar does nothing at all
-	 * without JavaScript (every button drives a textarea through an event handler), so
-	 * there is no no-JS reader losing a label here.
-	 *
-	 * The bar's chrome (border, background, rounding) belongs to `MarkdownEditor`, which
-	 * owns the row this sits in and puts the write/preview control at the other end of it.
+	 * G4 = A: the always-visible toolbar, as LOR-2264's drawing has it: words where a word is
+	 * shorter than a picture, icons with their name in a tooltip and in `aria-label` for the rest
+	 * (round twelve, Q4). One tab stop: the arrows move along it. No button takes the focus from a
+	 * pointer, so the caret stays in the text and a phone's keyboard stays up.
 	 */
-	import BoldIcon from '@lucide/svelte/icons/bold';
-	import ItalicIcon from '@lucide/svelte/icons/italic';
-	import Heading2Icon from '@lucide/svelte/icons/heading-2';
 	import ListIcon from '@lucide/svelte/icons/list';
-	import QuoteIcon from '@lucide/svelte/icons/quote';
-	import LinkIcon from '@lucide/svelte/icons/link';
+	import TableIcon from '@lucide/svelte/icons/table';
 	import ImageIcon from '@lucide/svelte/icons/image';
-	import AtSignIcon from '@lucide/svelte/icons/at-sign';
+	import EyeOffIcon from '@lucide/svelte/icons/eye-off';
+	import EyeIcon from '@lucide/svelte/icons/eye';
+	import UndoIcon from '@lucide/svelte/icons/undo-2';
+	import RedoIcon from '@lucide/svelte/icons/redo-2';
+	import type { Snippet } from 'svelte';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
 
 	export type FormatCommand =
-		'bold' | 'italic' | 'heading' | 'list' | 'quote' | 'link' | 'image' | 'mention';
-
-	/** Any of the `@lucide/svelte` icons above: they all share one component signature. */
-	type IconComponent = typeof BoldIcon;
-
-	interface ToolbarButton {
-		command: FormatCommand;
-		icon: IconComponent;
-		/** The one string the tooltip shows and `aria-label` announces. Deliberately one
-		 * value and not two, so a translation can never label the eye and the screen
-		 * reader differently. */
-		name: string;
-	}
+		'heading' | 'bold' | 'italic' | 'list' | 'table' | 'image' | 'link' | 'hide' | 'undo' | 'redo';
 
 	let {
 		onCommand,
 		locale,
 		imageInsertEnabled = false,
-		mentions = true,
-		disabled = false
+		hideable = true,
+		wrap = false,
+		pressed = {},
+		link
 	}: {
 		onCommand: (command: FormatCommand) => void;
 		locale: Locale;
-		/** Issue #253: only the entry editor (which knows the entity's universe/slug and
-		 * its image assets) can offer this button - the works/node editor reuses this same
-		 * toolbar with no entity behind it, so the button stays hidden there rather than
-		 * opening a picker with nothing to pick from. */
+		/** Only where there is an entry whose pictures to pick from (#253). */
 		imageInsertEnabled?: boolean;
-		/** False where the text is not canon and names no entry. */
-		mentions?: boolean;
-		/** True while the preview is showing: these buttons edit a textarea nobody can see
-		 * from there, so they go disabled rather than silently rewriting hidden text. */
-		disabled?: boolean;
+		/** False where players never read the text anyway: a rules page. */
+		hideable?: boolean;
+		/** In a boxed editor, whose column is narrow, the row breaks instead of scrolling. */
+		wrap?: boolean;
+		/** What the caret stands in. */
+		pressed?: { heading?: boolean; list?: boolean; hide?: boolean };
+		/** The link button with its form, which the editor owns. */
+		link: Snippet<[Record<string, unknown>]>;
 	} = $props();
-	let t = $derived(messages(locale));
+	const t = $derived(messages(locale).entry);
 
-	// `\u2022` and `\u201C` used to stand in for a list and a quote, which asked the
-	// reader to recognise a punctuation mark as a block type and left the glyph at the
-	// mercy of whichever font resolved. Both are real icons now.
-	let buttons = $derived<ToolbarButton[]>([
-		{ command: 'bold', icon: BoldIcon, name: t.entry.toolbar.bold },
-		{ command: 'italic', icon: ItalicIcon, name: t.entry.toolbar.italic },
-		{ command: 'heading', icon: Heading2Icon, name: t.entry.toolbar.heading },
-		{ command: 'list', icon: ListIcon, name: t.entry.toolbar.list },
-		{ command: 'quote', icon: QuoteIcon, name: t.entry.toolbar.quote },
-		{ command: 'link', icon: LinkIcon, name: t.entry.toolbar.link },
-		...(imageInsertEnabled
-			? [
-					{
-						command: 'image' as const,
-						icon: ImageIcon,
-						name: t.entry.media.inBody.toolbarTitle
-					}
-				]
-			: [])
-	]);
+	const TOOL =
+		'inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-md px-3 text-body font-semibold whitespace-nowrap text-ink transition-colors hover:bg-panel-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none aria-pressed:bg-panel-2';
+
+	let bar: HTMLDivElement | undefined = $state();
+	/** Which button the Tab key lands on. */
+	let current = $state('heading');
+
+	const item = (id: string) => ({
+		type: 'button' as const,
+		'data-tool': id,
+		tabindex: current === id ? 0 : -1,
+		onfocus: () => (current = id),
+		onmousedown: (event: MouseEvent) => event.preventDefault()
+	});
+
+	function onKeydown(event: KeyboardEvent): void {
+		const step = { ArrowLeft: -1, ArrowRight: 1, Home: -Infinity, End: Infinity }[event.key];
+		if (step === undefined || !bar) return;
+		const tools = [...bar.querySelectorAll<HTMLElement>('[data-tool]')].filter(
+			(tool) => tool.offsetParent !== null
+		);
+		const at = tools.indexOf(document.activeElement as HTMLElement);
+		if (at < 0) return;
+		event.preventDefault();
+		const next = Number.isFinite(step)
+			? (at + step + tools.length) % tools.length
+			: step < 0
+				? 0
+				: tools.length - 1;
+		tools[next]!.focus();
+	}
 </script>
 
-{#snippet iconButton(button: ToolbarButton)}
+{#snippet icon(id: FormatCommand, Icon: typeof ListIcon, name: string, extra: string = '')}
 	<Tooltip.Root>
-		<Tooltip.Trigger onclick={() => onCommand(button.command)}>
+		<Tooltip.Trigger>
 			{#snippet child({ props })}
-				<Button
+				<button
 					{...props}
-					type="button"
-					variant="ghost"
-					size="icon"
-					{disabled}
-					class="size-8 hover:bg-panel aria-expanded:bg-panel"
-					aria-label={button.name}
+					{...item(id)}
+					class={[TOOL, extra]}
+					aria-label={name}
+					aria-pressed={id === 'list' ? !!pressed.list : undefined}
+					onclick={() => onCommand(id)}
 				>
-					<button.icon aria-hidden="true" />
-				</Button>
+					<Icon aria-hidden="true" class="size-5" />
+				</button>
 			{/snippet}
 		</Tooltip.Trigger>
-		<Tooltip.Content>{button.name}</Tooltip.Content>
+		<Tooltip.Content>{name}</Tooltip.Content>
 	</Tooltip.Root>
 {/snippet}
 
-<!-- One provider for the whole bar: bits-ui shares the open-delay state across it, so
-     moving along the row after the first tooltip opens does not re-wait each time. -->
 <Tooltip.Provider delayDuration={400}>
-	<div class="flex items-center gap-1" role="toolbar" aria-label={t.entry.toolbar.ariaLabel}>
-		{#each buttons as button (button.command)}
-			{@render iconButton(button)}
-		{/each}
-		<!-- The divider survives the move to icons, and it was never compensating for text
-		     labels: everything to its left writes markdown characters into the body, while
-		     `@` reaches into this universe's own entities and opens the resolve menu. That
-		     is a different kind of act, so it keeps a different position in the row. What
-		     it loses is the monospaced styling, which existed only to make the bare `@`
-		     read as a character rather than as a word. -->
-		{#if mentions}
-			<div class="mx-1 h-5 w-px bg-line-2"></div>
-			{@render iconButton({
-				command: 'mention',
-				icon: AtSignIcon,
-				name: t.entry.toolbar.mention
-			})}
+	<!-- svelte-ignore a11y_interactive_supports_focus -->
+	<div
+		bind:this={bar}
+		class={[
+			'mx-auto flex items-center gap-1 bg-inherit',
+			wrap ? 'flex-wrap justify-center' : 'w-max'
+		]}
+		role="toolbar"
+		aria-label={t.toolbar.ariaLabel}
+		onkeydown={onKeydown}
+	>
+		<button
+			{...item('heading')}
+			class={TOOL}
+			aria-pressed={!!pressed.heading}
+			onclick={() => onCommand('heading')}
+		>
+			{t.toolbar.heading}
+		</button>
+		<button
+			{...item('bold')}
+			class={[TOOL, 'font-bold']}
+			aria-label={t.toolbar.bold}
+			onclick={() => onCommand('bold')}
+		>
+			<span aria-hidden="true">{t.toolbar.boldGlyph}</span>
+		</button>
+		<button
+			{...item('italic')}
+			class={[TOOL, 'font-serif italic']}
+			aria-label={t.toolbar.italic}
+			onclick={() => onCommand('italic')}
+		>
+			<span aria-hidden="true">{t.toolbar.italicGlyph}</span>
+		</button>
+		{@render icon('list', ListIcon, t.toolbar.list)}
+		{@render icon('table', TableIcon, t.toolbar.table)}
+		{#if imageInsertEnabled}
+			{@render icon('image', ImageIcon, t.editor.image)}
+		{/if}
+		{@render link(item('link'))}
+		<!-- A phone has no key for it. -->
+		{@render icon('undo', UndoIcon, t.toolbar.undo, 'sm:hidden')}
+		{@render icon('redo', RedoIcon, t.toolbar.redo, 'sm:hidden')}
+		<!-- Hiding stays in sight on a phone, where the rest of the row scrolls under it. -->
+		{#if hideable}
+			<div class="sticky right-0 flex items-center bg-inherit">
+				<div class="mx-1 h-6 w-px shrink-0 bg-line-2" role="separator"></div>
+				<button
+					{...item('hide')}
+					class={[TOOL, 'gap-2']}
+					aria-pressed={!!pressed.hide}
+					title={pressed.hide ? t.toolbar.show : t.toolbar.hide}
+					onclick={() => onCommand('hide')}
+				>
+					{#if pressed.hide}
+						<EyeIcon aria-hidden="true" class="size-5" /><span class="max-sm:sr-only">
+							{t.toolbar.show}
+						</span>
+					{:else}
+						<EyeOffIcon aria-hidden="true" class="size-5" /><span class="max-sm:sr-only">
+							{t.toolbar.hide}
+						</span>
+					{/if}
+				</button>
+			</div>
 		{/if}
 	</div>
 </Tooltip.Provider>

@@ -1039,8 +1039,6 @@ export const it: Messages = {
 			unsaved: 'Testo non salvato',
 			resume: 'Continua',
 			discard: 'Scarta',
-			changedElsewhere:
-				'La voce è cambiata mentre scrivevi. Salvando, il tuo testo va sopra; l’altra versione resta in Cronologia.',
 			moreLinks: (count) => (count === 1 ? 'Un altro' : `Altri ${count}`),
 			openInMap: 'Apri la mappa',
 			map: (name) => `Legami di ${name}`,
@@ -1586,7 +1584,8 @@ export const it: Messages = {
 		editor: {
 			save: 'Salva',
 			saving: 'Salvataggio…',
-			bodyAriaLabel: 'Corpo della voce, markdown',
+			bodyAriaLabel: 'Testo della voce',
+			placeholder: 'Scrivi qui',
 			names: {
 				linkAsYouType: 'Collega i nomi mentre scrivi',
 				linked: (name) => `Collegamento ${withArticle('a', name)}. Annulla per toglierlo.`,
@@ -1594,30 +1593,79 @@ export const it: Messages = {
 				unknown: 'un nome che non ha ancora una voce.',
 				ambiguous: 'un nome di due voci: scegli con [[.'
 			},
-			view: {
-				ariaLabel: 'Vista editor',
-				write: 'Scrivi',
-				preview: 'Anteprima',
-				previewAriaLabel: 'Anteprima della voce, come la mostra la pagina',
-				previewEmpty: 'Ancora niente in anteprima.'
-			},
 			imageWidth: {
 				ariaLabel: 'Cambia la larghezza di questa immagine',
 				third: 'Un terzo',
 				twoThirds: 'Due terzi',
 				full: 'Intera'
-			}
+			},
+			hidden: 'Solo per te',
+			gmNote: 'Nota per te',
+			table: 'Tabella',
+			headerCell: (column) => `Intestazione, colonna ${column}`,
+			cell: (row, column) => `Riga ${row}, colonna ${column}`,
+			addRow: 'Aggiungi riga',
+			addColumn: 'Aggiungi colonna',
+			removeRow: 'Togli riga',
+			removeColumn: 'Togli colonna',
+			removeTable: 'Togli tabella',
+			hiddenEnd: 'Fine del testo nascosto',
+			gmNoteEnd: 'Fine della nota per te',
+			hiddenInCell: 'Il testo nascosto non va in una tabella che i giocatori leggono.',
+			tableHidden: 'La tabella è ora solo per te.',
+			picturesNowHidden: 'Anche le immagini di questo passaggio ora sono solo per te.',
+			pictureStillShown:
+				"Non sono riuscito a tenere un'immagine solo per te: controllala tra le immagini della voce.",
+			picturesLater: 'Salva la voce, poi aggiungi le immagini.',
+			picturesNotHere: 'Qui le immagini non si possono aggiungere.',
+			picturesLeft: 'Le immagini del testo incollato non ci sono: aggiungile con Immagine.',
+			pictureNotPlaced: "L'immagine è tra quelle della voce: non è stata messa nel testo.",
+			pictureNotHidden: "Non è stato possibile tenere l'immagine solo per te: non è nel testo.",
+			notLoaded: "L'editor non si è caricato. Ricarica la pagina.",
+			tableHead: ['Nome', 'Valore'],
+			image: 'Immagine',
+			removeImage: 'Togli immagine',
+			linkText: 'Testo',
+			linkTarget: 'Indirizzo o voce',
+			linkInsert: 'Inserisci'
+		},
+
+		room: {
+			more: 'Altro',
+			asPlayers: 'Come lo leggono i giocatori',
+			playersHidden: 'I giocatori non vedono questa voce.',
+			playersNothing: 'I giocatori non leggono niente di questo testo.',
+			close: 'Chiudi',
+			label: (name) => `Scrittura di ${name}`,
+			restored: 'Questo è il testo non salvato di questo browser.',
+			useSaved: 'Usa il testo salvato',
+			draftDropped: 'Questo è il testo salvato.',
+			restoreDraft: 'Usa il testo non salvato',
+			changedElsewhere: 'La voce è stata salvata altrove mentre scrivevi.',
+			keepMine: 'Tieni il mio testo',
+			takeSaved: 'Usa l’altro testo',
+			difference: 'L’altro testo, e cosa cambia il tuo',
+			signedOut: 'Non salvato: non hai più l’accesso.',
+			signIn: 'Accedi, poi salva',
+			notSaved: 'Non salvato. Il testo resta in questo browser.',
+			noStorage: 'Questo browser non tiene la bozza. Salva prima di uscire.',
+			saved: 'Salvata'
 		},
 
 		toolbar: {
 			ariaLabel: 'Formattazione',
 			bold: 'Grassetto',
+			boldGlyph: 'G',
 			italic: 'Corsivo',
+			italicGlyph: 'C',
 			heading: 'Titolo',
 			list: 'Elenco puntato',
-			quote: 'Citazione',
-			link: 'Link',
-			mention: 'Menzione'
+			table: 'Tabella',
+			link: 'Collegamento',
+			hide: 'Nascondi ai giocatori',
+			show: 'Mostra ai giocatori',
+			undo: 'Annulla la modifica',
+			redo: 'Ripeti'
 		},
 
 		mentionMenu: {
@@ -2968,19 +3016,15 @@ export const it: Messages = {
 		editTitle: 'Modifica la pagina',
 		titleLabel: 'Titolo',
 		titlePlaceholder: 'Un listino, le regole di casa, una tabella',
-		textLabel: 'Testo della pagina, markdown',
+		textLabel: 'Testo della pagina',
 		save: 'Salva',
 		saving: 'Salvataggio…',
-		leaveAsk: 'Uscire senza salvare? Quello che hai scritto va perso.',
-		saveFailed:
-			'Non salvata. Il testo è ancora qui. Se sei uscito, accedi in un’altra scheda e salva di nuovo.',
 		titleRequired: 'Dai un titolo alla pagina.',
 		titleTooLong: (max) =>
 			`Un titolo tiene al massimo ${numberFormat('it', { useGrouping: 'always' }).format(max)} caratteri.`,
 		bodyTooLong: (max) =>
 			`Una pagina di regole tiene al massimo ${numberFormat('it', { useGrouping: 'always' }).format(max)} caratteri.`,
 		conflict: 'La pagina è cambiata. Niente è stato salvato e il tuo testo è ancora qui.',
-		conflictShow: 'Cosa dice ora la pagina',
 		saveOver: 'Salva il mio testo sopra',
 		gone: 'La pagina è stata eliminata. Il tuo testo è ancora qui.',
 		saveAsNew: 'Salvala come pagina nuova',
@@ -3159,7 +3203,6 @@ export const it: Messages = {
 			newEntry: {
 				nameLabel: 'Nome della voce',
 				namePlaceholder: 'Come si chiama?',
-				textLabel: 'Testo della voce',
 				kindHeading: 'Tipo',
 				looksLike: (kind) => `Sembra: ${kind}.`,
 				fromName: 'dal nome che le hai dato',
@@ -3168,7 +3211,6 @@ export const it: Messages = {
 				confirm: (kind) => `Sì: ${kind}`,
 				pickAnother: 'Scegli un altro tipo',
 				change: 'Cambia',
-				noSignal: 'Scegli il tipo di voce.',
 				chosen: (kind) => `Tipo: ${kind}`,
 				needsName: 'Dalle un nome per salvare.',
 				needsKind: 'Conferma il tipo per salvare.',
@@ -3177,7 +3219,8 @@ export const it: Messages = {
 				openExisting: (name) => `Apri ${name}`,
 				draftPending:
 					'Il nome è anche proposto in Da decidere. Salvando qui la proposta resta aperta.',
-				leaveAsk: 'Uscire senza salvare?',
+				earlier: (name) => `Testo non salvato: ${name || 'senza nome'}`,
+				startEmpty: 'Ricomincia da vuota',
 				playersNote: 'I giocatori non la vedono finché non la riveli.',
 				save: 'Salva',
 				saving: 'Salvataggio\u2026',

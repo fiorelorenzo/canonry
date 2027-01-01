@@ -4,10 +4,10 @@
 	 * Reading comes first: the name large with the kind's shape, the text, each name in it with
 	 * its token. Beside it the entry's own links as a living map as tall as the first screen,
 	 * with the same links as a list under it; on a phone the map is a strip that opens the full
-	 * one. Everything else is quiet, under the text. Writing happens where reading does
-	 * (`?write`): the row above the text becomes the formatting bar, Save waits at the foot of
-	 * the screen, and unsaved text is kept in the browser until it is saved or cancelled. After
-	 * a save the map's wave says what is happening and the decisions happen beside it.
+	 * one. Everything else is quiet, under the text. Writing (`?write`) opens the writing room
+	 * over the page (LOR-2264), which stays as it was underneath: unsaved text is kept in the
+	 * browser until it is saved. After a save the map's wave says what is happening and the
+	 * decisions happen beside it.
 	 *
 	 * The route mounts this once per entry, so nothing here has to be reset between entries.
 	 */
@@ -20,7 +20,10 @@
 	import MaximizeIcon from '@lucide/svelte/icons/maximize-2';
 	import { mentionNames } from '@canonry/lang';
 	import { enhance } from '$app/forms';
-	import { goto, refreshAll } from '$app/navigation';
+	import { beforeNavigate, goto, onNavigate, refreshAll } from '$app/navigation';
+	import WritingRoom from '#lib/components/entry/WritingRoom.svelte';
+	import VersionDiff from '#lib/components/entry/VersionDiff.svelte';
+	import { proseDiff } from '#lib/components/proposals/proseDiff.ts';
 	import { resolve } from '$app/paths';
 	import { InlineLink } from '#lib/components/ui/link/index.ts';
 	import RelationsPanel, { type EntryRelation } from '#lib/components/entry/RelationsPanel.svelte';
@@ -40,10 +43,9 @@
 	import { neighbourhood } from '#lib/components/entry/neighbourhood.ts';
 	import { COVER_POSITION } from '#lib/components/media/cover-crop.ts';
 	import { page } from '$app/state';
-	import { matchesShortcut, formatShortcut, SHORTCUTS } from '#lib/keys.ts';
 	import { messages } from '#lib/i18n/index.ts';
 	import { getKindCatalogue } from '#lib/kinds-context.ts';
-	import { stripMentionSyntax, type FactSpan } from '#lib/markdown.ts';
+	import { stripMentionSyntax, type FactSpan, type KindedTarget } from '#lib/markdown.ts';
 	import { Page } from '#lib/components/ui/page/index.ts';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
@@ -56,7 +58,6 @@
 	import CompleteEntryControl from '#lib/components/entry/CompleteEntryControl.svelte';
 	import EntryReview from '#lib/components/entry/EntryReview.svelte';
 	import PublicEntryView from '#lib/components/players/PublicEntryView.svelte';
-	import { swallowHeldDecision } from '#lib/components/proposals/decision-keys.js';
 	import RevealedVersionNotice from '#lib/components/players/RevealedVersionNotice.svelte';
 	import type { SavedMark } from '#lib/components/entry/save-wait.js';
 	import NewNames from '#lib/components/entry/NewNames.svelte';
@@ -67,15 +68,21 @@
 		type SectionOpenState
 	} from '#lib/components/entry/EntrySections.svelte';
 	import MarkdownEditor from '#lib/components/entry/MarkdownEditor.svelte';
-	import { fetchEntryNames, withPageNames, type EntryNames } from '#lib/entry-names.ts';
+	import { fetchEntryNames, withPageNames } from '#lib/entry-names.ts';
 	import LanguageControl from '#lib/components/entry/LanguageControl.svelte';
 	import SessionOrdinalControl from '#lib/components/entry/SessionOrdinalControl.svelte';
 	import {
-		clearDraft,
-		settleSave,
+		claimDraft,
 		draftKey,
+		draftsUnder,
+		openTabs,
 		readDraft,
+		settleSave,
+		tabId,
+		whyNotSaved,
 		writeDraft,
+		writeStored,
+		type Kept,
 		type WritingDraft
 	} from '#lib/components/entry/writing-draft.ts';
 	import { relationWord } from '#lib/components/relations/types.ts';
@@ -99,28 +106,41 @@
 	// Every name of the world, for writing: fetched once the page is open, again when its data is,
 	// which is when a save or a new entry may have changed it, and as writing starts, which retries
 	// a reading that failed.
-	let names = $state.raw<(EntryNames & { readFor: unknown }) | null>(null);
+	let names = $state.raw<{ all: KindedTarget[]; readFor: unknown } | null>(null);
 	$effect(() => {
 		void writing;
 		const readFor = data.mentionTargets;
 		void fetchEntryNames(data.universe.slug).then((read) => {
-			if (read) names = { ...read, readFor };
+			if (read) names = { all: read, readFor };
 		});
 	});
 	let fresh = $derived(names?.readFor === data.mentionTargets);
-	// The editor's preview draws the tokens the page does, for the names the page knows.
+	// The editor draws the tokens the page does, for the names the page knows.
 	let kindBySlug = $derived(new Map(data.mentionTargets.map((each) => [each.slug, each.kind])));
 	let writingNames = $derived(
-		(fresh ? names!.all : withPageNames(names?.all, data.mentionTargets)).map((each) => ({
-			...each,
-			kind: kindBySlug.get(each.slug)
-		}))
+		(fresh ? names!.all : withPageNames<KindedTarget>(names?.all, data.mentionTargets)).map(
+			(each) => ({ ...each, kind: kindBySlug.get(each.slug) ?? each.kind })
+		)
 	);
-	let playerNames = $derived(
-		fresh ? names!.players : withPageNames(names?.players, data.publicMentionTargets)
-	);
-
-	const storageKey = () => draftKey((page.data.user as { id: string }).id, data.entity.id);
+	const draftBase = () => draftKey((page.data.user as { id: string }).id, data.entity.id);
+	/** This tab's own text of this entry. */
+	const storageKey = () => `${draftBase()}:${tabId()}`;
+	/** The unsaved text the page offers: this tab's, else the latest left by a tab that is gone. */
+	async function findUnsaved(): Promise<Kept<WritingDraft> | null> {
+		const live = await openTabs();
+		const differs = (draft: WritingDraft) => draft.body !== data.entity.body;
+		const own = readDraft(localStorage, storageKey());
+		if (own && differs(own)) return { key: storageKey(), draft: own };
+		return (
+			draftsUnder(localStorage, draftBase(), readDraft, live, tabId()).find(({ draft }) =>
+				differs(draft)
+			) ?? null
+		);
+	}
+	const offerUnsaved = async () => {
+		const found = await findUnsaved();
+		if (!writing) unsaved = found;
+	};
 
 	// svelte-ignore state_referenced_locally
 	let body = $state(data.entity.body);
@@ -128,39 +148,93 @@
 	let base = $state(data.entity.body);
 	/** The draft in the browser follows `body` only once it has been read back. */
 	let tracking = $state(false);
-	let unsaved = $state<WritingDraft | null>(null);
-	/** Cancelled text, offered back for a while. */
+	let unsaved = $state.raw<Kept<WritingDraft> | null>(null);
+	/** Discarded text, offered back for a while. */
 	let discarded = $state<WritingDraft | null>(null);
 	let discardedTimer: ReturnType<typeof setTimeout> | undefined;
 	let editor = $state<ReturnType<typeof MarkdownEditor> | null>(null);
 	/** LOR-1317: what the GM paused on while writing. */
 	let paused = $state<Paused | null>(null);
+	/** The unsaved text the room opened with, offered once with the saved one. */
+	let restored = $state<{ body: string; dropped: boolean } | null>(null);
+	/** The browser would not keep the draft: leaving asks first. */
+	let unkept = $state(false);
+	let writeButton = $state<HTMLButtonElement | null>(null);
+	let wasWriting = false;
 
 	$effect(() => {
 		if (writing) {
 			untrack(() => {
-				const draft = readDraft(localStorage, storageKey());
-				body = draft?.body ?? data.entity.body;
-				base = draft?.base ?? data.entity.body;
-				tracking = true;
-				void tick().then(() => editor?.focus());
+				wasWriting = true;
+				const entry = data.entity.id;
+				void openTabs().then((live) => {
+					if (!writing || data.entity.id !== entry) return;
+					const draft = claimDraft(localStorage, draftBase(), tabId(), readDraft, live);
+					body = draft?.body ?? data.entity.body;
+					base = draft?.base ?? data.entity.body;
+					restored = draft && draft.body !== data.entity.body ? { ...draft, dropped: false } : null;
+					tracking = true;
+					void tick().then(() => editor?.focus());
+				});
 			});
 		} else {
 			untrack(() => {
 				tracking = false;
 				paused = null;
-				const draft = readDraft(localStorage, storageKey());
-				unsaved = draft && draft.body !== data.entity.body ? draft : null;
+				void offerUnsaved();
+				if (!wasWriting) return;
+				wasWriting = false;
+				// The room took the focus with it.
+				void tick().then(() => {
+					if (document.activeElement === document.body) writeButton?.focus({ preventScroll: true });
+				});
 			});
 		}
 	});
 	$effect(() => {
-		if (tracking) writeDraft(localStorage, storageKey(), { body, base });
+		if (tracking) unkept = !writeDraft(localStorage, storageKey(), { body, base });
+	});
+	// A version that arrives while nothing was typed is simply the text now.
+	$effect(() => {
+		const current = data.entity.body;
+		untrack(() => {
+			if (writing && body === base && current !== base) [body, base] = [current, current];
+		});
+	});
+
+	// The title travels between the page and the room's bar (motion: none where asked for less).
+	onNavigate((navigation) => {
+		const from = navigation.from?.url;
+		const to = navigation.to?.url;
+		if (
+			!document.startViewTransition ||
+			!from ||
+			!to ||
+			from.pathname !== to.pathname ||
+			from.searchParams.has('write') === to.searchParams.has('write') ||
+			matchMedia('(prefers-reduced-motion: reduce)').matches
+		) {
+			return;
+		}
+		document.documentElement.dataset.writingMotion = '';
+		return new Promise((resume) => {
+			const transition = document.startViewTransition(async () => {
+				resume();
+				await navigation.complete;
+			});
+			void transition.finished.finally(() => delete document.documentElement.dataset.writingMotion);
+		});
+	});
+
+	beforeNavigate((navigation) => {
+		if (!writing || !unkept || saving || body === base) return;
+		// Closing or reloading the tab takes the browser's own question.
+		if (navigation.willUnload || !confirm(t.entry.room.noStorage)) navigation.cancel();
 	});
 
 	function startWriting(): void {
 		discarded = null;
-		theirs = null;
+		trouble = null;
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- `readUrl` is resolved
 		void goto(`${readUrl}?write`, { reset: false });
 	}
@@ -176,11 +250,21 @@
 		if (draft) discardedTimer = setTimeout(() => (discarded = null), 8000);
 	}
 
-	function cancelWriting(): void {
-		offerBack(body === base ? null : { body, base });
-		tracking = false;
-		clearDraft(localStorage, storageKey(), body);
+	/** The way out takes nothing with it: unsaved text is offered back on the page. */
+	function leaveRoom(): void {
 		void leaveWriting();
+	}
+
+	function useSaved(): void {
+		if (!restored) return;
+		restored = { body: body, dropped: true };
+		[body, base] = [data.entity.body, data.entity.body];
+	}
+
+	function useDraft(): void {
+		if (!restored) return;
+		body = restored.body;
+		restored = { body: restored.body, dropped: false };
 	}
 
 	function takeBack(draft: WritingDraft): void {
@@ -190,35 +274,45 @@
 
 	function discardUnsaved(): void {
 		if (!unsaved) return;
-		offerBack(unsaved);
-		clearDraft(localStorage, storageKey(), unsaved.body);
+		offerBack(unsaved.draft);
+		writeStored(localStorage, unsaved.key, null);
 		unsaved = null;
+		// Another tab may have left one too.
+		void offerUnsaved();
 	}
 
 	let saving = $state(false);
 	let saveError = $state<string | null>(null);
 	let saved = $state<SavedMark | null>(null);
-	/** What a refused save found in the entry: the next Save replaces it, knowingly. */
-	let theirs = $state<string | null>(null);
+	/** A save that got no answer: signed out, or anything else. */
+	let trouble = $state<'signedOut' | 'notSaved' | null>(null);
+	/** The text saved elsewhere since the writing started, which nothing is written over until the
+	 * GM has said which to keep. */
+	let other = $derived(
+		base === data.entity.body || data.entity.body === body ? null : data.entity.body
+	);
 	let refusal = $state<HTMLElement>();
 	let elsewhere = $state<HTMLElement>();
 	/** A refused save says so at the top, which a long text has scrolled away: it is brought to
-	 * sight and to the keyboard, so that no second Save replaces a version nobody read. */
+	 * sight and to the keyboard. */
 	async function showRefusal(): Promise<void> {
 		await tick();
-		const notice = saveError === null ? elsewhere : refusal;
+		const notice = other === null ? refusal : elsewhere;
 		notice?.scrollIntoView({ block: 'center' });
 		notice?.focus({ preventScroll: true });
 	}
 	let saveForm = $state<HTMLFormElement | null>(null);
 
-	const saveShortcut = SHORTCUTS.find((shortcut) => shortcut.id === 'save')!;
-	function onWindowKeydown(event: KeyboardEvent): void {
-		if (!writing || !matchesShortcut(event, saveShortcut)) return;
-		event.preventDefault();
-		// A held key saves once: after a refusal its repeat would confirm an overwrite of text
-		// nobody has read.
-		if (!saving && !event.repeat) saveForm?.requestSubmit();
+	function keepMine(): void {
+		base = data.entity.body;
+		editor?.focus();
+	}
+
+	function takeOther(): void {
+		if (other === null) return;
+		restored = { body, dropped: true };
+		[body, base] = [other, other];
+		editor?.focus();
 	}
 
 	// ------------------------------------------------------------------ pane
@@ -334,8 +428,7 @@
 	);
 	/** The map gives way to what there is to do beside it. */
 	let compact = $derived(
-		writing ||
-			saved !== null ||
+		saved !== null ||
 			phase !== 'idle' ||
 			pendingCount > 0 ||
 			completing ||
@@ -344,9 +437,8 @@
 	);
 	/** One link or none needs less room than a neighbourhood. */
 	let sparse = $derived(around.total <= 1);
-	/** What a save asks stands above the text on a phone, except while writing again, when
-	 * nothing may push the line being typed. */
-	let savedFirst = $derived(saved !== null && !writing);
+	/** What a save asks stands above the text on a phone. */
+	let savedFirst = $derived(saved !== null);
 	function openEntry(slug: string): void {
 		void goto(resolve(`w/${data.universe.slug}/e/${slug}`));
 	}
@@ -595,7 +687,7 @@
 							{/if}
 						</a>
 					{/if}
-					<div class="entry-name min-w-0">
+					<div class="entry-name min-w-0" data-title-anchor="read">
 						{#if view === 'player'}
 							<h1 class="{titleType} text-balance [overflow-wrap:anywhere]">{title}</h1>
 						{:else}
@@ -619,16 +711,20 @@
 							/>
 							<Chip
 								class="order-last min-h-9 min-w-0 basis-full justify-start gap-1.5 rounded-md bg-transparent px-2 text-left leading-tight font-medium text-muted hover:bg-panel-2 @min-[30rem]:order-none @min-[30rem]:basis-auto"
-								onclick={writing ? undefined : () => void showPlayers()}
+								onclick={() => void showPlayers()}
 							>
 								<audience.icon class="size-4 shrink-0" aria-hidden="true" />
 								{audience.words}
 							</Chip>
-							{#if !writing}
-								<Button type="button" size="sm" class="ml-auto shrink-0" onclick={startWriting}>
-									{t.entry.page.write}
-								</Button>
-							{/if}
+							<Button
+								bind:ref={writeButton}
+								type="button"
+								size="sm"
+								class="ml-auto shrink-0"
+								onclick={startWriting}
+							>
+								{t.entry.page.write}
+							</Button>
 						</div>
 						<div class="entry-also">
 							<AliasEditor aliases={data.entity.aliases} locale={data.locale} />
@@ -664,18 +760,6 @@
 						savedFirst && 'rounded-t-surface @min-[52rem]:rounded-t-none'
 					]}
 				>
-					<!-- Each a quiet line under the name, with no box round it (LV1). -->
-					{#if saveError}
-						<p
-							bind:this={refusal}
-							tabindex="-1"
-							class="mb-3 rounded-xs text-meta font-medium text-danger"
-							role="alert"
-						>
-							{saveError}
-						</p>
-					{/if}
-
 					{#if data.olderVersion}
 						<div class="mb-3">
 							<RevealedVersionNotice
@@ -687,264 +771,134 @@
 						</div>
 					{/if}
 
-					{#if writing}
-						{#if theirs !== null || base !== data.entity.body}
-							<div
-								bind:this={elsewhere}
-								tabindex="-1"
-								class="mb-4 rounded-xs text-meta"
-								role="alert"
-							>
-								<p class="font-medium text-warn">{t.entry.page.changedElsewhere}</p>
-								{#if theirs !== null}
-									<p class="mt-2 font-medium text-muted">
-										{t.proposals.diffCard.currentText}
-									</p>
-									<p
-										class="max-h-48 overflow-y-auto text-body whitespace-pre-wrap text-ink"
-										data-current-text
-									>
-										{theirs}
-									</p>
-								{/if}
-							</div>
-						{/if}
-						<MarkdownEditor
-							bind:this={editor}
-							inPlace
-							bind:value={body}
-							targets={writingNames}
-							namesLoading={names === null}
-							selfSlug={data.entity.slug}
-							onpause={(at) => (paused = at)}
-							tint={(text) =>
-								flaggedSentences(text, data.entity.slug, data.audit.flags).flatMap(
-									(mark) => mark.parts
-								)}
-							locale={data.locale}
-							imageInsert={{
-								universeSlug: data.universe.slug,
-								entitySlug: data.entity.slug,
-								assets: data.media.assets.filter((asset) => asset.mimeType.startsWith('image/')),
-								aiEnabled: data.universe.aiEnabled,
-								hasImageStyle: data.universe.hasImageStyle,
-								picture: data.media.picture
-							}}
-							preview={{
-								universeSlug: data.universe.slug,
-								publicMentionTargets: playerNames
-							}}
-						>
-							{#snippet actions()}
-								<Button type="button" variant="ghost" disabled={saving} onclick={cancelWriting}>
-									{t.entry.page.cancel}
-								</Button>
+					<!-- Only what there is to say about this text: unsaved, saved, what to check. -->
+					{#if discarded || unsaved || saved || waiting > 0 || data.notReadYet}
+						<div class="mb-4 flex flex-wrap items-center gap-x-2 gap-y-1" data-entry-row>
+							{#if discarded}
+								<span class="text-meta text-ink-2" role="status">{t.entry.page.discarded}</span>
 								<Button
 									type="button"
-									busy={saving}
-									busyLabel={t.entry.editor.saving}
-									hint={formatShortcut(saveShortcut)}
-									onclick={() => saveForm?.requestSubmit()}
-									onkeydown={swallowHeldDecision}
+									variant="link"
+									size="sm"
+									onclick={() => discarded && takeBack(discarded)}
 								>
-									{t.entry.editor.save}
-									{#if data.savePrice}
-										<Cost credits={data.savePrice} upTo what={t.credits.paid.save} />
-									{/if}
+									{t.entry.page.undo}
 								</Button>
-							{/snippet}
-						</MarkdownEditor>
-						<form
-							bind:this={saveForm}
-							method="POST"
-							action="?/save"
-							use:enhance={() => {
-								saving = true;
-								saveError = null;
-								const sent = body;
-								return async ({ result, update }) => {
-									if (result.type === 'success' && result.data?.saved) {
-										const mark = result.data.saved as SavedMark;
-										tracking = false;
-										await update({ reset: false });
-										saved = mark;
-										theirs = null;
-										const then = settleSave(localStorage, storageKey(), {
-											sent,
-											current: body,
-											saved: data.entity.body
-										});
-										if (then === 'leave') await leaveWriting();
-										else {
-											base = data.entity.body;
-											tracking = true;
-										}
-										void refreshLoremaster(data.universe.slug);
-									} else if (result.type === 'failure') {
-										if (typeof result.data?.conflict === 'string') {
-											theirs = result.data.conflict;
-											base = result.data.conflict;
-										} else {
-											saveError = String(result.data?.saveError ?? '');
-										}
-										void showRefusal();
-									} else {
-										await update({ reset: false });
-									}
-									saving = false;
-								};
-							}}
-						>
-							<input type="hidden" name="body" value={body} />
-							<input type="hidden" name="base" value={base} />
-						</form>
-
-						<div class="mt-6 flex flex-col gap-4 border-t border-line pt-4">
-							{#if data.entity.sessionOrdinal !== null}
-								<SessionOrdinalControl
-									ordinal={data.entity.sessionOrdinal}
-									locale={data.locale}
-									universeSlug={data.universe.slug}
-								/>
+							{:else if unsaved}
+								<span class="text-meta font-semibold text-warn">{t.entry.page.unsaved}</span>
+								<Button type="button" variant="secondary" size="sm" onclick={startWriting}>
+									{t.entry.page.resume}
+								</Button>
+								<Button type="button" variant="ghost" size="sm" onclick={discardUnsaved}>
+									{t.entry.page.discard}
+								</Button>
 							{/if}
-							<LanguageControl
-								language={data.entity.language}
-								languageSource={data.entity.languageSource}
-								locale={data.locale}
-							/>
+							{#if saved}
+								<Badge variant="ok">{t.entry.page.saved}</Badge>
+							{/if}
+							{#if waiting > 0}
+								<Button type="button" variant="secondary" size="sm" onclick={openWaiting}>
+									{t.entry.page.toDecide(waiting)}
+								</Button>
+							{/if}
+							{#if data.notReadYet}
+								<span class="text-meta text-muted" data-not-read-yet>
+									{t.entry.complete.notReadYet}
+								</span>
+							{/if}
 						</div>
-					{:else}
-						<!-- Only what there is to say about this text: unsaved, saved, what to check. -->
-						{#if discarded || unsaved || saved || waiting > 0 || data.notReadYet}
-							<div class="mb-4 flex flex-wrap items-center gap-x-2 gap-y-1" data-entry-row>
-								{#if discarded}
-									<span class="text-meta text-ink-2" role="status">{t.entry.page.discarded}</span>
-									<Button
-										type="button"
-										variant="link"
-										size="sm"
-										onclick={() => discarded && takeBack(discarded)}
-									>
-										{t.entry.page.undo}
-									</Button>
-								{:else if unsaved}
-									<span class="text-meta font-semibold text-warn">{t.entry.page.unsaved}</span>
-									<Button type="button" variant="secondary" size="sm" onclick={startWriting}>
-										{t.entry.page.resume}
-									</Button>
-									<Button type="button" variant="ghost" size="sm" onclick={discardUnsaved}>
-										{t.entry.page.discard}
-									</Button>
-								{/if}
-								{#if saved}
-									<Badge variant="ok">{t.entry.page.saved}</Badge>
-								{/if}
-								{#if waiting > 0}
-									<Button type="button" variant="secondary" size="sm" onclick={openWaiting}>
-										{t.entry.page.toDecide(waiting)}
-									</Button>
-								{/if}
-								{#if data.notReadYet}
-									<span class="text-meta text-muted" data-not-read-yet>
-										{t.entry.complete.notReadYet}
-									</span>
-								{/if}
-							</div>
-						{/if}
-						{#if !data.universe.aiEnabled}
-							<!-- Guardrail 4: the reason is a plain, always-visible sentence. -->
-							<div class="mb-5">
-								<LoremasterFace face="asleep" sentence={t.entry.complete.aiOff} size={32} />
-							</div>
-						{/if}
-						<EntryProseWithSecrets
-							body={data.entity.body}
-							universeSlug={data.universe.slug}
-							mentionTargets={data.mentionTargets}
-							publicMentionTargets={data.publicMentionTargets}
+					{/if}
+					{#if !data.universe.aiEnabled}
+						<!-- Guardrail 4: the reason is a plain, always-visible sentence. -->
+						<div class="mb-5">
+							<LoremasterFace face="asleep" sentence={t.entry.complete.aiOff} size={32} />
+						</div>
+					{/if}
+					<EntryProseWithSecrets
+						body={data.entity.body}
+						universeSlug={data.universe.slug}
+						mentionTargets={data.mentionTargets}
+						publicMentionTargets={data.publicMentionTargets}
+						locale={data.locale}
+						language={data.entity.language}
+						{highlightSpan}
+						markedSentences={new Map(
+							(review ? data.markedSentences : []).map((m) => [
+								m.sentence,
+								{ proposalId: m.proposalId, planId: m.planId }
+							])
+						)}
+						showViewControl={false}
+						flags={data.audit.flags}
+						entrySlug={data.entity.slug}
+						onFlag={showFlag}
+						linkNames
+					/>
+					<div class="mt-4 empty:hidden">
+						<CompleteEntryControl
+							aiEnabled={data.universe.aiEnabled}
+							price={data.complete.price}
 							locale={data.locale}
-							language={data.entity.language}
-							{highlightSpan}
-							markedSentences={new Map(
-								(review ? data.markedSentences : []).map((m) => [
-									m.sentence,
-									{ proposalId: m.proposalId, planId: m.planId }
-								])
-							)}
-							showViewControl={false}
-							flags={data.audit.flags}
-							entrySlug={data.entity.slug}
-							onFlag={showFlag}
-							linkNames
+							bind:running={completing}
+							onMessage={(message) => (completeMessage = message)}
+							onDrafted={() => void onDrafted()}
 						/>
-						<div class="mt-4 empty:hidden">
-							<CompleteEntryControl
-								aiEnabled={data.universe.aiEnabled}
-								price={data.complete.price}
-								locale={data.locale}
-								bind:running={completing}
-								onMessage={(message) => (completeMessage = message)}
-								onDrafted={() => void onDrafted()}
-							/>
-							{#if data.universe.aiEnabled && !data.complete.emptyIsFree && data.complete.price > 0}
-								<p class="text-meta text-muted">
-									{t.entry.complete.emptyNowCharged}
-									<Cost credits={data.complete.price} what={t.entry.complete.hint} gate={false} />
-								</p>
-							{/if}
-						</div>
-						{#if pictures.length > 0}
-							<ul
-								class="relative mt-6 flex gap-2 overflow-x-auto p-0.5"
-								use:keyboardScrollable={t.entry.sections.images}
-							>
-								{#each pictures as picture (picture.id)}
-									<li class="shrink-0">
-										<a
-											href="{picturesUrl}?v={picture.id}"
-											class="relative block h-27.5 w-23 overflow-hidden rounded-lg bg-panel-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-											aria-label={t.entry.sections.images}
-										>
-											<img
-												src={resolve(
-													`w/${data.universe.slug}/e/${data.entity.slug}/media/${picture.id}`
-												)}
-												alt=""
-												loading="lazy"
-												class="h-full w-full object-cover object-top"
-											/>
-											{#if picture.gmOnly}
-												<span
-													class="absolute inset-x-1 bottom-1 rounded-sm bg-primary px-1 py-0.5 text-meta font-semibold text-primary-foreground"
-												>
-													{t.entry.page.onlyYou}
-												</span>
-											{/if}
-										</a>
-									</li>
-								{/each}
+						{#if data.universe.aiEnabled && !data.complete.emptyIsFree && data.complete.price > 0}
+							<p class="text-meta text-muted">
+								{t.entry.complete.emptyNowCharged}
+								<Cost credits={data.complete.price} what={t.entry.complete.hint} gate={false} />
+							</p>
+						{/if}
+					</div>
+					{#if pictures.length > 0}
+						<ul
+							class="relative mt-6 flex gap-2 overflow-x-auto p-0.5"
+							use:keyboardScrollable={t.entry.sections.images}
+						>
+							{#each pictures as picture (picture.id)}
 								<li class="shrink-0">
 									<a
-										href={picturesUrl}
-										class="grid h-27.5 w-23 place-items-center rounded-lg bg-panel-2 text-ink-2 hover:bg-frame-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-										aria-label={t.entry.media.upload.button}
+										href="{picturesUrl}?v={picture.id}"
+										class="relative block h-27.5 w-23 overflow-hidden rounded-lg bg-panel-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+										aria-label={t.entry.sections.images}
 									>
-										<PlusIcon class="size-6" aria-hidden="true" />
+										<img
+											src={resolve(
+												`w/${data.universe.slug}/e/${data.entity.slug}/media/${picture.id}`
+											)}
+											alt=""
+											loading="lazy"
+											class="h-full w-full object-cover object-top"
+										/>
+										{#if picture.gmOnly}
+											<span
+												class="absolute inset-x-1 bottom-1 rounded-sm bg-primary px-1 py-0.5 text-meta font-semibold text-primary-foreground"
+											>
+												{t.entry.page.onlyYou}
+											</span>
+										{/if}
 									</a>
 								</li>
-							</ul>
-						{/if}
+							{/each}
+							<li class="shrink-0">
+								<a
+									href={picturesUrl}
+									class="grid h-27.5 w-23 place-items-center rounded-lg bg-panel-2 text-ink-2 hover:bg-frame-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+									aria-label={t.entry.media.upload.button}
+								>
+									<PlusIcon class="size-6" aria-hidden="true" />
+								</a>
+							</li>
+						</ul>
 					{/if}
 				</div>
 
 				<div class="entry-side">
-					<!-- On a phone it never stands above the text being written. -->
 					<div
 						class={[
 							'entry-map relative bg-panel pt-2 @min-[52rem]:rounded-surface @min-[52rem]:pt-0 @min-[52rem]:pb-0',
 							// What a save asks stands under it on a phone, so the card closes here.
-							savedFirst && 'rounded-b-surface',
-							writing && 'entry-map-late rounded-surface'
+							savedFirst && 'rounded-b-surface'
 						]}
 					>
 						<div
@@ -1022,7 +976,7 @@
 						{/if}
 
 						{#if review}
-							<div class={['empty:hidden', writing && 'hidden']}>
+							<div class="empty:hidden">
 								<EntryReview
 									bind:this={reviewPane}
 									bind:phase
@@ -1035,41 +989,19 @@
 									onThisEntryChanged={() => void refreshAll()}
 								/>
 							</div>
-							<NewNames
-								names={review.newNames}
-								universeSlug={data.universe.slug}
-								entryName={data.entity.name}
-								entries={writingNames}
-								locale={data.locale}
-							/>
+							{#if !writing}
+								<NewNames
+									names={review.newNames}
+									universeSlug={data.universe.slug}
+									entryName={data.entity.name}
+									entries={writingNames}
+									locale={data.locale}
+								/>
+							{/if}
 						{/if}
 
-						{#if writing}
-							<PauseChips
-								{paused}
-								universeSlug={data.universe.slug}
-								entitySlug={data.entity.slug}
-								entryName={data.entity.name}
-								saved={data.entity.body}
-								entries={writingNames}
-								asked={review?.newNames.map((name) => name.name) ?? []}
-								locale={data.locale}
-								onLink={(name, sentence) => editor?.linkName(name, sentence) ?? false}
-								onUnlink={(name) => editor?.unlinkName(name)}
-								onFocusText={() => editor?.focus()}
-							/>
-						{/if}
-
-						{#if (writing || saved) && readLines.length > 0}
-							<div
-								class="space-y-1 rounded-surface bg-panel p-4 text-meta text-muted"
-								data-what-was-read
-							>
-								<h2 class="font-semibold text-ink-2">{t.entry.page.whatWasRead}</h2>
-								{#each readLines as line, i (i)}
-									<p>{line}</p>
-								{/each}
-							</div>
+						{#if saved && readLines.length > 0}
+							{@render whatWasRead()}
 						{/if}
 					</div>
 
@@ -1190,29 +1122,27 @@
 				</div>
 
 				<div class="entry-about min-w-0 empty:hidden">
-					{#if !writing}
-						<EntrySections
-							universeSlug={data.universe.slug}
-							onPlayersView={() => (view = 'player')}
-							entityId={data.entity.id}
-							visibility={data.entity.visibility}
-							facts={data.facts}
-							notReadYet={data.notReadYet}
-							history={data.history}
-							audit={data.audit.flags}
-							bind:open={sectionsOpen}
-							activeFactId={activeFact?.id ?? null}
-							onFactToggle={(fact) => void toggleFact(fact)}
-							entrySlug={data.entity.slug}
-							revealedIn={data.entity.revealedIn}
-							locale={data.locale}
-						/>
-						<p class="px-5 py-4 text-meta @min-[52rem]:px-7">
-							<InlineLink href={resolve(`w/${data.universe.slug}/e/${data.entity.slug}/delete`)}>
-								{t.entry.deletion.link}
-							</InlineLink>
-						</p>
-					{/if}
+					<EntrySections
+						universeSlug={data.universe.slug}
+						onPlayersView={() => (view = 'player')}
+						entityId={data.entity.id}
+						visibility={data.entity.visibility}
+						facts={data.facts}
+						notReadYet={data.notReadYet}
+						history={data.history}
+						audit={data.audit.flags}
+						bind:open={sectionsOpen}
+						activeFactId={activeFact?.id ?? null}
+						onFactToggle={(fact) => void toggleFact(fact)}
+						entrySlug={data.entity.slug}
+						revealedIn={data.entity.revealedIn}
+						locale={data.locale}
+					/>
+					<p class="px-5 py-4 text-meta @min-[52rem]:px-7">
+						<InlineLink href={resolve(`w/${data.universe.slug}/e/${data.entity.slug}/delete`)}>
+							{t.entry.deletion.link}
+						</InlineLink>
+					</p>
 				</div>
 			{/if}
 		</div>
@@ -1241,7 +1171,210 @@
 	</div>
 </Page>
 
-<svelte:window onkeydown={onWindowKeydown} bind:innerWidth={windowWidth} />
+{#snippet whatWasRead()}
+	<div class="space-y-1 rounded-surface bg-panel p-4 text-meta text-muted" data-what-was-read>
+		<h2 class="font-semibold text-ink-2">{t.entry.page.whatWasRead}</h2>
+		{#each readLines as line, i (i)}
+			<p>{line}</p>
+		{/each}
+	</div>
+{/snippet}
+
+<!-- Outside the page's containers, so that it is the window's and not a column's. -->
+{#if writing}
+	<WritingRoom
+		locale={data.locale}
+		title={data.entity.name}
+		{saving}
+		saveDisabled={other !== null}
+		onSave={() => saveForm?.requestSubmit()}
+		onLeave={leaveRoom}
+		players={{
+			universeSlug: data.universe.slug,
+			body,
+			targets: data.publicMentionTargets,
+			privatePictures: data.media.assets.filter((asset) => asset.gmOnly).map((asset) => asset.id),
+			unseen: data.entity.visibility === 'gm_only'
+		}}
+	>
+		{#snippet price()}
+			{#if data.savePrice}
+				<Cost credits={data.savePrice} upTo what={t.credits.paid.save} />
+			{/if}
+		{/snippet}
+
+		<div class="space-y-3 pt-2 empty:hidden">
+			{#if trouble}
+				<p class="text-meta font-medium text-danger" role="alert">
+					{t.entry.room[trouble]}
+					{#if trouble === 'signedOut'}
+						<InlineLink href={resolve('auth/sign-in')} target="_blank">
+							{t.entry.room.signIn}
+						</InlineLink>
+					{/if}
+				</p>
+			{/if}
+			{#if saveError}
+				<p
+					bind:this={refusal}
+					tabindex="-1"
+					class="rounded-xs text-meta font-medium text-danger"
+					role="alert"
+				>
+					{saveError}
+				</p>
+			{/if}
+			{#if unkept}
+				<p class="text-meta font-medium text-warn" role="alert">{t.entry.room.noStorage}</p>
+			{/if}
+			{#if other !== null}
+				<section
+					bind:this={elsewhere}
+					tabindex="-1"
+					class="rounded-lg bg-panel-2 p-4 outline-none"
+					aria-labelledby="entry-elsewhere"
+					data-changed-elsewhere
+				>
+					<h2 id="entry-elsewhere" class="text-body font-semibold text-ink" role="alert">
+						{t.entry.room.changedElsewhere}
+					</h2>
+					<p class="mt-1 mb-3 text-meta text-muted">{t.entry.room.difference}</p>
+					<VersionDiff
+						diff={proseDiff(stripMentionSyntax(other), stripMentionSyntax(body))}
+						locale={data.locale}
+					/>
+					<div class="mt-3 flex flex-wrap gap-2">
+						<Button type="button" onclick={keepMine}>{t.entry.room.keepMine}</Button>
+						<Button type="button" variant="ghost" onclick={takeOther}>
+							{t.entry.room.takeSaved}
+						</Button>
+					</div>
+				</section>
+			{:else if restored && (restored.dropped ? body === data.entity.body : body === restored.body)}
+				<p class="flex flex-wrap items-center gap-x-3 text-meta text-muted" role="status">
+					{restored.dropped ? t.entry.room.draftDropped : t.entry.room.restored}
+					<Button
+						type="button"
+						variant="link"
+						size="sm"
+						onclick={restored.dropped ? useDraft : useSaved}
+					>
+						{restored.dropped ? t.entry.room.restoreDraft : t.entry.room.useSaved}
+					</Button>
+				</p>
+			{/if}
+		</div>
+
+		<MarkdownEditor
+			bind:this={editor}
+			room
+			bind:value={body}
+			targets={writingNames}
+			namesLoading={names === null}
+			selfSlug={data.entity.slug}
+			label={t.entry.room.label(data.entity.name)}
+			onpause={(at) => (paused = at)}
+			tint={(text) =>
+				flaggedSentences(text, data.entity.slug, data.audit.flags).flatMap((mark) => mark.parts)}
+			locale={data.locale}
+			imageInsert={{
+				universeSlug: data.universe.slug,
+				entitySlug: data.entity.slug,
+				assets: data.media.assets.filter((asset) => asset.mimeType.startsWith('image/')),
+				aiEnabled: data.universe.aiEnabled,
+				hasImageStyle: data.universe.hasImageStyle,
+				picture: data.media.picture
+			}}
+		/>
+		<form
+			bind:this={saveForm}
+			method="POST"
+			action="?/save"
+			use:enhance={() => {
+				saving = true;
+				saveError = null;
+				trouble = null;
+				const sent = body;
+				return async ({ result, update }) => {
+					if (result.type === 'success' && result.data?.saved) {
+						const mark = result.data.saved as SavedMark;
+						tracking = false;
+						await update({ reset: false });
+						saved = mark;
+						const then = settleSave(localStorage, storageKey(), {
+							sent,
+							current: body,
+							saved: data.entity.body
+						});
+						if (then === 'leave') await leaveWriting();
+						else {
+							base = data.entity.body;
+							tracking = true;
+						}
+						void refreshLoremaster(data.universe.slug);
+					} else if (result.type === 'failure') {
+						// The entry moved on: read it again, and the two texts are set side by side.
+						if (typeof result.data?.conflict === 'string') await refreshAll();
+						else saveError = String(result.data?.saveError ?? '');
+						void showRefusal();
+					} else {
+						// An error page would take the room, and with it the place in the text.
+						trouble = await whyNotSaved();
+					}
+					saving = false;
+				};
+			}}
+		>
+			<input type="hidden" name="body" value={body} />
+			<input type="hidden" name="base" value={base} />
+		</form>
+
+		<div class="mt-6 flex flex-col gap-4">
+			{#if data.entity.sessionOrdinal !== null}
+				<SessionOrdinalControl
+					ordinal={data.entity.sessionOrdinal}
+					locale={data.locale}
+					universeSlug={data.universe.slug}
+				/>
+			{/if}
+			<LanguageControl
+				language={data.entity.language}
+				languageSource={data.entity.languageSource}
+				locale={data.locale}
+			/>
+		</div>
+
+		{#snippet aside()}
+			{#if review}
+				<NewNames
+					names={review.newNames}
+					universeSlug={data.universe.slug}
+					entryName={data.entity.name}
+					entries={writingNames}
+					locale={data.locale}
+				/>
+			{/if}
+			<PauseChips
+				{paused}
+				universeSlug={data.universe.slug}
+				entitySlug={data.entity.slug}
+				entryName={data.entity.name}
+				saved={data.entity.body}
+				entries={writingNames}
+				asked={review?.newNames.map((name) => name.name) ?? []}
+				locale={data.locale}
+				onLink={(name, sentence) => editor?.linkName(name, sentence) ?? false}
+				onUnlink={(name) => editor?.unlinkName(name)}
+				onFocusText={() => editor?.focus()}
+			/>
+			{#if readLines.length > 0}
+				{@render whatWasRead()}
+			{/if}
+		{/snippet}
+	</WritingRoom>
+{/if}
+
+<svelte:window bind:innerWidth={windowWidth} />
 
 <style>
 	/* One column, in the order a phone reads it: the name, the map's strip, what a save asks,
@@ -1338,10 +1471,6 @@
 	.entry-body {
 		order: 4;
 	}
-	.entry-map.entry-map-late {
-		order: 5;
-		margin-top: 1rem;
-	}
 	.entry-now {
 		order: 5;
 		margin-top: 1rem;
@@ -1357,11 +1486,6 @@
 	.entry-about {
 		order: 7;
 		margin-top: 1rem;
-	}
-
-	/* A caret scrolled into view stops above the save bar, not under it. */
-	:global(main:has([data-save-bar])) {
-		scroll-padding-bottom: 8rem;
 	}
 
 	/* Two columns once the page has room for both, whatever is open beside it. */
@@ -1392,7 +1516,6 @@
 		}
 		.entry-now,
 		.entry-now.entry-now-first,
-		.entry-map.entry-map-late,
 		.entry-links {
 			margin: 0;
 		}

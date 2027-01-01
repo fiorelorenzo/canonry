@@ -1,21 +1,33 @@
 <script lang="ts">
 	/**
-	 * Writing a rules page, a new one or an edit (LOR-2092): a title and the Markdown editor the
-	 * entries use, without what belongs to canon. An edit carries the version it was opened at,
-	 * and a page changed since is not written over until the GM says so.
+	 * Writing a rules page, a new one or an edit (LOR-2092), in the writing room (LOR-2264): a
+	 * title and the editor the entries use, without what belongs to canon. An edit carries the
+	 * version it was opened at, and a page changed since is not written over until the GM says so.
+	 * What is typed is kept in the browser until the page is saved.
 	 */
+	import { onMount, untrack } from 'svelte';
 	import { tabTitle } from '#lib/tab-title.ts';
 	import { enhance } from '$app/forms';
-	import { beforeNavigate } from '$app/navigation';
+	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { onMount, untrack } from 'svelte';
+	import { page as here } from '$app/state';
 	import MarkdownEditor from '#lib/components/entry/MarkdownEditor.svelte';
-	import RulesText from '#lib/components/rules/RulesText.svelte';
+	import WritingRoom from '#lib/components/entry/WritingRoom.svelte';
+	import VersionDiff from '#lib/components/entry/VersionDiff.svelte';
+	import {
+		claimDraft,
+		openTabs,
+		readRules,
+		rulesKey,
+		tabId,
+		whyNotSaved,
+		writeStored
+	} from '#lib/components/entry/writing-draft.ts';
+	import { proseDiff } from '#lib/components/proposals/proseDiff.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
+	import { InlineLink } from '#lib/components/ui/link/index.ts';
 	import { Notice } from '#lib/components/ui/notice/index.ts';
-	import { Page } from '#lib/components/ui/page/index.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
-	import { formatShortcut, matchesShortcut, SHORTCUTS } from '#lib/keys.ts';
 	import type { RulesFormResult } from './types.ts';
 
 	let {
@@ -32,124 +44,174 @@
 		universeName: string;
 		locale: Locale;
 		/** The page being edited, or none for a new one. */
-		page?: { title: string; body: string; version: string };
+		page?: { id: string; title: string; body: string; version: string };
 		cancelHref: string;
 		form: RulesFormResult | null;
 	} = $props();
 
-	const t = $derived(messages(locale).rules);
+	const all = $derived(messages(locale));
+	const t = $derived(all.rules);
+	const room = $derived(all.entry.room);
 
+	const lines = (text: string) => text.replace(/\r\n?/g, '\n');
 	// Read once: what was typed, and the version it was typed over, stay as they were whatever
-	// is loaded again under this page. A refused save gives them back without scripting too.
+	// is loaded again under this page.
 	const opened = untrack(() => ({
 		title: form?.title ?? page?.title ?? '',
-		body: form?.body ?? page?.body ?? '',
+		body: lines(form?.body ?? page?.body ?? ''),
 		version: form?.version ?? page?.version ?? ''
 	}));
 	let title = $state(opened.title);
 	let body = $state(opened.body);
+	let version = $state(opened.version);
 	let saving = $state(false);
-	/** The save got no answer from the page's action: an expired session, a refused request. */
-	let failed = $state(false);
+	let trouble = $state<'signedOut' | 'notSaved' | null>(null);
 	let formEl: HTMLFormElement | undefined = $state();
-	// A page without a title cannot be saved: the button waits for one, where a script can see
-	// it typed.
-	let mounted = $state(false);
-	onMount(() => {
-		mounted = true;
-	});
-	const untitled = $derived(mounted && title.trim() === '');
-
-	const unsaved = $derived(
-		title !== (page?.title ?? '') || body !== (page?.body ?? '').replace(/\r\n?/g, '\n')
+	let editor = $state<ReturnType<typeof MarkdownEditor> | null>(null);
+	let kept = $state(false);
+	let unkept = $state(false);
+	/** The page opened with a draft already in it. */
+	let restored = $state(false);
+	/** The page as it is now, where it moved on from the one the text was written over. */
+	let other = $state<{ title: string; body: string; version: string } | null>(
+		untrack(() => form?.conflict ?? null)
 	);
-
-	// Typed text is in this page and nowhere else until it is saved.
-	beforeNavigate((navigation) => {
-		if (saving || !unsaved) return;
-		// Closing or reloading the tab takes the browser's own question.
-		if (navigation.willUnload || !confirm(t.leaveAsk)) navigation.cancel();
+	$effect(() => {
+		if (form?.conflict) other = form.conflict;
 	});
 
-	const saveShortcut = SHORTCUTS.find((shortcut) => shortcut.id === 'save')!;
+	const dirty = $derived(title !== (page?.title ?? '') || body !== lines(page?.body ?? ''));
+	let key = '';
 
-	function onKeydown(event: KeyboardEvent) {
-		if (!matchesShortcut(event, saveShortcut)) return;
-		event.preventDefault();
-		if (!saving && !untitled) formEl?.requestSubmit();
+	async function openDraft(): Promise<void> {
+		const live = await openTabs();
+		const base = rulesKey((here.data.user as { id: string }).id, universeSlug, page?.id ?? null);
+		key = `${base}:${tabId()}`;
+		const draft = claimDraft(localStorage, base, tabId(), readRules, live);
+		if (draft && (draft.title !== title || lines(draft.body) !== body)) {
+			({ title, body } = draft);
+			version = draft.base;
+			restored = true;
+			if (page && draft.base !== page.version) {
+				other = { title: page.title, body: page.body, version: page.version };
+			}
+		}
+		kept = true;
 	}
-</script>
+	onMount(() => void openDraft());
+	$effect(() => {
+		if (!kept) return;
+		const draft = dirty ? { title, body, base: version } : null;
+		unkept = !writeStored(localStorage, key, draft) && dirty;
+	});
 
-<svelte:window onkeydown={onKeydown} />
+	function startOver(): void {
+		title = page?.title ?? '';
+		body = lines(page?.body ?? '');
+		version = page?.version ?? '';
+		other = null;
+		restored = false;
+	}
+
+	function takeOther(): void {
+		if (!other) return;
+		({ title, version } = other);
+		body = lines(other.body);
+		other = null;
+		editor?.focus();
+	}
+
+	// Only a browser that keeps no draft has anything to ask before leaving.
+	beforeNavigate((navigation) => {
+		if (saving || !unkept) return;
+		if (navigation.willUnload || !confirm(room.noStorage)) navigation.cancel();
+	});
+
+	let cameFromApp = false;
+	afterNavigate((navigation) => {
+		cameFromApp = navigation.from !== null;
+	});
+	function leave(): void {
+		if (cameFromApp) history.back();
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- the route resolved it
+		else void goto(cancelHref);
+	}
+
+	// A page without a title cannot be saved.
+	const untitled = $derived(title.trim() === '');
+</script>
 
 <svelte:head>
 	<title>{tabTitle(heading, universeName)}</title>
 </svelte:head>
 
-<Page
-	width="working"
-	title={heading}
-	crumbs={[
-		{ label: universeName, href: resolve(`w/${universeSlug}`) },
-		{ label: t.title, href: resolve(`w/${universeSlug}/rules`) }
-	]}
+<WritingRoom
+	{locale}
+	title={title.trim() || heading}
+	{saving}
+	saveDisabled={untitled || other !== null || Boolean(form?.gone)}
+	onSave={() => formEl?.requestSubmit()}
+	onLeave={leave}
 >
-	{#snippet actions()}
-		<Button variant="ghost" href={cancelHref}>{t.cancel}</Button>
-		<Button
-			type="submit"
-			form="rules-page"
-			disabled={untitled}
-			busy={saving}
-			busyLabel={t.saving}
-			hint={formatShortcut(saveShortcut)}
-		>
-			{t.save}
-		</Button>
-	{/snippet}
-
-	{#if failed}
-		<Notice tone="danger" class="mb-4" role="alert">{t.saveFailed}</Notice>
-	{/if}
-	{#if form?.message}
-		<Notice tone="danger" class="mb-4" role="alert">{form.message}</Notice>
-	{/if}
-	{#if form?.conflict}
-		<Notice tone="warn" class="mb-4" role="alert">
-			<p class="font-semibold">{t.conflict}</p>
-			<details class="mt-2">
-				<summary class="min-h-11 cursor-pointer py-2.5">{t.conflictShow}</summary>
-				<div class="rounded-lg bg-panel p-4">
-					<p class="mb-3 font-semibold text-ink">{form.conflict.title}</p>
-					<RulesText body={form.conflict.body} {locale} />
+	<div class="space-y-3 pt-2 empty:hidden">
+		{#if trouble}
+			<p class="text-meta font-medium text-danger" role="alert">
+				{room[trouble]}
+				{#if trouble === 'signedOut'}
+					<InlineLink href={resolve('auth/sign-in')} target="_blank">{room.signIn}</InlineLink>
+				{/if}
+			</p>
+		{/if}
+		{#if unkept}
+			<p class="text-meta font-medium text-warn" role="alert">{room.noStorage}</p>
+		{/if}
+		{#if form?.message}
+			<Notice tone="danger" role="alert">{form.message}</Notice>
+		{/if}
+		{#if other}
+			<section class="rounded-lg bg-panel-2 p-4" aria-labelledby="rules-elsewhere">
+				<h2 id="rules-elsewhere" class="font-semibold text-ink" role="alert">{t.conflict}</h2>
+				<p class="mt-1 mb-3 text-meta text-muted">{room.difference}</p>
+				{#if other.title !== title}
+					<p class="mb-2 font-semibold text-ink-2">{other.title}</p>
+				{/if}
+				<VersionDiff diff={proseDiff(lines(other.body), body)} {locale} />
+				<div class="mt-3 flex flex-wrap gap-2">
+					<Button
+						type="submit"
+						form="rules-page"
+						name="over"
+						value={other.version}
+						disabled={untitled}
+					>
+						{t.saveOver}
+					</Button>
+					<Button type="button" variant="ghost" onclick={takeOther}>{room.takeSaved}</Button>
 				</div>
-			</details>
-			<Button
-				type="submit"
-				form="rules-page"
-				name="over"
-				value={form.conflict.version}
-				variant="secondary"
-				class="mt-2"
-			>
-				{t.saveOver}
-			</Button>
-		</Notice>
-	{/if}
-	{#if form?.gone}
-		<Notice tone="warn" class="mb-4" role="alert">
-			<p class="font-semibold">{t.gone}</p>
-			<Button
-				type="submit"
-				form="rules-page"
-				formaction={resolve(`w/${universeSlug}/rules/new`)}
-				variant="secondary"
-				class="mt-2"
-			>
-				{t.saveAsNew}
-			</Button>
-		</Notice>
-	{/if}
+			</section>
+		{:else if restored}
+			<p class="flex flex-wrap items-center gap-x-3 text-meta text-muted" role="status">
+				{room.restored}
+				<Button type="button" variant="link" size="sm" onclick={startOver}>
+					{page ? room.useSaved : all.universe.index.newEntry.startEmpty}
+				</Button>
+			</p>
+		{/if}
+		{#if form?.gone}
+			<Notice tone="warn" role="alert">
+				<p class="font-semibold">{t.gone}</p>
+				<Button
+					type="submit"
+					form="rules-page"
+					formaction={resolve(`w/${universeSlug}/rules/new`)}
+					variant="secondary"
+					class="mt-2"
+				>
+					{t.saveAsNew}
+				</Button>
+			</Notice>
+		{/if}
+	</div>
 
 	<form
 		bind:this={formEl}
@@ -159,30 +221,48 @@
 			// One save at a time, whichever button asked: two would make two pages.
 			if (saving) return cancel();
 			saving = true;
-			failed = false;
+			trouble = null;
 			return async ({ result, update }) => {
-				// An error would replace the editor, and with it what was typed.
-				if (result.type === 'error') failed = true;
-				else await update({ reset: false });
+				// An error page would take the room, and with it what was typed.
+				if (result.type === 'error') trouble = await whyNotSaved();
+				else {
+					if (result.type === 'redirect') {
+						kept = false;
+						unkept = false;
+						writeStored(localStorage, key, null);
+					}
+					await update({ reset: false });
+				}
 				saving = false;
 			};
 		}}
 	>
 		<input type="hidden" name="body" value={body} />
-		<input type="hidden" name="version" value={opened.version} />
+		<input type="hidden" name="version" value={version} />
 		<!-- svelte-ignore a11y_autofocus -->
 		<input
-			class="min-h-16 w-full rounded-lg border-[1.5px] border-edge bg-field px-4 font-display text-head text-ink placeholder:text-muted hover:border-ink-2"
+			class="-mx-3 mt-2 mb-2 block w-[calc(100%+1.5rem)] rounded-md bg-transparent px-3 py-1 font-display text-page-title text-ink placeholder:text-muted focus-visible:bg-panel-2 focus-visible:outline-none"
 			name="title"
 			aria-label={t.titleLabel}
 			placeholder={t.titlePlaceholder}
 			autocomplete="off"
 			autofocus={!page}
 			bind:value={title}
+			onkeydown={(event) => {
+				if (event.key !== 'Enter' || event.isComposing) return;
+				event.preventDefault();
+				editor?.focus();
+			}}
 		/>
 	</form>
 
-	<div class="mt-6">
-		<MarkdownEditor bind:value={body} targets={[]} {locale} plain label={t.textLabel} />
-	</div>
-</Page>
+	<MarkdownEditor
+		bind:this={editor}
+		room
+		bind:value={body}
+		targets={[]}
+		{locale}
+		plain
+		label={t.textLabel}
+	/>
+</WritingRoom>

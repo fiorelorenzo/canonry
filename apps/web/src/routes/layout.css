@@ -260,3 +260,15 @@ html[data-nav='back'] {
 		scrollbar-color: var(--color-line-2) transparent;
 	}
 }
+
+/* LOR-2264: the entry's name travels between its page and the writing room's bar. Set only while
+   one turns into the other, and where motion was asked for less it is never set. */
+html[data-writing-motion]:not(:has([data-writing-room])) [data-title-anchor='read'] > :first-child,
+html[data-writing-motion] [data-writing-room] [data-title-anchor='write'] {
+	view-transition-name: entry-title;
+	width: fit-content;
+}
+html[data-writing-motion]::view-transition-group(*) {
+	animation-duration: var(--transition-duration-panel);
+	animation-timing-function: var(--ease-arrive);
+}

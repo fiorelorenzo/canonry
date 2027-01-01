@@ -4,7 +4,6 @@
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 import type { FlagView } from '#lib/components/audit/flag-view.js';
-import { tintMarkdown } from '#lib/components/entry/decorate.ts';
 import FlagCard from '#lib/components/audit/FlagCard.svelte';
 import EntryProseWithSecrets from './EntryProseWithSecrets.svelte';
 
@@ -85,14 +84,6 @@ describe('the mark in an entry', () => {
 		const html = prose({ view: 'player' });
 		expect(html).toContain('Dismissed from the watch in the thaw.');
 		expect(html).not.toMatch(/flag-mark|data-flagged|[\u2e22-\u2e25]/);
-	});
-
-	it('leaves the writing view the same text, tinted where the sentence is', () => {
-		const at = BODY.indexOf('Dismissed');
-		const html = tintMarkdown(BODY, [{ start: at, end: at + 9 }]);
-		expect(html).toMatch(/<span class="[^"]*bg-frame-2[^"]*" data-flagged>Dismissed<\/span>/);
-		expect(html.replace(/<[^>]*>/g, '')).toBe(BODY);
-		expect(tintMarkdown(BODY, [])).toBe('');
 	});
 
 	it('leads to a card a screen reader can name', () => {

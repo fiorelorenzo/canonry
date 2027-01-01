@@ -79,6 +79,8 @@ export {
 	type SecretSegment,
 	type SourceSegment,
 	maskSecretBlocks,
+	OPEN_FENCE,
+	CLOSE_FENCE,
 	type MaskedBody
 } from './secret-blocks.js';
 // #545: the mention-syntax counterpart to the fence definition above, needed by

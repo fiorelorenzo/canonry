@@ -51,7 +51,7 @@ describe('renderMarkdown mentions', () => {
 	});
 
 	it('says in the interface language that no entry goes by the name', () => {
-		const html = renderMarkdown('[[Nobody]]', 'valdoria-reach', TARGETS, 'draft', null, 'it');
+		const html = renderMarkdown('[[Nobody]]', 'valdoria-reach', TARGETS, 'table', null, 'it');
 		expect(html).toContain('title="Nessuna voce si chiama ancora “Nobody”"');
 	});
 

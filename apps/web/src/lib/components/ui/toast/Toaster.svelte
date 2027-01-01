@@ -27,6 +27,7 @@
 	{@const shown = toasts.current}
 	<div
 		class="pointer-events-none fixed inset-x-4 top-4 z-50 flex justify-center"
+		data-toaster
 		onfocusin={() => (held = true)}
 		onfocusout={() => (held = false)}
 		onpointerenter={() => (held = true)}
