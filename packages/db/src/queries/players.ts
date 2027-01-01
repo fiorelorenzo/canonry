@@ -481,8 +481,8 @@ function claimShownAt(session: number | null): SQL {
 	)!;
 }
 
-/** What every read for players holds a claim to, one bound for the pages, the lists, the names
- * and the diary: an end the table has not reached, or one it has passed, is not theirs. */
+/** What an entry's page holds a claim to: an end the table has not reached, or one it has
+ * passed, is not theirs. */
 async function claimsShown(db: Pick<Db, 'select'>, universeId: string): Promise<SQL> {
 	return claimShownAt(await latestRevealedSession(db, universeId));
 }
@@ -494,6 +494,12 @@ const toldInASession = sql<boolean>`exists (
 	where rv.claim_id = ${revealedClaim.claimId} and rv.confirmed_at is not null
 		and night.visibility <> 'gm_only'
 )`;
+
+/** The claims some page shows, which is what a name may be made from: an entry's page at the
+ * present moment, or the diary of the session one was told in, which keeps it. */
+async function claimsOnAPage(db: Pick<Db, 'select'>, universeId: string): Promise<SQL> {
+	return or(await claimsShown(db, universeId), and(claimShownAt(null), toldInASession))!;
+}
 
 /** The sentence a claim was read from, `null` for a claim without one and `false` for one whose
  * sentence a fence covers. */
@@ -564,7 +570,7 @@ export async function namesPlayersHaveSeen(
 		.where(
 			and(
 				eq(revealedClaim.universeId, universeId),
-				await claimsShown(db, universeId),
+				await claimsOnAPage(db, universeId),
 				publiclyVisible(otherEntity.visibility),
 				publiclyVisible(claimSubject.visibility),
 				// A link between two undiscovered entries, told outside any session, is on no page.
@@ -983,7 +989,8 @@ export async function sessionDiscoveries(
 
 	// A fact needs its subject discovered: without that the diary would name an entry the party
 	// has not found. A claim's revelation never implies its subject's.
-	const shown = await claimsShown(db, universeId);
+	// A diary keeps what was told that night, whenever its time is.
+	const shown = claimShownAt(null);
 
 	const factChildRows = await db
 		.select({
