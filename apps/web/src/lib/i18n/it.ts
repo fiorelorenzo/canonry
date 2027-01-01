@@ -2698,7 +2698,7 @@ export const it: Messages = {
 			hide: 'Nascondi',
 			note: (name) => `Nota su ${name}`,
 			leave: (name) => `${name} esce`,
-			made: 'Nata stasera'
+			made: 'Di stasera'
 		},
 		side: {
 			noPlace: 'Dove sono?',
