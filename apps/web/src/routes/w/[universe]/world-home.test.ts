@@ -194,19 +194,29 @@ describe('/w/[universe]: what the world home says', () => {
 			targetEntityId: aldric.id,
 			patch: {}
 		};
-		await db
-			.insert(proposal)
-			.values([{ ...pending, planId: plan!.id }, { ...pending, planId: plan!.id }, { ...pending }]);
+		await db.insert(proposal).values([
+			{ ...pending, planId: plan!.id },
+			{ ...pending, planId: plan!.id },
+			{ ...pending },
+			// What a reading drafted for a name it found: it comes from the entry it was read in.
+			{
+				...pending,
+				kind: 'draft_entity',
+				targetEntityId: null,
+				patch: { name: 'Ashen Ledger', type: 'faction', body: 'Forty crowns are owed.' },
+				evidence: [{ entityId: aldric.id, quote: 'He owes the Ashen Ledger.' }]
+			}
+		]);
 
 		const body = await read(row);
-		expect(body).toContain(t.waitingCount(3));
-		expect(body).toContain(t.waitingFromEntry(2, 'Aldric Vane'));
+		expect(body).toContain(t.waitingCount(4));
+		expect(body).toContain(t.waitingFromEntry(3, 'Aldric Vane'));
 		expect(body).toContain(t.waitingFromOther(1));
 		expect(body).toContain(`/w/${row.slug}/proposals`);
 		expect(body).toContain(t.nextSessionHeading);
 		expect(body).toContain('A drink with Aldric');
 		// What waits comes before what changed.
-		expect(body.indexOf(t.waitingCount(3))).toBeLessThan(body.indexOf(t.changedHeading));
+		expect(body.indexOf(t.waitingCount(4))).toBeLessThan(body.indexOf(t.changedHeading));
 
 		await declareSessionContext(db, { universeId: row.id, sessionEntityId: played.id });
 		const atTable = await read(row, 'it');

@@ -1709,6 +1709,7 @@ export interface Messages {
 			fromPlan: (provenance: string) => string;
 			/** Proposals no plan holds: the warm cache's NPC drafts. */
 			fromTable: string;
+			fromOther: string;
 			/** Under a row's title, for the rows that are not a plain change. */
 			toPrepare: string;
 			twoSentences: string;

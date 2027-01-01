@@ -1543,6 +1543,7 @@ export const en: Messages = {
 			fromAssistant: (client) => `From ${client}`,
 			fromPlan: (provenance) => `After ${provenance}`,
 			fromTable: 'Drafted while preparing the table',
+			fromOther: 'Other proposals',
 			toPrepare: 'to draft',
 			twoSentences: 'two sentences',
 			severalSentences: 'several sentences',

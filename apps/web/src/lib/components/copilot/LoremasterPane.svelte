@@ -140,7 +140,7 @@
 		quickAskState.open = true;
 	}
 
-	/** A phone's bar is too narrow for the whole hint. */
+	/** A phone's bar is too narrow for the whole hint, and so is one that says what he is doing. */
 	let narrow = $state(false);
 	$effect(() => {
 		const query = matchMedia('(width < 30rem)');
@@ -384,7 +384,7 @@
 					class="h-11 w-full min-w-0 rounded-md bg-transparent px-2 text-title text-ink placeholder:text-muted focus-visible:outline-hidden"
 					aria-label={t.launcherHint}
 					aria-describedby="quick-ask-launcher-state"
-					placeholder={narrow ? t.launcherShort : t.launcherHint}
+					placeholder={narrow || presence.face !== 'idle' ? t.launcherShort : t.launcherHint}
 					autocomplete="off"
 					enterkeyhint="send"
 				/>

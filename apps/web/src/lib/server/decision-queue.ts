@@ -140,7 +140,7 @@ function sourceOf(row: WaitingRow): { key: string; category: QueueCategory; sour
 	const edited =
 		row.planTrigger === 'save'
 			? { id: row.triggerEntityId, name: row.triggerEntityName }
-			: cardOf(row) === 'name'
+			: row.sourceEntityId
 				? { id: row.sourceEntityId, name: row.sourceEntityName }
 				: null;
 	if (edited) {
@@ -156,6 +156,9 @@ function sourceOf(row: WaitingRow): { key: string; category: QueueCategory; sour
 			category: 'edit',
 			source: { type: 'plan', trigger: row.planTrigger, entryName: row.triggerEntityName }
 		};
+	}
+	if (row.trigger === 'table') {
+		return { key: 'table', category: 'edit', source: { type: 'table' } };
 	}
 	return { key: 'other', category: 'edit', source: { type: 'other' } };
 }

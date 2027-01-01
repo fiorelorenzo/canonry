@@ -1566,6 +1566,7 @@ export const it: Messages = {
 			fromAssistant: (client) => `Da ${client}`,
 			fromPlan: (provenance) => `Dopo ${provenance}`,
 			fromTable: 'Abbozzate preparando il tavolo',
+			fromOther: 'Altre proposte',
 			toPrepare: 'da preparare',
 			twoSentences: 'due frasi',
 			severalSentences: 'più frasi',
