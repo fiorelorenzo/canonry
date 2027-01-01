@@ -21,7 +21,8 @@ import {
 	mentionNames,
 	stripSecretsForPlayers,
 	type EntityAlias,
-	entryIdAt,
+	ADDRESS_ID_LENGTH,
+	addressKey,
 	playerAddress,
 	slugifyEntityName
 } from '@canonry/lang';
@@ -194,15 +195,62 @@ export interface PublicMentionTarget {
  * not either, so its mention renders like a name nothing owns. */
 async function mentionTargetsOf(
 	db: Db,
-	texts: readonly { body: string; links: RevealedLink[] }[]
+	texts: readonly { body: string; links: RevealedLink[] }[],
+	address: (shownName: string, entityId: string) => string
 ): Promise<PublicMentionTarget[]> {
 	const shown = texts.flatMap(shownLinks);
-	return targetsOf(shown, await visibleSlugs(db, shown));
+	return targetsOf(shown, await visibleSlugs(db, shown), address);
 }
 
 function shownLinks({ body, links }: { body: string; links: RevealedLink[] }): RevealedLink[] {
 	const names = new Set(mentionNames(stripSecretsForPlayers(body)));
 	return links.filter((link) => names.has(link.written));
+}
+
+/** An id as addresses write it. */
+const idText = sql<string>`replace(${entity.id}::text, '-', '')`;
+
+/** Makes the addresses of one world: a short start of the id, and the whole of it for the entries
+ * whose starts are the same. Only entries players may be led to count, so a hidden one never shows
+ * in an address. */
+export async function playerAddresses(
+	db: Pick<Db, 'select'>,
+	universeId: string
+): Promise<(shownName: string, entityId: string) => string> {
+	const start = sql<string>`left(${idText}, ${sql.raw(String(ADDRESS_ID_LENGTH))})`;
+	const shared = await db
+		.select({ start })
+		.from(entity)
+		.where(and(eq(entity.universeId, universeId), publiclyVisible(entity.visibility)))
+		.groupBy(start)
+		.having(sql`count(*) > 1`);
+	const starts = new Set(shared.map((row) => row.start));
+	return (shownName, entityId) => {
+		const clashes = starts.has(entityId.replaceAll('-', '').slice(0, ADDRESS_ID_LENGTH));
+		return playerAddress(shownName, entityId, clashes ? 32 : ADDRESS_ID_LENGTH);
+	};
+}
+
+/** The entry an address is of: the one whose id it starts, or else the one whose live slug it is,
+ * which is what an address was before LOR-2273. */
+export async function entryAt(
+	db: Pick<Db, 'select'>,
+	universeId: string,
+	address: string
+): Promise<{ id: string; slug: string; byId: boolean } | undefined> {
+	const found = (which: SQL) =>
+		db
+			.select({ id: entity.id, slug: entity.slug })
+			.from(entity)
+			.where(and(eq(entity.universeId, universeId), which, publiclyVisible(entity.visibility)))
+			.limit(2);
+	const key = addressKey(address);
+	if (key) {
+		const rows = await found(sql`${idText} like ${`${key}%`}`);
+		if (rows.length === 1) return { ...rows[0]!, byId: true };
+	}
+	const [row] = await found(eq(entity.slug, address));
+	return row && { ...row, byId: false };
 }
 
 /** The entries `links` point at that players may still be led to. */
@@ -222,12 +270,13 @@ async function visibleSlugs(db: Db, links: readonly RevealedLink[]): Promise<Set
 
 function targetsOf(
 	links: readonly RevealedLink[],
-	visible: ReadonlySet<string>
+	visible: ReadonlySet<string>,
+	address: (shownName: string, entityId: string) => string
 ): PublicMentionTarget[] {
 	const targets = new Map<string, PublicMentionTarget>();
 	for (const link of links) {
 		if (!visible.has(link.entityId)) continue;
-		const slug = playerAddress(link.written, link.entityId);
+		const slug = address(link.written, link.entityId);
 		targets.set(link.written, { name: link.written, slug, aliases: [] });
 	}
 	return [...targets.values()];
@@ -595,18 +644,7 @@ export async function publicEntityBySlug(
 	address: string,
 	locale?: string
 ): Promise<PublicEntity | undefined> {
-	const id = entryIdAt(address);
-	const [row] = await db
-		.select({ id: entity.id, slug: entity.slug })
-		.from(entity)
-		.where(
-			and(
-				eq(entity.universeId, universeId),
-				id ? eq(entity.id, id) : eq(entity.slug, address),
-				publiclyVisible(entity.visibility)
-			)
-		)
-		.limit(1);
+	const row = await entryAt(db, universeId, address);
 	if (!row) return undefined;
 
 	const [revealRow] = await db
@@ -632,14 +670,15 @@ export async function publicEntityBySlug(
 		.limit(1);
 	const copy = revealRow?.confirmedAt ? await copyOf(db, row.id) : undefined;
 	if (!revealRow?.confirmedAt || !copy) {
-		return id ? playersGapOf(db, universeId, row.id) : undefined;
+		return row.byId ? playersGapOf(db, universeId, row.id) : undefined;
 	}
-	if (!id && !namedBy(row.slug, copy)) return undefined;
+	if (!row.byId && !namedBy(row.slug, copy)) return undefined;
 
 	// LOR-1234 (B22, B23): every claim below is held against the latest session the table has
 	// revealed something in. With nothing revealed in any session there is nothing to hold an
 	// interval against, and none is applied.
 	const shown = await claimsShown(db, universeId);
+	const addressOf = await playerAddresses(db, universeId);
 
 	const factRows = await db
 		.select(getTableColumns(revealedClaim))
@@ -705,7 +744,7 @@ export async function publicEntityBySlug(
 			direction,
 			other: {
 				id: other.id,
-				slug: playerAddress(name, other.id),
+				slug: addressOf(name, other.id),
 				name,
 				// Guardrail 6: an undiscovered neighbour carries its shipped kind only.
 				type: full ? otherRead.kindKey : direction === 'from' ? edge.objectKind! : edge.subjectKind,
@@ -743,10 +782,10 @@ export async function publicEntityBySlug(
 		type: copy.kindKey,
 		rootKind: copy.rootKindKey as ShippedEntityKind,
 		kindLabel: (locale && copy.kindTranslations[locale]) || copy.kindLabel,
-		slug: playerAddress(copy.name, row.id),
+		slug: addressOf(copy.name, row.id),
 		aliases: copy.aliases,
 		body: copy.body,
-		mentionTargets: await mentionTargetsOf(db, [copy]),
+		mentionTargets: await mentionTargetsOf(db, [copy], addressOf),
 		revealedAt: revealRow.confirmedAt,
 		revealedInSession: revealRow.sessionName,
 		facts,
@@ -1067,10 +1106,13 @@ export async function sessionDiscoveries(
 }
 
 /** A discovery as a player's page links it. */
-function addressed(found: DiaryRevelation): DiaryRevelation {
+function addressed(
+	found: DiaryRevelation,
+	address: (shownName: string, entityId: string) => string
+): DiaryRevelation {
 	const at = <T extends DiaryEntryRef>(ref: T): T => ({
 		...ref,
-		slug: playerAddress(ref.name, ref.id)
+		slug: address(ref.name, ref.id)
 	});
 	return found.kind === 'relation'
 		? { ...found, from: at(found.from), to: at(found.to) }
@@ -1175,10 +1217,11 @@ export async function publicSessionDiary(
 	// Every session's links are looked up at once: one read, not one per session.
 	const links = new Map([...copies].map(([id, copy]) => [id, shownLinks(copy)]));
 	const slugs = await visibleSlugs(db, [...links.values()].flat());
+	const addressOf = await playerAddresses(db, universeId);
 
 	const result: PublicDiarySession[] = [];
 	for (const row of sessions) {
-		const revelations = (discovered.get(row.id) ?? []).map(addressed);
+		const revelations = (discovered.get(row.id) ?? []).map((found) => addressed(found, addressOf));
 		const revealedAt = selfRevealedAtBySession.get(row.id) ?? revelations[0]?.confirmedAt;
 		if (!revealedAt) continue; // E7: unrevealed, does not appear at all.
 
@@ -1192,10 +1235,10 @@ export async function publicSessionDiary(
 
 		result.push({
 			id: row.id,
-			slug: playerAddress(name, row.id),
+			slug: addressOf(name, row.id),
 			name,
 			body: copy?.body ?? '',
-			mentionTargets: targetsOf(links.get(row.id) ?? [], slugs),
+			mentionTargets: targetsOf(links.get(row.id) ?? [], slugs, addressOf),
 			revealedAt,
 			images,
 			coverImageId: cover?.id ?? null,
@@ -1545,12 +1588,13 @@ export async function playersKnowledge(
 				entityRevealedExists(entity.id)
 			)
 		);
+	const addressOf = await playerAddresses(db, universeId);
 	const entries = new Map<string, KnownEntryRow>(
 		discovered.map(({ id, copy }) => [
 			id,
 			{
 				id,
-				slug: playerAddress(copy.name, id),
+				slug: addressOf(copy.name, id),
 				name: copy.name,
 				status: 'full',
 				kind: copy.rootKindKey as ShippedEntityKind,
@@ -1586,7 +1630,7 @@ export async function playersKnowledge(
 			if (!open.has(id)) continue;
 			entries.set(id, {
 				id,
-				slug: playerAddress(entry.name, id),
+				slug: addressOf(entry.name, id),
 				name: entry.name,
 				status: 'gap',
 				kind: entry.type as ShippedEntityKind,

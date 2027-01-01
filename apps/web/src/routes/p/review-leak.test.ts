@@ -159,7 +159,7 @@ describe('players wiki: lists, map and addresses (LOR-2273)', () => {
 	it('addresses entries by what was revealed, never by the live slug', async () => {
 		const all = await pages();
 		const hooded = all.search.items.find((item) => item.name === 'The Hooded Man')!;
-		const id = ids['The Hooded Man']!.replaceAll('-', '');
+		const id = ids['The Hooded Man']!.replaceAll('-', '').slice(0, 10);
 		expect(hooded.slug).toBe(`the-hooded-man-${id}`);
 		const aldric = all.search.items.find((item) => item.name === 'Aldric')!;
 		const page = await visit(aldric.slug);
@@ -176,13 +176,40 @@ describe('players wiki: lists, map and addresses (LOR-2273)', () => {
 	});
 
 	it('sends the old address of a discovered entry to its new one', async () => {
-		const address = `aldric-${ids['Aldric']!.replaceAll('-', '')}`;
+		const address = `aldric-${ids['Aldric']!.replaceAll('-', '').slice(0, 10)}`;
 		expect(await visit('aldric')).toEqual({
 			status: 307,
 			to: `/p/${world.slug}/${address}`
 		});
 		expect((await visit(address)).page?.entity.name).toBe('Aldric');
 		// The id finds it, whatever name is written beside it.
-		expect((await visit(`x-${address.slice(-32)}`)).to).toBe(`/p/${world.slug}/${address}`);
+		expect((await visit(`x-${address.slice(-10)}`)).to).toBe(`/p/${world.slug}/${address}`);
+		// A link with the whole id, as the GM's pages write it, is shortened.
+		const whole = `aldric-${ids['Aldric']!.replaceAll('-', '')}`;
+		expect((await visit(whole)).to).toBe(`/p/${world.slug}/${address}`);
+	});
+
+	it('gives the whole id to two entries whose starts are the same', async () => {
+		const start = randomUUID().replaceAll('-', '').slice(0, 10);
+		const twin = (end: string) =>
+			`${start.slice(0, 8)}-${start.slice(8)}00-4000-8000-${end.padStart(12, '0')}`;
+		for (const [id, name] of [
+			[twin('1'), 'First Twin'],
+			[twin('2'), 'Second Twin']
+		] as const) {
+			await conn.insert(entity).values({
+				id,
+				universeId: world.id,
+				kindId: SHIPPED_ENTITY_KIND_ID.character,
+				name,
+				slug: name.toLowerCase().replace(' ', '-'),
+				body: 'A twin.'
+			});
+			await revealEntityLive(conn, { universeId: world.id, entityId: id });
+		}
+		const { search } = await pages();
+		const first = search.items.find((item) => item.name === 'First Twin')!;
+		expect(first.slug).toBe(`first-twin-${twin('1').replaceAll('-', '')}`);
+		expect((await visit(first.slug)).page?.entity.name).toBe('First Twin');
 	});
 });

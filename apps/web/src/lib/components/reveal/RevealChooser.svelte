@@ -569,7 +569,7 @@
 							<a
 								class="ml-2 underline"
 								href={resolve(
-									`p/${universe.slug}/${playerAddress(offer.entity.name, offer.entity.id)}`
+									`p/${universe.slug}/${playerAddress(offer.entity.name, offer.entity.id, 32)}`
 								)}
 								target="_blank"
 								rel="noopener"

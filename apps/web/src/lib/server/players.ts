@@ -12,7 +12,9 @@
  * prose stripped here can never disagree about where a secret starts.
  */
 import {
+	entryAt,
 	isPubliclyVisible,
+	playerAddresses,
 	playersKnowledge,
 	publicEntityBySlug,
 	publicMediaAssetIds,
@@ -28,10 +30,9 @@ import {
 import type { EntityVisibility, ShippedEntityKind } from '@canonry/db/schema';
 import {
 	detectLanguage,
-	entryIdAt,
+	addressKey,
 	mentionKey,
 	mentionNames,
-	playerAddress,
 	stripSecretsForPlayers,
 	type Locale,
 	type MentionTarget
@@ -139,9 +140,12 @@ export async function loadPlayerNights(
 	mentionTargets: readonly PublicMentionTarget[]
 ): Promise<{ cast: Record<string, CastMember[]>; outside: CastMember[] }> {
 	const { entries } = await playersKnowledge(db, universeId);
-	const known = new Map(entries.map(({ id, slug, name, kind }) => [id, { slug, name, kind }]));
+	// By what their addresses carry of the id, which a link written under another name shares.
+	const known = new Map(
+		entries.map(({ slug, name, kind }) => [addressKey(slug)!, { slug, name, kind }])
+	);
 	const named = new Map(
-		mentionTargets.map((target) => [mentionKey(target.name), entryIdAt(target.slug)!])
+		mentionTargets.map((target) => [mentionKey(target.name), addressKey(target.slug)!])
 	);
 	const came = new Set<string>();
 	const cast = Object.fromEntries(
@@ -149,9 +153,10 @@ export async function loadPlayerNights(
 			const ids = new Set([
 				...mentionNames(session.body).flatMap((name) => named.get(mentionKey(name)) ?? []),
 				...session.revelations.flatMap((revelation) =>
-					revelation.kind === 'relation'
-						? [revelation.from.id, revelation.to.id]
-						: [revelation.entity.id]
+					(revelation.kind === 'relation'
+						? [revelation.from, revelation.to]
+						: [revelation.entity]
+					).map((ref) => addressKey(ref.slug)!)
 				)
 			]);
 			for (const id of ids) came.add(id);
@@ -159,7 +164,7 @@ export async function loadPlayerNights(
 		})
 	);
 	const outside = entries
-		.filter((entry) => entry.status === 'full' && !came.has(entry.id))
+		.filter((entry) => entry.status === 'full' && !came.has(addressKey(entry.slug)!))
 		.map(({ slug, name, kind }) => ({ slug, name, kind }))
 		.sort((a, b) => a.name.localeCompare(b.name));
 	return { cast, outside };
@@ -353,13 +358,13 @@ export async function loadPublicEntryPage(
 	const result = await loadPublicEntity(db, universeId, universeSlug, entitySlug, locale);
 	if (!result) return undefined;
 	const { entity } = result;
-	// A gap is only ever found by its id, and a live slug only ever finds a discovered entry.
-	const id = entryIdAt(entitySlug) ?? (entity as PublicFullEntity).id;
+	const { id } = (await entryAt(db, universeId, entitySlug))!;
+	const address = (await playerAddresses(db, universeId))(entity.name, id);
 	return {
 		...result,
-		address: playerAddress(entity.name, id),
+		address,
 		kind: playersKind(entity, locale),
-		sessions: await sessionsNaming(db, universeId, id, locale)
+		sessions: await sessionsNaming(db, universeId, id, address, locale)
 	};
 }
 
@@ -368,9 +373,10 @@ async function sessionsNaming(
 	db: Db,
 	universeId: string,
 	entryId: string,
+	entryAddress: string,
 	locale: Locale
 ): Promise<{ slug: string; name: string }[]> {
-	const names = (address: string) => entryIdAt(address) === entryId;
+	const names = (address: string) => addressKey(address) === addressKey(entryAddress);
 	const sessions = await publicSessionDiary(db, universeId, { locale });
 	return sessions
 		.filter(

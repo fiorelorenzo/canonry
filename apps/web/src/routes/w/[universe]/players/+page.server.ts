@@ -140,7 +140,8 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		return {
 			slug: ref.slug,
 			name: ref.name,
-			address: item?.status === 'full' ? playerAddress(item.name, item.id) : null
+			// The whole id, which the players' page shortens.
+			address: item?.status === 'full' ? playerAddress(item.name, item.id, 32) : null
 		};
 	};
 

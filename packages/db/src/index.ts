@@ -562,6 +562,8 @@ export {
 	publicMediaAssetIds,
 	publicSessionDiary,
 	playersKnowledge,
+	playerAddresses,
+	entryAt,
 	type KnownEntryRow,
 	type KnownLinkRow,
 	sessionDiscoveries,
