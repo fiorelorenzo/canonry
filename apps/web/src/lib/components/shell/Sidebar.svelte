@@ -24,7 +24,7 @@
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { paletteState } from '#lib/components/palette/palette-state.svelte.ts';
+	import { openField } from '#lib/components/copilot/quick-ask-state.svelte.ts';
 	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import { formatShortcut, SHORTCUTS } from '#lib/keys.ts';
@@ -61,7 +61,8 @@
 		locale,
 		user,
 		quota,
-		importSign
+		importSign,
+		searchButton
 	}: {
 		open: boolean;
 		choice: RailChoice | null;
@@ -80,6 +81,8 @@
 		quota: ShellQuota | null;
 		/** The world's import, when there is something to say of it (LOR-2259). */
 		importSign: ImportSign | null;
+		/** Where the page's foot has no room for the field's pill, it is opened from here. */
+		searchButton: boolean;
 	} = $props();
 
 	const t = $derived(messages(locale).universe);
@@ -194,26 +197,31 @@
 		<div class="flex flex-col gap-2">
 			<UniverseSwitcher {current} {universes} {locale} compact={!open} />
 
-			<RailTip label={`${shellT.rail.search} (${formatShortcut(paletteShortcut)})`} disabled={open}>
-				{#snippet control(props)}
-					<button
-						{...props}
-						type="button"
-						aria-keyshortcuts="Control+K Meta+K"
-						title={open ? formatShortcut(paletteShortcut) : undefined}
-						onclick={() => (paletteState.open = true)}
-						class={cn(
-							itemClass,
-							'gap-2.5 bg-panel text-meta text-ink-2 hover:bg-panel-2 hover:text-ink'
-						)}
-					>
-						<SearchIcon class="size-4.5 flex-none" aria-hidden="true" />
-						<span class="min-w-0 flex-1 truncate text-left rail-closed:sr-only">
-							{shellT.rail.search}
-						</span>
-					</button>
-				{/snippet}
-			</RailTip>
+			{#if searchButton}
+				<RailTip
+					label={`${shellT.rail.search} (${formatShortcut(paletteShortcut)})`}
+					disabled={open}
+				>
+					{#snippet control(props)}
+						<button
+							{...props}
+							type="button"
+							aria-keyshortcuts="Control+K Meta+K"
+							title={open ? formatShortcut(paletteShortcut) : undefined}
+							onclick={openField}
+							class={cn(
+								itemClass,
+								'gap-2.5 bg-panel text-meta text-ink-2 hover:bg-panel-2 hover:text-ink'
+							)}
+						>
+							<SearchIcon class="size-4.5 flex-none" aria-hidden="true" />
+							<span class="min-w-0 flex-1 truncate text-left rail-closed:sr-only">
+								{shellT.rail.search}
+							</span>
+						</button>
+					{/snippet}
+				</RailTip>
+			{/if}
 
 			{#if importSign && universeSlug}
 				<ImportSignLink

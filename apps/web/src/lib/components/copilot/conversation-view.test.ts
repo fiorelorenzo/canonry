@@ -14,7 +14,14 @@ vi.mock('$app/state', () => ({
 }));
 
 const names = namesOf([
-	{ name: 'Corvin Ashe', slug: 'corvin-ashe', aliases: [], kind: 'character' }
+	{
+		name: 'Corvin Ashe',
+		slug: 'corvin-ashe',
+		aliases: [],
+		kind: 'character',
+		onlyYou: false,
+		updatedAt: new Date(0)
+	}
 ]);
 
 function turn(over: Partial<Turn>): Turn {
@@ -148,18 +155,18 @@ describe('the field', () => {
 	});
 });
 
-describe('the page beside the bar', () => {
+describe('the page beside the field', () => {
 	const source = (path: string) =>
 		readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf-8');
 
-	it('has no panel: the bar is the one surface', () => {
-		const bar = source('./LoremasterBar.svelte');
+	it('has no panel: the field is the one surface', () => {
+		const bar = source('../command/OneField.svelte');
 		expect(bar).not.toContain('<aside');
 		expect(source('../shell/AppShell.svelte')).not.toContain('LoremasterPane');
 	});
 
 	it('folds without starting the conversation again, which only "New" does', () => {
-		const bar = source('./LoremasterBar.svelte');
+		const bar = source('../command/OneField.svelte');
 		const fold = bar.slice(
 			bar.indexOf('async function fold('),
 			bar.indexOf('function sendQuestion')

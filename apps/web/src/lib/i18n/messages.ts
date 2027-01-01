@@ -261,7 +261,6 @@ export interface Messages {
 			entries: string;
 			decide: string;
 			palette: string;
-			ask: string;
 			rail: string;
 			help: string;
 			save: string;
@@ -272,42 +271,20 @@ export interface Messages {
 			reject: string;
 			undo: string;
 		};
-		/** Issue #149 (A3 = C, G3 = B): the command palette, `CommandPalette.svelte`.
-		 * `dialogTitle`/`dialogDescription` are the sr-only `Dialog.Title`/
-		 * `Dialog.Description` text `command-dialog.svelte` requires with no English
-		 * default. `askAction`/`askHint` label the routing row A3 = C adds when a typed
-		 * query classifies as a question (`question.ts`) - it never answers inline (C8,
-		 * G5), only opens Ask with the question carried over. `accountSettingsAction` is
-		 * the palette's own label for the account pane's action-list entry, kept out of
-		 * `settings.account.title` on purpose so this namespace does not depend on I6's
-		 * in-flight settings restructure. */
-		palette: {
-			dialogTitle: string;
-			dialogDescription: string;
-			closeLabel: string;
-			placeholder: string;
-			/** #416, S11: dialog placement only now - the docked composer's Enter and
-			 * send control do this job without a row to click. */
-			entriesHeading: string;
-			noEntryMatches: (query: string) => string;
-			loadingMessage: string;
+		/** The one field: search, create, ask. */
+		command: {
+			/** Told to a screen reader as the lines change. */
+			count: (n: number) => string;
 			akaHint: (alias: string) => string;
-			universesHeading: string;
-			noUniverseMatches: (query: string) => string;
-			actionsHeading: string;
-			emptyMessage: string;
-			accountSettingsAction: string;
-			footerMove: string;
-			footerOpen: string;
-			footerClose: string;
-			/** The group for what the typed words can do, and its two rows, each followed by them. */
-			typedHeading: string;
-			createEntry: string;
-			askAbout: string;
-			askQuestion: string;
-			rulesHeading: string;
-			goHeading: string;
-			close: string;
+			pill: string;
+			pillSearch: string;
+			open: (name: string) => string;
+			go: (place: string) => string;
+			create: (name: string) => string;
+			ask: string;
+			results: string;
+			newSession: string;
+			account: string;
 		};
 
 		/** Issue #285 (decision O3), amended by decisions R5 and R6 (round thirteen, #381):

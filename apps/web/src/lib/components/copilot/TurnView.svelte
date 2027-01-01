@@ -8,7 +8,7 @@
 	import RotateCcwIcon from '@lucide/svelte/icons/rotate-ccw';
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import { askSignals, presenceOf } from '#lib/components/loremaster/face.ts';
-	import { paletteState } from '#lib/components/palette/palette-state.svelte.ts';
+	import { openField } from '#lib/components/copilot/quick-ask-state.svelte.ts';
 	import Cost from '#lib/components/credits/Cost.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Notice } from '#lib/components/ui/notice/index.ts';
@@ -135,12 +135,7 @@
 			<p class="text-body text-ink-2">{t.noCredits.body(resumes)}</p>
 			<div class="flex flex-wrap gap-2">
 				<Button href={resolve('settings/billing')} size="sm">{t.noCredits.plans}</Button>
-				<Button
-					type="button"
-					variant="secondary"
-					size="sm"
-					onclick={() => (paletteState.open = true)}
-				>
+				<Button type="button" variant="secondary" size="sm" onclick={openField}>
 					<SearchIcon aria-hidden="true" />{t.noCredits.search}
 				</Button>
 			</div>

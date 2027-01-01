@@ -1,13 +1,12 @@
 <script lang="ts">
 	/**
-	 * What stands over the field, in the bar and on the Ask page alike: the turns, what can be
-	 * asked before there are any, and, with writing off, what the field finds.
+	 * What stands over the field, at the foot and on the Ask page alike: the turns, and what can
+	 * be asked before there are any.
 	 */
 	import type { Turn } from '#lib/ask/turns.ts';
 	import type { AskDetailLevel } from '#lib/ask/stream.ts';
 	import type { Locale } from '#lib/i18n/index.ts';
 	import ConversationTurns from './ConversationTurns.svelte';
-	import SearchResults from './SearchResults.svelte';
 	import Suggestions from './Suggestions.svelte';
 
 	let {
@@ -17,10 +16,8 @@
 		aiEnabled,
 		askCredits,
 		periodEnd,
-		query,
 		heading,
 		suggestions,
-		search = $bindable(),
 		onAsk,
 		onRetry
 	}: {
@@ -30,20 +27,17 @@
 		aiEnabled: boolean;
 		askCredits: number;
 		periodEnd: Date | null;
-		/** What is in the field. */
-		query: string;
 		heading: string;
 		suggestions: string[];
-		search?: ReturnType<typeof SearchResults> | undefined;
 		onAsk: (question: string, level?: AskDetailLevel) => void;
 		onRetry: (turnId: string) => void;
 	} = $props();
 </script>
 
-{#if !aiEnabled}
-	<SearchResults bind:this={search} {query} {universeSlug} {locale} />
-{:else if turns.length === 0}
-	<Suggestions credits={askCredits} {heading} {suggestions} {locale} {onAsk} />
+{#if turns.length === 0}
+	{#if aiEnabled}
+		<Suggestions credits={askCredits} {heading} {suggestions} {locale} {onAsk} />
+	{/if}
 {:else}
 	<ConversationTurns
 		{turns}

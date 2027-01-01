@@ -7,15 +7,20 @@
 import type { Turn } from '#lib/ask/turns.ts';
 
 export const quickAskState = $state({
-	/** Whether the Loremaster's bar is grown into the conversation. */
+	/** Whether the one field is open. */
 	open: false,
+	/** Counts the presses on a button that asks for the field (`openField`). */
+	requested: 0,
 	turns: [] as Turn[],
 	conversationId: crypto.randomUUID() as string,
 	/** What is written in the field and not sent yet. */
-	draft: '',
-	/** Set by the palette's typed question (#531): the bar opens and asks it, and clears it. */
-	pendingQuestion: null as string | null
+	draft: ''
 });
+
+/** Opens the one field wherever the page has it, with the keyboard in it. */
+export function openField(): void {
+	quickAskState.requested += 1;
+}
 
 /** A new conversation: nothing carried over, and its rows group under a new id. */
 export function startConversation(): void {
@@ -39,7 +44,6 @@ export function scopeConversation(userId: string | null, universeSlug: string | 
 	if (changed) {
 		startConversation();
 		quickAskState.open = false;
-		quickAskState.pendingQuestion = null;
 		quickAskState.draft = '';
 	}
 	if (userId === null) scope = null;

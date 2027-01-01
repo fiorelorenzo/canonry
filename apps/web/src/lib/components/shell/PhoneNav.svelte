@@ -6,7 +6,7 @@
 	 * and campaign; without one they are the worlds, the account and the guides. "More" is a
 	 * sheet with the rest of `nav.ts`, the world switcher, the settings and the account; the
 	 * switcher, once opened, takes the sheet's room. The Loremaster's own bar stands above the
-	 * bottom one (`LoremasterBar.svelte`).
+	 * bottom one (`OneField.svelte`).
 	 *
 	 * A place is painted on its own page and on every page inside it (`currentPlace`).
 	 *
@@ -20,7 +20,7 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import Mark from '#lib/components/brand/Mark.svelte';
-	import { paletteState } from '#lib/components/palette/palette-state.svelte.ts';
+	import { openField } from '#lib/components/copilot/quick-ask-state.svelte.ts';
 	import * as Sheet from '#lib/components/ui/sheet/index.ts';
 	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
@@ -53,7 +53,8 @@
 		locale,
 		user,
 		quota,
-		importSign
+		importSign,
+		searchButton
 	}: {
 		mode: 'universe' | 'account';
 		universeSlug: string | null;
@@ -66,6 +67,8 @@
 		quota: ShellQuota | null;
 		/** The world's import, when there is something to say of it (LOR-2259). */
 		importSign: ImportSign | null;
+		/** Where the page's foot has no room for the field's pill, it is opened from here. */
+		searchButton: boolean;
 	} = $props();
 
 	const t = $derived(messages(locale).shell.phoneNav);
@@ -175,14 +178,16 @@
 	{#if importSign && universeSlug}
 		<ImportSignLink sign={importSign} {universeSlug} {locale} variant="bar" />
 	{/if}
-	<button
-		type="button"
-		onclick={() => (paletteState.open = true)}
-		class="flex size-11 shrink-0 items-center justify-center rounded-full bg-panel text-ink transition-transform active:scale-[0.94]"
-		aria-label={t.paletteTriggerLabel}
-	>
-		<SearchIcon class="size-5" aria-hidden="true" />
-	</button>
+	{#if searchButton}
+		<button
+			type="button"
+			onclick={openField}
+			class="flex size-11 shrink-0 items-center justify-center rounded-full bg-panel text-ink transition-transform active:scale-[0.94]"
+			aria-label={t.paletteTriggerLabel}
+		>
+			<SearchIcon class="size-5" aria-hidden="true" />
+		</button>
+	{/if}
 </header>
 
 <!-- Issue #438, decision T11: publishes its own height so `AppShell.svelte`'s `main`

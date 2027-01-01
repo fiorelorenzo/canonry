@@ -47,7 +47,7 @@
 	import { DEFAULT_LOCALE, messages, type Locale } from '#lib/i18n/index.ts';
 	import { Page } from '#lib/components/ui/page/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
-	import { paletteState } from '#lib/components/palette/palette-state.svelte.ts';
+	import { openField } from '#lib/components/copilot/quick-ask-state.svelte.ts';
 	import { isPublicReaderPath } from '#lib/publicSurface.ts';
 
 	/** The fields this page reads off the merged `page.data` - the same narrowing
@@ -130,7 +130,7 @@
 					</Button>
 				{/if}
 				{#if isNotFound && isSignedIn}
-					<Button type="button" variant="ghost" onclick={() => (paletteState.open = true)}>
+					<Button type="button" variant="ghost" onclick={openField}>
 						<SearchIcon aria-hidden="true" />{t.searchAction}
 					</Button>
 				{/if}
