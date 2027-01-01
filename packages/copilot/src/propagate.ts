@@ -406,7 +406,8 @@ export async function generatePlanDiffs(
 			if (words(result.patch.after) === words(entityRow.body)) {
 				await dropCandidateFromPlan(input.db, {
 					universeId: input.universeId,
-					proposalId: candidate.id
+					proposalId: candidate.id,
+					discard: true
 				});
 				continue;
 			}

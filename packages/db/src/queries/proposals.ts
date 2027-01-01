@@ -817,9 +817,14 @@ const DROPPED_FROM_PLAN = 'dropped_from_plan';
  * admin repricing either one unmasked it. */
 export async function dropCandidateFromPlan(
 	db: Db,
-	input: { universeId: string; proposalId: string }
+	input: {
+		universeId: string;
+		proposalId: string;
+		/** Nobody decided: the writer had nothing to say, or a newer draft covers it. Not kept. */
+		discard?: boolean;
+	}
 ): Promise<DropCandidateResult> {
-	const { universeId, proposalId } = input;
+	const { universeId, proposalId, discard = false } = input;
 	return db.transaction(async (tx) => {
 		const [existing] = await tx
 			.select()
@@ -836,10 +841,13 @@ export async function dropCandidateFromPlan(
 
 		const updatedPlan = await shiftPlanEstimate(tx, existing.planId, -1);
 
-		await tx
-			.update(proposal)
-			.set({ outcome: 'superseded', rejectReason: DROPPED_FROM_PLAN, decidedAt: new Date() })
-			.where(eq(proposal.id, proposalId));
+		if (discard) await tx.delete(proposal).where(eq(proposal.id, proposalId));
+		else {
+			await tx
+				.update(proposal)
+				.set({ outcome: 'superseded', rejectReason: DROPPED_FROM_PLAN, decidedAt: new Date() })
+				.where(eq(proposal.id, proposalId));
+		}
 
 		return { plan: updatedPlan, dropped: existing };
 	});
