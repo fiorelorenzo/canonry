@@ -3,11 +3,20 @@
  * Sound is cut into runs of the browser's recorder (a segment each), every piece goes in the line
  * of `outbox.ts`, and what interrupts the sound is written in the same line as a gap.
  */
-import { httpApi, type Api, type RecordingList, type Status } from './api.ts';
+import { ApiError, httpApi, type Api, type RecordingList, type Status } from './api.ts';
 import { browserPlatform, type Input, type Platform, type Run } from './capture.ts';
-import { Sender, type Action, type Lost, type Queued, type Reply } from './outbox.ts';
+import {
+	Sender,
+	type Action,
+	type Aside,
+	type Cut,
+	type Lost,
+	type OutboxStore,
+	type Queued,
+	type Reply,
+	type Waiting
+} from './outbox.ts';
 import { BrowserStore, type Session, type SessionStore } from './storage.ts';
-import type { OutboxStore } from './outbox.ts';
 
 export type RecorderState = 'off' | 'asking' | 'on' | 'paused' | 'trouble' | 'ending';
 export type Trouble = 'silent' | 'muted' | 'unplugged' | 'permission' | 'storage';
@@ -18,10 +27,29 @@ export type Notice =
 	/** An answer to the consent question paused it. */
 	| { kind: 'consent' }
 	/** The server no longer takes sound for it. */
-	| { kind: 'closed' };
+	| { kind: 'closed' }
+	/** Another tab or device records it now. */
+	| { kind: 'taken' };
+
+/** Sound of a recording that is not going out, and why. */
+export interface Unsent extends Waiting {
+	why: Aside | 'off';
+}
+
+type Store = OutboxStore & SessionStore;
+
+/** What the server answers a device that takes a recording over. */
+interface Taken {
+	state: Status['state'];
+	elapsedMs: number;
+	lastSignMs: number;
+	segmentBase: number;
+}
 
 export interface Context {
 	world: string;
+	/** The signed-in account, whose sound is kept apart from every other's. */
+	account: string;
 	sessionEntityId: string | null;
 	ended(recordingId: string): void;
 }
@@ -33,6 +61,8 @@ export const SILENT_MS = 30_000;
 const STOPPED_MS = 12_000;
 /** How long the end waits for the line before the GM moves on. */
 const END_WAIT_MS = 4000;
+/** How long signing out waits for the line. */
+const LEAVE_WAIT_MS = 30_000;
 
 const LIVE = ['recording', 'paused', 'interrupted'];
 const MIC = 0;
@@ -48,8 +78,8 @@ interface Lane {
 export interface Deps {
 	platform: () => Platform;
 	api: Api;
-	store: () => OutboxStore & SessionStore;
-	exclusive?: (work: () => Promise<void>) => Promise<void>;
+	store: (account: string) => Store;
+	exclusive?: (account: string, work: () => Promise<void>) => Promise<void>;
 }
 
 export class Recorder {
@@ -77,12 +107,25 @@ export class Recorder {
 	/** A recording a reload or a crash left open on this device. Raw: the browser's storage
 	 * cannot keep a proxy, and it is only ever replaced whole. */
 	left = $state.raw<Session | null>(null);
+	/** Another tab of this browser is recording what `left` names. */
+	otherTab = $state(false);
 	recordingId = $state<string | null>(null);
+	/** The world of the recording that is on. */
+	world = $state<string | null>(null);
+	/** What waits on this device and is not going out. */
+	unsent = $state.raw<Unsent[]>([]);
+	/** Recordings discarded with no network, still to be told. */
+	discarding = $state.raw<string[]>([]);
 
 	private context: Context | null = null;
 	private platform: Platform | null = null;
-	private storage: (OutboxStore & SessionStore) | null = null;
+	private account: string | null = null;
+	private storage: Store | null = null;
 	private sender: Sender | null = null;
+	private aside = new Map<string, Aside>();
+	private waiters: (() => void)[] = [];
+	private listening = false;
+	private unhold: (() => void) | null = null;
 	private session: Session | null = null;
 	private lanes: Lane[] = [];
 	private line: Promise<void> = Promise.resolve();
@@ -97,33 +140,84 @@ export class Recorder {
 		return (this.platform ??= this.deps.platform());
 	}
 
-	private get store(): OutboxStore & SessionStore {
-		return (this.storage ??= this.deps.store());
+	/** Everything kept is the signed-in account's own. */
+	private use(account: string): void {
+		if (this.account === account) return;
+		this.sender?.halt();
+		this.account = account;
+		this.storage = this.sender = null;
+		this.aside.clear();
+		this.unsent = [];
+		this.discarding = [];
+	}
+
+	private get store(): Store {
+		return (this.storage ??= this.deps.store(this.account!));
 	}
 
 	private get out(): Sender {
 		if (!this.sender) {
+			const account = this.account!;
+			const store = this.store;
+			const { exclusive } = this.deps;
 			this.sender = new Sender(
-				this.store,
-				(queued) => this.deps.api.send(queued),
+				store,
+				(queued) => this.deps.api.send(queued, account),
 				{
-					sent: (queued, reply) => this.sent(queued, reply),
+					sent: (queued, reply) => this.sent(store, queued, reply),
 					lost: (queued, why) => this.refused(queued, why),
 					stuck: (why) => {
 						this.stuck = why;
 						void this.count();
+						if (why === 'network') this.answerWaiters();
 					},
-					idle: () => {
-						this.stuck = null;
-						this.waiting = 0;
-					}
+					aside: (recordingId, why) => this.aside.set(recordingId, why),
+					idle: (setAside) => {
+						if (setAside === 0) {
+							this.stuck = null;
+							this.aside.clear();
+						}
+						void this.count()
+							.then(() => this.look())
+							.then(() => this.answerWaiters());
+					},
+					gate: (queued) => this.cuts(queued)
 				},
 				undefined,
-				this.deps.exclusive
+				exclusive && ((work) => exclusive(account, work))
 			);
-			this.browser.onOnline(() => void this.sender?.kick());
+			if (!this.listening) {
+				this.listening = true;
+				this.browser.onOnline(() => void this.sender?.kick());
+			}
 		}
 		return this.sender;
+	}
+
+	private answerWaiters(): void {
+		for (const resolve of this.waiters.splice(0)) resolve();
+	}
+
+	/** Sends what waits and answers once the line has been tried to its end, or after `ms`. */
+	private async tried(ms: number): Promise<void> {
+		const { promise, resolve } = Promise.withResolvers<void>();
+		this.waiters.push(resolve);
+		const cancel = this.browser.every(ms, resolve);
+		void this.out.kick();
+		await promise;
+		cancel();
+	}
+
+	/** What an answer to the consent question closed since the server was last reached. */
+	private async cuts({ world, recordingId }: Queued): Promise<Cut[]> {
+		try {
+			const status = await this.deps.api.status(world, recordingId);
+			return status.events.filter((event) => event.kind === 'pause' && event.text === 'consent');
+		} catch (error) {
+			// A refusal is the send's to deal with; no answer at all is tried again.
+			if (error instanceof ApiError) return [];
+			throw error;
+		}
 	}
 
 	private get live(): boolean {
@@ -132,19 +226,78 @@ export class Recorder {
 
 	/** Where the recorder is mounted: whether the stack records at all, and what a reload left. */
 	async attach(context: Context): Promise<RecordingList | null> {
+		if (!this.live) this.use(context.account);
 		this.context = context;
 		const list = await this.deps.api.list(context.world);
 		this.available = list !== null && list.aiOn;
-		if (!list || this.live) return list;
-		void this.out.kick();
+		if (this.live) return list;
+		if (this.available) void this.out.kick();
 		const session = await this.store.read(context.world);
 		this.left = null;
-		if (session && !session.stopped) {
+		this.otherTab = false;
+		if (list && session) {
 			const server = list.recordings.find((one) => one.id === session.recordingId)?.state;
-			if (server && (LIVE.includes(server) || server === 'waiting_for_device')) this.left = session;
-			else await this.store.forget(session.recordingId);
+			if (server && (LIVE.includes(server) || server === 'waiting_for_device')) {
+				this.otherTab = await this.browser.held(session.recordingId);
+				this.left = session;
+			} else await this.store.forget(session.recordingId);
 		}
+		await this.look(list);
 		return list;
+	}
+
+	private off: 'off' | 'aiOff' | null = null;
+
+	/** Reads what is still on this device. */
+	private async look(list?: RecordingList | null): Promise<void> {
+		if (list !== undefined) this.off = !list ? 'off' : list.aiOn ? null : 'aiOff';
+		const waiting = await this.store.waiting();
+		this.discarding = waiting.flatMap((one) =>
+			one.events.includes('discard') ? [one.recordingId] : []
+		);
+		this.unsent = waiting.flatMap((one) => {
+			const why = this.aside.get(one.recordingId) ?? this.off;
+			return why && one.chunks > 0 && one.recordingId !== this.recordingId ? [{ ...one, why }] : [];
+		});
+	}
+
+	/** Tries again what was set aside, once the GM has signed in or made room. */
+	async sendAgain(): Promise<void> {
+		this.aside.clear();
+		await this.tried(END_WAIT_MS);
+		await this.look();
+	}
+
+	/** Deletes what of a recording is still on this device. */
+	async deleteUnsent(recordingId: string): Promise<void> {
+		await this.store.drop(recordingId);
+		this.aside.delete(recordingId);
+		await this.count();
+		await this.look();
+	}
+
+	/** Before signing out: ends what is recording and sends. How many pieces are still here. */
+	async leave(account: string): Promise<number> {
+		if (!this.live) this.use(account);
+		if (this.live) await this.stop();
+		await this.tried(LEAVE_WAIT_MS);
+		const waiting = await this.store.waiting();
+		return waiting.reduce((left, one) => left + one.chunks + one.events.length, 0);
+	}
+
+	/** Signing out: the account's line and its key go from this browser. */
+	async forget(account: string): Promise<void> {
+		if (this.live) await this.surrender();
+		this.use(account);
+		this.sender?.halt();
+		await this.store.clear();
+		this.account = this.storage = this.sender = null;
+		this.aside.clear();
+		this.left = null;
+		this.notice = null;
+		this.unsent = [];
+		this.discarding = [];
+		this.waiting = 0;
 	}
 
 	/** The inputs the way in shows a level for, before anything is recorded. */
@@ -176,8 +329,10 @@ export class Recorder {
 	/** Everybody agreed: the server starts the recording and the inputs the GM chose are taken. */
 	async begin(recordingId: string, mic: Input, call: Input | null): Promise<void> {
 		const context = this.context!;
-		await this.deps.api.act(context.world, recordingId, 'start');
+		const holder = crypto.randomUUID();
+		await this.deps.api.act(context.world, recordingId, 'start', { holder });
 		const now = this.browser.now();
+		await this.claim(recordingId, false);
 		await this.take(
 			{
 				recordingId,
@@ -186,6 +341,7 @@ export class Recorder {
 				startedAt: now,
 				mode: call ? 'call' : 'room',
 				deviceId: mic.deviceId,
+				holder,
 				captured: {},
 				segments: {},
 				aliveMs: 0,
@@ -197,9 +353,30 @@ export class Recorder {
 		);
 	}
 
+	/** Holds the recording for this tab, and stops here when another takes it. */
+	private async claim(recordingId: string, steal: boolean): Promise<void> {
+		this.unhold = await this.browser.hold(recordingId, steal, () => {
+			if (this.recordingId === recordingId) void this.surrender();
+		});
+	}
+
+	/** Stops capturing because another tab or device records it now. */
+	private async surrender(): Promise<void> {
+		if (!this.live) return;
+		this.state = 'ending';
+		// Written no more: the other tab's record of the recording is the one that stands.
+		this.session = null;
+		await this.close();
+		this.release();
+		this.state = 'off';
+		this.recordingId = null;
+		this.notice = { kind: 'taken' };
+	}
+
 	private async take(session: Session, mic: Input, call: Input | null): Promise<void> {
 		this.session = session;
 		this.recordingId = session.recordingId;
+		this.world = session.world;
 		this.mode = session.mode;
 		this.left = null;
 		this.trouble = null;
@@ -246,13 +423,18 @@ export class Recorder {
 		session.segments[lane.track] = segment + 1;
 		const startMs = this.browser.now() - session.startedAt;
 		let seq = 0;
-		lane.run = this.browser.record(lane.input, (bytes) => {
+		let heardFrom = startMs;
+		lane.run = this.browser.record(lane.input, (bytes, at) => {
+			const fromMs = heardFrom;
+			const toMs = Math.max(fromMs, at - session.startedAt);
+			heardFrom = toMs;
+			// Heard after an answer stopped the capture: never kept.
+			if (session.paused && this.pausedBy === 'consent') return;
 			const number = seq++;
-			const now = this.browser.now();
-			this.aliveAt = now;
+			this.aliveAt = this.browser.now();
 			void this.write(async () => {
 				session.captured[`${lane.track}/${segment}`] = number + 1;
-				session.aliveMs = now - session.startedAt;
+				session.aliveMs = toMs;
 				try {
 					await this.store.add(session.recordingId, session.world, {
 						kind: 'chunk',
@@ -260,9 +442,12 @@ export class Recorder {
 						segment,
 						seq: number,
 						startMs,
+						fromMs,
+						toMs,
+						holder: session.holder,
 						bytes
 					});
-					await this.store.write(session);
+					if (this.session === session) await this.store.write(session);
 				} catch {
 					// The browser's own storage is full or refused.
 					this.state = 'trouble';
@@ -296,8 +481,15 @@ export class Recorder {
 
 	private put(action: Action, body: Record<string, unknown>): Promise<void> {
 		const session = this.session!;
+		// A mark or a note is kept from any device; what changes the recording names its holder.
+		const said =
+			action === 'mark' || action === 'note' ? body : { ...body, holder: session.holder };
 		return this.write(async () => {
-			await this.store.add(session.recordingId, session.world, { kind: 'event', action, body });
+			await this.store.add(session.recordingId, session.world, {
+				kind: 'event',
+				action,
+				body: said
+			});
 			await this.store.write(session);
 			void this.out.kick();
 		});
@@ -488,33 +680,39 @@ export class Recorder {
 		});
 		this.session = session;
 		await this.put('stop', { atMs, segments });
-		const waited = Promise.withResolvers<void>();
-		const cancel = this.browser.every(END_WAIT_MS, () => waited.resolve());
-		await Promise.race([this.out.kick(), waited.promise]);
-		cancel();
+		await this.tried(END_WAIT_MS);
 		this.state = 'off';
 		this.recordingId = null;
 		this.session = null;
 		this.context?.ended(session.recordingId);
 	}
 
-	/** Throws the recording away before it is ended: nothing of its sound is kept. */
+	/**
+	 * Throws the recording away before it is ended: nothing of its sound is kept. The word for the
+	 * server goes in the line, so that with no network it is carried out when there is one.
+	 */
 	async discard(): Promise<void> {
-		const id = this.session?.recordingId ?? this.left?.recordingId;
-		const world = this.context?.world;
-		if (!id || !world) return;
+		const session = this.live ? this.session : this.left;
+		if (!session) return;
+		const { recordingId, world, holder } = session;
 		if (this.live) {
 			this.state = 'ending';
+			this.session = null;
 			await this.close();
 			this.release();
 		}
-		await this.store.drop(id);
-		await this.deps.api.act(world, id, 'discard');
-		this.session = null;
 		this.left = null;
 		this.recordingId = null;
+		await this.store.drop(recordingId);
+		await this.store.add(recordingId, world, {
+			kind: 'event',
+			action: 'discard',
+			body: { holder }
+		});
 		this.waiting = 0;
 		this.state = 'off';
+		await this.tried(END_WAIT_MS);
+		await this.look();
 	}
 
 	private release(): void {
@@ -527,6 +725,8 @@ export class Recorder {
 		this.lanes = [];
 		this.unlock?.();
 		this.unlock = null;
+		this.unhold?.();
+		this.unhold = null;
 		this.level = this.callLevel = 0;
 		this.trouble = null;
 		this.notice = null;
@@ -536,45 +736,66 @@ export class Recorder {
 
 	/**
 	 * Takes up a recording that is open on the server: the one this device left, or, with no
-	 * inputs of its own yet, one another device was making. Called from a press, since a call's
-	 * sound is only shared from one.
+	 * inputs of its own yet, one another tab or device is making, which stops. Called from a
+	 * press, since a call's sound is only shared from one.
 	 */
 	async takeUp(from: Session | Status): Promise<void> {
 		const context = this.context!;
+		const mode = 'recordingId' in from ? from.mode : 'room';
+		const deviceId = 'recordingId' in from ? from.deviceId : null;
 		const id = 'recordingId' in from ? from.recordingId : from.id;
-		const status = await this.deps.api.status(context.world, id);
-		const session: Session =
-			'recordingId' in from
-				? { ...from }
+		// The inputs first: a refused microphone leaves the other one recording.
+		const mic = await this.browser
+			.microphone(deviceId, mode)
+			.catch(() => this.browser.microphone(null, mode));
+		const call = mode === 'call' ? await this.browser.call().catch(() => null) : null;
+		const holder = crypto.randomUUID();
+		let taken: Taken;
+		let status: Status;
+		try {
+			taken = await this.deps.api.act<Taken>(context.world, id, 'take', { holder });
+			status = await this.deps.api.status(context.world, id);
+		} catch (error) {
+			mic.stop();
+			call?.stop();
+			throw error;
+		}
+		await this.claim(id, true);
+		const session: Session = {
+			...('recordingId' in from
+				? from
 				: {
-						recordingId: from.id,
+						recordingId: id,
 						world: context.world,
 						sessionEntityId: from.sessionEntityId,
-						startedAt: status.startedAt ? Date.parse(status.startedAt) : this.browser.now(),
-						mode: 'room',
-						deviceId: null,
+						mode,
+						deviceId,
 						captured: {},
 						segments: {},
-						aliveMs: Math.max(0, ...status.events.map((event) => event.endMs ?? event.atMs)),
-						paused: status.state === 'paused',
+						aliveMs: 0,
 						stopped: false
-					};
-		// Never a number the server already holds.
+					}),
+			holder,
+			// On this browser's clock, from how long the server says it has been on.
+			startedAt: this.browser.now() - taken.elapsedMs,
+			paused: taken.state === 'paused'
+		};
+		session.segments = { ...session.segments };
+		session.captured = { ...session.captured };
+		// Segments of its own, and never a number the server already holds.
+		for (const track of [MIC, CALL]) {
+			session.segments[track] = Math.max(session.segments[track] ?? 0, taken.segmentBase);
+		}
 		for (const { track, segment, chunks } of status.received) {
 			session.segments[track] = Math.max(session.segments[track] ?? 0, segment + 1);
 			const key = `${track}/${segment}`;
 			session.captured[key] = Math.max(session.captured[key] ?? 0, chunks);
 		}
-		session.paused = status.state === 'paused';
-		const mic = await this.browser
-			.microphone(session.deviceId, session.mode)
-			.catch(() => this.browser.microphone(null, session.mode));
-		const call = session.mode === 'call' ? await this.browser.call().catch(() => null) : null;
-		const gap = session.aliveMs;
+		const gap = Math.max(session.aliveMs, taken.lastSignMs);
 		await this.take(session, mic, call);
 		// What passed with nothing recording is a gap.
 		if (!session.paused) await this.put('interrupted', { atMs: gap });
-		if (session.mode === 'call' && !call) this.notice = { kind: 'callEnded' };
+		if (mode === 'call' && !call) this.notice = { kind: 'callEnded' };
 	}
 
 	/** Ends a recording left open, without recording more. */
@@ -586,44 +807,45 @@ export class Recorder {
 		await this.end(session, session.aliveMs);
 	}
 
-	private sent(queued: Queued, reply: Reply): void {
-		this.stuck = null;
-		void this.count();
+	private sent(store: Store, queued: Queued, reply: Reply): void {
 		const { item, recordingId } = queued;
+		this.stuck = null;
+		this.aside.delete(recordingId);
+		void this.count();
 		if (item.kind === 'event') {
-			if (item.action === 'stop') void this.store.forget(recordingId);
+			if (item.action === 'stop') void store.forget(recordingId);
 			return;
 		}
-		if (recordingId !== this.session?.recordingId || !reply.state) return;
 		// Somebody answered the consent question: the server paused, and so does the device.
-		if (reply.state === 'paused' && (this.state === 'on' || this.state === 'trouble')) {
-			this.quiet('consent');
-			this.notice = { kind: 'consent' };
-			void this.close();
-		}
+		if (recordingId === this.session?.recordingId && reply.state === 'paused') this.answered();
+	}
+
+	private answered(): void {
+		if (this.state !== 'on' && this.state !== 'trouble') return;
+		this.quiet('consent');
+		this.notice = { kind: 'consent' };
+		void this.close();
 	}
 
 	private refused(queued: Queued, why: Lost): void {
 		void this.count();
 		const { item, recordingId } = queued;
 		if (recordingId !== this.session?.recordingId || !this.live) return;
-		if (item.kind === 'event') {
-			// A resume the server would not take: somebody's yes is missing.
-			if (item.action === 'resume') {
-				this.quiet('consent');
-				this.notice = { kind: 'consent' };
-				void this.close();
-			}
-			return;
+		if (why === 'taken') return void this.surrender();
+		// A resume the server would not take: somebody's yes is missing.
+		if (item.kind === 'event' && item.action === 'resume') {
+			this.state = 'on';
+			return this.answered();
 		}
+		if (why === 'consent') return this.answered();
 		if (why === 'closed') {
-			this.notice = { kind: 'closed' };
 			this.state = 'ending';
+			this.session = null;
 			void this.close().then(() => {
 				this.release();
 				this.state = 'off';
-				this.session = null;
 				this.recordingId = null;
+				this.notice = { kind: 'closed' };
 			});
 		}
 	}
@@ -641,10 +863,10 @@ export function clock(ms: number): string {
 export const recorder = new Recorder({
 	platform: browserPlatform,
 	api: httpApi,
-	store: () => new BrowserStore(),
+	store: (account) => new BrowserStore(account),
 	// One tab sends at a time, so two open tabs cannot reorder the line.
-	exclusive: async (work) => {
+	exclusive: async (account, work) => {
 		if (!navigator.locks) return work();
-		await navigator.locks.request('canonry-recording', work);
+		await navigator.locks.request(`canonry-recording:${account}`, work);
 	}
 });

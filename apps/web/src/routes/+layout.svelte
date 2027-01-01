@@ -1,5 +1,6 @@
 <script lang="ts">
 	import './layout.css';
+	import RecordingSign from '#lib/components/recording/RecordingSign.svelte';
 	import AppShell from '#lib/components/shell/AppShell.svelte';
 	import { reloadIfRestored, watchSession } from '#lib/components/shell/sign-out.ts';
 	import { resolve } from '$app/paths';
@@ -93,6 +94,7 @@
 >
 	{t.shell.skipToContent}
 </a>
+{#if data.user}<RecordingSign locale={data.locale} />{/if}
 <AppShell>
 	{#if data.failedKeys.length > 0}
 		<p role="status" class="bg-panel px-4 py-2 text-meta text-danger">

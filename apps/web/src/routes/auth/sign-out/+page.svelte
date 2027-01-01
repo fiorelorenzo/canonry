@@ -1,14 +1,15 @@
 <script lang="ts">
 	/**
 	 * A direct link target as well as what the shell's sign-out control points at: signs the
-	 * session out the moment this page mounts, then leaves by a full load. `onMount` runs once,
-	 * client-side, which is the only place `authClient.signOut()` can run.
+	 * session out the moment this page mounts, then leaves by a full load. A recording still on
+	 * this device is asked about first (LOR-2284).
 	 */
 	import { tabTitle } from '#lib/tab-title.ts';
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import AuthShell from '#lib/components/auth/AuthShell.svelte';
 	import Loader from '#lib/components/brand/Loader.svelte';
+	import UnsentLeave from '#lib/components/recording/UnsentLeave.svelte';
 	import { endSession } from '#lib/components/shell/sign-out.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Notice } from '#lib/components/ui/notice/index.ts';
@@ -18,13 +19,19 @@
 	const t = $derived(messages(locale).auth.signOut);
 
 	let failed = $state(false);
+	let asking = $state(false);
+
+	const account = $derived((page.data.user as { id: string } | null)?.id);
 
 	async function leave() {
 		failed = false;
-		failed = !(await endSession((page.data.user as { id: string } | null)?.id));
+		failed = !(await endSession(account));
 	}
 
-	onMount(() => void leave());
+	// With an account, `UnsentLeave` leaves once nothing of a recording is here.
+	onMount(() => {
+		if (!account) void leave();
+	});
 </script>
 
 <svelte:head>
@@ -36,8 +43,13 @@
 		<Notice tone="danger" role="alert">{t.failed}</Notice>
 		<Button class="h-13 w-full rounded-lg text-title" onclick={leave}>{t.retry}</Button>
 	{:else}
-		<div class="justify-self-start" aria-busy="true">
-			<Loader label={t.heading} size={48} />
-		</div>
+		{#if account}
+			<UnsentLeave {account} {locale} bind:asking onLeave={() => void leave()} />
+		{/if}
+		{#if !asking}
+			<div class="justify-self-start" aria-busy="true">
+				<Loader label={t.heading} size={48} />
+			</div>
+		{/if}
 	{/if}
 </AuthShell>

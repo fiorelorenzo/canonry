@@ -63,7 +63,7 @@ interface Part {
 	kind: 'heading' | 'sentence';
 	key: string;
 	text: string;
-	fence: unknown;
+	fence?: unknown;
 	known: boolean;
 }
 

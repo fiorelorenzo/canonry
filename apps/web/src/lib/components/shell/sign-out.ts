@@ -5,6 +5,7 @@
 import { goto } from '$app/navigation';
 import { resolve } from '$app/paths';
 import { authClient } from '#lib/auth-client.ts';
+import { forgetRecordingsOf } from '../recording/storage.ts';
 import { forgetDrafts, whyNotSaved } from '../entry/writing-draft.ts';
 
 const CHANNEL = 'canonry-session';
@@ -51,6 +52,7 @@ export async function forgetDeletedAccount(fetcher: typeof fetch = fetch): Promi
 	const userId = localStorage.getItem(DELETING);
 	if (!userId || (await whyNotSaved(fetcher)) !== 'signedOut') return;
 	forgetDrafts(localStorage, userId);
+	await forgetRecordingsOf(userId);
 	localStorage.removeItem(DELETING);
 	tellOtherTabs();
 }

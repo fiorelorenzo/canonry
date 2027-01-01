@@ -71,10 +71,7 @@ export const POST: RequestHandler = async (event) => {
 			return answering(() => addMark(s, { ...where, ...input, kind }));
 		}
 		case 'stop': {
-			const input = await body(
-				request,
-				z.object({ atMs, holder, segments: expected.optional() })
-			);
+			const input = await body(request, z.object({ atMs, holder, segments: expected.optional() }));
 			return answering(async () => ({
 				state: await stopRecording(s, {
 					...where,

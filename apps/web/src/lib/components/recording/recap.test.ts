@@ -1,6 +1,14 @@
 /** LOR-2284: the recap's texts survive a correction with their secrets and their names. */
 import { describe, expect, it } from 'vitest';
-import { addedBy, byMoment, compose, recapSentences, splitGm, withRecap, publishable } from './recap.ts';
+import {
+	addedBy,
+	byMoment,
+	compose,
+	recapSentences,
+	splitGm,
+	withRecap,
+	publishable
+} from './recap.ts';
 
 const before = 'Notes from last week.\n';
 const after = `Notes from last week.
