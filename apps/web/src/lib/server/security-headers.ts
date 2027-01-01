@@ -2,6 +2,8 @@
  * The headers every answer carries (LOR-1968). The content security policy is SvelteKit's
  * (`vite.config.ts`), because it needs the nonce of each page.
  */
+import { isPlayersPath } from '#lib/publicSurface.ts';
+
 const HEADERS: Record<string, string> = {
 	// A stored file is what its row says it is, never what a browser guesses from its bytes.
 	'x-content-type-options': 'nosniff',
@@ -14,10 +16,12 @@ const HEADERS: Record<string, string> = {
 	'permissions-policy': 'camera=(), geolocation=(), payment=(), usb=()'
 };
 
-export function withSecurityHeaders(response: Response, signedIn = false): Response {
+export function withSecurityHeaders(response: Response, signedIn = false, pathname = ''): Response {
 	// The headers of a response that came from a fetch cannot be changed.
 	const answer = new Response(response.body, response);
 	for (const [name, value] of Object.entries(HEADERS)) answer.headers.set(name, value);
+	// LOR-2273: a wiki is for the people who were given its address, not for search engines.
+	if (isPlayersPath(pathname)) answer.headers.set('x-robots-tag', 'noindex, nofollow');
 	// LOR-2257: a signed-in page is in no cache, so Back after sign-out asks the server again.
 	const page = answer.headers.get('content-type')?.startsWith('text/html');
 	if (signedIn && page && !answer.headers.has('cache-control')) {

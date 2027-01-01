@@ -22,7 +22,8 @@ import {
 	normalizeAliases,
 	toLocale,
 	type EntityAlias,
-	type Locale
+	type Locale,
+	slugifyEntityName
 } from '@canonry/lang';
 import type { Db } from '../client.js';
 import { entity } from '../schema/entity.js';
@@ -42,15 +43,7 @@ export interface EntityLanguageState {
 	languageSource: LanguageSource;
 }
 
-export function slugifyEntityName(name: string): string {
-	const base = name
-		.normalize('NFKD')
-		.replace(/\p{Diacritic}/gu, '')
-		.toLowerCase()
-		.replace(/[^a-z0-9]+/g, '-')
-		.replace(/^-+|-+$/g, '');
-	return base.length > 0 ? base : 'entry';
-}
+export { slugifyEntityName };
 
 export type EntityRow = typeof entity.$inferSelect;
 

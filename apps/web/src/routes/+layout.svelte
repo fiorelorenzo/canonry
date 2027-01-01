@@ -5,6 +5,7 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { providerLabel } from '#lib/providers.ts';
+	import { isPlayersPath } from '#lib/publicSurface.ts';
 	import { messages } from '#lib/i18n/index.ts';
 	import { KindCatalogue, kindViewsFromPageData } from '#lib/kinds.ts';
 	import { setKindCatalogue } from '#lib/kinds-context.ts';
@@ -70,21 +71,25 @@
 	// Absolute, not `/og.png`: a relative OG image is the one thing every crawler that
 	// matters (Slack, Discord, iMessage) silently refuses to resolve.
 	const ogImage = $derived(`${data.origin}/og.png`);
+	// A players' wiki says its own world's name in a link preview, and nothing of Canonry.
+	const onWiki = $derived(isPlayersPath(page.url.pathname));
 </script>
 
 <svelte:window onpageshow={data.user ? reloadIfRestored : undefined} />
 
 <svelte:head>
-	<meta name="description" content={DESCRIPTION} />
-	<meta property="og:type" content="website" />
-	<meta property="og:site_name" content="Canonry" />
-	<meta property="og:title" content="Canonry" />
-	<meta property="og:description" content={DESCRIPTION} />
-	<meta property="og:image" content={ogImage} />
-	<meta name="twitter:card" content="summary_large_image" />
-	<meta name="twitter:title" content="Canonry" />
-	<meta name="twitter:description" content={DESCRIPTION} />
-	<meta name="twitter:image" content={ogImage} />
+	{#if !onWiki}
+		<meta name="description" content={DESCRIPTION} />
+		<meta property="og:type" content="website" />
+		<meta property="og:site_name" content="Canonry" />
+		<meta property="og:title" content="Canonry" />
+		<meta property="og:description" content={DESCRIPTION} />
+		<meta property="og:image" content={ogImage} />
+		<meta name="twitter:card" content="summary_large_image" />
+		<meta name="twitter:title" content="Canonry" />
+		<meta name="twitter:description" content={DESCRIPTION} />
+		<meta name="twitter:image" content={ogImage} />
+	{/if}
 </svelte:head>
 
 <a

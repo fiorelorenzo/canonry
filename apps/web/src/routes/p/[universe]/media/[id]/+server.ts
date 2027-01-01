@@ -18,7 +18,7 @@ import { loadPublicUniverse } from '#lib/server/players.ts';
 import { mediaFileResponse } from '#lib/server/media-response.ts';
 import type { RequestHandler } from './$types';
 
-export const GET: RequestHandler = async ({ params, url }) => {
+export const GET: RequestHandler = async ({ params, url, request }) => {
 	const conn = db();
 	const universe = await loadPublicUniverse(conn, params.universe);
 	if (!universe) error(404, `No world called "${params.universe}"`);
@@ -26,5 +26,14 @@ export const GET: RequestHandler = async ({ params, url }) => {
 	const missing = () => error(404, 'No such image');
 	const asset = await publicMediaAssetById(conn, universe.id, params.id);
 	if (!asset) missing();
-	return mediaFileResponse(asset!, missing, url);
+	// A picture the GM hides again leaves the players' browsers too: they ask each time, and an
+	// unchanged one costs no bytes.
+	const etag = `"${params.id}${url.searchParams.get('size') === 'thumb' ? '-thumb' : ''}"`;
+	const headers = { etag, 'cache-control': 'private, no-cache' };
+	if (request?.headers.get('if-none-match') === etag) {
+		return new Response(null, { status: 304, headers });
+	}
+	const response = await mediaFileResponse(asset!, missing, url, headers['cache-control']);
+	response.headers.set('etag', etag);
+	return response;
 };
