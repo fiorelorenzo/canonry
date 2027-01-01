@@ -1033,7 +1033,7 @@ export interface Messages {
 			action: string;
 			named: (what: string) => string;
 			title: string;
-			body: string;
+			body: (what: string) => string;
 			confirm: string;
 			done: string;
 			page: string;

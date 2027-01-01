@@ -954,7 +954,7 @@ export const it: Messages = {
 			action: 'Nascondi',
 			named: (what) => `Nascondi ai giocatori: ${what}`,
 			title: 'Nascondere ai giocatori?',
-			body: 'Un giocatore potrebbe averlo già letto.',
+			body: (what) => `Un giocatore potrebbe averlo già visto: “${what}”`,
 			confirm: 'Nascondi ai giocatori',
 			done: 'Nascosto ai giocatori.',
 			page: 'Nascondi tutta la voce',
