@@ -177,7 +177,7 @@
 				<Notice tone="danger" class="mt-3" role="alert">{error}</Notice>
 			{/if}
 			{#if refused}
-				<RefusedNotice {refused} {locale} />
+				<RefusedNotice {refused} />
 			{/if}
 
 			<h4 class="mt-4 text-body font-semibold text-ink">{t.inBody.width.heading}</h4>

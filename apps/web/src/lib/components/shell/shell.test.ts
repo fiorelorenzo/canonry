@@ -118,11 +118,14 @@ describe('the rail', () => {
 describe('the quota warning', () => {
 	const quota = {
 		remaining: 21,
+		bought: 0,
 		includedRemaining: 21,
 		includedTotal: 200,
 		warmRemaining: 50,
 		warmTotal: 50,
-		periodEnd: null
+		renewal: null,
+		held: 0,
+		heldImport: false
 	};
 
 	it('stays quiet above a tenth of the ceiling', () => {

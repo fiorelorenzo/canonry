@@ -86,7 +86,23 @@
 			</Button>
 		{/snippet}
 
-		<WikiAddressRow universeSlug={data.universe.slug} locale={data.locale} />
+		<div class="grid gap-3 lg:grid-cols-[3fr_2fr]">
+			<WikiAddressRow universeSlug={data.universe.slug} locale={data.locale} />
+			<section aria-labelledby="first-seen" class="rounded-surface bg-panel p-6 md:p-8">
+				<h2 id="first-seen" class="mb-3 text-meta text-muted">{t.firstSeenHeading}</h2>
+				<p class="font-display text-head break-words text-ink">{data.universe.name}</p>
+				{#if data.firstSeen}
+					<p class="mt-2 font-serif text-title font-semibold break-words text-ink">
+						{data.firstSeen.name}
+					</p>
+					{#if data.firstSeen.line}
+						<p class="mt-1 font-serif text-body text-ink-2">{data.firstSeen.line}</p>
+					{/if}
+				{:else}
+					<p class="mt-2 text-body text-muted">{t.firstSeenEmpty}</p>
+				{/if}
+			</section>
+		</div>
 
 		{#if data.older.length > 0}
 			<section aria-labelledby="older-versions">
@@ -213,15 +229,18 @@
 			<div bind:this={revealedContainer} class="relative xl:w-96 xl:flex-none">
 				<h2 class="mb-3 font-display text-head text-ink">{t.revealedHeading}</h2>
 
-				{#snippet nameLink(ref: { slug: string; name: string; revealed: boolean }, text: string)}
+				{#snippet nameLink(
+					ref: { slug: string; name: string; address: string | null },
+					text: string
+				)}
 					<InlineLink
 						href={resolve(`w/${data.universe.slug}/e/${ref.slug}`)}
 						data-entry-slug={ref.slug}
 					>
 						{text}
-					</InlineLink>{#if ref.revealed}
+					</InlineLink>{#if ref.address}
 						<Button
-							href={resolve(`p/${data.universe.slug}/${ref.slug}`)}
+							href={resolve(`p/${data.universe.slug}/${ref.address}`)}
 							data-entry-slug={ref.slug}
 							target="_blank"
 							rel="noopener"

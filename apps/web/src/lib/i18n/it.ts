@@ -41,6 +41,9 @@ function countedThings(count: RevealCount): string {
 	return words.length > 1 ? `${words.slice(0, -1).join(', ')} e ${words.at(-1)}` : words.join('');
 }
 
+/** The first of a month is written as an ordinal. */
+const ordinal = (date: string) => date.replace(/^1 /, '1° ');
+
 export const it: Messages = {
 	relationTypeLabel: (key) => RELATION_TYPE_CATALOGUE_IT[key],
 	controls: {
@@ -270,7 +273,7 @@ export const it: Messages = {
 			title: 'Piano e crediti',
 			signInPrompt: 'Accedi per vedere piano e saldo.',
 			signInLink: 'Accedi',
-			used: (count) => `${numberFormat('it').format(count)} usati`,
+			remaining: (count) => `${numberFormat('it').format(count)} rimasti`,
 			costs: {
 				heading: 'Quanto costa',
 				answer: 'Una risposta',
@@ -286,6 +289,10 @@ export const it: Messages = {
 			},
 			movements: {
 				heading: 'Ultimi movimenti',
+				saveOf: (name) => `Salvataggio di ${name}`,
+				importing: 'Pagine importate',
+				importingFree: (pages) =>
+					pages === 1 ? 'Importazione: 1 pagina gratis' : `Importazione: ${pages} pagine gratis`,
 				none: 'Nessun movimento ancora.',
 				spend: 'Uso',
 				refund: 'Rimborso',
@@ -310,8 +317,10 @@ export const it: Messages = {
 			renews: (date) => `Si rinnova il ${date}`,
 			noRenewalDate: 'Nessuna data di rinnovo registrata.',
 			freeRenews: 'I crediti inclusi si rinnovano il primo di ogni mese.',
-			purchased: 'Acquistato (non scade)',
+			purchased: 'Comprati, non scadono',
 			freeImports: {
+				remaining: (count) =>
+					`${numberFormat('it').format(count)} ${count === 1 ? 'rimasta' : 'rimaste'}`,
 				heading: 'Pagine importate gratis',
 				note: (total) =>
 					`Restano delle prime ${total} pagine gratis. Una pagina sono 10.000 caratteri; una pagina scansionata ne conta 2.500.`
@@ -837,18 +846,48 @@ export const it: Messages = {
 		wikiLabel: 'Wiki dei giocatori',
 		backToDiary: 'Torna al diario',
 		notInWiki: 'Questa pagina non è nella wiki.',
-		notDiscovered: 'Non ancora scoperto',
 		revealed: 'Rivelato',
 		indexTitle: 'Il diario di campagna',
 		emptyState: 'Ancora nessuna sessione.',
 		learnedHeading: 'Cosa ha scoperto il gruppo',
 		learnedEmpty: 'Nessuna scoperta in questa sessione.',
-		gapNoticeBefore: 'Hai sentito il nome. Al tavolo nessuno sa abbastanza su',
-		gapNoticeAfter: (type) => `per riempire questa pagina (${type}).`,
+		nameOnly: 'Conoscete solo il nome',
 		factsHeading: 'Cosa si sa',
 		relationsHeading: 'Legami noti',
 		media: {
 			heading: 'Immagini'
+		},
+		nav: {
+			label: 'Parti della wiki',
+			diary: 'Diario',
+			people: 'Persone',
+			places: 'Luoghi',
+			other: 'Altro',
+			search: 'Cerca'
+		},
+		groups: {
+			character: 'Persone',
+			faction: 'Fazioni',
+			place: 'Luoghi',
+			item: 'Oggetti',
+			event: 'Eventi'
+		},
+		listEmpty: {
+			people: 'Non conoscete ancora nessuno.',
+			places: 'Non conoscete ancora nessun luogo.',
+			other: 'Non conoscete ancora oggetti né eventi.'
+		},
+		known: 'Sapete già',
+		isNew: 'nuovo',
+		searchPlaceholder: 'Un nome che ricordate',
+		noResults: 'Nessun risultato.',
+		sessionsHeading: 'Nelle sessioni',
+		mapLabel: 'Mappa dei luoghi che conoscete',
+		picture: {
+			open: (name) => `Apri l’immagine di ${name}`,
+			close: 'Chiudi',
+			previous: 'Immagine precedente',
+			next: 'Immagine successiva'
 		}
 	},
 
@@ -1031,9 +1070,29 @@ export const it: Messages = {
 			`fino a ${numberFormat('it', { maximumFractionDigits: 2 }).format(value)} crediti`,
 		left: (value) =>
 			`${numberFormat('it', { useGrouping: 'always' }).format(value)} crediti rimasti`,
-		renews: (date) => `Si rinnovano il ${date}.`,
-		notEnough: 'Crediti insufficienti. Premi per vedere i piani.',
-		short: 'Crediti insufficienti.',
+		unit: (value) => (pluralRules('it').select(value) === 'one' ? 'credito' : 'crediti'),
+		included: (value, date) =>
+			`${numberFormat('it', { useGrouping: 'always' }).format(value)} inclusi, si rinnovano il ${ordinal(date)}`,
+		includedEnds: (value, date) =>
+			`${numberFormat('it', { useGrouping: 'always' }).format(value)} inclusi, fino al ${ordinal(date)}: poi il piano finisce`,
+		includedUnpaid: (value) =>
+			`${numberFormat('it', { useGrouping: 'always' }).format(value)} inclusi, non si rinnovano finché il pagamento non va a buon fine`,
+		includedEnded: (value) =>
+			`${numberFormat('it', { useGrouping: 'always' }).format(value)} inclusi, non si rinnovano`,
+		includedOnly: (value) =>
+			`${numberFormat('it', { useGrouping: 'always' }).format(value)} inclusi`,
+		heldForImport: 'messi da parte per l’importazione in corso',
+		heldForWork: 'messi da parte per un lavoro in corso',
+		ends: (date) =>
+			`Il piano finisce il ${ordinal(date)}: i crediti inclusi non si rinnovano, poi valgono quelli di Free.`,
+		unpaid: 'I crediti inclusi non si rinnovano finché il pagamento non va a buon fine.',
+		ended: 'Il piano è terminato: i crediti inclusi non si rinnovano.',
+		bought: (value) =>
+			`${numberFormat('it', { useGrouping: 'always' }).format(value)} comprati, non scadono`,
+		costs: 'Costa',
+		have: 'Ne hai',
+		back: (date) => `I crediti inclusi tornano il ${ordinal(date)}.`,
+		notEnough: 'Crediti insufficienti.',
 		seePlans: 'Vedi i piani',
 		prepSpent: 'La preparazione al tavolo è quasi finita.',
 		paid: {
@@ -1186,6 +1245,8 @@ export const it: Messages = {
 			failed: 'Non è stato possibile capire cosa tocca la modifica.',
 			stillReading: 'Ci vuole più del solito. Ricarica la pagina più tardi.',
 			cannotDraft: 'Il modello di scrittura non è disponibile. Nessun addebito.',
+			unchecked: 'Crediti finiti: la modifica non è stata controllata.',
+			partlyChecked: 'Crediti finiti: la modifica è stata controllata solo in parte.',
 			outOfCredits:
 				'Sono finiti i crediti. Le modifiche pronte sono qui sotto, le altre restano in elenco.',
 			noChange: (count) =>
@@ -2435,7 +2496,7 @@ export const it: Messages = {
 				}
 			},
 			short: {
-				over: 'Leggere tutto costa più di quello che hai:',
+				over: 'Leggere tutto costa più di quello che hai.',
 				canRead: (pages, total) =>
 					`Ora ${pages === 1 ? 'si può leggere 1 pagina' : `si possono leggere ${pages} pagine`} su ${total}.`,
 				waits: (pages, documents) =>
@@ -2446,7 +2507,6 @@ export const it: Messages = {
 						: `${count} pagine richiedono ciascuna più crediti di quanti il piano ne dia in un mese, quindi non vengono lette: ${names}${more > 0 ? ` e altre ${more}` : ''}.`,
 				rest: 'Leggere quello che aspetta costa',
 				none: 'I crediti non coprono nemmeno la prima pagina.',
-				restarts: (date) => `I crediti inclusi si rinnovano il ${date}.`,
 				read: (pages) => `Leggi ${pages} pagin${pages === 1 ? 'a' : 'e'}`
 			},
 			sizeLimit: (maxMegabytes) => `Fino a ${maxMegabytes} MB.`,
@@ -2506,7 +2566,7 @@ export const it: Messages = {
 			keepGoing: 'Continua a importare',
 			resume: 'Continua',
 			left: (pages) =>
-				`Ancora da leggere: ${pages} pagin${pages === 1 ? 'a' : 'e'}. Costano più di quello che hai:`,
+				`Ancora da leggere: ${pages} pagin${pages === 1 ? 'a' : 'e'}. Costano più di quello che hai.`,
 			resuming: 'Riprendo…',
 			startAgain: 'Ricomincia l’importazione',
 			startAgainHint: 'Ricominciando, il file viene riletto dall’inizio.',
@@ -3324,10 +3384,6 @@ export const it: Messages = {
 			answerReady: 'La risposta è pronta.',
 			noCredits: {
 				title: 'I crediti di questo periodo sono finiti',
-				body: (date) =>
-					date
-						? `Il Loremaster riprende a scrivere il ${date}. Leggere e cercare restano gratis.`
-						: 'Leggere e cercare restano gratis.',
 				plans: 'Vedi i piani',
 				search: 'Cerca nel canone'
 			},
@@ -4000,8 +4056,10 @@ export const it: Messages = {
 			// Issue #791: nome accessibile della pillola dell'indirizzo, dato che l'etichetta
 			// visibile è il testo dell'indirizzo stesso.
 			copyAddressLabel: (address) => `Copia l'indirizzo della wiki, ${address}`,
-			addressCopiedLabel: 'Copiato',
-			invitationsNotice: 'Condividi l’indirizzo della wiki con i giocatori.',
+			addressCopiedLabel: 'Indirizzo copiato',
+			whoCanRead: 'Chiunque abbia l’indirizzo può leggerla.',
+			firstSeenHeading: 'La prima cosa che vedono',
+			firstSeenEmpty: 'Un diario ancora vuoto.',
 			revealedHeading: 'Rivelato',
 			openInWiki: (entityName) => `Apri ${entityName} nella wiki dei giocatori`,
 			revealedEmpty: 'Ancora niente di rivelato.',

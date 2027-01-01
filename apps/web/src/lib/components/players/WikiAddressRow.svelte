@@ -2,6 +2,7 @@
 	import { resolve } from '$app/paths';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Card } from '#lib/components/ui/card/index.ts';
+	import { toast } from '#lib/components/ui/toast/index.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
 	import CopyIcon from '@lucide/svelte/icons/copy';
@@ -25,6 +26,7 @@
 			// costs nothing worth a toast over.
 			return;
 		}
+		toast(t.addressCopiedLabel);
 		copied = true;
 		clearTimeout(copyResetTimer);
 		copyResetTimer = setTimeout(() => {
@@ -34,14 +36,12 @@
 </script>
 
 <!--
-	The way into the players' wiki, the first and largest thing on the page. The address is
-	copyable chrome, so it is a pill with a copy affordance. Guardrail 6 holds by
-	construction: this only reads the address and opens it in a new tab, and no invitation
-	exists anywhere in the product, which `invitationsNotice` says in one sentence.
+	The way into the players' wiki, the first and largest thing on the page: who can read it,
+	then open and copy. Guardrail 6 holds by construction: this only reads the address.
 -->
 
 <Card class="flex flex-col items-start gap-4 p-6 md:p-8" role="group" aria-label={t.wikiLinkLabel}>
-	<p class="font-serif text-head text-balance text-ink">{t.invitationsNotice}</p>
+	<p class="font-serif text-head text-balance text-ink">{t.whoCanRead}</p>
 	<div class="flex w-full flex-wrap items-center gap-3">
 		<Button href={wikiPath} target="_blank" rel="noopener" class="min-h-13 px-7 max-sm:w-full">
 			{t.openWikiLink}

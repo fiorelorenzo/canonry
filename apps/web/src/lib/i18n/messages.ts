@@ -386,7 +386,7 @@ export interface Messages {
 			signInPrompt: string;
 			signInLink: string;
 			/** LOR-2014: what is prepared ahead of play, its switch and this month's spend. */
-			used: (count: number) => string;
+			remaining: (count: number) => string;
 			costs: {
 				heading: string;
 				answer: string;
@@ -402,6 +402,10 @@ export interface Messages {
 			};
 			movements: {
 				heading: string;
+				/** One line for a save, whatever its checks cost. */
+				saveOf: (name: string) => string;
+				importing: string;
+				importingFree: (pages: number) => string;
 				none: string;
 				spend: string;
 				refund: string;
@@ -429,7 +433,11 @@ export interface Messages {
 			freeRenews: string;
 			purchased: string;
 			/** LOR-1323: the imported documents an account is not charged for, once. */
-			freeImports: { heading: string; note: (total: number) => string };
+			freeImports: {
+				heading: string;
+				note: (total: number) => string;
+				remaining: (count: number) => string;
+			};
 			/** No payment provider is configured: a paid plan cannot be bought. */
 			notOnSale: string;
 			/** SPEC.md §17's own example: Italian wants a decimal comma and this is where a
@@ -890,14 +898,13 @@ export interface Messages {
 		backToDiary: string;
 		/** An address of the wiki with nothing at it. */
 		notInWiki: string;
-		notDiscovered: string;
 		revealed: string;
 		indexTitle: string;
 		emptyState: string;
 		learnedHeading: string;
 		learnedEmpty: string;
-		gapNoticeBefore: string;
-		gapNoticeAfter: (entityType: string) => string;
+		/** An entry the players have heard of and not discovered, in a list and on its page. */
+		nameOnly: string;
 		factsHeading: string;
 		relationsHeading: string;
 		/** Issue #254: the published-image gallery on a revealed entity's page - only
@@ -906,6 +913,33 @@ export interface Messages {
 		 * this component carries no visibility logic of its own. */
 		media: {
 			heading: string;
+		};
+		/** LOR-2273: the parts of the wiki, as its tabs and the headings of its lists say them. */
+		nav: {
+			label: string;
+			diary: string;
+			people: string;
+			places: string;
+			other: string;
+			search: string;
+		};
+		/** A heading over one kind inside a list that holds more than one. */
+		groups: Record<'character' | 'faction' | 'place' | 'item' | 'event', string>;
+		listEmpty: Record<'people' | 'places' | 'other', string>;
+		/** Over what was revealed in no session, on the front page. */
+		known: string;
+		/** Beside what was revealed since the reader's last visit. */
+		isNew: string;
+		searchPlaceholder: string;
+		noResults: string;
+		/** The sessions in which an entry came up. */
+		sessionsHeading: string;
+		mapLabel: string;
+		picture: {
+			open: (name: string) => string;
+			close: string;
+			previous: string;
+			next: string;
 		};
 	};
 
@@ -1086,10 +1120,27 @@ export interface Messages {
 		upToShort: string;
 		upTo: (value: number) => string;
 		left: (value: number) => string;
-		renews: (date: string) => string;
+		/** Beside the number, where there is room for the word. */
+		unit: (value: number) => string;
+		/** The two kinds apart: only the included ones renew. */
+		included: (value: number, date: string) => string;
+		/** A cancelled plan: the included credits last until it ends. */
+		includedEnds: (value: number, date: string) => string;
+		includedUnpaid: (value: number) => string;
+		includedEnded: (value: number) => string;
+		includedOnly: (value: number) => string;
+		/** After the balance: how much of it other work has set aside. */
+		heldForImport: string;
+		heldForWork: string;
+		bought: (value: number) => string;
+		/** The card of a press the balance could not pay for. */
+		costs: string;
+		have: string;
+		back: (date: string) => string;
+		ends: (date: string) => string;
+		unpaid: string;
+		ended: string;
 		notEnough: string;
-		/** The line a finger gets, before the button to the plans. */
-		short: string;
 		seePlans: string;
 		prepSpent: string;
 		/** What is paid and when, under the number in the popover. */
@@ -1246,6 +1297,9 @@ export interface Messages {
 			stillReading: string;
 			cannotDraft: string;
 			outOfCredits: string;
+			/** A save whose check the balance could not pay for. */
+			unchecked: string;
+			partlyChecked: string;
 			cannotDrop: string;
 			/** What the × and the "No" did, beside their Undo. */
 			droppedFromList: (name: string) => string;
@@ -2407,7 +2461,6 @@ export interface Messages {
 				passed: (names: string, count: number, more: number) => string;
 				rest: string;
 				none: string;
-				restarts: (date: string) => string;
 				read: (pages: number) => string;
 			};
 			sizeLimit: (maxMegabytes: number) => string;
@@ -3314,7 +3367,6 @@ export interface Messages {
 			/** The period's credits are used up: its own state, with a way forward. */
 			noCredits: {
 				title: string;
-				body: (date: string | null) => string;
 				plans: string;
 				search: string;
 			};
@@ -3970,9 +4022,8 @@ export interface Messages {
 		};
 		/** Issue R11 (round thirteen, DECISIONS.md): the GM's side of `players.*` above -
 		 * what the party has learned and when (a `revelation` row, kept by session), and
-		 * what is still behind the screen. No invitation exists anywhere in the product
-		 * yet, so `invitationsNotice` says that plainly instead of the page growing a
-		 * button that writes nothing. */
+		 * what is still behind the screen. No invitation exists in the product: the address is
+		 * the way in, and `whoCanRead` says who it lets in (LOR-2273). */
 		players: {
 			heading: string;
 			/** LOR-1583: heading of the entries whose players read an older version. */
@@ -3985,7 +4036,10 @@ export interface Messages {
 			 * label is the address text itself. */
 			copyAddressLabel: (address: string) => string;
 			addressCopiedLabel: string;
-			invitationsNotice: string;
+			whoCanRead: string;
+			/** What a player finds on opening the address: the newest session of the diary. */
+			firstSeenHeading: string;
+			firstSeenEmpty: string;
 			revealedHeading: string;
 			/** Issue #492: aria-label for the small icon-link a revealed row offers next to an
 			 * entry name when that specific entity's own status is `'full'` on `/p/**` - "open

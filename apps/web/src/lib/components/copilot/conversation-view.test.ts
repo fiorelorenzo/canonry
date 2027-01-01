@@ -55,7 +55,6 @@ const drawn = (over: Partial<Turn>) => {
 			locale: 'it',
 			aiEnabled: true,
 			askCredits: 2,
-			periodEnd: null,
 			latest: true,
 			busy: false,
 			onAsk: () => {},

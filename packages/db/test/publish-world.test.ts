@@ -391,7 +391,9 @@ describe('publishWorld (#251)', () => {
 
 		const aldric = await publicEntityBySlug(db, w.universeId, 'aldric-vane');
 		if (aldric?.status !== 'full') throw new Error('expected a published entry');
-		expect(aldric.relations.map((r) => r.other.slug)).toEqual(['the-ashen-ledger']);
+		expect(aldric.relations.map((r) => r.other.slug)).toEqual([
+			expect.stringMatching(/^the-ashen-ledger-[0-9a-f]{10}$/)
+		]);
 
 		const relationRevelations = await db
 			.select({ claimId: revelation.claimId })

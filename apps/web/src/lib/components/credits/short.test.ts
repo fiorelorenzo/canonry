@@ -10,7 +10,7 @@ vi.mock('$app/state', () => ({
 		route: { id: '/w/[universe]' },
 		params: { universe: 'reach' },
 		get data() {
-			return { locale: 'en', shellQuota: { remaining: account.remaining }, askCredits: 2 };
+			return { locale: 'en', shellQuota: { remaining: account.remaining, held: 0 }, askCredits: 2 };
 		}
 	}
 }));

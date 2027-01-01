@@ -3,10 +3,8 @@
 	 * What something costs in credits (LOR-2268): the sign and a number, never the word. The
 	 * popover says what is paid and when; a screen reader hears the amount in words. Put it inside
 	 * the control that spends and the control carries both. When the balance cannot pay an exact
-	 * price it says so before the press, and the press leads to the plans instead.
+	 * price it says so before the press; the press then answers with `OutOfCredits`.
 	 */
-	import { goto } from '$app/navigation';
-	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { messages, numberFormat, type Locale } from '#lib/i18n/index.ts';
 	import type { ShellQuota } from '#lib/components/shell/types.ts';
@@ -41,7 +39,10 @@
 	);
 	// A price of 0 is the GM's own key: a balance below zero stops nothing there.
 	const short = $derived(
-		gate && credits > 0 && !!data.shellQuota && needs > data.shellQuota.remaining
+		gate &&
+			credits > 0 &&
+			!!data.shellQuota &&
+			needs > data.shellQuota.remaining - data.shellQuota.held
 	);
 
 	const uid = $props.id();
@@ -55,17 +56,7 @@
 	]}
 	data-cost
 	data-short={short || undefined}
-	{@attach tip &&
-		tipped({
-			tip,
-			stop: short
-				? {
-						why: t.short,
-						action: t.seePlans,
-						go: () => void goto(resolve('settings/billing'))
-					}
-				: undefined
-		})}
+	{@attach tip && tipped({ tip })}
 >
 	{#if upTo}<span class="font-normal" aria-hidden="true">{t.upToShort}</span>{/if}
 	<CreditIcon />

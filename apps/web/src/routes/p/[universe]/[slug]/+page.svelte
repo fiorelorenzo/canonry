@@ -14,9 +14,9 @@
 <Page width="reading" quiet bare title={data.entity.name}>
 	<PublicEntryView universe={data.universe} view={data} locale={data.locale}>
 		{#snippet heading()}
-			<div class="mb-4 grid justify-items-start gap-4">
+			<div class="mb-3 flex items-center gap-4">
 				<KindSymbol kind={data.kind.coverKind} size="lg" />
-				<h1 class="font-display text-display text-balance break-words text-ink">
+				<h1 class="min-w-0 font-display text-display text-balance break-words text-ink">
 					{data.entity.name}
 				</h1>
 			</div>

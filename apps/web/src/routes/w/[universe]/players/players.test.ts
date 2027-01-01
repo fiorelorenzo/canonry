@@ -266,10 +266,10 @@ describe('/w/[universe]/players (issue R11, round thirteen)', () => {
 				items: Array<{
 					kind: 'entity' | 'fact' | 'relation';
 					label?: string;
-					entity?: { slug: string; name: string; revealed: boolean };
+					entity?: { slug: string; name: string; address: string | null };
 					relationLabel?: string;
-					from?: { slug: string; name: string; revealed: boolean };
-					to?: { slug: string; name: string; revealed: boolean };
+					from?: { slug: string; name: string; address: string | null };
+					to?: { slug: string; name: string; address: string | null };
 				}>;
 			}>;
 			hidden: Array<{ name: string; connected: boolean }>;
@@ -290,22 +290,22 @@ describe('/w/[universe]/players (issue R11, round thirteen)', () => {
 		// revelation is exactly what makes `statusBySlug` say 'full', so it also offers
 		// the player's own view of it.
 		expect(entityRow?.entity?.name).toBe('Aldric Revealed');
-		expect(entityRow?.entity?.revealed).toBe(true);
+		expect(entityRow?.entity?.address).not.toBeNull();
 
 		// A fact names its own subject (`fact.entity_id`), not a second entity - the
 		// same one the entity row above names, so the same reveal status applies.
 		expect(factLogRow?.label).toBe('Aldric Revealed owes a debt neither side has mentioned aloud.');
 		expect(factLogRow?.entity?.name).toBe('Aldric Revealed');
-		expect(factLogRow?.entity?.revealed).toBe(true);
+		expect(factLogRow?.entity?.address).not.toBeNull();
 
 		// A relation names both sides independently. `other` never got its own 'entity'
 		// revelation, so it stays a gap on the players' wiki even though the relation
 		// naming it is revealed - no player-view link for that half.
 		expect(relationRow?.relationLabel).toBe('allies with');
 		expect(relationRow?.from?.name).toBe('Aldric Revealed');
-		expect(relationRow?.from?.revealed).toBe(true);
+		expect(relationRow?.from?.address).not.toBeNull();
 		expect(relationRow?.to?.name).toBe('The Other Side');
-		expect(relationRow?.to?.revealed).toBe(false);
+		expect(relationRow?.to?.address).toBeNull();
 
 		const hiddenNames = data.hidden.map((row) => row.name);
 		expect(hiddenNames).toContain('The Unfound Vault');

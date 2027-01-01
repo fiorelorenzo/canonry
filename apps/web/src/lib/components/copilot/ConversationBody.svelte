@@ -15,7 +15,6 @@
 		locale,
 		aiEnabled,
 		askCredits,
-		periodEnd,
 		heading,
 		suggestions,
 		onAsk,
@@ -26,7 +25,6 @@
 		locale: Locale;
 		aiEnabled: boolean;
 		askCredits: number;
-		periodEnd: Date | null;
 		heading: string;
 		suggestions: string[];
 		onAsk: (question: string, level?: AskDetailLevel) => void;
@@ -39,14 +37,5 @@
 		<Suggestions credits={askCredits} {heading} {suggestions} {locale} {onAsk} />
 	{/if}
 {:else}
-	<ConversationTurns
-		{turns}
-		{universeSlug}
-		{locale}
-		{aiEnabled}
-		{askCredits}
-		{periodEnd}
-		{onAsk}
-		{onRetry}
-	/>
+	<ConversationTurns {turns} {universeSlug} {locale} {aiEnabled} {askCredits} {onAsk} {onRetry} />
 {/if}

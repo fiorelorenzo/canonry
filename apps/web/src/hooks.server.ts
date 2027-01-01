@@ -54,7 +54,7 @@ import {
 } from '#lib/server/jobs/index.ts';
 import { db } from '#lib/server/db.ts';
 import { LOCALE_COOKIE } from '#lib/i18n/index.ts';
-import { isPublicReaderPath } from '#lib/publicSurface.ts';
+import { isPlayersPath, isPublicReaderPath } from '#lib/publicSurface.ts';
 import { gateRoute, refusalPage } from '#lib/server/route-gate.ts';
 import {
 	applyThemePreference,
@@ -173,7 +173,7 @@ function mailSendingPaths(): Set<string> {
 
 export const handle: Handle = async (input) => {
 	const response = await answerRequest(input);
-	return withSecurityHeaders(response, Boolean(input.event.locals.user));
+	return withSecurityHeaders(response, Boolean(input.event.locals.user), input.event.url.pathname);
 };
 
 const answerRequest: Handle = async ({ event, resolve }) => {
@@ -197,9 +197,22 @@ const answerRequest: Handle = async ({ event, resolve }) => {
 		);
 		const locale = event.locals.locale;
 
+		// A wiki put on a phone's home screen takes its world's name, not Canonry's (LOR-2273).
+		const world = isPlayersPath(innerEvent.url.pathname) ? innerEvent.params.universe : undefined;
+
 		return resolve(innerEvent, {
-			transformPageChunk: ({ html }) =>
-				applyThemePreference(html, preference).replace('lang="en"', `lang="${locale}"`)
+			transformPageChunk: ({ html }) => {
+				const page = applyThemePreference(html, preference).replace(
+					'lang="en"',
+					`lang="${locale}"`
+				);
+				return world
+					? page.replace(
+							'href="/manifest.webmanifest"',
+							`href="/p/${encodeURIComponent(world)}/manifest.webmanifest"`
+						)
+					: page;
+			}
 		});
 	};
 

@@ -54,7 +54,6 @@
 		locale={data.locale}
 		aiEnabled={data.loremaster.aiEnabled}
 		askCredits={data.askCredits}
-		periodEnd={data.shellQuota?.periodEnd ?? null}
 		record={data}
 		{opened}
 		highlightTurnId={data.highlightTurnId}
