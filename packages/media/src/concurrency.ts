@@ -52,6 +52,8 @@ export class Semaphore {
 export interface ProviderConcurrencyConfig {
 	replicate: number;
 	elevenlabs: number;
+	/** Pictures through the AI Gateway. */
+	gateway: number;
 }
 
 /**
@@ -106,6 +108,7 @@ export const ELEVENLABS_MEASURED_CONCURRENCY_CEILING = 4;
  */
 export const DEFAULT_PROVIDER_CONCURRENCY: ProviderConcurrencyConfig = {
 	replicate: 4,
+	gateway: 4,
 	elevenlabs: 3
 };
 
@@ -120,6 +123,7 @@ export function readProviderConcurrencyConfig(
 	env: NodeJS.ProcessEnv = process.env
 ): ProviderConcurrencyConfig {
 	return {
+		gateway: readLimit(env, 'MEDIA_CONCURRENCY_GATEWAY', DEFAULT_PROVIDER_CONCURRENCY.gateway),
 		replicate: readLimit(
 			env,
 			'MEDIA_CONCURRENCY_REPLICATE',

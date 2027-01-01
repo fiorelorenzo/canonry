@@ -196,6 +196,22 @@ and a `--record` cut at its budget leaves the last recording as it was. Two call
 through the gateway: the images `scene-images` asks of Replicate, and `audio-throttle`, which calls
 ElevenLabs.
 
+`image-bench` (the image model study, `docs/models.md`) counts every picture and verdict, Replicate's
+included, into the day's total and into a ledger of its own in `--out` (`spend.jsonl`), which holds
+what every run of the study has paid: it stops at 5 USD in all, at 2.50 on Replicate, and before a
+gateway call that could take the balance under 7 USD. It writes each picture as it lands and asks
+only for what is not there:
+
+```bash
+BENCH_APPROVED_USD=5 vera secret run canonry-env -- \
+  pnpm --filter @canonry/bench image-bench -- --out <dir>   # all stages, resumes
+pnpm --filter @canonry/bench image-bench -- plan --out <dir>  # what is missing, its price, no call
+```
+
+The finalists and the winner are constants in `src/media/image-bench/run.ts`, chosen by a person from
+the contact sheets; the boxes of each base picture (`bases/<style>.boxes.json`) are labelled by hand,
+and without them the numbers that need them are left out.
+
 ## Running
 
 A run creates and drops its own database, so two can run at once. `--keep-db` keeps it and prints

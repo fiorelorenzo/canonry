@@ -27,7 +27,8 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { ProviderLimiter } from './concurrency.js';
 import { ImageAspectRatioUnsupportedError } from './aspect-ratio.js';
-import { ReplicateImageProvider, tinyPngBytes } from './provider.js';
+import { tinyPngBytes } from './provider.js';
+import { ReplicateImageProvider } from './replicate-provider.js';
 import { openTestDb } from './test-db.js';
 
 const OPERATION = 'canonry-media-test-provider-request';

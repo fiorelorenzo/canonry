@@ -54,7 +54,7 @@ import { buildNameIndex } from '#lib/components/entry/live-links.ts';
 import { entriesCiting, plainNamesIn } from '#lib/server/entry-mentions.ts';
 import { kindCatalogueFor, rootKindsBySlug } from '#lib/server/kinds.ts';
 import { newEntryName } from '../../entries/new/name.ts';
-import { ImageModelNotConfiguredError, resolveImageModel, resolveStyle } from '@canonry/media';
+import { ImageModelNotConfiguredError, PICTURE_OPERATION, resolveImageModel } from '@canonry/media';
 import {
 	AiDisabledError,
 	completeEntry,
@@ -93,14 +93,17 @@ import type { Actions, PageServerLoad } from './$types';
 import { entryOverLimit, overLimit } from '#lib/server/over-limit.ts';
 import { MAX_ENTRY_BODY_CHARS, MAX_NAME_CHARS } from '#lib/bounds.ts';
 
-/** Null when the feature has no active image_model_config row yet - the dialog then says
- * so instead of crashing the whole entry page over a missing admin setup step (#64). */
-async function modelSummary(conn: Db, feature: 'portrait' | 'variants' | 'scene') {
+/** The model a picture is drawn with and what one costs, new or retouched. Null when no
+ * `image_model_config` row is active, so the gallery says so instead of the page failing. */
+async function pictureOffer(conn: Db, userId: string) {
 	try {
-		const model = await resolveImageModel(conn, feature);
-		return { provider: model.provider, modelId: model.modelId };
+		const { provider, modelId } = await resolveImageModel(conn, 'portrait');
+		return {
+			price: await priceShown(conn, userId, PICTURE_OPERATION, provider),
+			model: { provider, modelId }
+		};
 	} catch (err) {
-		if (err instanceof ImageModelNotConfiguredError) return null;
+		if (err instanceof ImageModelNotConfiguredError) return { price: 0, model: null };
 		throw err;
 	}
 }
@@ -127,16 +130,10 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		relations,
 		history,
 		mediaAssets,
-		style,
-		portraitPrice,
-		variantsPrice,
 		completePrice,
-		portraitModel,
-		variantsModel,
 		pendingProposals,
 		review,
-		scenePrice,
-		sceneModel,
+		picture,
 		openFlags,
 		revealedIn,
 		sessions,
@@ -157,23 +154,16 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		relationsFor(conn, current.id, locals.locale),
 		historyFor(conn, current.id),
 		mediaAssetsForEntity(conn, current.id),
-		resolveStyle(conn, current.id),
-		priceShown(conn, locals.user.id, 'image.portrait', 'replicate'),
-		priceShown(conn, locals.user.id, 'image.variants', 'replicate'),
 		// Round fifteen T1 (#428): the complete control's tooltip states its own cost (G11): what
 		// the `complete` action will charge this user for `entry.complete`, which is nothing on
 		// their own key.
 		providerFor(conn, 'premium').then((provider) =>
 			priceShown(conn, locals.user!.id, 'entry.complete', provider)
 		),
-		modelSummary(conn, 'portrait'),
-		modelSummary(conn, 'variants'),
 		pendingUpdateProposalsForEntity(conn, world.id, current.id),
 		// LOR-1594: the pane's change review.
 		entryReview(conn, world.id, current, locals.user.id, locals.locale),
-		// #258: the picker the editor opens in place prices a scene image.
-		priceShown(conn, locals.user!.id, 'image.scene', 'replicate'),
-		modelSummary(conn, 'scene'),
+		pictureOffer(conn, locals.user.id),
 		openAuditFlagsForEntity(conn, world.id, current.id),
 		// Issue #530 (round eighteen, GM half): "which session was this revealed in, and
 		// when" - the aside's own one-liner (S5), not the prose. `undefined` when this
@@ -290,7 +280,6 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 			// LOR-1234: set for a session and null otherwise, which decides whether the control
 			// is offered at all.
 			sessionOrdinal: current.sessionOrdinal,
-			imagePromptModifier: current.imagePromptModifier,
 			// O2 (#284): the band above the title and the Images section's "cover" badge read
 			// this same field, so there is one answer to "which picture is the cover" on the
 			// page. Guardrail 6 is not this loader's business - this is the GM's own surface,
@@ -316,8 +305,8 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 			flags: auditFlags
 		},
 		// Round fifteen T1 (#428): the icon button's tooltip states this before the click
-		// spends it (G11), the same shape `media.generate.portrait.price` already gives
-		// `EntryCoverPlaceholder`/`MediaGallery`'s own generate buttons.
+		// spends it (G11), the same shape `media.picture.price` already gives
+		// `MediaGallery`'s own generate buttons.
 		complete: {
 			price: completePrice,
 			/** Past the free ones, a draft that finds nothing costs the price too. */
@@ -357,12 +346,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 				credits: asset.credits,
 				createdAt: asset.createdAt
 			})),
-			style,
-			scene: { price: scenePrice, model: sceneModel },
-			generate: {
-				portrait: { price: portraitPrice, model: portraitModel },
-				variants: { price: variantsPrice, model: variantsModel }
-			}
+			picture
 		}
 	};
 };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { composePrompt, composeRegeneratePrompt } from './prompt.js';
+import { composePrompt } from './prompt.js';
 
 describe('composePrompt', () => {
 	it('builds the prompt from the entry name, description and style modifier (#65, #66)', () => {
@@ -60,22 +60,6 @@ describe('composePrompt', () => {
 		expect(prompt).toBe('Entry. Body.');
 	});
 
-	it('adds nothing for the variant batch, which is a portrait rendered four times', () => {
-		const portrait = composePrompt({
-			name: 'Aldric Vane',
-			description: 'A dismissed captain.',
-			styleModifier: null,
-			feature: 'portrait'
-		});
-		const variants = composePrompt({
-			name: 'Aldric Vane',
-			description: 'A dismissed captain.',
-			styleModifier: null,
-			feature: 'variants'
-		});
-		expect(variants).toBe(portrait);
-	});
-
 	// #258: the framing clause is the difference between "a picture of this place" and "a
 	// picture of whoever this place's prose mentions", and it has to sit between the entry
 	// text and the style so the style modifier still reads as the last word on the look.
@@ -104,33 +88,5 @@ describe('composePrompt', () => {
 			'The Sable Reach. A strait that froze in 1247., ' +
 				'a wide establishing view of the place itself, no posed figure filling the frame'
 		);
-	});
-});
-
-describe('composeRegeneratePrompt (#255)', () => {
-	it('appends the instruction to the prior prompt, verbatim', () => {
-		const prompt = composeRegeneratePrompt({
-			priorPrompt: 'Aldric Vane. Lean and grey-coated., ink and wash, muted, cold light',
-			instruction: 'older, and lose the helmet'
-		});
-		expect(prompt).toBe(
-			'Aldric Vane. Lean and grey-coated., ink and wash, muted, cold light. older, and lose the helmet'
-		);
-	});
-
-	it('returns the prior prompt unchanged when the instruction is blank', () => {
-		const prompt = composeRegeneratePrompt({ priorPrompt: 'Aldric Vane.', instruction: '   ' });
-		expect(prompt).toBe('Aldric Vane.');
-	});
-
-	it('truncates a long instruction on a word boundary, the same as a long description', () => {
-		const longWord = 'x'.repeat(400);
-		const prompt = composeRegeneratePrompt({
-			priorPrompt: 'Aldric Vane',
-			instruction: `${longWord} tail`
-		});
-		expect(prompt.startsWith('Aldric Vane. ')).toBe(true);
-		expect(prompt).not.toContain('tail');
-		expect(prompt.length).toBeLessThan(320);
 	});
 });

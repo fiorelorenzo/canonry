@@ -17,6 +17,8 @@ const PROVIDER_LABEL: Record<string, string> = {
 	mistral: 'Mistral',
 	xai: 'xAI',
 	alibaba: 'Alibaba',
+	meta: 'Meta',
+	bytedance: 'ByteDance',
 	replicate: 'Replicate',
 	elevenlabs: 'ElevenLabs'
 };

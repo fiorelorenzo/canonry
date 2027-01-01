@@ -96,18 +96,11 @@ const en = {
 				how: 'One for each update you ask to have drafted.'
 			},
 			{
-				what: 'A portrait',
+				what: 'A picture',
 				badge: '3 credits',
 				icon: 'coins',
 				tone: 'info',
-				how: 'One portrait of an entry. Four alternatives to choose from cost 4.'
-			},
-			{
-				what: 'A scene image',
-				badge: '6 credits',
-				icon: 'coins',
-				tone: 'info',
-				how: 'One large, wide picture for an entry.'
+				how: 'A portrait, an object or a wide view of a place, or a retouch of a picture you have.'
 			},
 			{
 				what: 'A sound for a place',
@@ -184,18 +177,11 @@ const it: typeof en = {
 				how: 'Uno per ogni aggiornamento di cui chiedi la bozza.'
 			},
 			{
-				what: 'Un ritratto',
+				what: 'Un’immagine',
 				badge: '3 crediti',
 				icon: 'coins',
 				tone: 'info',
-				how: 'Il ritratto di una voce. Quattro alternative tra cui scegliere ne costano 4.'
-			},
-			{
-				what: 'Un’immagine di scena',
-				badge: '6 crediti',
-				icon: 'coins',
-				tone: 'info',
-				how: 'Un’immagine grande e larga per una voce.'
+				how: 'Un ritratto, un oggetto o la veduta di un luogo, oppure il ritocco di un’immagine che hai.'
 			},
 			{
 				what: 'Il suono di un luogo',

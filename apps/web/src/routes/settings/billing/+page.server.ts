@@ -90,8 +90,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 				(priceOf.get('propagate.plan') ?? 0) + AUDIT_PAIR_CAP * (priceOf.get('audit.flag') ?? 0),
 			update: priceOf.get('propagate.diff'),
 			importedPage: priceOf.get('import.document'),
-			portrait: priceOf.get('image.portrait'),
-			scene: priceOf.get('image.scene'),
+			picture: priceOf.get('image.picture'),
 			sound: priceOf.get('audio.layer')
 		},
 		movements,

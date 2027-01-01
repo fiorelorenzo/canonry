@@ -28,7 +28,6 @@ export interface MediaRequestContext {
 		 * those shapes has an entry for the six shipped kinds only. */
 		coverKind: ShippedEntityKind;
 		body: string;
-		imagePromptModifier: string | null;
 		/** Issue #385: the DELETE route's cover refusal reads this straight off the
 		 * context instead of a second query - one round trip already carries the row,
 		 * so there is no reason to fetch it twice. */
@@ -73,7 +72,6 @@ export async function loadMediaContext(
 			name: current.name,
 			coverKind: await rootKindOf(conn, world.id, current.type),
 			body: current.body,
-			imagePromptModifier: current.imagePromptModifier,
 			coverAssetId: current.coverAssetId
 		},
 		userId: locals.user.id

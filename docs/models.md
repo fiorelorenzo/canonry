@@ -714,6 +714,266 @@ Helium was tried because its list price looks low. It is dearer than Terra on ev
 times on a notebook draft and 5 times on a sample answer. The other Gemini 4 models were screened in
 LOR-2013 and cost more than Helium. The runs above cost USD 15.8 of the gateway's credit.
 
+## 1 January 2027: which model draws and retouches the pictures (LOR-2270)
+
+**Decided the same day (Lorenzo, LOR-2265): `meta/muse-image-2.0` for everyone**, with one line
+in the terms about the age its provider asks and no check in code, the seven styles, and 3
+credits for every picture and retouch. Migration 0038 writes it: the `portrait` and `scene`
+rows of `image_model_config` (a retouch uses `portrait`'s), `params.fallback` naming
+`bytedance/seedream-5.5` for when the gateway says Muse is unavailable, and the one price,
+`image.picture`. The `variants` row and `prunaai/p-image`, `flux-schnell` and `seedream-4` are
+no longer used by the product; what follows below about them is the record. A refusal comes back
+from the gateway as status 400 with type `internal_server_error` and the words "filtered due to
+the prompt triggering our content management policy" (read on 2027-01-01).
+
+
+Measured on 2027-01-01 with `packages/bench`'s `image-bench`, at the prices the gateway and
+Replicate listed and billed that day, 1.1567 USD to the euro. The study itself changed nothing. The run billed 4.73 USD in
+all, 4.27 on the gateway and 0.47 on Replicate, of the 5 it was allowed.
+
+A world has one style out of a short curated list, and three jobs draw in it: a portrait or an
+object from an entry's text (today `prunaai/p-image`), a place, wide (today `bytedance/seedream-4`),
+and a retouch, the existing picture plus one change with everything else kept, the face above all.
+Today's retouch draws a new picture from the text (`composeRegeneratePrompt`), so it never sees the
+old one.
+
+### What to take
+
+| job                | today                       | proposed              | per picture, today to proposed         |
+| ------------------ | --------------------------- | --------------------- | -------------------------------------- |
+| portrait or object | `prunaai/p-image`           | `meta/muse-image-2.0` | 0.005 to 0.010 USD                     |
+| place, wide        | `bytedance/seedream-4`      | `meta/muse-image-2.0` | 0.030 to 0.010 USD                     |
+| retouch            | a new picture from the text | `meta/muse-image-2.0` | 0.005 or 0.030 to 0.010 USD, one input |
+
+**One model for all three, told the style in words alone.** Muse Image 2 was the cheapest of the
+finalists, the fastest (5.6 s at the median) and the only one with all 18 pictures of round two usable by both
+judges (and 4 of 4 in round one). It kept 7 of 8 retouches, the miss being "older, with a scar",
+which it made without making her much older.
+
+**One condition decides whether it can be taken.** Meta's Model API terms say the customer and its
+end users must be at least 18 and the product not aimed at minors, and Canonry admits accounts from
+16 (the landing's terms). The terms page answers "not available in your region" from the dev box, so
+that clause is quoted from a search of it: read it before deciding. Either image generation becomes
+18+, or the fallback is:
+
+- **`bytedance/seedream-5.5`**, 0.020 USD a picture and 0.028 a retouch, on the gateway. Weaker: a
+  frame or lettering on a sign in about 1 picture in 5, and on a second retouch it turned a woodcut
+  sepia. It kept 7 of 8 retouches and the faces.
+- **`google/gemini-nano-banana-3`**, 0.037 USD: no confirmed flaw, the rest of a retouched picture
+  left most alone in round one, 6 of 8 retouches in round two, at nearly four times Muse's price. Google's Gemini API terms carry the
+  same 18+ clause (read on 2027-01-01); whether the gateway's Vertex route does was not checked.
+
+Taking either is more than a row in `image_model_config`: the product sends images to Replicate
+only (`@canonry/ai`'s `replicate.ts`), and the gateway's image path, with the input picture a
+retouch needs, does not exist yet.
+
+### What a credit price would leave
+
+A credit is booked at EUR 0.01 (`DEFAULT_CREDITS_PER_EUR`), which is what the earlier sections'
+margins use. What a credit brings in on a paid plan is less: prices include VAT, so Plus (EUR 9,
+1,200 credits) is about EUR 0.0062 a credit net of 22% VAT, and Pro is the same within 1%. Payment
+fees and the free plan's credits are not in either column. Each cell is the margin **booked / on a
+Plus credit**.
+
+| picture                     | EUR    | 1 credit      | 2 credits    | 3 credits  | 4 credits  | 6 credits |
+| --------------------------- | ------ | ------------- | ------------ | ---------- | ---------- | --------- |
+| Muse Image 2, any job       | 0.0086 | 14% / -41%    | 57% / 30%    | 71% / 53%  | 78% / 65%  | 86% / 77% |
+| Seedream 5.5, new picture   | 0.0173 | -73% / -181%  | 14% / -41%   | 42% / 6%   | 57% / 30%  | 71% / 53% |
+| Seedream 5.5, retouch       | 0.0242 | -142% / -294% | -21% / -97%  | 19% / -31% | 39% / 2%   | 60% / 34% |
+| Nano Banana 3, any job      | 0.0320 | -220% / -420% | -60% / -160% | -7% / -73% | 20% / -30% | 47% / 13% |
+| Qwen-Image 3.5, new picture | 0.0104 | -4% / -69%    | 48% / 16%    | 65% / 44%  | 74% / 58%  | 83% / 72% |
+| P-Image, today's portrait   | 0.0043 | 57% / 30%     | 78% / 65%    | 86% / 77%  | 89% / 82%  | 93% / 88% |
+| Seedream 4, today's place   | 0.0259 | -159% / -322% | -30% / -111% | 14% / -41% | 35% / -5%  | 57% / 30% |
+
+Today a portrait is 3 credits and a place 6. At those prices Muse would leave 71% on a portrait
+(today 86%) and 86% on a place (today 57%).
+
+### The long list
+
+Image models released or updated since January 2026 that take a picture as input, plus the price
+and speed of each where it is published. Price is per picture of about 1 MP in USD; "elo" is
+[Artificial Analysis' image editing arena](https://artificialanalysis.ai/image/leaderboard/editing)
+on 2026-12-31, at each model's best setting; release dates are the gateway's catalogue or the
+vendor's announcement. Gateway models link from `https://vercel.com/ai-gateway/models/<id>`,
+Replicate's from `https://replicate.com/<id>`.
+
+| model (id)                                              | released           | where              | USD                    | elo          | seconds   | notes                                                                                                                                               |
+| ------------------------------------------------------- | ------------------ | ------------------ | ---------------------- | ------------ | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `microsoft/mai-image-2.7`                               | 2026-11-17         | gateway            | 0.035 to 0.043         | 1219         | 26        | Foundry calls it a preview, not for production                                                                                                      |
+| `openai/gpt-image-2.6-flare`, `-sunburst`               | 2026-11-04         | gateway, Replicate | 0.025 to 0.21          | 1207, 1215   | 36 to 110 | elo is at max quality; low quality billed 0.020                                                                                                     |
+| `alibaba/qwen-image-3.5`                                | 2026-12-30         | Replicate, Alibaba | 0.012 + 0.008 an input | 1196         | 12 to 36  | 10 inputs, prompts to about 4,500 tokens ([API](https://www.alibabacloud.com/help/en/model-studio/qwen-image-generation-and-editing-api-reference)) |
+| `google/gemini-nano-banana-3`                           | 2026-12-08         | gateway, Replicate | 0.034                  | 1190         | 9 to 43   | up to 14 inputs, SynthID watermark                                                                                                                  |
+| `microsoft/mai-image-2.7-flash`                         | 2026-11-17         | gateway            | 0.010                  | 1181         | 18        | up to 5 inputs, preview                                                                                                                             |
+| `klingai/kling-image-4.0`                               | 2026-11-17         | gateway, Replicate | 0.063                  | 1180         | 41        | 2K only; general terms restrict commercial use                                                                                                      |
+| `bfl/flux-3.1-image`                                    | 2026-12-03         | gateway, Replicate | 0.015 fast, 0.030      | 1163 to 1167 | 4 to 6    | 10 inputs, mask and boxes ([docs](https://docs.bfl.ai/flux_3_1/flux31_image_overview)); the gateway billed 0.11                                     |
+| `meta/muse-image-2.0`                                   | 2026-12-16         | gateway, Meta      | 0.010                  | 1161         | 7.5       | 10 inputs, inputs free, 1:4 to 4:1 ([docs](https://dev.meta.ai/docs/muse-image))                                                                    |
+| Krea 3 ([Replicate](https://replicate.com/krea/krea-3)) | 2026-10-15         | Krea, Replicate    | 0.030 to 0.080         | 1123 to 1158 | 9 to 156  | input megapixels billed                                                                                                                             |
+| `bytedance/seedream-5.5`                                | 2026-11-17         | gateway            | 0.020 + 0.008 an input | 1153         | 17        | 10 inputs, 4,000 characters ([listing](https://dev.runway.com/learn/seedream-5-5-api))                                                              |
+| `google/gemini-nano-banana-2.1`                         | 2026-10-06         | gateway, Replicate | 0.034                  | 1151         | 18        | Nano Banana 3 costs the same                                                                                                                        |
+| `bytedance/seedream-5.0-pro`                            | 2026-07-11         | gateway, Replicate | 0.045                  | 1139         | 85        |                                                                                                                                                     |
+| `minimax/minimax-h3-image`                              | 2026-11-10         | gateway            | 0.022 to 0.045         | 1131         | 13 to 17  | no statement about training on the gateway                                                                                                          |
+| `black-forest-labs/flux-3-image`                        | 2026-10-05         | gateway, Replicate | 0.048                  | 1121         | 20 to 27  |                                                                                                                                                     |
+| `spacexai/grok-imagine-image-2.0`                       | 2026-08-07         | gateway, Replicate | 0.040 to 0.060         | 1119         | 15        |                                                                                                                                                     |
+| `ideogram-ai/ideogram-4-6`                              | 2026-11-20         | Replicate          | 0.030 to 0.10          | 1089         | 13 to 26  | 2K                                                                                                                                                  |
+| `bytedance/seedream-5-lite`, `seedream-4.5`             | 2025-12 to 2026-02 | gateway, Replicate | 0.035, 0.040           | 1058, 1038   | 22 to 43  | both behind 5.5 and dearer                                                                                                                          |
+| `google/gemini-3.1-flash-lite-image`                    | 2026-06-30         | gateway, Replicate | 0.034                  | 1055         | 4         |                                                                                                                                                     |
+| `wan-video/wan-2.7-image`                               | 2026               | Replicate          | 0.030                  | 1041         | 18        |                                                                                                                                                     |
+| `black-forest-labs/flux-2-pro`, `-klein-4b`             | 2025-11, 2026-01   | gateway, Replicate | 0.030, 0.002           | 935 to 1008  | 3 to 11   | superseded by FLUX 3.x                                                                                                                              |
+| `prunaai/p-image-2`                                     | 2026-12-16         | Replicate          | 0.008                  | not ranked   | 1 to 11   | 10 inputs, style image, mask ([docs](https://docs.pruna.ai/en/stable/docs_pruna_endpoints/performance_models/p-image-2.html))                       |
+| `prunaai/p-image-edit`                                  | 2025               | Replicate          | 0.010                  | 980          | 2         | P-Image-2 replaces it                                                                                                                               |
+
+Not candidates: Recraft V4 and V4.1 (no picture input on the gateway), Topaz Wonder (an upscaler),
+Arrow 2 (SVG), Qwen-Image-2.1 and HunyuanImage 3.5 (no API on either provider). No other provider
+sells something better at Muse's or Qwen's price; Alibaba's own API serves Qwen 3.5 at Replicate's
+price with 60 requests a minute against 6.
+
+**Terms and faces.** Every vendor checked lets the output be used commercially and lets invented
+faces be drawn; all refuse some of real people. Muse: you own inputs and outputs, celebrities
+blocked, 18+ as above, no training. BytePlus (Seedream): the customer owns the output. Google: no
+ownership claim, 18+ on the Gemini API, output watermarked. BFL: output is yours, consent needed
+for pictures of real people, and its terms outside the EU let it train on inputs; the gateway states
+no no-training for it, which the product's `disallowPromptTraining` would refuse. Microsoft:
+photorealistic edits of minors blocked by default. The gateway states no training for Muse,
+Seedream, Google and MAI, nothing for BFL and MiniMax; Replicate's models were not checked for it.
+No short-listed model's prompt limit binds here: the product's prompt is under 1,200 characters. All
+drew 3:4 and 16:9.
+
+### The short list, and why
+
+| model                           | why it is in                                             |
+| ------------------------------- | -------------------------------------------------------- |
+| `prunaai/p-image`               | today's portrait, the baseline; no picture input         |
+| `bytedance/seedream-4`          | today's place, the baseline; takes inputs                |
+| `prunaai/p-image-2`             | the cheapest that edits, on a provider we have           |
+| `meta/muse-image-2.0`           | 0.010 flat with inputs, high on editing                  |
+| `alibaba/qwen-image-3.5`        | highest editing elo under 0.02, two days old             |
+| `microsoft/mai-image-2.7-flash` | 0.010, high on editing                                   |
+| `bfl/flux-3.1-image`            | fastest, cheap on paper, mask                            |
+| `bytedance/seedream-5.5`        | today's family, made to keep what is not asked to change |
+| `google/gemini-nano-banana-3`   | best known for keeping a face                            |
+
+### Method
+
+One command runs it all and resumes: `image-bench` in `packages/bench/src/media/image-bench/`.
+Every arm gets the product's own prompt (`composePrompt`, with the scene framing for the place) and
+the style's words; no seed is fixed and each request is one picture. The three subjects are the same
+in every style: an old innkeeper reading a ledger, a harbour inn at dusk, the ledger. Retouches start
+from a base picture per style (the innkeeper with a rat), and the references and bases were drawn by
+`openai/gpt-image-2.6-flare`, which is no arm, so no model is judged against its own hand.
+
+- **Round one** (all nine): ink and watercolour and woodcut, person, place and one retouch
+  ("she looks at us", "remove the rat"). The retouch of `p-image`, which takes no picture, is
+  today's: a new one from the text.
+- **Round two** (Muse, Qwen 3.5, Seedream 5.5, Nano Banana 3): six styles, person, place and object;
+  six retouches on six styles (night by candlelight, she looks at us, remove the rat, older with a
+  scar, only the face, a red shawl), one whose result is cut back by code to the face box
+  (spectacles), and a second retouch on a retouch (rat removed, then night). Muse and Seedream also
+  drew three styles with three reference pictures and two with one; the ceiling held no more.
+- **Judges**: `anthropic/claude-haiku-5.5` and `openai/gpt-6-luna`, of two makers with no arm, not
+  told the model, with fixed questions: the style against a reference the models never saw, the text
+  shown, hands, lettering, signature, border; for a retouch the same people, the same style, the
+  change made, anything else changed. A picture is usable when both pass it (3 of 4 or more) with no
+  flaw that both see. A sheet of each arm, style and condition was also asked whether one hand made
+  the three.
+- **Without a judge**: structural similarity of the part a retouch was not to change (boxes labelled
+  by hand on each base), and how far the drawing moved.
+
+### Round one
+
+| model               | usable pictures | retouches kept          | rest left alone | drift | USD   | seconds |
+| ------------------- | --------------- | ----------------------- | --------------- | ----- | ----- | ------- |
+| P-Image (today)     | 1 of 4          | 0 of 2                  | 0.09            | 11 px | 0.005 | 11      |
+| Seedream 4 (today)  | 2 of 4          | 1 of 2                  | 0.54            | 0     | 0.030 | 7       |
+| P-Image-2           | 3 of 4          | 1 of 1 (1 failed twice) | 0.81            | 0     | 0.008 | 11      |
+| Muse Image 2        | 4 of 4          | 2 of 2                  | 0.95            | 0     | 0.010 | 5       |
+| Qwen-Image 3.5      | 3 of 4          | 2 of 2                  | 0.96            | 0     | 0.015 | 38      |
+| MAI-Image 2.7 Flash | 3 of 4          | 1 of 2                  | 0.32            | 4 px  | 0.011 | 12      |
+| FLUX 3.1 (fast)     | 3 of 4          | 2 of 2                  | 0.96            | 0     | 0.110 | 4       |
+| Seedream 5.5        | 3 of 4          | 2 of 2                  | 0.95            | 0     | 0.023 | 19      |
+| Nano Banana 3       | 4 of 4          | 2 of 2                  | 0.99            | 0     | 0.037 | 9       |
+
+"Rest left alone" is the similarity outside the asked change, 1 for untouched pixels; USD is the mean
+of the round's pictures. MAI redraws the whole picture and moves it 4 pixels, so nothing can be cut
+back onto the original. FLUX was dropped: the gateway billed 0.11 for each picture of about a
+megapixel, against 0.015 listed for `fast`, and states no no-training.
+
+### Round two, words alone
+
+| model          | pictures usable | style | text | one hand | retouches kept | rest left alone | USD new / retouch | seconds |
+| -------------- | --------------- | ----- | ---- | -------- | -------------- | --------------- | ----------------- | ------- |
+| Muse Image 2   | 18 of 18        | 3.67  | 3.78 | 3.75     | 7 of 8         | 0.97            | 0.010 / 0.010     | 6       |
+| Qwen-Image 3.5 | 16 of 18        | 3.47  | 3.61 | 3.67     | 6 of 8         | 0.99            | 0.012 / 0.020     | 36      |
+| Seedream 5.5   | 13 of 18        | 3.44  | 3.47 | 3.83     | 7 of 8         | 0.99            | 0.020 / 0.028     | 17      |
+| Nano Banana 3  | 15 of 18        | 3.33  | 3.58 | 4.00     | 6 of 8         | 0.98            | 0.037 / 0.038     | 9       |
+
+The judged grades are close to each other and near the top, so read the contact sheets: they tell
+more. What they show that the numbers do not:
+
+- **Faces.** All four keep the face when the change is elsewhere. Qwen drew another woman for "she
+  looks at us" on the oil painting and no scar for "older, with a scar"; Muse scarred her without
+  ageing her much.
+- **Second retouch.** All four kept her; Seedream turned the woodcut sepia, Qwen greyed it.
+- **Marked region.** Editing the whole picture and keeping only the face box works for all four: the
+  full edit had not moved a pixel of drawing, and the blend's border steps by 5 to 9 levels of 255,
+  which cannot be seen.
+- **Graphic novel** comes out more painted than "ligne claire" asks, Muse above all.
+- **Stained glass** failed for everyone: people and objects come out painted in front of glass.
+
+### Words against words and reference pictures
+
+| arm and condition, same styles | usable | style | one hand | USD   |
+| ------------------------------ | ------ | ----- | -------- | ----- |
+| Muse, words (3 styles)         | 9 of 9 | 3.67  | 3.83     | 0.010 |
+| Muse, 3 references             | 7 of 9 | 3.56  | 3.83     | 0.010 |
+| Seedream 5.5, words (3 styles) | 7 of 9 | 3.56  | 4.00     | 0.020 |
+| Seedream 5.5, 3 references     | 6 of 9 | 3.33  | 4.00     | 0.044 |
+| Muse, words (2 styles)         | 6 of 6 | 3.58  | 3.75     | 0.010 |
+| Muse, 1 reference              | 4 of 6 | 3.25  | 4.00     | 0.010 |
+| Seedream 5.5, words (2 styles) | 4 of 6 | 3.42  | 4.00     | 0.020 |
+| Seedream 5.5, 1 reference      | 3 of 6 | 3.00  | 3.50     | 0.028 |
+
+**Reference pictures bought nothing measurable**, and cost 0.008 each on Seedream and Qwen. By eye
+three of them do pull Seedream's graphic novel flatter, towards the reference. Words alone.
+
+### The proposed styles
+
+Seven, each with the words sent to the model (every one ends "no lettering, no signature, no
+watermark, no frame or border", since the samples in the product today carry invented lettering).
+The winner's three example pictures of each are in the study's `style-examples/`.
+
+| slug                | Italiano                    | English              | words                                                                                                                                |
+| ------------------- | --------------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `ink-wash`          | Inchiostro e acquerello     | Ink and watercolour  | ink and watercolour illustration, loose expressive pen line, soft washes bleeding into warm cream paper, muted earth palette         |
+| `woodcut`           | Xilografia                  | Woodcut              | black ink woodcut print on off-white paper, bold carved lines, parallel hatching for shade, no grey gradients, strictly monochrome   |
+| `painterly-fantasy` | Pittura a olio              | Oil painting         | classical fantasy oil painting, thick visible brushstrokes, warm chiaroscuro light, deep rich colour, canvas texture                 |
+| `graphic-novel`     | Fumetto                     | Graphic novel        | graphic novel art, clean black outlines of even weight, flat cel colours with one hard shadow tone, ligne claire                     |
+| `cinematic-photo`   | Fotografia cinematografica  | Cinematic photograph | cinematic film photograph, natural skin and material texture, shallow depth of field, soft overcast light, muted colour grade        |
+| `storybook-gouache` | Tempera da libro illustrato | Storybook gouache    | flat opaque gouache picture-book illustration, simple rounded shapes, matte colour blocks, soft paper grain, bright friendly palette |
+| `low-poly-diorama`  | Diorama low-poly            | Low-poly diorama     | low-poly 3D diorama render, faceted geometric shapes, flat shading, soft studio light, miniature tabletop model                      |
+
+Of today's six presets, `stained-glass` is left out for the reason above and `parchment-sketch` for
+being too near ink and woodcut; it was not measured again. Gouache and low-poly were only drawn by
+the winner, as examples. Each style has four curated reference pictures in the study's `refs/` (one
+for the judges, three that could be given to a model), drawn by GPT Image 2.6 without lettering or
+signatures.
+
+### What this measures and what it does not
+
+- One picture per request and case, no seeds: each cell is a handful of samples, and a difference of
+  one or two pictures is noise. "18 of 18" against "16 of 18" does not rank two models.
+- The judges agree within one grade on 95 to 98% of questions and exactly on far fewer (46% on
+  style). Luna is the lenient one (0.2 to 0.6 of a grade above Haiku) and passed a scar that is not
+  there. Lettering is the question they agree on (99%); border is the weakest (kappa 0.28).
+- "One hand" saturates at the top and sees only three pictures. Twenty entries of one world were not
+  drawn.
+- Speed is one run from the dev box at one time of day.
+- Every model ran at its default settings but for the shape, one megapixel and the watermark off on
+  Seedream: P-Image-2's `precision: high`, Qwen's and P-Image-2's prompt rewriting turned off and
+  Muse's reasoning levels were not tried. GPT Image 2.6 Flare at low quality drew the references for
+  0.020 USD a picture and was not measured as an arm.
+- Only one subject had a face, an old woman, and no real person's photo was ever sent.
+- The reference and base pictures come from one maker, which may suit models that draw like it.
+
 ## What was measured, and why it is measurable at all
 
 The temptation with a model benchmark is to write fresh prompts for it. That measures the
@@ -1457,6 +1717,9 @@ git clone --depth 1 https://github.com/offendingcommit/valdris .data/corpus/vald
 pnpm --filter @canonry/bench embedding-compare -- --vault=.data/corpus/valdris   # `--sweep` too
 pnpm --filter @canonry/bench scene-images                       # every arm, 30 images
 pnpm --filter @canonry/bench scene-images -- --arm seedream-4   # one arm
+# the image study (LOR-2270): everything that is missing under --out, then the sheets and report
+BENCH_APPROVED_USD=5 vera secret run canonry-env -- \
+  pnpm --filter @canonry/bench image-bench -- --out <dir>
 ```
 
 Needs `AI_GATEWAY_API_KEY` and a `DATABASE_URL` whose name ends in `_bench`

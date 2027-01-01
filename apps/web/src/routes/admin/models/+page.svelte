@@ -246,7 +246,7 @@
 										{paramsAspectRatio(model.params) ?? t.models.imageTable.aspectRatioNotSet}
 									</span>
 								</div>
-								{#if model.feature === 'portrait' || model.feature === 'variants'}
+								{#if model.feature === 'portrait'}
 									<!-- #366: a cover's shape comes from the entity type, so the row's own value is
 								     only the default for a caller with no entity. Saying so here stops the row
 								     reading as the whole answer, and the save checks every shape in this list. -->

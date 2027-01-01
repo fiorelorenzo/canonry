@@ -35,10 +35,11 @@ export const load: PageServerLoad = async ({ locals }) => {
 		ownTextKeys,
 		paused,
 		/** Only keys this deployment would use are asked for; a saved one stays listed, to be
-		 * removed (LOR-2267). */
+		 * removed (LOR-2267). Nothing is drawn with a Replicate key since LOR-2265. */
 		providers: BYO_KEY_PROVIDERS.filter(
 			(provider) =>
-				ownTextKeys || !isTextKeyProvider(provider) || keys.some((key) => key.provider === provider)
+				keys.some((key) => key.provider === provider) ||
+				(provider !== 'replicate' && (ownTextKeys || !isTextKeyProvider(provider)))
 		),
 		keys: keys.map((key) => ({
 			provider: key.provider,

@@ -31,6 +31,8 @@ export interface ImageModelParams {
 	 * model's default alone", which is what `portrait` and `variants` said, unintentionally,
 	 * from migration 0011 until migration 0045. */
 	aspectRatio?: string;
+	/** The model asked when the gateway says this row's is unavailable, and only then. */
+	fallback?: { modelId: string; pricePerImage: number };
 }
 
 export function readImageModelParams(value: unknown): ImageModelParams {
@@ -42,7 +44,34 @@ export function readImageModelParams(value: unknown): ImageModelParams {
 	if (typeof record.pricePerImage === 'number') params.pricePerImage = record.pricePerImage;
 	if (typeof record.creditsPerEur === 'number') params.creditsPerEur = record.creditsPerEur;
 	if (typeof record.aspectRatio === 'string') params.aspectRatio = record.aspectRatio;
+	const { fallback } = record;
+	if (
+		typeof fallback === 'object' &&
+		fallback !== null &&
+		'modelId' in fallback &&
+		typeof fallback.modelId === 'string' &&
+		'pricePerImage' in fallback &&
+		typeof fallback.pricePerImage === 'number'
+	) {
+		params.fallback = { modelId: fallback.modelId, pricePerImage: fallback.pricePerImage };
+	}
 	return params;
+}
+
+/** The row's fallback as a model of its own, priced in the row's currency; `modelId` is the
+ * gateway's `provider/model`. */
+export function fallbackModel(params: ImageModelParams): ResolvedModel | undefined {
+	const { fallback } = params;
+	if (!fallback) return undefined;
+	return {
+		purpose: 'image',
+		provider: fallback.modelId.split('/')[0]!,
+		modelId: fallback.modelId,
+		params: {
+			pricePerImage: fallback.pricePerImage,
+			...(params.currency ? { currency: params.currency } : {})
+		}
+	};
 }
 
 export class ImageModelNotConfiguredError extends Error {

@@ -77,8 +77,7 @@
 						[t.costs.save, data.costs.save],
 						[t.costs.update, data.costs.update],
 						[t.costs.importedPage, data.costs.importedPage],
-						[t.costs.portrait, data.costs.portrait],
-						[t.costs.scene, data.costs.scene],
+						[t.costs.picture, data.costs.picture],
 						[t.costs.sound, data.costs.sound]
 					] as const
 				).filter((row): row is [string, number] => row[1] !== undefined)
@@ -93,9 +92,11 @@
 			'audit.flag': t.costs.save,
 			'propagate.diff': t.costs.update,
 			'import.document': t.costs.importedPage,
-			'image.portrait': t.costs.portrait,
-			'image.scene': t.costs.scene,
-			'image.variants': t.costs.variants,
+			'image.picture': t.costs.picture,
+			// Movements from before every picture had one price.
+			'image.portrait': t.costs.picture,
+			'image.scene': t.costs.picture,
+			'image.variants': t.costs.picture,
 			'audio.layer': t.costs.sound,
 			'warm.brief': t.costs.brief,
 			'warm.npc_draft': t.costs.character

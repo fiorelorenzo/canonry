@@ -28,14 +28,9 @@ export const PRICES_IT: Record<string, { label: string; note: string }> = {
 		label: 'Voce redatta',
 		note: '2 crediti, come una risposta generata: entrambe sono un passo intero.'
 	},
-	'image.portrait': { label: 'Ritratto', note: 'Un ritratto costa 3 crediti.' },
-	'image.scene': {
-		label: 'Immagine di scena',
-		note: 'Un’immagine larga (16:9) per il testo di una voce, con un prezzo più alto di un ritratto perché il modello misurato costa di più (0,0259 € contro 0,0043 €). Vedi docs/models.md.'
-	},
-	'image.variants': {
-		label: 'Varianti di un ritratto',
-		note: '4 crediti per un gruppo di al massimo 4 alternative, più di un ritratto perché genera più immagini a chiamata.'
+	'image.picture': {
+		label: 'Immagine, nuova o ritoccata',
+		note: 'Un solo prezzo per ogni immagine e ogni ritocco: 3 crediti.'
 	},
 	'import.document': {
 		label: 'Estrazione in importazione, per pagina',

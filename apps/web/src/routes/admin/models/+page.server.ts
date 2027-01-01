@@ -151,7 +151,7 @@ export const actions: Actions = {
 		const rawCurrency = formData.get('currency');
 
 		if (
-			(feature !== 'portrait' && feature !== 'variants' && feature !== 'scene') ||
+			(feature !== 'portrait' && feature !== 'scene') ||
 			typeof provider !== 'string' ||
 			provider.length === 0 ||
 			typeof modelId !== 'string' ||
@@ -202,7 +202,7 @@ export const actions: Actions = {
 		// the generation quietly going wrong later.
 		//
 		// #366 widens what "that value" means without weakening the check. A cover's shape
-		// comes from the entity type now, so `portrait` and `variants` can ask their model for
+		// comes from the entity type now, so `portrait` can ask its model for
 		// any of `COVER_ASPECT_RATIOS` at generation time, and a model that accepts the row's
 		// default but not a character's portrait would fail on the first cover rather than on
 		// save. The set a save has to satisfy is therefore every shape the feature can

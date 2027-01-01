@@ -3,10 +3,11 @@
  * exported `media.selectImageStylePreset`/`loremaster.setNarrationStyle` (same technique as
  * `admin/models/params-merge.test.ts` and `review/[proposal]/review.test.ts`) rather than
  * re-deriving what they do, so a route-wiring regression fails here even though
- * the queries under them are unit tested directly in `packages/db/test/`.
+ * `chooseImageStyle` itself is unit tested directly in `packages/db/test/
+ * media.test.ts`.
  */
 import { randomUUID } from 'node:crypto';
-import { closeDb, createDb, eq, isNull, upsertUniverseImageStyle, type Db } from '@canonry/db';
+import { closeDb, createDb, eq, isNull, type Db } from '@canonry/db';
 import { imageStyle, universe, user } from '@canonry/db/schema';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { UniverseSetupItem } from '#lib/server/universe-setup.ts';
@@ -215,11 +216,7 @@ describe('/w/[universe]/settings load: setupItems (issue #379 R4, issue #406 S1)
 	it('drops an item once its action saves it, in the same load a page after the redirect would run', async () => {
 		const { world, locals } = await fixture();
 
-		await upsertUniverseImageStyle(db, {
-			universeId: world.id,
-			name: 'Woodcut',
-			promptModifier: 'monochrome woodcut'
-		});
+		await media.selectImageStylePreset(postEvent(world.slug, locals, { presetId: '' }));
 		await loremaster.setNarrationStyle(
 			postEvent(world.slug, locals, { name: 'Custom', promptClause: 'Wry, understated.' })
 		);
@@ -276,7 +273,6 @@ describe('/w/[universe]/settings load: image style picker (issue #407, decision 
 	): Promise<{
 		imageStylePresets: Array<{ id: string; slug: string; name: string }>;
 		currentImageStyleId: string | null;
-		previousStyleName: string | null;
 	}> {
 		const result = await mediaLoad({ params: { universe: slug }, locals } as Parameters<
 			typeof mediaLoad
@@ -284,39 +280,34 @@ describe('/w/[universe]/settings load: image style picker (issue #407, decision 
 		return result as {
 			imageStylePresets: Array<{ id: string; slug: string; name: string }>;
 			currentImageStyleId: string | null;
-			previousStyleName: string | null;
 		};
 	}
 
-	it('lists the six shipped presets and no current selection for a freshly created universe', async () => {
+	it('lists the seven styles and no choice for a freshly created world', async () => {
 		const { world, locals } = await fixture();
 		const data = await loadFor(world.slug, locals);
-		expect(data.imageStylePresets.length).toBeGreaterThanOrEqual(6);
-		expect(data.imageStylePresets.some((p) => p.slug === 'ink-wash')).toBe(true);
+		expect(data.imageStylePresets).toHaveLength(7);
 		expect(data.currentImageStyleId).toBeNull();
-		expect(data.previousStyleName).toBeNull();
 	});
 
-	it("shows a world's own earlier style until a preset is picked", async () => {
+	it("keeps a world's earlier style until another is picked", async () => {
 		const { world, locals } = await fixture();
-		await upsertUniverseImageStyle(db, {
-			universeId: world.id,
-			name: 'My Style',
-			promptModifier: 'my own look'
-		});
-		expect((await loadFor(world.slug, locals)).previousStyleName).toBe('My Style');
+		const [own] = await db
+			.insert(imageStyle)
+			.values({ universeId: world.id, name: 'My Style', promptModifier: 'my own look' })
+			.returning();
+		await db.update(universe).set({ imageStyleId: own!.id }).where(eq(universe.id, world.id));
+		const before = await loadFor(world.slug, locals);
+		expect(before.currentImageStyleId).toBe(own!.id);
+		expect(before.imageStylePresets.map((style) => style.id)).not.toContain(own!.id);
 
-		const [preset] = await db
-			.select({ id: imageStyle.id })
-			.from(imageStyle)
-			.where(isNull(imageStyle.universeId))
-			.limit(1);
-		if (!preset) throw new Error('no seeded preset to test against');
+		const preset = before.imageStylePresets[0]!;
 		await media.selectImageStylePreset(postEvent(world.slug, locals, { presetId: preset.id }));
 
-		const data = await loadFor(world.slug, locals);
-		expect(data.currentImageStyleId).toBe(preset.id);
-		expect(data.previousStyleName).toBeNull();
+		expect((await loadFor(world.slug, locals)).currentImageStyleId).toBe(preset.id);
+		expect(await db.select().from(imageStyle).where(eq(imageStyle.universeId, world.id))).toEqual(
+			[]
+		);
 	});
 });
 

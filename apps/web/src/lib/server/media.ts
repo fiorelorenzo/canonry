@@ -4,27 +4,20 @@
  * loader or action imports these rather than constructing its own provider, storage or
  * concurrency limiter per request.
  *
- * The image provider is always the real Replicate one - never a fake wired in behind an
- * env switch. A generate request throws MissingReplicateEnvError until
- * REPLICATE_API_TOKEN is configured for this process; that is the honest behaviour, not a
- * silent fallback that would persist a fabricated image as though it were real.
+ * The image provider is always the real gateway one - never a fake wired in behind an env
+ * switch. A request throws MissingGatewayEnvError until AI_GATEWAY_API_KEY is configured.
  */
 import { embeddingDimensionsFor } from '@canonry/indexing';
 import { embeddingModelKey } from '@canonry/vector';
 import { env } from '#lib/server/runtime-env.ts';
-import {
-	readGatewayCredentials,
-	readReplicateApiToken,
-	resolveModel,
-	type GatewayCredentials
-} from '@canonry/ai';
+import { readGatewayCredentials, resolveModel, type GatewayCredentials } from '@canonry/ai';
 import { useDevMockModel } from '#lib/server/copilot.ts';
 import {
 	ElevenLabsAudioProvider,
 	FilesystemMediaStorage,
+	GatewayImageProvider,
 	GatewayEmbeddingProvider,
 	ProviderLimiter,
-	ReplicateImageProvider,
 	readElevenLabsApiToken,
 	readMediaRoot,
 	tinyWavBytes,
@@ -55,9 +48,9 @@ function gatewayCredentials(): GatewayCredentials {
 }
 
 export function imageProvider(): ImageProvider {
-	return new ReplicateImageProvider({
+	return new GatewayImageProvider({
 		db: db(),
-		replicateApiToken: readReplicateApiToken(env),
+		credentials: gatewayCredentials(),
 		limiter: providerLimiter(),
 		agent: 'media'
 	});
