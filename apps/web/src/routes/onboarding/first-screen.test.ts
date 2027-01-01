@@ -20,7 +20,7 @@ import { isActionFailure, isHttpError, isRedirect } from '@sveltejs/kit';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { runningImports, storeUpload, tempUploadPath } from '#lib/server/onboarding.ts';
 import { actions } from './+page.server.js';
-import { actions as jobActions } from './import/[job]/+page.server.js';
+import { actions as jobActions } from '../w/[universe]/import/[job]/+page.server.js';
 import { createOwnDatabase } from '../../test-own-database.ts';
 
 const held = vi.hoisted(() => ({ db: undefined as unknown }));
@@ -179,7 +179,7 @@ describe('the first screen and import progress', () => {
 		expect(await worlds(userId)).toEqual([]);
 
 		const accepted = await run(actions.start, userId, { ...fields, quoted: String(price) });
-		expect(accepted.location).toMatch(/^\/onboarding\/import\//);
+		expect(accepted.location).toMatch(/^\/w\/[^/]+\/import\//);
 	});
 
 	async function jobFixture(userId: string, state: Partial<typeof importJob.$inferInsert>) {

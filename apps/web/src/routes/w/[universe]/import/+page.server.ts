@@ -11,14 +11,12 @@ import { db } from '#lib/server/db.ts';
 import { arrivesLarge } from '#lib/server/body-limit.ts';
 import {
 	intakeData,
-	isKnownPlaybookId,
 	previewAgain,
 	previewUpload,
 	startImport,
 	turnGenerationOn,
 	type ImportStep
 } from '#lib/server/import-flow.ts';
-import { PLAYBOOK_LABELS } from '#lib/server/onboarding.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 async function requireMembership(
@@ -44,11 +42,6 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		...intakeData(),
 		jobs: jobs.map((job) => ({
 			id: job.id,
-			// `source_type` is written from the known playbooks, but the column is a plain string.
-			playbookLabel: isKnownPlaybookId(job.sourceType)
-				? PLAYBOOK_LABELS[job.sourceType]
-				: job.sourceType,
-			generic: job.sourceType === 'generic',
 			status: stoppedBySwitch(job.outcomeNote) ? ('switched_off' as const) : job.status,
 			documentCount: job.documentCount,
 			proposalsEmitted: job.proposalsEmitted,
@@ -96,6 +89,6 @@ export const actions: Actions = {
 			target: async () => ({ universeId: who.world.id })
 		});
 		if (!started.ok) return fail(started.status, { ...started.preview, error: started.error });
-		redirect(303, `/onboarding/import/${started.jobId}`);
+		redirect(303, `/w/${who.world.slug}/import/${started.jobId}`);
 	}
 };

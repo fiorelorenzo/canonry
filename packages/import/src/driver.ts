@@ -21,7 +21,6 @@ import type { ImportModelPurpose, LoadedPlaybook } from './playbook.js';
 import type { StatementsRequest } from './statements.js';
 import type { PlotRequest } from './plot.js';
 import type { SourceReader } from './sources.js';
-import type { ImageStore } from './images.js';
 import type { ImportEntityKind, ImportPredicate } from '@canonry/tools';
 import type { Locale } from '@canonry/lang';
 
@@ -66,9 +65,6 @@ export interface EntityProposalPayload {
 	evidenceSpan: { start: number; end: number };
 	/** Set for a PDF. */
 	pdf?: PdfEvidence;
-	/** Asset ids returned by `image_store` (issue #40) that belong to this entity. Empty
-	 * for the common case of a document with no images. */
-	images: string[];
 	/** issue #126, SPEC.md §17: the language of the *document* this entity came from,
 	 * detected once per document by `@canonry/lang`'s `detectLanguage` (the same free,
 	 * deterministic heuristic §17 requires for `entity.language`) and stamped onto every
@@ -174,22 +170,6 @@ export type JobEvent =
 			documentId: string;
 			step: number;
 			page: number;
-	  }
-	| {
-			/** issue #623: an image in the export whose format Canonry does not store. The
-			 * document keeps running: a picture it cannot keep is not a reason to abandon the
-			 * text around it. Guardrail 7's habit applies to an image as much as to a
-			 * sentence, so this is carried up to the job's `outcome_note` and shown on the
-			 * review screen rather than left in a log the GM never opens. */
-			type: 'image_skipped';
-			jobId: string;
-			documentId: string;
-			step: number;
-			/** The image's own path inside the export, the name a GM would recognise. */
-			path: string;
-			/** Its real format when the bytes could be identified, the export's own guess
-			 * otherwise. */
-			format: string;
 	  };
 
 /** How many documents of a job are read at once (LOR-1998). */
@@ -219,7 +199,6 @@ export interface ImportJob {
 	documents: JobDocument[];
 	budget: JobBudget;
 	sources: SourceReader;
-	images: ImageStore;
 	/** LOR-2091: the files of the pages kept as rules or left out, which no tool shows a model,
 	 * whatever document it is reading. */
 	withheld?: ReadonlySet<string>;

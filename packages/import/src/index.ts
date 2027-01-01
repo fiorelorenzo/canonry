@@ -123,6 +123,7 @@ export {
 } from './pdf.js';
 
 export {
+	ImageDecodeError,
 	InMemoryImageStore,
 	SUPPORTED_IMPORT_IMAGE_MIME_TYPES,
 	UnsupportedImageFormatError,
@@ -130,6 +131,15 @@ export {
 	type StoredImage,
 	type SupportedImportImageMimeType
 } from './images.js';
+export { MediaAssetImageStore, readMediaRoot } from './media-store.js';
+export {
+	isPicturePath,
+	uploadInventory,
+	type PictureDrop,
+	type PictureWhy,
+	type SkippedFile,
+	type UploadInventory
+} from './pictures.js';
 
 export {
 	createLoopLogger,
@@ -283,6 +293,8 @@ export {
 	type RunImportJobResult,
 	type DocumentOutcome,
 	type RelationDropLedger,
+	importJobUploadReport,
+	type ImportUploadReport,
 	type AcceptImportProposalInput
 } from './job-runner.js';
 
@@ -292,8 +304,7 @@ export {
 	type ParsedOutcomeNote,
 	type OutcomeNoteOffender,
 	type OutcomeNoteOffenderReason,
-	type OutcomeNoteLossy,
-	type OutcomeNoteSkippedImages
+	type OutcomeNoteLossy
 } from './outcome-note.js';
 
 export {

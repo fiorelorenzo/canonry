@@ -230,14 +230,40 @@
 			</div>
 
 			<div class="grid gap-2">
-				<h2 class="font-display text-head text-ink">
-					{shown.confident
-						? t.upload.confirm.detected(labels[shown.playbookId])
-						: t.upload.confirm.notDetected(labels[shown.playbookId])}
+				<h2 class="font-display text-head text-balance text-ink" data-testid="import-recognised">
+					{t.upload.confirm.recognised(shown.recognised, shown.documentCount, shown.pictureCount)}
 				</h2>
-				{#if shown.detail}
-					<p class="text-body text-muted">{t.upload.confirm.detail(shown.detail)}</p>
-				{/if}
+				<!-- The format is Canonry's guess: changing it is for when the guess is wrong. -->
+				<details>
+					<summary
+						class="min-h-11 cursor-pointer py-2.5 text-meta text-ink-2 underline underline-offset-2"
+					>
+						{t.upload.confirm.wrong}
+					</summary>
+					<form
+						method="POST"
+						action="?{query}/confirm"
+						class="flex flex-wrap items-end gap-3"
+						use:enhance={submit}
+					>
+						<input type="hidden" name="tempId" value={shown.tempId} />
+						<input type="hidden" name="fileName" value={shown.fileName} />
+						<input type="hidden" name="fileBytes" value={shown.fileBytes} />
+						<div class="grid gap-1">
+							<Label for="playbookId">{t.upload.confirm.playbookLabel}</Label>
+							{#key shown.playbookId}
+								<PlaybookSelect
+									playbookId={shown.playbookId}
+									{playbookIds}
+									playbookLabels={labels}
+								/>
+							{/key}
+						</div>
+						<Button type="submit" variant="secondary" size="sm">
+							{t.upload.preview.useFormat}
+						</Button>
+					</form>
+				</details>
 				{#each shown.notices as notice (notice)}
 					<Notice tone="warn" data-testid="import-detected-notice">
 						{t.upload.confirm.notice(notice)}
@@ -245,27 +271,20 @@
 				{/each}
 			</div>
 
-			<form
-				method="POST"
-				action="?{query}/confirm"
-				class="flex flex-wrap items-end gap-3"
-				use:enhance={submit}
-			>
-				<input type="hidden" name="tempId" value={shown.tempId} />
-				<input type="hidden" name="fileName" value={shown.fileName} />
-				<input type="hidden" name="fileBytes" value={shown.fileBytes} />
-				<div class="grid gap-1">
-					<Label for="playbookId">{t.upload.confirm.playbookLabel}</Label>
-					{#key shown.playbookId}
-						<PlaybookSelect playbookId={shown.playbookId} {playbookIds} playbookLabels={labels} />
-					{/key}
+			{#if shown.skipped.length > 0}
+				<div class="grid gap-1 text-meta text-ink-2" data-testid="import-skipped">
+					<p class="font-semibold">{t.upload.skipped.heading(shown.skipped.length)}</p>
+					<ul class="grid gap-0.5">
+						{#each shown.skipped as file (file.path)}
+							<li class="break-all">{file.path}: {t.upload.skipped.why[file.why]}</li>
+						{/each}
+					</ul>
 				</div>
-				<Button type="submit" variant="secondary" size="sm">{t.upload.preview.useFormat}</Button>
-			</form>
+			{/if}
 
 			{#if shown.blocked !== 'no_documents'}
 				<dl class="grid rounded-lg bg-panel-2 px-4 py-2 text-body">
-					{#each [[t.upload.estimate.sizeLabel, t.upload.estimate.documentCount(shown.documentCount)], [t.upload.estimate.timeLabel, t.upload.estimate.estimatedMinutes(shown.estimatedMinutes)], ...(shown.blocked ? [] : [[t.upload.estimate.costLabel, t.upload.estimate.estimatedCredits(shown.estimatedCredits)]])] as [term, value] (term)}
+					{#each [[t.upload.estimate.timeLabel, t.upload.estimate.estimatedMinutes(shown.estimatedMinutes)], ...(shown.blocked ? [] : [[t.upload.estimate.costLabel, t.upload.estimate.estimatedCredits(shown.estimatedCredits)]])] as [term, value] (term)}
 						<div class="flex items-baseline justify-between gap-3 py-2">
 							<dt class="text-ink-2">{term}</dt>
 							<!-- The cost is the figure to see before the button that spends it. -->

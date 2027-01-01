@@ -57,7 +57,14 @@ export function saysNotRead(raw: string): boolean {
 	return parseOutcomeNote(raw)?.kind === 'not_read';
 }
 
-export function renderOutcomeNote(locale: Locale, raw: string): string | null {
+/** With `warningsOnly` (the page of a finished import, which counts what it found and lists the
+ * sentences left out itself), a `finished` note says only what went wrong on the way, and
+ * nothing when nothing did. */
+export function renderOutcomeNote(
+	locale: Locale,
+	raw: string,
+	{ warningsOnly = false }: { warningsOnly?: boolean } = {}
+): string | null {
 	const parsed = parseOutcomeNote(raw);
 	if (parsed === null) return null;
 	if (parsed.kind === 'legacy') return parsed.text || null;
@@ -106,9 +113,6 @@ export function renderOutcomeNote(locale: Locale, raw: string): string | null {
 		}
 	}
 
-	// Both suffixes are appended, and in this order, because they answer different
-	// questions: `lossy` is "the run dropped some of its own work", `skippedImages` is
-	// "the export held a picture we do not store" (#623). A job can do both.
 	const suffixes: string[] = [];
 	if (parsed.lossy) {
 		const lossyLine = t.lossy(parsed.lossy.path, parsed.lossy.count);
@@ -116,15 +120,6 @@ export function renderOutcomeNote(locale: Locale, raw: string): string | null {
 			parsed.lossy.othersCount > 0
 				? t.lossyWithOthers(lossyLine, parsed.lossy.othersCount)
 				: lossyLine
-		);
-	}
-	if (parsed.skippedImages) {
-		suffixes.push(
-			t.skippedImages(
-				parsed.skippedImages.path,
-				parsed.skippedImages.format,
-				parsed.skippedImages.count
-			)
 		);
 	}
 	if (parsed.embeds) suffixes.push(t.embeds(parsed.embeds.path, parsed.embeds.count));
@@ -136,7 +131,7 @@ export function renderOutcomeNote(locale: Locale, raw: string): string | null {
 	if (parsed.uncheckedPages) {
 		suffixes.push(t.uncheckedPages(parsed.uncheckedPages.path, parsed.uncheckedPages.count));
 	}
-	if (parsed.uncarried) {
+	if (parsed.uncarried && !warningsOnly) {
 		suffixes.push(t.uncarried(parsed.uncarried.path, parsed.uncarried.count));
 	}
 	if (parsed.unlisted) {
@@ -152,6 +147,6 @@ export function renderOutcomeNote(locale: Locale, raw: string): string | null {
 	if (parsed.passedOver) {
 		suffixes.push(t.passedOver(parsed.passedOver.path, parsed.passedOver.count));
 	}
-	if (suffixes.length === 0) return base;
+	if (warningsOnly && parsed.kind === 'finished') return suffixes.join('; ') || null;
 	return [base, ...suffixes].join('; ');
 }

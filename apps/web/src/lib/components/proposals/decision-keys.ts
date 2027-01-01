@@ -4,6 +4,14 @@
  */
 const DECIDES = ['a', 'r', 's', 'u'];
 
+/** Whether a key pressed there is text being typed or chosen. A tick box takes Space alone, so
+ * the card's keys still work from it (LOR-2259). */
+export function typingIn(target: EventTarget | null): boolean {
+	const element = target as Partial<HTMLInputElement> | null;
+	if (element?.tagName === 'INPUT') return element.type !== 'checkbox';
+	return element?.tagName === 'TEXTAREA' || element?.tagName === 'SELECT';
+}
+
 /** True, and the event cancelled, for the auto-repeat of a decision key, or of Enter or Space on
  * a button or link, which would press whatever the focus is on again. Holding `j` or `k` still
  * moves through the cards. */

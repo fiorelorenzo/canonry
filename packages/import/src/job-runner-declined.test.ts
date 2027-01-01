@@ -150,8 +150,7 @@ function propose(payload: {
 			aliases: [],
 			summary: payload.summary,
 			sourceRef: { documentId: 'doc-1' },
-			evidenceSpan: payload.span,
-			images: []
+			evidenceSpan: payload.span
 		}
 	};
 }

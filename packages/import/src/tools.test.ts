@@ -19,7 +19,6 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { InMemorySourceReader } from './sources.js';
-import { InMemoryImageStore } from './images.js';
 import { createDocumentRunContext, createImportTools } from './tools.js';
 import { IMPORT_TOOL_NAMES } from '@canonry/tools';
 
@@ -27,7 +26,7 @@ function toolInputSchemas(path: string): Record<string, z.ZodType> {
 	const ctx = createDocumentRunContext('job-1', 'doc-1', path, null, '--- page 1 ---\nAldric.');
 	const tools = createImportTools(
 		ctx,
-		{ sources: new InMemorySourceReader({ files: {} }), images: new InMemoryImageStore() },
+		{ sources: new InMemorySourceReader({ files: {} }) },
 		new Set(IMPORT_TOOL_NAMES)
 	);
 	const schemas: Record<string, z.ZodType> = {};
@@ -103,7 +102,7 @@ describe('the evidence of a proposal is a passage of its document (LOR-1964)', (
 		const ctx = createDocumentRunContext('job-1', 'doc-1', 'notes.md', null, files['notes.md']);
 		const tools = createImportTools(
 			ctx,
-			{ sources: new InMemorySourceReader({ files }), images: new InMemoryImageStore() },
+			{ sources: new InMemorySourceReader({ files }) },
 			new Set(IMPORT_TOOL_NAMES)
 		);
 		const result = await tools.entity_propose!.execute!(
@@ -114,8 +113,7 @@ describe('the evidence of a proposal is a passage of its document (LOR-1964)', (
 				aliases: [],
 				summary: 'Guards the gate.',
 				sourceRef: { documentId: 'doc-1' },
-				evidenceSpan: { start: 0, end },
-				images: []
+				evidenceSpan: { start: 0, end }
 			},
 			{ toolCallId: 'call-1', messages: [], context: {} }
 		);
@@ -149,7 +147,7 @@ describe('source_read gives a model no passage kept from players (LOR-1988)', ()
 	async function read(document: string, path: string): Promise<string> {
 		const tools = createImportTools(
 			createDocumentRunContext('job-1', 'doc-1', document),
-			{ sources: new InMemorySourceReader({ files }), images: new InMemoryImageStore() },
+			{ sources: new InMemorySourceReader({ files }) },
 			new Set(IMPORT_TOOL_NAMES)
 		);
 		const result = (await tools.source_read!.execute!(
@@ -178,7 +176,7 @@ describe('a page no model reads stays unread when another page points at it (LOR
 		ctx.withheld = new Set(['market.md']);
 		const tools = createImportTools(
 			ctx,
-			{ sources: new InMemorySourceReader({ files }), images: new InMemoryImageStore() },
+			{ sources: new InMemorySourceReader({ files }) },
 			new Set(IMPORT_TOOL_NAMES)
 		);
 		return JSON.stringify(
@@ -199,7 +197,7 @@ describe('the second reading of a document (LOR-1988)', () => {
 		ctx.hidden = [{ start: 0, end: 1, text: 'x' }];
 		const tools = createImportTools(
 			ctx,
-			{ sources: new InMemorySourceReader({ files: {} }), images: new InMemoryImageStore() },
+			{ sources: new InMemorySourceReader({ files: {} }) },
 			new Set(IMPORT_TOOL_NAMES)
 		);
 		const propose = async (localId: string, name: string) =>
@@ -211,8 +209,7 @@ describe('the second reading of a document (LOR-1988)', () => {
 					aliases: [],
 					summary: `About ${name}.`,
 					sourceRef: { documentId: 'doc-1' },
-					evidenceSpan: { start: 0, end: 6 },
-					images: []
+					evidenceSpan: { start: 0, end: 6 }
 				},
 				{ toolCallId: `${localId}-${name}`, messages: [], context: {} }
 			)) as { ok: boolean };
@@ -245,7 +242,7 @@ describe('what a model may list and read of an export (LOR-1988)', () => {
 		const list = async (document: string) => {
 			const tools = createImportTools(
 				createDocumentRunContext('job-1', 'doc-1', document),
-				{ sources: new InMemorySourceReader({ files }), images: new InMemoryImageStore() },
+				{ sources: new InMemorySourceReader({ files }) },
 				new Set(IMPORT_TOOL_NAMES)
 			);
 			const result = (await tools.source_list!.execute!(
@@ -266,7 +263,6 @@ describe('the ties a reading is offered (LOR-2181)', () => {
 			ctx,
 			{
 				sources: new InMemorySourceReader({ files: {} }),
-				images: new InMemoryImageStore(),
 				predicates: [
 					{
 						key: 'commands',
@@ -296,7 +292,7 @@ describe('the name of a tie the reading words itself (LOR-2181)', () => {
 		ctx.localIds.add('a').add('b');
 		const tools = createImportTools(
 			ctx,
-			{ sources: new InMemorySourceReader({ files: {} }), images: new InMemoryImageStore() },
+			{ sources: new InMemorySourceReader({ files: {} }) },
 			new Set(IMPORT_TOOL_NAMES)
 		);
 		return tools.relation_propose!.execute!(
@@ -334,7 +330,7 @@ describe('the evidence of a PDF proposal is words of the page it came from (LOR-
 		for (const page of looked) ctx.seenPages.add(page);
 		const tools = createImportTools(
 			ctx,
-			{ sources: new InMemorySourceReader({ files: {} }), images: new InMemoryImageStore() },
+			{ sources: new InMemorySourceReader({ files: {} }) },
 			new Set(IMPORT_TOOL_NAMES)
 		);
 		const result = await tools.entity_propose!.execute!(
@@ -346,7 +342,6 @@ describe('the evidence of a PDF proposal is words of the page it came from (LOR-
 				summary: 'Keeps the gate.',
 				sourceRef: { documentId: 'doc-1' },
 				evidenceSpan: { start: 0, end: 14 },
-				images: [],
 				...input
 			},
 			{ toolCallId: 'call-1', messages: [], context: {} }
@@ -412,7 +407,7 @@ describe('the evidence of a PDF proposal is words of the page it came from (LOR-
 		ctx.seenPages.add(2);
 		const tools = createImportTools(
 			ctx,
-			{ sources: new InMemorySourceReader({ files: {} }), images: new InMemoryImageStore() },
+			{ sources: new InMemorySourceReader({ files: {} }) },
 			new Set(IMPORT_TOOL_NAMES)
 		);
 		for (const [localId, name] of [
@@ -428,7 +423,6 @@ describe('the evidence of a PDF proposal is words of the page it came from (LOR-
 					summary: 'Una torre.',
 					sourceRef: { documentId: 'doc-1' },
 					evidenceSpan: { start: 0, end: 1 },
-					images: [],
 					page: 2,
 					quote: 'Una torre sul guado.'
 				},
@@ -477,7 +471,6 @@ describe('a tie of prepositions alone (LOR-2188)', () => {
 			ctx,
 			{
 				sources: new InMemorySourceReader({ files: {} }),
-				images: new InMemoryImageStore(),
 				entityKinds: [{ key: 'tavern', label: 'Tavern', parentKey: 'place' }],
 				predicates: [
 					{

@@ -153,7 +153,6 @@ class ScriptedDriver implements ImportDriver {
 									start: Math.max(start, 0),
 									end: Math.max(start, 0) + sighting.name.length + 60
 								},
-								images: [],
 								language: 'en'
 							}
 						}

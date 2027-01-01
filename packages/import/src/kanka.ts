@@ -396,8 +396,6 @@ export class KankaExport implements KankaIndex {
 			const open = { lines: [...heading], passages: [] as string[] };
 			const gm = { lines: [] as string[], passages: [] as string[] };
 			const into = (isHidden: boolean) => (apart(isHidden) ? gm : open);
-			// For the model's `image_store`; an entry stored as read has no use for a path.
-			if (image && !linked) open.lines.push(`Image: ${image}`);
 			for (const fact of facts) into(fact.private).lines.push(factLine(fact, linked));
 			for (const row of attributes) {
 				const name = text(row.name).replace(/^_+/, '');
@@ -452,7 +450,7 @@ export class KankaExport implements KankaIndex {
 			facts,
 			image,
 			// Its name and Kind and nothing else.
-			empty: !prose && !plain.gm && plain.more === (image ? 3 : 2)
+			empty: !prose && !plain.gm && plain.more === 2
 		};
 	}
 

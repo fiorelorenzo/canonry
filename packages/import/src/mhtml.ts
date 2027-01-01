@@ -44,8 +44,8 @@ import { closedPart, firstElementContent, replaceClosed } from './markup.js';
  *   icon for a tagged line, which [MS-ONE] models as a `NoteTag` rather than as an image,
  *   which is why `onestore.ts` reports no images off the same notebook and is right to. So a
  *   16x16 `<img>` is dropped from the page here rather than being passed on, because
- *   `onenote.md`'s attachment rule would otherwise invite `image_store` to file an interface
- *   glyph as a campaign asset, once per tagged line. `dropInterfaceGlyphImages` is the rule
+ *   the job would otherwise keep an interface glyph as a campaign asset, once per tagged
+ *   line (`pictures.ts`). `dropInterfaceGlyphImages` is the rule
  *   and its own comment carries the threshold argument.
  *
  * ## Why the output is a folder tree rather than a new playbook
@@ -522,8 +522,7 @@ function declaredPixels(tag: string, attribute: RegExp): number | undefined {
  * picture is lost rather than that every glyph is caught.
  *
  * Deleting the tag rather than filtering the resource list is deliberate, and does both
- * halves of the job in one move: the page no longer shows a playbook an `<img>` to call
- * `image_store` on, and the part it pointed at stops being referenced, so
+ * halves of the job in one move: the page no longer shows an `<img>` the job would keep, and the part it pointed at stops being referenced, so
  * `expandOneNoteMhtml`'s existing "a resource nothing references is dropped" rule takes the
  * bytes out of the tree without a second rule to keep in step with this one. Filtering the
  * resource instead would have left an `<img>` in the page pointing at a file that is not

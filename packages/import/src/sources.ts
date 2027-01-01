@@ -57,10 +57,13 @@ export interface BinaryAsset {
 export interface SourceReader {
 	list(path: string): Promise<SourceEntry[]>;
 	read(path: string): Promise<SourceReadResult>;
-	/** Reads a non-text file (an image found in the export) as base64, for `image_store`
-	 * to hand to the image half of the seam without asking the model to shuttle bytes
-	 * through its own context. */
+	/** Reads a non-text file (an image found in the export) as base64, for the job to hand to
+	 * the image store. */
 	readBinary(path: string): Promise<BinaryAsset>;
+	/** The pictures a document holds inside itself: a Word document's, as paths `readBinary`
+	 * takes, and whether it holds some that cannot be taken out (a PDF's). Optional because the
+	 * in-memory double has no document to open. */
+	picturesInside?(path: string): Promise<{ files: string[]; unkept: boolean }>;
 	/** Renders one page of a PDF at `path` to an image (SPEC.md §6.3): "so a scanned page
 	 * is simply looked at. Local and deterministic: no OCR provider, no per-page fee." */
 	renderPage(path: string, page: number): Promise<RenderedPage>;

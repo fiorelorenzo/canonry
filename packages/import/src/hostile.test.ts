@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { ArchiveSourceReader, DEFAULT_ARCHIVE_LIMITS } from './archive.js';
 import { documentsForPlaybook, walkAllPaths } from './documents.js';
 import { extractDocxText, MAX_DOCX_TAGS } from './docx.js';
+import { ImageTooLargeError } from './images.js';
 import { expandOneNoteMhtml } from './mhtml.js';
 import { cabinetCost, newOneStoreInstance } from './onestore.js';
 import { uploadRefusalReason, type UploadRefusalReason } from './refusal.js';
@@ -242,6 +243,38 @@ function sharedBody(names: string[], body: Uint8Array, declared: number): Uint8A
 	end.writeUInt32LE(local.length + body.length, 16);
 	return new Uint8Array(Buffer.concat([local, body, central, end]));
 }
+
+describe('the pictures inside a Word document (LOR-2259)', () => {
+	it('are charged to the upload’s allowance, and the rest is refused as too large', async () => {
+		const media: Record<string, Uint8Array> = {};
+		for (let i = 0; i < 30; i += 1) media[`word/media/${i}.png`] = new Uint8Array(100_000);
+		media['word/media/large.png'] = new Uint8Array(3_000_000);
+		const reader = ArchiveSourceReader.open(
+			zipSync({ 'a.docx': docx(paragraph('The lamp is lit.'), media) }),
+			{ ...DEFAULT_ARCHIVE_LIMITS, maxTotalUncompressedBytes: 2_000_000 }
+		);
+		const { files } = await reader.picturesInside('a.docx');
+
+		let bytes = 0;
+		const refused: string[] = [];
+		await atOnce(async () => {
+			for (const path of files) {
+				try {
+					bytes += Buffer.from((await reader.readBinary(path)).base64, 'base64').byteLength;
+				} catch (error) {
+					expect(error).toBeInstanceOf(ImageTooLargeError);
+					refused.push(path);
+				}
+			}
+		});
+
+		expect(bytes).toBeLessThanOrEqual(2_000_000);
+		expect(refused).toContain('a.docx/word/media/large.png');
+		expect(refused.length).toBeGreaterThan(10);
+		// One read already is not charged again.
+		await expect(reader.readBinary(files[0]!)).resolves.toMatchObject({ mimeType: 'image/png' });
+	});
+});
 
 describe('a hostile archive', () => {
 	it('is refused when its entries share their bytes', async () => {

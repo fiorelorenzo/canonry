@@ -1,6 +1,6 @@
 ---
 id: obsidian
-version: 7
+version: 8
 name: Obsidian vault
 description: Imports a folder or zip of an Obsidian vault, treating every wikilink as a candidate relation.
 modelPurpose: import
@@ -54,7 +54,6 @@ need to read other notes it links to, in the same export, to make sense of a lin
 
 - `source_list` - list files under a path in the unpacked vault, to find a linked note by filename when its exact path is not obvious.
 - `source_read` - read one file's text by path, including a linked note or an attachment's presence.
-- `image_store` - store an image embed found in the note and get back an asset id to attach.
 - `entity_propose` - emit a candidate entity, with the source reference and the evidence span that produced it.
 - `relation_propose` - emit a candidate relation between two entities you already proposed in this document.
 - `checkpoint` - record progress on this document so a resumed run does not redo it.
@@ -102,15 +101,15 @@ A wikilink has one of these shapes, and the part before any `#` or `|` is always
 first; if no exact path matches, list the vault and match by filename, since Obsidian
 itself resolves a bare name to whichever file has it, its "shortest path" default):
 
-| Syntax                            | Meaning                                                                                                                                                                                                                       |
-| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `[[Note Name]]`                   | plain link - candidate relation to `Note Name`                                                                                                                                                                                |
-| `[[Note Name\|Display Text]]`     | aliased link - same target, `Display Text` is how this note refers to it (worth adding as an alias when you propose the target)                                                                                               |
-| `[[Note Name#Heading]]`           | heading link - candidate relation to `Note Name`, `Heading` says which part is relevant; do not treat the heading as a separate entity                                                                                        |
-| `[[Note Name#^blockid]]`          | block link - same as a heading link, still targets `Note Name` as a whole                                                                                                                                                     |
-| `[[#Heading]]` or `[[#^blockid]]` | link within this same note - not a relation, ignore it                                                                                                                                                                        |
-| `![[Note Name]]`                  | embed (transclusion) of another note - treat as a link, but it signals a tighter relation than a bare mention                                                                                                                 |
-| `![[picture.png]]`                | image embed - not a relation. Read the bytes with `source_read`'s sibling for binary content by calling `image_store` on the path, and pass the returned `assetId` in this note's own `images` when you call `entity_propose` |
+| Syntax                            | Meaning                                                                                                                                |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `[[Note Name]]`                   | plain link - candidate relation to `Note Name`                                                                                         |
+| `[[Note Name\|Display Text]]`     | aliased link - same target, `Display Text` is how this note refers to it (worth adding as an alias when you propose the target)        |
+| `[[Note Name#Heading]]`           | heading link - candidate relation to `Note Name`, `Heading` says which part is relevant; do not treat the heading as a separate entity |
+| `[[Note Name#^blockid]]`          | block link - same as a heading link, still targets `Note Name` as a whole                                                              |
+| `[[#Heading]]` or `[[#^blockid]]` | link within this same note - not a relation, ignore it                                                                                 |
+| `![[Note Name]]`                  | embed (transclusion) of another note - treat as a link, but it signals a tighter relation than a bare mention                          |
+| `![[picture.png]]`                | image embed - not a relation and not yours to handle: the picture is attached without you                                              |
 
 Before proposing a relation, resolve the target note with `source_list`/`source_read`.
 
@@ -182,18 +181,8 @@ and leave the entity to the note that actually describes it.
    	"aliases": ["the Grey Captain", "Captain Voss"],
    	"summary": "Commands the harbour watch in Port Verity. Rank: Captain.",
    	"sourceRef": { "documentId": "<this document's id>" },
-   	"evidenceSpan": { "start": 0, "end": 40 },
-   	"images": []
+   	"evidenceSpan": { "start": 0, "end": 40 }
    }
-   ```
-
-   If the note embeds an image of itself (`![[picture.png]]`), call `image_store`
-   first and put the returned `assetId` in `images` here, rather than as a separate
-   call afterwards - `entity_propose` is the only place an image attaches to an
-   entity.
-
-   ```json
-   { "path": "images/aldric-portrait.png" }
    ```
 
 3. **Follow every wikilink and Dataview link target.** For each one: resolve the target

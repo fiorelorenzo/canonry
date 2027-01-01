@@ -29,10 +29,11 @@ import { db } from '#lib/server/db.ts';
 import { priceShown, providerFor } from '#lib/server/own-key.ts';
 import { canonSaveRunning } from '#lib/server/jobs/store.ts';
 import { universeSetupItems } from '#lib/server/universe-setup.ts';
+import { IMPORT_SEEN_COOKIE, importSign } from '#lib/server/import-sign.ts';
 import type { UniverseSummary } from '#lib/components/shell/types.ts';
 import type { LayoutServerLoad } from './$types';
 
-export const load: LayoutServerLoad = async ({ params, locals }) => {
+export const load: LayoutServerLoad = async ({ params, locals, cookies }) => {
 	if (!locals.user) error(404, `no world called "${params.universe}"`);
 
 	const database = db();
@@ -45,19 +46,21 @@ export const load: LayoutServerLoad = async ({ params, locals }) => {
 	const currentRow = access.universe;
 
 	const nameById = new Map(memberRows.map((row) => [row.id, row.name]));
-	const [entityCounts, proposalsPending, kindRows, savePlanRunning, askPrice] = await Promise.all([
-		entityCountsByUniverseIds(
-			database,
-			memberRows.map((row) => row.id)
-		),
-		waitingCount(database, currentRow.id),
-		listEntityKindsForUniverse(database, currentRow.id),
-		canonSaveRunning(database, currentRow.id),
-		// What Ask costs this reader: nothing when their own key answers (LOR-1695).
-		providerFor(database, 'premium').then((provider) =>
-			priceShown(database, locals.user!.id, 'ask.answer', provider)
-		)
-	]);
+	const [entityCounts, proposalsPending, kindRows, savePlanRunning, askPrice, sign] =
+		await Promise.all([
+			entityCountsByUniverseIds(
+				database,
+				memberRows.map((row) => row.id)
+			),
+			waitingCount(database, currentRow.id),
+			listEntityKindsForUniverse(database, currentRow.id),
+			canonSaveRunning(database, currentRow.id),
+			// What Ask costs this reader: nothing when their own key answers (LOR-1695).
+			providerFor(database, 'premium').then((provider) =>
+				priceShown(database, locals.user!.id, 'ask.answer', provider)
+			),
+			importSign(database, currentRow.id, cookies.get(IMPORT_SEEN_COOKIE))
+		]);
 	const universes: UniverseSummary[] = memberRows.map((row) => ({
 		id: row.id,
 		name: row.name,
@@ -88,6 +91,8 @@ export const load: LayoutServerLoad = async ({ params, locals }) => {
 		// lists the owner's own section on it.
 		membershipRole: access.role,
 		// The price the composer states where it spends.
-		askCredits: askPrice
+		askCredits: askPrice,
+		// LOR-2259: the world's import, said on every page of it until it ends and once after.
+		importSign: sign
 	};
 };

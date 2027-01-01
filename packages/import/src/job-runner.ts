@@ -149,6 +149,7 @@ import {
 	refreshImportUpdate,
 	proposeRelationTypeVocabulary,
 	pendingNewRelationTypes,
+	addCardPictures,
 	type ImportCard,
 	queuePositionFor,
 	recordEntitySourceRef,
@@ -207,7 +208,11 @@ import {
 	ModelNotConfiguredError,
 	ownTextKeysEnabled
 } from '@canonry/ai';
-import { aliasLanguagesFromFrontmatter, tagAliasesFromSource } from './alias-tags.js';
+import {
+	aliasLanguagesFromFrontmatter,
+	tagAliasesFromSource,
+	withoutFiling
+} from './alias-tags.js';
 import type { ImportPredicate } from '@canonry/tools';
 import type { PlotRequest } from './plot.js';
 import { fileNames, gmNote, passagesText, sourcePrivacy, splitHidden } from './hidden.js';
@@ -237,6 +242,19 @@ import { SCANNED_PAGE_CHARS, sourceKey, type SourceReader } from './sources.js';
 import { fileHistory, pagesOf, readFileForImport, PARSED_HASH_PREFIX } from './file-history.js';
 import { filesOfDocument, rulesDraft } from './rules-draft.js';
 import type { ImageStore } from './images.js';
+import {
+	jobPictures,
+	pictureReport,
+	placePictures,
+	recordFates,
+	unplacedPictures,
+	type ImportPictureReport,
+	type JobPictures,
+	type PictureFate,
+	type PictureSlot,
+	type PlacedPictures
+} from './job-pictures.js';
+import type { PictureWhy, SkippedFile } from './pictures.js';
 import type { KankaDocument, KankaIndex } from './kanka.js';
 import { UploadReaderError } from './reader-process.js';
 import {
@@ -673,6 +691,12 @@ interface ScanProgress {
 interface CheckpointShape {
 	documents: Record<string, CheckpointDocument>;
 	scans?: Record<string, ScanProgress>;
+	/** LOR-2259: what became of each picture a page shows, by its path. */
+	pictures?: Record<string, PictureFate>;
+	/** Why each other picture of the upload is on no card, as of the last run. */
+	unplaced?: Record<string, PictureWhy>;
+	/** The files of the upload that are neither pages nor pictures. */
+	skipped?: SkippedFile[];
 }
 
 /** The pages with no text of a document that no run of the job has looked at. */
@@ -796,10 +820,18 @@ function readCheckpoint(value: unknown): CheckpointShape {
 	const record = value as Record<string, unknown>;
 	const documents = record.documents;
 	if (typeof documents !== 'object' || documents === null) return { documents: {} };
-	return {
-		documents: documents as Record<string, CheckpointDocument>,
-		...(record.scans ? { scans: record.scans as Record<string, ScanProgress> } : {})
-	};
+	return { ...(record as unknown as CheckpointShape) };
+}
+
+export interface ImportUploadReport extends ImportPictureReport {
+	skipped: SkippedFile[];
+}
+
+/** LOR-2259: what an import's result says of the upload itself: the pictures it kept and where,
+ * those it did not with why, and the files it left alone. */
+export function importJobUploadReport(checkpoint: unknown): ImportUploadReport {
+	const { pictures = {}, unplaced = {}, skipped = [] } = readCheckpoint(checkpoint);
+	return { ...pictureReport(pictures, unplaced), skipped };
 }
 
 /** Whether two recorded hashes are of the same file, however it was read. */
@@ -914,11 +946,6 @@ export interface DocumentOutcome {
 	 * emitted for it (gateway-driver.ts, guardrail 3). Zero for a clean run and for
 	 * `skipped_unchanged`, which never ran a step at all. */
 	lostToolCallCount: number;
-	/** issue #623: images this document carried that Canonry does not store, in the order
-	 * they were refused. Empty for a clean run and for `skipped_unchanged`, which never
-	 * ran a step. A skip does not stop the document, so this is the only record that the
-	 * export held a picture the GM will not find in the library. */
-	skippedImages: { path: string; format: string }[];
 	/** issue #613: what became of the relations this document proposed. All zeroes for a
 	 * document that never reached the merge engine (`skipped_unchanged`, `cancelled`,
 	 * `failed`), which is the honest answer for one: nothing became of them because
@@ -991,7 +1018,6 @@ function classifyOffenderDetail(detail: string): Omit<OutcomeNoteOffender, 'path
 type OutcomeNoteSuffixes = Pick<
 	OutcomeNotePayload,
 	| 'lossy'
-	| 'skippedImages'
 	| 'embeds'
 	| 'tooLong'
 	| 'cutPages'
@@ -1078,18 +1104,8 @@ function buildOutcomeNote(
 			}
 		: undefined;
 
-	// issue #623: same argument as `lossy` above, and the same reason it is computed here
-	// rather than inside one branch: a document that skipped an image almost always still
-	// finishes, so the `finished` branch is exactly the one that has to say so.
-	const skipped = outcomes.flatMap((outcome) => outcome.skippedImages);
-	const [firstSkip] = skipped;
 	const suffixes: OutcomeNoteSuffixes = {
 		...(lossyPayload ? { lossy: lossyPayload } : {}),
-		...(firstSkip
-			? {
-					skippedImages: { path: firstSkip.path, format: firstSkip.format, count: skipped.length }
-				}
-			: {}),
 		...leftOutSuffixes(leftOut)
 	};
 	const note = (payload: Record<string, unknown>) => JSON.stringify({ ...payload, ...suffixes });
@@ -1204,6 +1220,8 @@ export class ImportJobRunner {
 		const counted = { ...jobRow.documentPages };
 		let recounted = false;
 		const leftOut: LeftOut[] = [];
+		const pictures = await jobPictures(params.sources, params.playbook.id, params.documents);
+		if (pictures.inventory.skipped.length > 0) checkpoint.skipped = pictures.inventory.skipped;
 		const readSince = await laterImportReads(db, jobRow);
 		await followEndCards(params, readSince ?? null);
 		/** A document this run does not hand to the driver, and which cost nothing. */
@@ -1219,7 +1237,6 @@ export class ImportJobRunner {
 				truncatedPools: 0,
 				narrowedPools: 0,
 				lostToolCallCount: 0,
-				skippedImages: [],
 				detail
 			});
 		/** Documents this job did something with that no model reads (LOR-2091), and those of
@@ -1344,6 +1361,41 @@ export class ImportJobRunner {
 						? ('stopped_at_ceiling' as const)
 						: ('finished' as const);
 
+		/** Settles, for the result, why each picture no card took is not in the world. */
+		const accountPictures = async () => {
+			try {
+				const unplaced = await unplacedPictures({
+					sources: params.sources,
+					pictures,
+					documents: params.documents,
+					standing: (id) => {
+						const read = checkpoint.documents[id];
+						if (read?.rules) return 'rules_page';
+						if (read?.status === 'skipped_unchanged') {
+							return read.unread ? 'not_read' : 'unchanged';
+						}
+						return read?.status === 'finished' || read?.status === 'stopped_at_ceiling'
+							? 'read'
+							: 'not_read';
+					},
+					fates: checkpoint.pictures ?? {}
+				});
+				if (Object.keys(unplaced).length === 0 && !checkpoint.unplaced) return;
+				checkpoint.unplaced = unplaced;
+			} catch (error) {
+				// A run the GM cancelled has had its upload closed under it.
+				if (error instanceof UploadReaderError) return;
+				throw error;
+			}
+			await updateImportJobCheckpoint(db, params.dbJobId, {
+				checkpoint,
+				spentCreditsDelta: 0,
+				inputTokensDelta: 0,
+				outputTokensDelta: 0,
+				...(leaseHolder ? { leaseHolder } : {})
+			});
+		};
+
 		// A run that stopped before putting them to the GM still owes what its pages said.
 		const owesStatements =
 			asksStatements(params) && Object.values(checkpoint.documents).some((one) => one.unasked);
@@ -1367,6 +1419,7 @@ export class ImportJobRunner {
 							: outcomes.length > 0
 								? { v: 1, kind: 'unchanged', documents: outcomes.length }
 								: { v: 1, kind: 'no_documents' };
+			await accountPictures();
 			const settled = await settleImportJob(db, params.dbJobId, {
 				status: finalStatus,
 				outcomeNote: JSON.stringify({ ...note, ...leftOutSuffixes(leftOut) }),
@@ -1464,7 +1517,6 @@ export class ImportJobRunner {
 			parallel,
 			budget: params.budget,
 			sources: params.sources,
-			images: params.images,
 			withheld: new Set(
 				params.documents.flatMap(({ id, sourcePath }) =>
 					counted[id]?.rules ? filesOfDocument(sourcePath) : []
@@ -1533,7 +1585,6 @@ export class ImportJobRunner {
 		const buffers = new Map<string, DocumentBuffer>();
 		const sourcePathByDocument = new Map(documentsToRun.map((doc) => [doc.id, doc.sourcePath]));
 		const partialLossByDocument = new Map<string, number>();
-		const skippedImagesByDocument = new Map<string, { path: string; format: string }[]>();
 		const modelMsByDocument = new Map<string, number>();
 		const lastModelCallIdByDocument = new Map<string, string>();
 		let proposalsEmitted = 0;
@@ -1595,7 +1646,7 @@ export class ImportJobRunner {
 						contentHashByDocument,
 						sourcePathByDocument,
 						partialLossByDocument,
-						skippedImagesByDocument,
+						pictures,
 						modelMsByDocument,
 						lastModelCallIdByDocument,
 						ownKeyDocuments,
@@ -1783,6 +1834,7 @@ export class ImportJobRunner {
 			const suffixes = leftOutSuffixes(leftOut);
 			return { v: 1, kind: 'waiting', documents: unread.length, pages, ...suffixes };
 		};
+		await accountPictures();
 		const settled = await settleImportJob(db, params.dbJobId, {
 			status: finalStatus,
 			outcomeNote: noCredits
@@ -2302,11 +2354,7 @@ interface HandleEventContext {
 	unchangedSinceParsed: Set<string>;
 	followPages: () => Promise<PageEntry[]>;
 	leftOut: LeftOut[];
-	/** issue #623: images this document's run refused on format grounds, keyed by
-	 * documentId, in the order they were skipped - accumulated across every
-	 * `image_skipped` event and read once, at the terminal `progress` event, onto that
-	 * document's `DocumentOutcome.skippedImages`. */
-	skippedImagesByDocument: Map<string, { path: string; format: string }[]>;
+	pictures: JobPictures;
 	modelMsByDocument: Map<string, number>;
 	/** issue #133: the id of the most recent `model_call` row written for this document,
 	 * one written per `usage` event as it arrives (real per-call tokens and cost, agent
@@ -2405,13 +2453,6 @@ async function handleEvent(event: JobEvent, ctx: HandleEventContext): Promise<vo
 		return;
 	}
 
-	if (event.type === 'image_skipped') {
-		const skipped = ctx.skippedImagesByDocument.get(event.documentId) ?? [];
-		skipped.push({ path: event.path, format: event.format });
-		ctx.skippedImagesByDocument.set(event.documentId, skipped);
-		return;
-	}
-
 	if (event.type !== 'progress' || !DOCUMENT_TERMINAL_STATUSES.includes(event.status)) return;
 	let proposalsCreated = 0;
 	let relationDrops = newRelationDropLedger();
@@ -2495,6 +2536,8 @@ async function handleEvent(event: JobEvent, ctx: HandleEventContext): Promise<vo
 	// Before anything is written of it, so that an accept records under the source's own id.
 	const pageEntries = wasRead ? await ctx.followPages() : [];
 	if (buffer && wasRead) {
+		// Taken before the page is placed: a write done again places the same pictures again.
+		const known = { ...ctx.checkpoint.pictures };
 		const materialized = await materializeDocumentProposals(
 			ctx.params,
 			documentId,
@@ -2505,7 +2548,19 @@ async function handleEvent(event: JobEvent, ctx: HandleEventContext): Promise<vo
 			readsOn,
 			pageEntries,
 			checked,
-			settle
+			settle,
+			async (path, slots) =>
+				placePictures({
+					sources: ctx.params.sources,
+					images: ctx.params.images,
+					pictures: ctx.pictures,
+					path,
+					slots,
+					known
+				}),
+			(fates) => {
+				if (Object.keys(fates).length > 0) recordFates((ctx.checkpoint.pictures ??= {}), fates);
+			}
 		);
 		proposalsCreated = materialized.proposalsCreated;
 		relationDrops = materialized.relationDrops;
@@ -2538,7 +2593,6 @@ async function handleEvent(event: JobEvent, ctx: HandleEventContext): Promise<vo
 		truncatedPools,
 		narrowedPools,
 		lostToolCallCount: ctx.partialLossByDocument.get(event.documentId) ?? 0,
-		skippedImages: ctx.skippedImagesByDocument.get(event.documentId) ?? [],
 		detail: event.detail
 	});
 }
@@ -3305,7 +3359,11 @@ async function materializeOnce(
 		matched: NonNullable<CheckpointDocument['matched']>,
 		recordAs?: string,
 		left?: Passage[]
-	) => Promise<void>
+	) => Promise<void>,
+	/** Stores the pictures the page shows and says which card takes each. */
+	place: (path: string, slots: PictureSlot[]) => Promise<PlacedPictures>,
+	/** Records what became of them, inside the same transaction. */
+	recordPictures: (fates: Record<string, PictureFate>) => void
 ): Promise<MaterializeResult> {
 	const { db } = params;
 	/** What no card of this document carries, known once every sighting is decided. */
@@ -3321,6 +3379,7 @@ async function materializeOnce(
 	const restated: [proposalId: string, evidence: unknown][] = [];
 	/** Brings the ties earlier imports of this file wrote up to what it says now (LOR-2172). */
 	let followTies: (tx: Db) => Promise<void> = async () => {};
+	let placed: PlacedPictures | undefined;
 	/** Ties already in canon that this file states, to be remembered as its words. */
 	const statedHere: [Parameters<typeof recordTieStatement>[2], TieStatement][] = [];
 	/** Re-asked under the lock: whether what is about to be written was said meanwhile. */
@@ -3330,6 +3389,12 @@ async function materializeOnce(
 			const tx = handle as unknown as Db;
 			await lockImportCards(tx, params.universeId);
 			if (check && (await moved(tx))) throw new CardsMovedError();
+			if (placed) {
+				recordPictures(placed.fates);
+				for (const [proposalId, added] of placed.cards) {
+					await addCardPictures(tx, proposalId, added);
+				}
+			}
 			await settle(tx, proposals, matchList(matches), recordAs, left);
 			for (const [proposalId, evidence] of restated) await addTieEvidence(tx, proposalId, evidence);
 			await followTies(tx);
@@ -3516,6 +3581,13 @@ async function materializeOnce(
 		const key = sourceKey(params.sources, payload.sourceRef.path);
 		if (key !== payload.sourceRef.path) {
 			payload.sourceRef = { ...payload.sourceRef, externalId: key };
+		}
+		// A parsed export's words are the GM's own; a model's may retell the page's tags.
+		if (!parsing) {
+			const source = sourceTexts.get(payload.sourceRef.path);
+			// Never to nothing: an empty summary says the page's words are all hidden ones.
+			payload.summary = withoutFiling(payload.summary, source) || payload.summary;
+			if (payload.secret) payload.secret = withoutFiling(payload.secret, source) || payload.secret;
 		}
 		const held = heldFromPlayers(kanka, payload, parsing, sourceTexts.get(payload.sourceRef.path));
 		// What the model wrote of it, wherever on the page it was.
@@ -4110,6 +4182,33 @@ async function materializeOnce(
 				},
 				patch: card.patch
 			});
+		}
+	}
+
+	if (sourcePath !== undefined) {
+		placed = await place(
+			sourcePath,
+			[...buffer.entities].map(([localId, payload]) => {
+				const at = resolved.findIndex((one) => one.localId === localId);
+				const waiting = localIdToCandidate.get(localId);
+				const entity = localIdToEntityId.get(localId);
+				return {
+					name: payload.name,
+					names: [payload.name, ...payload.aliases],
+					ofPage: namedByPage(payload),
+					target:
+						at !== -1
+							? { candidate: at, ...(entity === undefined ? {} : { entity }) }
+							: waiting?.kind === 'proposal'
+								? { card: waiting.proposalId }
+								: entity === undefined
+									? null
+									: { entity }
+				};
+			})
+		);
+		for (const [at, added] of placed.candidates) {
+			resolved[at]!.patch = { ...(resolved[at]!.patch as object), pictures: added };
 		}
 	}
 

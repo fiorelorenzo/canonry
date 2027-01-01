@@ -173,6 +173,10 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 			...choice,
 			// LOR-1895: the card's "Only you", for a proposal that writes a link or a fact.
 			onlyYou: body.onlyYou === true,
+			// LOR-2259: the card's pictures the GM unticked.
+			leftPictures: Array.isArray(body.leftPictures)
+				? body.leftPictures.filter((id): id is string => typeof id === 'string')
+				: [],
 			// LOR-2006: the card the GM was shown; one an import has changed since is not accepted.
 			seenVersion: typeof body.version === 'number' ? body.version : 0
 		});

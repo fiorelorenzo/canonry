@@ -25,8 +25,9 @@ const preview: ImportPreview = {
 	fileName: 'vault.zip',
 	fileBytes: 1024,
 	playbookId: 'obsidian',
-	confident: true,
-	detail: null,
+	recognised: 'markdown',
+	pictureCount: 0,
+	skipped: [],
 	notices: [],
 	documentCount: 2,
 	estimatedMinutes: 1,
@@ -80,7 +81,7 @@ describe('the pages that only may be rules', () => {
 		expect(html).toContain('1 page may be rules');
 		expect(html.indexOf('Harbour market')).toBeLessThan(html.indexOf('1 page may be rules'));
 		expect(html.indexOf('1 page may be rules')).toBeLessThan(html.indexOf('Tolls 1'));
-		expect(html).not.toContain('<details');
+		expect(html).not.toMatch(/<summary[^>]*>[^<]*may be rules/);
 	});
 
 	it('are folded away when there are more than a dozen', () => {

@@ -533,10 +533,14 @@ the job's universe:
 | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `source_list` / `source_read`         | walk and read the uploaded export, unpacked read-only                                                                                                                                        |
 | `page_image`                          | render one page of a PDF to an image and hand it to a multimodal model, so a scanned page is simply **looked at**. Local and deterministic: no OCR provider, no per-page fee, no third party |
-| `image_store`                         | store an image found in the export, returns an asset id to attach. Images are **stored**, not referenced: a source that disappears must not take the pictures with it                        |
 | `entity_propose` / `relation_propose` | emit a candidate, schema-validated, **required** to carry a source reference and the evidence span                                                                                           |
 | `checkpoint`                          | record progress so a resumed run does not start over                                                                                                                                         |
 | `job_finish`                          | close the run with counts                                                                                                                                                                    |
+
+Pictures are no tool: the job finds them itself, in every format, stores them and puts them on
+the card of the entry their page shows them for, where the accept attaches them. Images are
+**stored**, not referenced: a source that disappears must not take the pictures with it. One that
+is not kept is named in the import's result, with why.
 
 There is deliberately **no tool that writes an entity**, no raw SQL, no arbitrary
 HTTP fetch, no shell. The blast radius of a confused or manipulated model is a batch

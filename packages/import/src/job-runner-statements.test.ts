@@ -76,8 +76,7 @@ function scripted(
 				aliases: [],
 				summary: entry.summary,
 				sourceRef: { documentId: page.id },
-				evidenceSpan: { start: 0, end: 10 },
-				images: []
+				evidenceSpan: { start: 0, end: 10 }
 			}
 		})),
 		{ name: 'job_finish', input: { outcome: 'completed', summary: '' } }
@@ -141,7 +140,7 @@ const scardo = page('Vito Scardo.md', 'Vito Scardo is a smuggler of the harbour.
 const death = 'Vito Scardo died at the salt bridge.';
 /** Read before the character's page, so that its sighting makes the card first. */
 const session = page('Session 3.md', `# Session 3\n\n${death}\n`, [
-	{ name: 'Vito Scardo', summary: 'He died at the salt bridge.' }
+	{ name: 'Vito Scardo', summary: 'He fell at the salt bridge.' }
 ]);
 /** Read after it. */
 const later = { ...session, path: 'Zz session.md' };

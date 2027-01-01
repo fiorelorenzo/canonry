@@ -542,8 +542,7 @@ function entityStep(id: string, localId: string, name: string, documentId: strin
 				aliases: [],
 				summary: `${name} appears in this document.`,
 				sourceRef: { documentId },
-				evidenceSpan: { start: 0, end: 10 },
-				images: []
+				evidenceSpan: { start: 0, end: 10 }
 			}
 		}
 	]);

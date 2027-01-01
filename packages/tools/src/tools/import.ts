@@ -1,11 +1,11 @@
 /**
- * LOR-1244: the eight tools of the import loop (SPEC.md §6.3), defined once here and served to the
+ * LOR-1244: the seven tools of the import loop (SPEC.md §6.3), defined once here and served to the
  * model by `./adapters/ai-sdk.ts`, under `import:job`. No connected assistant can hold that scope
  * (it is not one of `MCP_SCOPES`, and `registerMcpTools` refuses the definitions), and none of
  * these is in `ALL_TOOLS`.
  *
  * A definition is what the model is shown. What a call does belongs to the loop (`@canonry/import`),
- * which hands it in as the context (`ImportToolHost`): the job's export, the image store, the
+ * which hands it in as the context (`ImportToolHost`): the job's export, the
  * document's own state and the loop guard stay there, and nothing here knows which driver runs it
  * (SPEC.md §11.2).
  *
@@ -25,7 +25,6 @@ export const IMPORT_TOOL_NAMES = [
 	'source_list',
 	'source_read',
 	'page_image',
-	'image_store',
 	'entity_propose',
 	'relation_propose',
 	'checkpoint',
@@ -158,8 +157,7 @@ function entityProposeInput(kinds: readonly ImportEntityKind[] | undefined, page
 			summary: z.string().min(1).max(4000),
 			sourceRef: SOURCE_REF,
 			evidenceSpan: paged ? UNUSED_SPAN : SPAN,
-			...citedFields(paged),
-			images: z.array(z.string().min(1).max(200)).max(20)
+			...citedFields(paged)
 		})
 		.strict();
 }
@@ -212,7 +210,6 @@ const INPUTS = {
 	page_image: z
 		.object({ path: z.string().min(1).max(500), page: z.number().int().positive() })
 		.strict(),
-	image_store: z.object({ path: z.string().min(1).max(500) }).strict(),
 	checkpoint: z.object({ note: z.string().max(500) }).strict(),
 	job_finish: z
 		.object({ outcome: z.enum(['completed', 'skipped']), summary: z.string().max(1000) })
@@ -242,7 +239,6 @@ const OUTPUTS = {
 		width: z.number(),
 		height: z.number()
 	}),
-	image_store: result({ assetId: z.string() }),
 	entity_propose: result({ localId: z.string() }),
 	relation_propose: result({}),
 	checkpoint: result({}),
@@ -312,16 +308,6 @@ export function createImportToolDefinitions(
 			annotations: READS,
 			scope,
 			run: (host: ImportToolHost, input) => host.page_image(input)
-		}),
-		defineTool({
-			name: 'image_store',
-			title: 'Store an image',
-			description: 'Store an image found in the export by path and get back an asset id to attach.',
-			inputSchema: INPUTS.image_store,
-			outputSchema: OUTPUTS.image_store,
-			annotations: ADDS,
-			scope,
-			run: (host: ImportToolHost, input) => host.image_store(input)
 		}),
 		defineTool({
 			name: 'entity_propose',

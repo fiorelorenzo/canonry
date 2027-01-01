@@ -1,6 +1,6 @@
 ---
 id: docx
-version: 5
+version: 6
 name: DOCX document
 description: Imports a Word document, keeping its structure and dropping its visual styling.
 modelPurpose: import
@@ -48,7 +48,6 @@ job's unpacked export are given to you in the first user message.
 ## Tools
 
 - `source_read` - read the document's structured text by path: headings prefixed by level (`#` for Heading 1, `##` for Heading 2, and so on), paragraphs as plain text, list items as `- ` bullets, table rows flattened to `|`-separated cells.
-- `image_store` - store an image embedded in the document and get back an asset id to attach.
 - `entity_propose` - emit a candidate entity, with the source reference and the evidence span that produced it.
 - `relation_propose` - emit a candidate relation between two entities you already proposed in this document.
 - `checkpoint` - record progress on this document so a resumed run does not redo it.
@@ -73,13 +72,9 @@ job's unpacked export are given to you in the first user message.
    	"aliases": [],
    	"summary": "Keeper of the eastern gate. Answers only to the Council, not to the garrison commander.",
    	"sourceRef": { "documentId": "<this document's id>" },
-   	"evidenceSpan": { "start": 512, "end": 700 },
-   	"images": []
+   	"evidenceSpan": { "start": 512, "end": 700 }
    }
    ```
-
-   If a section carries an embedded image (a map, a portrait), call `image_store` on
-   its extracted path and put the returned `assetId` in `images`.
 
 3. **Propose relations** for what the prose itself states connects two entities you
    have proposed in this document (a table row pairing a name with a role, a sentence

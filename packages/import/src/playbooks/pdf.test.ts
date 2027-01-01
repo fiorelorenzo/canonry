@@ -70,8 +70,7 @@ describe('pdf playbook (issue #39, SPEC.md §6.6)', () => {
 							sourceRef: { documentId: 'doc-1' },
 							evidenceSpan: { start: 0, end: 1 },
 							page: 1,
-							quote: 'The Sunken Archive is a flooded lower level',
-							images: []
+							quote: 'The Sunken Archive is a flooded lower level'
 						}
 					},
 					{
@@ -87,8 +86,7 @@ describe('pdf playbook (issue #39, SPEC.md §6.6)', () => {
 							sourceRef: { documentId: 'doc-1' },
 							evidenceSpan: { start: 0, end: 1 },
 							page: 2,
-							quote: 'Warden Iset Nour keeps the eastern gate.',
-							images: []
+							quote: 'Warden Iset Nour keeps the eastern gate.'
 						}
 					}
 				]),
@@ -150,8 +148,7 @@ describe('pdf playbook (issue #39, SPEC.md §6.6)', () => {
 				sourceRef: { documentId: 'doc-1' },
 				evidenceSpan: { start: 0, end: 0 },
 				page: 2,
-				quote: 'Warden Iset Nour keeps the eastern gate.',
-				images: []
+				quote: 'Warden Iset Nour keeps the eastern gate.'
 			}
 		});
 		const finish = (id: string) => ({
@@ -233,8 +230,7 @@ describe('pdf playbook (issue #39, SPEC.md §6.6)', () => {
 							sourceRef: { documentId: 'doc-1' },
 							evidenceSpan: { start: 0, end: 0 },
 							page: 1,
-							quote: 'Warden Iset Nour keeps the gate.',
-							images: []
+							quote: 'Warden Iset Nour keeps the gate.'
 						}
 					},
 					{ id: 't3', name: 'job_finish', input: { outcome: 'completed', summary: '' } }

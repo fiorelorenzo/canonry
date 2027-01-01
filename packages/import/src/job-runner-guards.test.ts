@@ -301,8 +301,7 @@ function recordedSteps() {
 						aliases: payload.aliases,
 						summary: payload.summary,
 						sourceRef: { documentId: doc.id },
-						evidenceSpan: payload.span,
-						images: []
+						evidenceSpan: payload.span
 					}
 				}
 			])

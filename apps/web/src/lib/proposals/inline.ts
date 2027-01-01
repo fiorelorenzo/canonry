@@ -110,6 +110,8 @@ export async function decideProposal(
 		undoing?: 'accepted' | 'rejected' | 'superseded' | 'readingWrong';
 		onlyYou?: boolean;
 		sameAsId?: string;
+		/** The card's pictures the GM unticked (LOR-2259). */
+		leftPictures?: string[];
 		version?: number;
 	} = {}
 ): Promise<{

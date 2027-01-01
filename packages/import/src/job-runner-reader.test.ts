@@ -64,8 +64,7 @@ describe('a reader that fails during an import (LOR-1983)', () => {
 									summary: 'A street of mills.',
 									language: 'en',
 									sourceRef: { documentId: document.id, path: document.sourcePath },
-									evidenceSpan: { start: 0, end: 8 },
-									images: []
+									evidenceSpan: { start: 0, end: 8 }
 								}
 							}
 						};

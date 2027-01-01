@@ -109,7 +109,7 @@ const SHELL_ROUTES = [
 	'./admin/models/+page.svelte',
 	'./admin/pricing/+page.svelte',
 	'./onboarding/+page.svelte',
-	'./onboarding/import/[job]/+page.svelte',
+	'./w/[universe]/import/[job]/+page.svelte',
 	'./settings/+layout.svelte',
 	'./dev/ai-marking/+page.svelte',
 	'./dev/ui/+page.svelte'

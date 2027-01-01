@@ -1,6 +1,6 @@
 ---
 id: kanka
-version: 6
+version: 7
 name: Kanka campaign export
 description: Imports a Kanka campaign export, one entry at a time, with its relations.
 modelPurpose: import
@@ -36,7 +36,6 @@ You are bound to one file, which is one Kanka entry. `source_read` gives it to y
 read, as plain text:
 
 - `Name:` and `Kind:` first: the entry's name, and its Kanka kind with the GM's own subtype.
-- `Image:` when the export holds a picture of it.
 - One line per thing Kanka records about it, `Label: value`: a title, an age, a status, an
   attribute, or a tie to another entry written `Label: Target (kind)`, with a role after a
   comma where there is one.
@@ -50,7 +49,6 @@ proposal itself as a GM note. Do not guess at it.
 
 - `source_list` - list files under a path in the export.
 - `source_read` - read one file as text.
-- `image_store` - store the entry's picture and get back an asset id to attach.
 - `entity_propose` - emit a candidate entity, with the source reference and the evidence span that produced it.
 - `relation_propose` - emit a candidate relation between two entities you already proposed in this document.
 - `checkpoint` - record progress on this document so a resumed run does not redo it.
@@ -75,9 +73,7 @@ what it says about this entry into this entry's `summary`. Never invent another 
 ## Steps
 
 1. Call `source_read` on the path you were given.
-2. When there is an `Image:` line, call `image_store` with that path and put the returned
-   `assetId` in this entry's `images`.
-3. `entity_propose` the entry itself, `name` exactly as written, `type` from the table, and a
+2. `entity_propose` the entry itself, `name` exactly as written, `type` from the table, and a
    `summary` grounded in its text and lines. An entry with little to say gets a short summary,
    never a padded one. The evidence span covers the passage of the text the summary rests on.
 
@@ -89,12 +85,11 @@ what it says about this entry into this entry's `summary`. Never invent another 
    	"aliases": [],
    	"summary": "A ranger who has patrolled Duskwood Vale for a decade and knows every trail in it.",
    	"sourceRef": { "documentId": "<this document's id>" },
-   	"evidenceSpan": { "start": 0, "end": 180 },
-   	"images": []
+   	"evidenceSpan": { "start": 0, "end": 180 }
    }
    ```
 
-4. For every line that ties it to another entry of a kind in the table, `entity_propose` that
+3. For every line that ties it to another entry of a kind in the table, `entity_propose` that
    entry with its name exactly as written, the matching type and a one-sentence summary saying
    only what this document says about it, then `relation_propose` the tie. Kanka's own entries
    for those targets are read separately and take the place of your short summary.
@@ -110,6 +105,6 @@ what it says about this entry into this entry's `summary`. Never invent another 
      case, with a reasoned inverse (`rival`/`rival`, `reports to`/`commands`).
      Quote the line in the relation's evidence span. A tie the text states in prose and no line
      carries is a candidate relation too.
-5. `job_finish` with outcome `completed`, or `skipped` when there was nothing to propose.
+4. `job_finish` with outcome `completed`, or `skipped` when there was nothing to propose.
    `job_finish` takes no counts: the loop knows what you proposed. If you are running out of
    steps, stop and call `job_finish` with what you have.

@@ -185,7 +185,6 @@ describe('the file-first upload -> preview -> start flow (issue #790)', () => {
 		)) as {
 			stage: string;
 			playbookId: string;
-			confident: boolean;
 			documentCount: number;
 			blocked: string | null;
 			tempId: string;
@@ -194,7 +193,6 @@ describe('the file-first upload -> preview -> start flow (issue #790)', () => {
 		};
 		expect(preview.stage).toBe('preview');
 		expect(preview.playbookId).toBe('kanka');
-		expect(preview.confident).toBe(true);
 		expect(preview.documentCount).toBeGreaterThan(0);
 		// DeterministicExtractionDriver runs kanka without a live model
 		// (FAKE_DRIVER_SUPPORTED_PLAYBOOKS), so nothing blocks "Start import" here.
@@ -215,7 +213,7 @@ describe('the file-first upload -> preview -> start flow (issue #790)', () => {
 			}
 			throw new Error('expected actions.start to redirect');
 		})();
-		expect(redirectLocation).toMatch(/^\/onboarding\/import\/.+$/);
+		expect(redirectLocation).toMatch(new RegExp(`^/w/${flowUniverseSlug}/import/.+$`));
 
 		const jobId = redirectLocation.split('/').at(-1) ?? '';
 		const [row] = await flowDb.select().from(importJob).where(eq(importJob.id, jobId));

@@ -40,7 +40,12 @@ vi.mock('$app/state', () => {
 
 describe('the count of what waits to be decided', () => {
 	it('is the fresher one in the rail and on the phone bar, as in the face', () => {
-		loremasterSignals.counts = { universeSlug: 'valdoria', savePlanRunning: false, pending: 2 };
+		loremasterSignals.counts = {
+			universeSlug: 'valdoria',
+			savePlanRunning: false,
+			pending: 2,
+			importSign: null
+		};
 		const { body } = render(AppShell, {
 			props: { children: createRawSnippet(() => ({ render: () => '<p>page</p>' })) }
 		});

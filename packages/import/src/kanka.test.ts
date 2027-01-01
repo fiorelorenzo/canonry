@@ -34,7 +34,6 @@ describe('a Kanka export', () => {
 				'Name: Elenya Duskwalker',
 				'Kind: character',
 				'Title: Warden',
-				'Image: entities/elenya.png',
 				'Located in: Duskwood Vale (location)',
 				'Member of: The Ashen Compact (organisation, Scout)',
 				'Race: Wood Elf (race)',

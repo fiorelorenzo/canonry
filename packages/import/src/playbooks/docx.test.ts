@@ -58,8 +58,7 @@ describe('docx playbook (issue #39, SPEC.md §6.6)', () => {
 							aliases: [],
 							summary: 'Keeper of the eastern gate. Answers only to the Council.',
 							sourceRef: { documentId: 'doc-1' },
-							evidenceSpan: wardenSpan,
-							images: []
+							evidenceSpan: wardenSpan
 						}
 					},
 					{
@@ -72,8 +71,7 @@ describe('docx playbook (issue #39, SPEC.md §6.6)', () => {
 							aliases: [],
 							summary: 'Reports to the Council, per the chain of command table.',
 							sourceRef: { documentId: 'doc-1' },
-							evidenceSpan: veySpan,
-							images: []
+							evidenceSpan: veySpan
 						}
 					},
 					{
@@ -86,8 +84,7 @@ describe('docx playbook (issue #39, SPEC.md §6.6)', () => {
 							aliases: [],
 							summary: 'The authority both the warden and the garrison commander answer to.',
 							sourceRef: { documentId: 'doc-1' },
-							evidenceSpan: veySpan,
-							images: []
+							evidenceSpan: veySpan
 						}
 					}
 				]),

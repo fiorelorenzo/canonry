@@ -38,6 +38,8 @@
 		placeHref,
 		type NavId
 	} from './nav.ts';
+	import ImportSignLink from '#lib/components/import/ImportSign.svelte';
+	import type { ImportSign } from '#lib/components/import/sign.ts';
 	import QuotaAlert from './QuotaAlert.svelte';
 	import RailTip from './RailTip.svelte';
 	import ShellUserRow from './ShellUserRow.svelte';
@@ -58,7 +60,8 @@
 		setupItems,
 		locale,
 		user,
-		quota
+		quota,
+		importSign
 	}: {
 		open: boolean;
 		choice: RailChoice | null;
@@ -75,6 +78,8 @@
 		locale: Locale;
 		user: { id: string; name: string; email: string };
 		quota: ShellQuota | null;
+		/** The world's import, when there is something to say of it (LOR-2259). */
+		importSign: ImportSign | null;
 	} = $props();
 
 	const t = $derived(messages(locale).universe);
@@ -209,6 +214,15 @@
 					</button>
 				{/snippet}
 			</RailTip>
+
+			{#if importSign && universeSlug}
+				<ImportSignLink
+					sign={importSign}
+					{universeSlug}
+					{locale}
+					variant={open ? 'rail' : 'icon'}
+				/>
+			{/if}
 		</div>
 
 		<nav

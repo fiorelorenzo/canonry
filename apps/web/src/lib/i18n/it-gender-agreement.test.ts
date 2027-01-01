@@ -139,13 +139,11 @@ const REFERENT_IS_FIXED: Record<string, string> = {
 	// its own gender into the sentence, which is why #576's two strings moved and this
 	// one did not.
 	'import.upload.confirm.uploadedSummary': 'the referent is "il file", not the file name',
-	// Issue #584: these two look exactly like the `acceptedToast` this issue fixed, and
-	// they are the opposite case. The value is a format ("Obsidian", "Markdown") or a
-	// language ("Italiano"), and what the participle agrees with is "il formato" and "la
-	// lingua", which the surface fixes: the upload confirmation detects a format and
-	// nothing else, the language prefix a language and nothing else. `acceptedToast` had
-	// no such referent, because the value there was the subject.
-	'import.upload.confirm.detected': 'the referent is "il formato", not the format name',
+	// Issue #584: this looks exactly like the `acceptedToast` this issue fixed, and it is the
+	// opposite case. The value is a language ("Italiano"), and what the participle agrees with
+	// is "la lingua", which the surface fixes: the language prefix names a language and
+	// nothing else. `acceptedToast` had no such referent, because the value there was the
+	// subject.
 	'entry.language.detectedPrefix': 'the referent is "la lingua", not the language name'
 };
 
