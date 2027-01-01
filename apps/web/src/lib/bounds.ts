@@ -12,5 +12,7 @@ export const MAX_CONTEXT_CHARS = 300;
 export const MAX_NAME_CHARS = 200;
 /** An instruction to a generator, a voice or a style. */
 export const MAX_INSTRUCTION_CHARS = 2_000;
+/** What a picture is drawn from: `composePrompt` reads no further (LOR-2265). */
+export const MAX_LOOK_CHARS = 600;
 export const MAX_NOTE_CHARS = 10_000;
 export const MAX_SEARCH_CHARS = 500;

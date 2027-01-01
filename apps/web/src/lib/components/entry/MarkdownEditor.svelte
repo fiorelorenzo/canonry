@@ -1,6 +1,6 @@
 <script lang="ts" module>
 	import type { MentionTarget } from '#lib/markdown.ts';
-	import type { MediaGalleryData } from '../media/MediaGallery.svelte';
+	import type { ImagePickerData } from '../media/ImagePicker.svelte';
 
 	/** What the preview needs that the writing surface does not, passed straight through
 	 * from the entry route's `load`. Optional at the call site for the same reason
@@ -17,23 +17,19 @@
 		publicMentionTargets: MentionTarget[];
 	}
 
-	/** What the editor's own image button needs to open `MediaGallery.svelte` in pick
+	/** What the editor's own image button needs to open `ImagePicker.svelte` in pick
 	 * mode (issue #253, #385) - the works/node editor mounts this component with no
 	 * entity behind it, so the toolbar's image button stays hidden there instead of
-	 * opening a picker with nothing to place. `entityName`/`entityType` are
-	 * threaded through from the edit route's own `load` rather than re-derived, so a
-	 * pick-mode gallery and a full-mode one never disagree about what an entry can and
-	 * cannot do. */
+	 * opening a picker with nothing to place. */
 	export interface ImageInsertContext {
 		universeSlug: string;
 		entitySlug: string;
-		entityName: string;
-		assets: MediaGalleryData['assets'];
+		assets: ImagePickerData['assets'];
 		aiEnabled: boolean;
-		/** Issue #408, decision S3: threaded straight through into the pick-mode
-		 * `MediaGallery` below - the actual generate-control gating lives there. */
+		/** Issue #408, decision S3: threaded straight through into
+		 * `ImagePicker` below - the actual generate-control gating lives there. */
 		hasImageStyle: boolean;
-		picture: MediaGalleryData['picture'];
+		picture: ImagePickerData['picture'];
 	}
 </script>
 
@@ -89,7 +85,7 @@
 	} from './live-links.ts';
 	import FormattingToolbar, { type FormatCommand } from './FormattingToolbar.svelte';
 	import MentionMenu from './MentionMenu.svelte';
-	import MediaGallery from '../media/MediaGallery.svelte';
+	import ImagePicker from '../media/ImagePicker.svelte';
 	import ImageWidthControl from './ImageWidthControl.svelte';
 	import EntryProseWithSecrets from '../players/EntryProseWithSecrets.svelte';
 	import RulesText from '../rules/RulesText.svelte';
@@ -445,7 +441,7 @@
 		} else applyEdit(insertMentionTrigger(value, start, end));
 	}
 
-	/** Passed to `MediaGallery` as `onPick` (issue #385): the gallery, in pick mode,
+	/** Passed to `ImagePicker` as `onPick` (issue #385): the gallery, in pick mode,
 	 * already resolved which asset - existing, uploaded, or freshly generated and
 	 * attached - and handed back the URL to write, plus the width the GM chose there
 	 * (#384) - this just runs both through the same `applyEdit` every other command
@@ -729,12 +725,11 @@
 	{/if}
 
 	{#if imageInsert}
-		<MediaGallery
+		<ImagePicker
 			bind:open={imageDialogOpen}
 			data={{
 				universeSlug: imageInsert.universeSlug,
 				entitySlug: imageInsert.entitySlug,
-				entityName: imageInsert.entityName,
 				assets: imageInsert.assets,
 				aiEnabled: imageInsert.aiEnabled,
 				hasImageStyle: imageInsert.hasImageStyle,

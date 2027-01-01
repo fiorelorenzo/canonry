@@ -6,7 +6,7 @@
  * `load` first.
  */
 import { error } from '@sveltejs/kit';
-import { entityWithKindBySlug, universeAccessBySlug, type Db } from '@canonry/db';
+import { entityWithKindBySlug, universeAccessBySlug, type Db, type EntityRow } from '@canonry/db';
 import type { ShippedEntityKind } from '@canonry/db/schema';
 import { messages } from '#lib/i18n/index.ts';
 import { db } from '#lib/server/db.ts';
@@ -16,6 +16,7 @@ export interface MediaRequestContext {
 	conn: Db;
 	universe: {
 		id: string;
+		name: string;
 		imageStyleId: string | null;
 		imageStyleDeclined: boolean;
 		aiEnabled: boolean;
@@ -28,6 +29,7 @@ export interface MediaRequestContext {
 		 * those shapes has an entry for the six shipped kinds only. */
 		coverKind: ShippedEntityKind;
 		body: string;
+		visibility: EntityRow['visibility'];
 		/** Issue #385: the DELETE route's cover refusal reads this straight off the
 		 * context instead of a second query - one round trip already carries the row,
 		 * so there is no reason to fetch it twice. */
@@ -63,6 +65,7 @@ export async function loadMediaContext(
 		conn,
 		universe: {
 			id: world.id,
+			name: world.name,
 			imageStyleId: world.imageStyleId,
 			imageStyleDeclined: world.imageStyleDeclined,
 			aiEnabled: world.aiEnabled
@@ -72,6 +75,7 @@ export async function loadMediaContext(
 			name: current.name,
 			coverKind: await rootKindOf(conn, world.id, current.type),
 			body: current.body,
+			visibility: current.visibility,
 			coverAssetId: current.coverAssetId
 		},
 		userId: locals.user.id

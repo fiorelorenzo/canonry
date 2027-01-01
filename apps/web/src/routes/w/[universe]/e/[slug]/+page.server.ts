@@ -44,7 +44,6 @@ import {
 	SessionOrdinalTakenError,
 	ProposalHasDiffError,
 	entriesNotReadYet,
-	type Db,
 	type RelationView
 } from '@canonry/db';
 import { isLocale, messages, toLocale } from '#lib/i18n/index.ts';
@@ -54,7 +53,7 @@ import { buildNameIndex } from '#lib/components/entry/live-links.ts';
 import { entriesCiting, plainNamesIn } from '#lib/server/entry-mentions.ts';
 import { kindCatalogueFor, rootKindsBySlug } from '#lib/server/kinds.ts';
 import { newEntryName } from '../../entries/new/name.ts';
-import { ImageModelNotConfiguredError, PICTURE_OPERATION, resolveImageModel } from '@canonry/media';
+import { pictureOffer } from '#lib/server/picture-offer.ts';
 import {
 	AiDisabledError,
 	completeEntry,
@@ -92,21 +91,6 @@ import {
 import type { Actions, PageServerLoad } from './$types';
 import { entryOverLimit, overLimit } from '#lib/server/over-limit.ts';
 import { MAX_ENTRY_BODY_CHARS, MAX_NAME_CHARS } from '#lib/bounds.ts';
-
-/** The model a picture is drawn with and what one costs, new or retouched. Null when no
- * `image_model_config` row is active, so the gallery says so instead of the page failing. */
-async function pictureOffer(conn: Db, userId: string) {
-	try {
-		const { provider, modelId } = await resolveImageModel(conn, 'portrait');
-		return {
-			price: await priceShown(conn, userId, PICTURE_OPERATION, provider),
-			model: { provider, modelId }
-		};
-	} catch (err) {
-		if (err instanceof ImageModelNotConfiguredError) return { price: 0, model: null };
-		throw err;
-	}
-}
 
 export const load: PageServerLoad = async ({ params, locals }) => {
 	if (!locals.user)
@@ -306,7 +290,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		},
 		// Round fifteen T1 (#428): the icon button's tooltip states this before the click
 		// spends it (G11), the same shape `media.picture.price` already gives
-		// `MediaGallery`'s own generate buttons.
+		// `ImagePicker`'s own draw button.
 		complete: {
 			price: completePrice,
 			/** Past the free ones, a draft that finds nothing costs the price too. */

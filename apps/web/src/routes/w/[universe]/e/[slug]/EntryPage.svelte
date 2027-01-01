@@ -32,7 +32,6 @@
 	import { postAction } from '#lib/components/entry/post-action.ts';
 	import { Toast } from '#lib/components/ui/toast/index.ts';
 	import PlusIcon from '@lucide/svelte/icons/plus';
-	import MediaGallery from '#lib/components/media/MediaGallery.svelte';
 	import { Chip } from '#lib/components/ui/chip/index.ts';
 	import type { EntryRename, LinkChange } from '@canonry/db';
 	import type { EntityAlias } from '@canonry/lang';
@@ -520,22 +519,13 @@
 
 	// ------------------------------------------------------------------ media
 
-	let mediaSectionData = $derived({
-		entitySlug: data.entity.slug,
-		entityName: data.entity.name,
-		aiEnabled: data.universe.aiEnabled,
-		hasImageStyle: data.universe.hasImageStyle,
-		assets: data.media.assets,
-		coverAssetId: data.entity.coverAssetId,
-		picture: data.media.picture
-	});
 	// The GM's own media route; `/p/<slug>` resolves its own (guardrail 6).
 	let coverUrl = $derived(
 		data.entity.coverAssetId
 			? resolve(`w/${data.universe.slug}/e/${data.entity.slug}/media/${data.entity.coverAssetId}`)
 			: null
 	);
-	let galleryOpen = $state(false);
+	let picturesUrl = $derived(resolve(`w/${data.universe.slug}/e/${data.entity.slug}/media`));
 	let pictures = $derived(data.media.assets.filter((asset) => asset.mimeType.startsWith('image/')));
 
 	/** Who can see it is changed under the text, where the players' part is. */
@@ -574,15 +564,14 @@
 					{#if view === 'gm'}
 						<!-- The picture left of the name; pressing it opens the entry's pictures. With none,
 						     the kind's own shape, as the map draws it. -->
-						<button
-							type="button"
+						<a
+							href={picturesUrl}
 							class={[
-								'entry-cover group relative grid cursor-pointer place-items-center overflow-hidden rounded-lg focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+								'entry-cover group relative grid place-items-center overflow-hidden rounded-lg focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
 								coverUrl ? 'bg-panel-2' : 'text-ink-2 hover:bg-panel-2'
 							]}
 							aria-label={coverUrl ? t.entry.sections.images : t.entry.cover.placeholderAction}
 							title={coverUrl ? t.entry.sections.images : t.entry.cover.placeholderAction}
-							onclick={() => (galleryOpen = true)}
 							data-entry-cover
 							data-empty={coverUrl ? undefined : ''}
 						>
@@ -604,7 +593,7 @@
 									aria-hidden="true"
 								/>
 							{/if}
-						</button>
+						</a>
 					{/if}
 					<div class="entry-name min-w-0">
 						{#if view === 'player'}
@@ -736,7 +725,6 @@
 							imageInsert={{
 								universeSlug: data.universe.slug,
 								entitySlug: data.entity.slug,
-								entityName: data.entity.name,
 								assets: data.media.assets.filter((asset) => asset.mimeType.startsWith('image/')),
 								aiEnabled: data.universe.aiEnabled,
 								hasImageStyle: data.universe.hasImageStyle,
@@ -912,11 +900,10 @@
 							>
 								{#each pictures as picture (picture.id)}
 									<li class="shrink-0">
-										<button
-											type="button"
-											class="relative block h-27.5 w-23 cursor-pointer overflow-hidden rounded-lg bg-panel-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+										<a
+											href="{picturesUrl}?v={picture.id}"
+											class="relative block h-27.5 w-23 overflow-hidden rounded-lg bg-panel-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
 											aria-label={t.entry.sections.images}
-											onclick={() => (galleryOpen = true)}
 										>
 											<img
 												src={resolve(
@@ -933,26 +920,20 @@
 													{t.entry.page.onlyYou}
 												</span>
 											{/if}
-										</button>
+										</a>
 									</li>
 								{/each}
 								<li class="shrink-0">
-									<button
-										type="button"
-										class="grid h-27.5 w-23 cursor-pointer place-items-center rounded-lg bg-panel-2 text-ink-2 hover:bg-frame-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+									<a
+										href={picturesUrl}
+										class="grid h-27.5 w-23 place-items-center rounded-lg bg-panel-2 text-ink-2 hover:bg-frame-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
 										aria-label={t.entry.media.upload.button}
-										onclick={() => (galleryOpen = true)}
 									>
 										<PlusIcon class="size-6" aria-hidden="true" />
-									</button>
+									</a>
 								</li>
 							</ul>
 						{/if}
-						<MediaGallery
-							bind:open={galleryOpen}
-							data={{ universeSlug: data.universe.slug, ...mediaSectionData }}
-							locale={data.locale}
-						/>
 					{/if}
 				</div>
 

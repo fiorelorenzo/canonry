@@ -40,13 +40,10 @@ export const DELETE: RequestHandler = async ({ params, locals }) => {
 	const context = await loadMediaContext(locals, params.universe, params.slug);
 	const t = messages(locals.locale);
 
-	// Only this entry's own attached assets - the same ownership discipline `cover`,
-	// `publish` and `attach` already enforce: a GM deleting from one entry's gallery
-	// must not be able to name a stray id belonging to someone else's entry or universe,
-	// and an unattached candidate (guardrail 1: not yet accepted) is not this route's
-	// business either - discarding one is a client-side no-op, nothing was ever attached.
+	// Only this entry's own pictures, attached or still waiting to be kept: a GM deleting
+	// from one entry must not be able to name another entry's.
 	const asset = await mediaAssetById(context.conn, context.universe.id, params.id);
-	if (!asset || asset.entityId !== context.entity.id) {
+	if (!asset || (asset.entityId ?? asset.draftOf) !== context.entity.id) {
 		error(404, t.entry.errors.noSuchImage);
 	}
 

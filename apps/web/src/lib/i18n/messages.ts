@@ -5,7 +5,7 @@ import type {
 	UnreadableUploadFormat,
 	UploadRefusalReason
 } from '@canonry/import';
-import type { UniverseKind } from '@canonry/db/schema';
+import type { ShippedEntityKind, UniverseKind } from '@canonry/db/schema';
 
 /** LOR-2259: what an upload is, as the screen before the import words it. */
 export type RecognisedKind =
@@ -1525,29 +1525,9 @@ export interface Messages {
 		};
 		media: {
 			aiOffBanner: string;
-			empty: string;
-			explanation: string;
 			generatedBadge: string;
-			generateButton: string;
-			/** Issue #408, decision S3: pickStyle() (packages/media/src/style.ts) falls through
-			 * to null when the universe has no image_style row, and generation used to run
-			 * anyway with nothing to inherit. Every generate/refine control shows this sentence
-			 * plus a link to the settings page's image style section in the control's own
-			 * place instead - never a disabled button with a tooltip. */
-			noStyle: {
-				notice: string;
-				link: string;
-			};
-			candidatesSummary: (reusedFromCache: boolean) => string;
-			insert: string;
-			inserting: string;
-			discard: string;
+			noStyle: { notice: string };
 			cancel: string;
-			genericGenerationFailedWithStatus: (status: number) => string;
-			genericGenerationFailed: string;
-			genericInsertFailedWithStatus: (status: number) => string;
-			genericInsertFailed: string;
-			dialogTitle: (entityName: string) => string;
 			notConfigured: string;
 			/** The picture model's provider declined; nothing was charged. */
 			pictureRefused: string;
@@ -1555,13 +1535,77 @@ export interface Messages {
 			pictureFailed: string;
 			/** A retouch of a picture too large to open. */
 			pictureTooLarge: string;
-			privateHint: string;
-			generateAction: string;
-			generating: string;
+			/** The pictures of one entry (LOR-2265): the versions, the retouch and the tools. */
+			studio: {
+				title: (entityName: string) => string;
+				close: string;
+				newHeading: string;
+				changeHeading: string;
+				emptyHeading: string;
+				look: string;
+				lookPlaceholder: string;
+				style: string;
+				styleSame: string;
+				styleNone: string;
+				styleOwn: string;
+				styleChoose: string;
+				draw: string;
+				retouch: string;
+				mark: string;
+				unmark: string;
+				markHeading: string;
+				markArea: string;
+				markHint: string;
+				markKeys: string;
+				markBox: string;
+				markCorner: string;
+				onlyMarked: string;
+				rest: string;
+				pickOne: string;
+				words: string;
+				wordsPlaceholder: string;
+				removeMarked: string;
+				drawing: string;
+				lost: string;
+				tryAgain: string;
+				dismiss: string;
+				keep: string;
+				backToBefore: string;
+				another: string;
+				compare: string;
+				stopCompare: string;
+				before: string;
+				after: string;
+				slider: string;
+				tools: string;
+				useCover: string;
+				isCover: string;
+				coverBadge: string;
+				onlyYou: string;
+				delete: string;
+				deleted: string;
+				deleteFailed: string;
+				draftBadge: string;
+				uploadedBadge: string;
+				/** The way to the page that reveals the entry again. */
+				reveal: string;
+				/** A picture answered from the cache, free. */
+				reused: string;
+				versions: string;
+				empty: string;
+				dropHint: string;
+				dropHere: string;
+				offline: string;
+				/** Four or five retouches that fit what is in a picture of that kind. */
+				suggestions: Record<ShippedEntityKind, string[]>;
+				ready: (entityName: string) => string;
+				status: { draft: string; hidden: string; seen: string; later: string; next: string };
+				original: string;
+				failed: (status: number) => string;
+			};
 			upload: {
 				button: string;
 				uploading: string;
-				uploadedBadge: string;
 				noFile: string;
 				tooLarge: (maxMegabytes: number) => string;
 				limit: (maxMegabytes: number) => string;
@@ -1570,12 +1614,7 @@ export interface Messages {
 				genericUploadFailedWithStatus: (status: number) => string;
 				genericUploadFailed: string;
 			};
-			/** Issue #253, extended by #385: the toolbar's image button, and the pick-one
-			 * mode it opens on the shared gallery (`MediaGallery.svelte`, decision R10) -
-			 * the same surface full mode uses, trimmed down to picking a width and an
-			 * image. Reuses several leaf strings from this same `media` object
-			 * (generating, cancel, discard, generatedBadge) rather than duplicating them
-			 * under this namespace. */
+			/** The editor's own image button: a picture picked or drawn into the text. */
 			inBody: {
 				toolbarTitle: string;
 				dialogTitle: string;
@@ -1589,8 +1628,10 @@ export interface Messages {
 				generateFailed: string;
 				attachFailedWithStatus: (status: number) => string;
 				attachFailed: string;
-				/** R9, round thirteen (#384): the three widths offered when an image is
-				 * inserted - a third, two thirds, full - never a pixel value. */
+				generating: string;
+				discard: string;
+				inserting: string;
+				/** The three widths an image is inserted at, never a pixel value (#384). */
 				width: {
 					heading: string;
 					ariaLabel: string;
@@ -1599,69 +1640,20 @@ export interface Messages {
 					full: string;
 				};
 			};
-			/** LOR-2265: a picture plus the GM's words gives a new version of it. */
 			retouch: {
-				trigger: string;
-				dialogTitle: (entityName: string) => string;
-				hint: string;
-				instructionLabel: string;
-				instructionPlaceholder: string;
-				action: string;
-				retouching: string;
 				invalid: string;
 			};
-			/** Issue #382/#385, decision R7/R10: an image's audience follows its entry,
-			 * and attaching one is the accept - so this is down to the one exception a GM
-			 * can still set, `gm_only`, shown as a single Solo GM switch on each card in
-			 * the gallery (O4/R8's "turning one lens on", not a two-option segmented
-			 * control choosing between "visible" and "gm only") plus the summary sentence
-			 * below the grid explaining the default for the whole entry at once. */
 			publish: {
-				gmOnlyBadge: string;
-				label: string;
-				ariaLabel: string;
-				explanation: string;
 				gmOnlyMustBeBoolean: string;
-				genericUpdateFailedWithStatus: (status: number) => string;
-				genericUpdateFailed: string;
 			};
-			/** O2 (#284): the gallery's "use as cover" action, which is that image's
-			 * accept - a generated picture becomes the entry's face because a person
-			 * pressed this, never as a side effect of generating it. */
 			cover: {
-				badge: string;
-				useLabel: string;
-				removeLabel: string;
-				saving: string;
-				explanation: string;
 				mediaAssetIdMustBeStringOrNull: string;
 				mustBeAnImage: string;
-				genericCoverFailedWithStatus: (status: number) => string;
-				genericCoverFailed: string;
 			};
-			/** Issue #385, decision R10: the gallery's own delete, which none of the three
-			 * surfaces it replaces had a place for. A two-click confirm (`label` then
-			 * `confirmLabel`) rather than a native `confirm()`, so it stays in the same
-			 * translated, themed control set as everything else here. `refusedCover` and
-			 * `refusedInBody` are the DELETE route's two refusals, verbatim: a body
-			 * pointing at a missing image is worse than a cover somebody has to remove
-			 * first. */
+			/** The two refusals of a delete, said by the page and by the route. */
 			delete: {
-				label: string;
-				confirmLabel: string;
-				deleting: string;
 				refusedCover: string;
 				refusedInBody: string;
-				genericDeleteFailedWithStatus: (status: number) => string;
-				genericDeleteFailed: string;
-			};
-			/** Issue #385, decision R10: one media surface per entry instead of three that
-			 * disagree - the gallery all three entry points open. `EntryMediaPanel.svelte`
-			 * keeps only `count` and an `openLabel` button for its own compact preview;
-			 * everything else here belongs to `MediaGallery.svelte` itself. */
-			gallery: {
-				dialogTitle: (entityName: string) => string;
-				closeLabel: string;
 			};
 		};
 		pause: {

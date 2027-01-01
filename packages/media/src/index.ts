@@ -29,7 +29,12 @@ export {
 	ImageAspectRatioUnsupportedError
 } from './aspect-ratio.js';
 
-export { composePrompt, retouchPrompt, type ComposePromptInput } from './prompt.js';
+export {
+	composePrompt,
+	pictureDescription,
+	retouchPrompt,
+	type ComposePromptInput
+} from './prompt.js';
 
 export {
 	GatewayImageProvider,
