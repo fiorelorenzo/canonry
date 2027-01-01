@@ -714,8 +714,8 @@ function checkExpected(expected: readonly ExpectedChunks[]): ExpectedChunks[] {
 
 /**
  * The GM closes the recording, with what the device says it captured: queued when it all arrived,
- * `finishing` while the device still sends. With no list, a recording whose device the server gave
- * up on is written out from what arrived.
+ * `finishing` while the device still sends. With no list, from the GM and not the device, a
+ * recording the server is still waiting on is written out from what arrived.
  */
 export async function stopRecording(
 	s: SessionStore,
@@ -723,20 +723,18 @@ export async function stopRecording(
 ): Promise<RecordingState> {
 	const expected = input.expected ? checkExpected(input.expected) : null;
 	return withRecording(s.db, input, async (tx, row) => {
-		const lost = givenUp(row);
-		if (!lost) {
+		// Without the device's list: the GM writes out what arrived from a device not coming back.
+		const gone = !expected && row.state === 'waiting_for_device';
+		if (!gone && !givenUp(row)) {
 			if (['finishing', 'waiting_for_device', 'queued'].includes(row.state)) return row.state;
 			requireState(row, LIVE_STATES);
 		}
-		const gone = lost && !expected;
-		const end = gone && input.atMs === undefined ? sinceStart(row, row.lastSignAt) : input.atMs;
+		const stoppedAt = row.stoppedAt ?? (gone ? row.lastSignAt : s.now());
+		const end = gone && input.atMs === undefined ? sinceStart(row, stoppedAt) : input.atMs;
 		await closeBreaks(tx, row.id, deviceTime(row, s.now(), end));
 		const missing = gone ? [] : await missingChunks(tx, row.id, expected);
 		const state = missing.length > 0 ? 'finishing' : 'queued';
-		await moveTo(tx, row.id, state, s.now(), {
-			expected,
-			stoppedAt: gone ? row.lastSignAt : s.now()
-		});
+		await moveTo(tx, row.id, state, s.now(), { expected, stoppedAt });
 		return state;
 	});
 }

@@ -1114,6 +1114,17 @@ describe('a network that goes away (LOR-2284)', () => {
 		await expect(stopRecording(f.deps, where)).resolves.toBe('queued');
 	});
 
+	it('writes out what arrived when the GM gives up on pieces never sent', async () => {
+		const world = await seedWorld(db);
+		const f = await fakes(db);
+		const where = await started(f.deps, world);
+		await chunk(f.deps, where, 0, SOUND);
+		await stopRecording(f.deps, { ...where, expected: expected(3) });
+		later(f, 11);
+		await sweepRecordings(f.deps);
+		await expect(stopRecording(f.deps, where)).resolves.toBe('queued');
+	});
+
 	it('records no gap where the device went on recording', async () => {
 		const world = await seedWorld(db);
 		const f = await fakes(db);
