@@ -250,7 +250,8 @@ export function rowView(intent: Intent, words: Words): RowView {
 									: intent.why === 'noPlace'
 										? n.noPlace(intent.text)
 										: n.nobody(intent.text);
-			return view(SearchIcon, null, text, '', '');
+			// A covered screen looks only among what the players know, and says so.
+			return view(SearchIcon, null, text, words.safe ? n.covered : '', '');
 		}
 	}
 }

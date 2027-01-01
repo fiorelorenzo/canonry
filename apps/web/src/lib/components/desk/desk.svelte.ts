@@ -17,6 +17,9 @@ export interface DeskLoad {
 
 const WORLD_RETRY_MS = 5_000;
 
+// A set to look ids up in, never state anything draws from.
+const idsOf = (actions: readonly Action[]) => new Set(actions.map((action) => action.id));
+
 export class DeskState {
 	world = $state.raw<WorldIndex | null>(null);
 	waiting = $state.raw<Waiting[]>([]);
@@ -65,7 +68,7 @@ export class DeskState {
 	/** The page's data came again: what the server has of the evening now. */
 	take(load: Pick<DeskLoad, 'eveningId' | 'filed'>): void {
 		if (load.eveningId === this.#eveningId) {
-			const known = new Set(load.filed.map((action) => action.id));
+			const known = idsOf(load.filed);
 			this.#filed = [...load.filed, ...this.#filed.filter((action) => !known.has(action.id))];
 		} else {
 			this.#filed = load.filed;
@@ -83,7 +86,7 @@ export class DeskState {
 	actions = $derived.by((): Action[] => {
 		const id = this.eveningId;
 		if (!id) return [];
-		const filed = new Set(this.#filed.map((action) => action.id));
+		const filed = idsOf(this.#filed);
 		return [
 			...this.#filed.filter((action) => action.evening === id),
 			...this.waiting
@@ -103,6 +106,8 @@ export class DeskState {
 			...deed,
 			id: crypto.randomUUID(),
 			evening: evening ?? crypto.randomUUID(),
+			// A time stamp, not state.
+			// eslint-disable-next-line svelte/prefer-svelte-reactivity
 			at: new Date().toISOString()
 		} as Action;
 		void this.#queue.add(action);
@@ -199,7 +204,7 @@ export class DeskState {
 	#changed(waiting: Waiting[], filed: Action[]): void {
 		// Filed first, so what was waiting is never off the screen between the two.
 		if (filed.length) {
-			const known = new Set(this.#filed.map((action) => action.id));
+			const known = idsOf(this.#filed);
 			const fresh = filed.filter((action) => !known.has(action.id));
 			if (fresh.length) this.#filed = [...this.#filed, ...fresh];
 			for (const action of fresh) {

@@ -2555,7 +2555,7 @@ export const en: Messages = {
 			elapsed: (hours, minutes) => (hours ? `${hours} h ${minutes} min` : `${minutes} min`),
 			cover: 'Cover what only you see',
 			uncover: 'Hold to show everything',
-			covered: 'Covered: safe to show',
+			covered: 'Covered',
 			sound: 'Sound',
 			silent: 'Silence',
 			stop: 'Stop sound',
@@ -2709,7 +2709,8 @@ export const en: Messages = {
 			undoThing: (what) => `Undo: ${what}`,
 			nothingToUndo: 'Nothing to undo',
 			close: 'Close the evening',
-			closeDetail: 'Sound and recording stop',
+			closeDetail: 'Sounds stop.',
+			closeDetailRecording: 'Sounds and the recording stop.',
 			help: 'What you can type',
 			hiddenHere: 'Still hidden around here',
 			whoHere: 'Who is in the room',
@@ -2741,7 +2742,8 @@ export const en: Messages = {
 			known: (name) => `Players already know ${name}`,
 			onlyYou: (name) => `${name} is only yours`,
 			noNames: 'No names to offer: add a list called Names to a rules page',
-			noTurns: 'No turns are open'
+			noTurns: 'No turns are open',
+			covered: 'Covered: I look only at what the players know'
 		},
 		peek: {
 			playersRead: 'Players read',

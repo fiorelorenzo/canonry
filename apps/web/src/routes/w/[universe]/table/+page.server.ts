@@ -64,6 +64,8 @@ export const load: PageServerLoad = async (event) => {
 			tableTarget(conn, universeId),
 			lastEvening(conn, universeId)
 		]);
+		// A session played before the desk kept evenings still says where they stopped.
+		const played = target.sessions.findLast((one) => target.playedOn.has(one.id));
 		return {
 			...common,
 			evening: null,
@@ -74,7 +76,17 @@ export const load: PageServerLoad = async (event) => {
 					ordinal: target.next.ordinal
 				},
 				lastPlaceId: target.lastPlace?.id ?? null,
-				last
+				last:
+					last ??
+					(played
+						? {
+								id: null,
+								sessionId: played.id,
+								placeId: target.lastPlace?.id ?? null,
+								startedAt: null,
+								actions: []
+							}
+						: null)
 			}
 		};
 	}

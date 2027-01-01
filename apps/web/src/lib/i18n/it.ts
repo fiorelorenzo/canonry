@@ -2635,7 +2635,7 @@ export const it: Messages = {
 			elapsed: (hours, minutes) => (hours ? `${hours} h ${minutes} min` : `${minutes} min`),
 			cover: 'Copri quello che vedi solo tu',
 			uncover: 'Tieni premuto per mostrare tutto',
-			covered: 'Coperto: puoi mostrarlo',
+			covered: 'Coperto',
 			sound: 'Suono',
 			silent: 'Silenzio',
 			stop: 'Ferma i suoni',
@@ -2789,7 +2789,8 @@ export const it: Messages = {
 			undoThing: (what) => `Annulla: ${what}`,
 			nothingToUndo: 'Niente da annullare',
 			close: 'Chiudi la serata',
-			closeDetail: 'Suoni e registrazione si fermano',
+			closeDetail: 'I suoni si fermano.',
+			closeDetailRecording: 'Suoni e registrazione si fermano.',
 			help: 'Cosa puoi scrivere',
 			hiddenHere: 'Ancora nascosto qui',
 			whoHere: 'Chi è in scena',
@@ -2821,7 +2822,8 @@ export const it: Messages = {
 			known: (name) => `I giocatori conoscono già ${name}`,
 			onlyYou: (name) => `${name} è solo tua`,
 			noNames: 'Nessun nome da proporre: aggiungi un elenco Nomi a una pagina di regole',
-			noTurns: 'I turni non sono aperti'
+			noTurns: 'I turni non sono aperti',
+			covered: 'Coperto: cerco solo tra quello che i giocatori sanno'
 		},
 		peek: {
 			playersRead: 'I giocatori leggono',

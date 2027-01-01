@@ -10,11 +10,14 @@
 
 	let {
 		onheld,
+		label,
 		disabled = false,
 		class: className,
 		children
 	}: {
 		onheld: () => void;
+		/** The whole of what holding does, where the words on it are shorter. */
+		label?: string;
 		disabled?: boolean;
 		class?: string;
 		children: Snippet;
@@ -44,6 +47,8 @@
 <button
 	type="button"
 	{disabled}
+	aria-label={label}
+	title={label}
 	class={cn(buttonVariants(), 'relative touch-none overflow-hidden select-none', className)}
 	onpointerdown={start}
 	onpointerup={stop}

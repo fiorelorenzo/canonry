@@ -5,7 +5,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
-	import EyeIcon from '@lucide/svelte/icons/eye';
 	import EyeOffIcon from '@lucide/svelte/icons/eye-off';
 	import FlagIcon from '@lucide/svelte/icons/flag';
 	import HistoryIcon from '@lucide/svelte/icons/history';
@@ -83,8 +82,14 @@
 	const m = $derived(messages(locale));
 	const t = $derived(m.desk.header);
 	const place = $derived(placeId ? index.byId.get(placeId) : undefined);
+	const session = $derived(sessionNumber ? m.desk.session(sessionNumber) : '');
+	// Nowhere yet: the session is what the screen is.
 	const placeName = $derived(
-		place ? (safe ? (place.playersName ?? t.covered) : place.name) : m.desk.prepare.nowhere
+		place
+			? safe
+				? (place.playersName ?? t.covered)
+				: place.name
+			: session || m.desk.prepare.nowhere
 	);
 	const clock = $derived(
 		new Date(now).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })
@@ -116,13 +121,14 @@
 			<Avatar {slug} entry={place} {safe} class="hidden size-14 rounded-lg sm:block" />
 		{/if}
 		<span class="min-w-0">
-			<span class="block truncate font-display text-page-title text-ink" data-place>
+			<span
+				class="line-clamp-2 font-display text-page-title break-words text-ink max-sm:text-head"
+				data-place
+			>
 				{placeName}
 			</span>
 			<span class="block truncate text-body text-muted">
-				{[sessionNumber ? m.desk.session(sessionNumber) : '', clock, elapsed]
-					.filter(Boolean)
-					.join(' · ')}
+				{[place ? session : m.desk.prepare.nowhere, clock, elapsed].filter(Boolean).join(' · ')}
 			</span>
 		</span>
 	</button>
@@ -183,7 +189,7 @@
 						{...props}
 						type="button"
 						variant="secondary"
-						class="min-h-12 max-w-56 gap-2"
+						class={['min-h-12 max-w-56 gap-2', !sound.placeId && 'max-sm:hidden']}
 						aria-label="{t.sound}: {sound.placeId ? playingName : t.silent}"
 					>
 						{#if sound.placeId}
@@ -300,9 +306,9 @@
 		{/if}
 
 		{#if safe}
-			<HoldButton onheld={() => oncover(false)} class="min-h-12 px-3.5">
-				<EyeIcon aria-hidden="true" class="size-5" />
-				<span class="max-xl:sr-only">{t.uncover}</span>
+			<HoldButton onheld={() => oncover(false)} label={t.uncover} class="min-h-12 px-3.5">
+				<EyeOffIcon aria-hidden="true" class="size-5" />
+				<span class="max-sm:hidden">{t.covered}</span>
 			</HoldButton>
 		{:else}
 			<Button

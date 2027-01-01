@@ -5,6 +5,8 @@
 -->
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { SvelteSet } from 'svelte/reactivity';
+	import { resolve } from '$app/paths';
 	import CheckIcon from '@lucide/svelte/icons/check';
 	import MicIcon from '@lucide/svelte/icons/mic';
 	import PenIcon from '@lucide/svelte/icons/pen-line';
@@ -79,10 +81,10 @@
 	const time = (at: string) =>
 		new Date(at).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
 	/** Undone reveals leave the list; one whose undo the server refused can still be hidden. */
-	let tried = $state<Set<string>>(new Set());
+	const tried = new SvelteSet<string>();
 
 	function undoReveal(id: string) {
-		tried = new Set([...tried, id]);
+		tried.add(id);
 		desk.do({ kind: 'undo', of: id });
 	}
 </script>
@@ -277,19 +279,23 @@
 				</ul>
 			</section>
 
-			<section class="flex items-center gap-4 rounded-surface bg-panel p-5">
-				<MicIcon class="size-6 shrink-0 text-muted" aria-hidden="true" />
-				{#if recapId}
-					<a
-						class="inline-flex min-h-11 items-center font-semibold underline underline-offset-4"
-						href="/w/{desk.slug}/recap/{recapId}"
-					>
-						{t.recap}
-					</a>
-				{:else}
-					<p class="text-body text-ink-2">{recording ? t.recapWaiting : t.noRecording}</p>
-				{/if}
-			</section>
+			{#if recapId || recording}
+				<section class="flex items-center gap-4 rounded-surface bg-panel p-5">
+					<MicIcon class="size-6 shrink-0 text-muted" aria-hidden="true" />
+					{#if recapId}
+						<a
+							class="inline-flex min-h-11 items-center font-semibold underline underline-offset-4"
+							href={resolve(`w/${desk.slug}/recap/${recapId}`)}
+						>
+							{t.recap}
+						</a>
+					{:else}
+						<p class="text-body text-ink-2">{t.recapWaiting}</p>
+					{/if}
+				</section>
+			{:else if evening.notes.length}
+				<p class="px-5 text-meta text-muted">{t.noRecording}</p>
+			{/if}
 		</div>
 	</div>
 </div>

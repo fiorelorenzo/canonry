@@ -304,6 +304,7 @@ const PHRASES: [string, string, Partial<DeskScene>?][] = [
 	['sennah esce', 'here:sennah:-'],
 	['Aldric leaves', 'here:aldric:-'],
 	['- aldric', 'here:aldric:-'],
+	['via Aldric', 'here:aldric:-'],
 	['bram se ne va', 'gone:Bram Ostler'],
 	['corvin se ne va', 'none:nobody'],
 	// Revealing asks.

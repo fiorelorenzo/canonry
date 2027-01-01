@@ -3,11 +3,13 @@
 	in three lines, what may come out tonight and who to bring are at hand, and one press starts.
 -->
 <script lang="ts">
+	import { SvelteSet } from 'svelte/reactivity';
 	import { resolve } from '$app/paths';
 	import BookOpenIcon from '@lucide/svelte/icons/book-open';
 	import CheckIcon from '@lucide/svelte/icons/check';
 	import PlayIcon from '@lucide/svelte/icons/play';
 	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Select from '#lib/components/ui/select/index.ts';
 	import * as Sheet from '#lib/components/ui/sheet/index.ts';
 	import { Notice } from '#lib/components/ui/notice/index.ts';
 	import { lastLines, toBring, type LastEvening } from '#lib/desk/prepare.ts';
@@ -38,7 +40,7 @@
 		locale: Locale;
 		sessions: { id: string; name: string; ordinal: number }[];
 		next: { id: string; name: string; ordinal: number } | null;
-		last: (LastEvening & { startedAt: string }) | null;
+		last: LastEvening | null;
 		lastPlaceId: string | null;
 		recording: boolean;
 		safe: boolean;
@@ -67,7 +69,7 @@
 
 	const brought = $derived(toBring(index, last, lastPlaceId, session?.id ?? null));
 	/** Left behind by a press. */
-	let left = $state<Set<string>>(new Set());
+	const left = new SvelteSet<string>();
 	const people = $derived(brought.filter((entry) => entry.kind !== 'place' && !left.has(entry.id)));
 	const places = $derived(
 		index.entries
@@ -112,9 +114,7 @@
 	}
 
 	function toggle(id: string) {
-		const nextLeft = new Set(left);
-		if (!nextLeft.delete(id)) nextLeft.add(id);
-		left = nextLeft;
+		if (!left.delete(id)) left.add(id);
 	}
 </script>
 
@@ -123,7 +123,10 @@
 		<Notice tone="ok" role="status">
 			{t.closed}
 			{#if recapId}
-				<a class="ml-2 font-semibold underline underline-offset-4" href="/w/{slug}/recap/{recapId}">
+				<a
+					class="ml-2 font-semibold underline underline-offset-4"
+					href={resolve(`w/${slug}/recap/${recapId}`)}
+				>
 					{t.recap}
 				</a>
 			{/if}
@@ -133,17 +136,19 @@
 		<h1 class="font-display text-page-title text-ink">
 			{session ? session.name : m.desk.session(newNumber)}
 		</h1>
-		<select
-			class="min-h-11 max-w-full rounded-md bg-control px-3 text-body text-ink"
-			aria-label={t.session}
-			value={sessionId}
-			onchange={(event) => (chosen = event.currentTarget.value)}
-		>
-			{#each [...sessions].reverse() as one (one.id)}
-				<option value={one.id}>{one.name}</option>
-			{/each}
-			<option value={NEW}>{t.newSession(newNumber)}</option>
-		</select>
+		<Select.Root type="single" value={sessionId} onValueChange={(value) => (chosen = value)}>
+			<Select.Trigger class="h-11 min-w-40" aria-label={t.session}>
+				{session ? session.name : t.newSession(newNumber)}
+			</Select.Trigger>
+			<Select.Content>
+				{#each [...sessions].reverse() as one (one.id)}
+					<Select.Item value={one.id} label={one.name}>{one.name}</Select.Item>
+				{/each}
+				<Select.Item value={NEW} label={t.newSession(newNumber)}>
+					{t.newSession(newNumber)}
+				</Select.Item>
+			</Select.Content>
+		</Select.Root>
 		<div class="ml-auto flex flex-wrap items-center gap-2 max-md:w-full">
 			{#if recording}
 				<Button
@@ -216,21 +221,28 @@
 							{/if}
 						{/each}
 					</ul>
-					<label class="mt-4 flex flex-wrap items-center gap-3">
+					<div class="mt-4 flex flex-wrap items-center gap-3">
 						<span class="text-body font-semibold text-ink">{t.from}</span>
-						<select
-							class="min-h-11 max-w-full rounded-md bg-control px-3 text-body text-ink"
+						<Select.Root
+							type="single"
 							value={startPlace}
-							onchange={(event) => (placeChosen = event.currentTarget.value)}
+							onValueChange={(value) => (placeChosen = value)}
 						>
-							<option value={NOWHERE}>{t.nowhere}</option>
-							{#each places as place (place.id)}
-								{#if !safe || place.players !== 'none'}
-									<option value={place.id}>{placeName(place.id)}</option>
-								{/if}
-							{/each}
-						</select>
-					</label>
+							<Select.Trigger class="h-11 max-w-full min-w-48" aria-label={t.from}>
+								{startPlace === NOWHERE ? t.nowhere : placeName(startPlace)}
+							</Select.Trigger>
+							<Select.Content>
+								<Select.Item value={NOWHERE} label={t.nowhere}>{t.nowhere}</Select.Item>
+								{#each places as place (place.id)}
+									{#if !safe || place.players !== 'none'}
+										<Select.Item value={place.id} label={placeName(place.id)}>
+											{placeName(place.id)}
+										</Select.Item>
+									{/if}
+								{/each}
+							</Select.Content>
+						</Select.Root>
+					</div>
 				{/if}
 			</section>
 		</div>

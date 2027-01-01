@@ -65,6 +65,8 @@
 				})
 	);
 	const linked = $derived.by(() => {
+		// Gathered and returned, never state.
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity
 		const found = new Map<string, IndexedEntry>();
 		for (const id of here) {
 			for (const other of neighbours(index, id)) {
@@ -76,6 +78,15 @@
 		return [...found.values()].slice(0, 6);
 	});
 	let showHidden = $state(false);
+
+	/** On a covered screen a fighter the players have not been told of is not named. */
+	const unknown = $derived(
+		new Set(
+			safe
+				? index.entries.filter((entry) => entry.players === 'none').map((entry) => entry.name)
+				: []
+		)
+	);
 </script>
 
 <div class="flex min-w-0 flex-col gap-3">
@@ -96,7 +107,11 @@
 							i === evening.turns.at ? 'bg-primary text-primary-foreground' : 'text-ink'
 						]}
 					>
-						<span class="min-w-0 break-words">{one.name}</span>
+						{#if unknown.has(one.name)}
+							<span class="h-4 w-28 rounded-sm bg-panel-2" aria-hidden="true"></span>
+						{:else}
+							<span class="min-w-0 break-words">{one.name}</span>
+						{/if}
 						<span class="tabular-nums">{one.score ?? ''}</span>
 					</li>
 				{/each}
@@ -173,7 +188,7 @@
 
 	{#if linked.length}
 		<section class="rounded-surface bg-panel p-5" aria-labelledby="desk-linked">
-			<h2 id="desk-linked" class="mb-2 font-display text-title text-ink">{t.linked}</h2>
+			<h2 id="desk-linked" class="mb-2 font-display text-head text-ink">{t.linked}</h2>
 			<ul class="flex flex-wrap gap-2">
 				{#each linked as entry (entry.id)}
 					<li>
@@ -194,7 +209,7 @@
 
 	{#if !safe && (drafts.length || prepared)}
 		<section class="rounded-surface bg-panel p-5" aria-live="polite">
-			<h2 class="mb-2 font-display text-title text-ink">{t.fromLore}</h2>
+			<h2 class="mb-2 font-display text-head text-ink">{t.fromLore}</h2>
 			{#if prepared && place}
 				<PreparedCharacter place={place.name} universeSlug={slug} {locale} />
 			{/if}
@@ -213,7 +228,7 @@
 
 	{#if index.world.rules.length}
 		<section class="rounded-surface bg-panel p-5" aria-labelledby="desk-rules">
-			<h2 id="desk-rules" class="mb-2 font-display text-title text-ink">{t.rules}</h2>
+			<h2 id="desk-rules" class="mb-2 font-display text-head text-ink">{t.rules}</h2>
 			<ul class="flex flex-wrap gap-2">
 				{#each index.world.rules.slice(0, 6) as page (page.id)}
 					<li>

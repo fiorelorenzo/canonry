@@ -157,7 +157,7 @@ const VERBS = {
 		'here comes',
 		'+'
 	],
-	out: ['esce', 'exit', 'leave', '-'],
+	out: ['esce', 'exit', 'leave', 'via', '-'],
 	reveal: ['rivela che', 'svela che', 'rivela', 'svela', 'reveal that', 'reveal'],
 	hide: ['nascondi', 'hide'],
 	name: ['nome', 'nomi', 'name', 'names'],
@@ -432,10 +432,13 @@ function orderOf(
 	scene: DeskScene
 ): { name: string; score: number }[] {
 	const order: { name: string; score: number }[] = [];
+	// The whole world's names even on a covered screen, or one fighter is listed twice; the list
+	// itself is what masks the name.
+	const all = { ...scene, safe: false };
 	for (const match of text.matchAll(/([^\d,;]+?)\s*(\d{1,3})(?=$|[\s,;])/g)) {
 		const typed = match[1].replace(/^[\s:]+|[\s:]+$/g, '');
 		if (!typed) continue;
-		const known = objects(index, typed, scene, (entry) => entry.kind === 'character')[0];
+		const known = objects(index, typed, all, (entry) => entry.kind === 'character')[0];
 		const name = known && known.score <= WORDS ? known.entry.name : capitalized(typed);
 		order.push({ name, score: Number(match[2]) });
 	}
@@ -651,8 +654,12 @@ function command(index: WorldIndex, text: string, scene: DeskScene): Intent[] | 
 			return alone && folded.length === 1 && known.has(folded[0]) ? null : goTo(index, rest, scene);
 		case 'enter':
 			return alone ? null : arrive(index, rest, scene);
-		case 'out':
-			return alone ? null : leave(index, object, scene);
+		case 'out': {
+			if (alone) return null;
+			const left = leave(index, object, scene);
+			// "via" is also the first word of a street, which is there to be found.
+			return phrase.words[0] === 'via' && left[0].kind === 'none' ? null : left;
+		}
 		case 'reveal':
 			return reveal(
 				index,

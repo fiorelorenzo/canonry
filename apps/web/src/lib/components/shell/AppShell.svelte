@@ -95,7 +95,12 @@
 
 	// One count of what waits, for the rail, the phone's bar and the Loremaster's face.
 	const pending = $derived(pageSignals(data, loremasterSignals.counts).pending);
-	const badge = $derived(navPending(page.route.id, pending ?? 0, data.navCounts?.proposals ?? 0));
+	// While an evening runs the queue says nothing (G8 = B).
+	const badge = $derived(
+		page.route.id === '/w/[universe]/table' && shellLayoutState.evening
+			? 0
+			: navPending(page.route.id, pending ?? 0, data.navCounts?.proposals ?? 0)
+	);
 
 	// What was read between page loads is older than freshly loaded data, and a save's plan and an
 	// import are watched until they end. All deriveds so that a navigation alone re-runs nothing.
@@ -360,6 +365,7 @@
 		<LeaveTableGuard
 			universeSlug={data.universeSlug}
 			evening={Boolean(data.context)}
+			closing={shellLayoutState.closing}
 			locale={data.locale}
 		/>
 	{/if}

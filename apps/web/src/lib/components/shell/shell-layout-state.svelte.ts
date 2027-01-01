@@ -31,11 +31,14 @@ export const shellLayoutState = $state<{
 	tableTheme: TableTheme | null;
 	/** LOR-2283: an evening is on the desk, which is then the whole of a phone's screen. */
 	evening: boolean;
+	/** The evening is being closed: its recap is the next step, not a way out. */
+	closing: boolean;
 }>({
 	phoneNavHeight: 0,
 	dockHeight: 0,
 	tableTheme: null,
-	evening: false
+	evening: false,
+	closing: false
 });
 
 /**

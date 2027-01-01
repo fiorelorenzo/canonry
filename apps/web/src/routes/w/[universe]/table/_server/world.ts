@@ -30,6 +30,7 @@ import { stripSecretsForPlayers } from '@canonry/lang';
 import { relationWord } from '#lib/components/relations/types.ts';
 import type { DeskTie, DeskWorld } from '#lib/desk/world.ts';
 import { messages, type Locale } from '#lib/i18n/index.ts';
+import { stripMentionSyntax } from '#lib/markdown.ts';
 import { isAmbientPackPayload } from '#lib/server/ambient-pack.ts';
 
 export async function deskWorld(
@@ -144,7 +145,8 @@ export async function deskWorld(
 				coverId: one.coverId,
 				players: known ? (part.has(one.id) ? 'part' : 'whole') : 'none',
 				playersName: known ? (copy?.name ?? one.name) : null,
-				playersText: known ? stripSecretsForPlayers(copy?.body ?? '') : null,
+				// As a player reads it: a link is its words.
+				playersText: known ? stripMentionSyntax(stripSecretsForPlayers(copy?.body ?? '')) : null,
 				ordinal: one.ordinal
 			};
 		}),

@@ -46,7 +46,7 @@
 		prepare: {
 			next: { id: string; name: string; ordinal: number } | null;
 			lastPlaceId: string | null;
-			last: (LastEvening & { id: string; startedAt: string }) | null;
+			last: (LastEvening & { id: string | null }) | null;
 		} | null;
 		evening: {
 			actions: Action[];
@@ -100,7 +100,11 @@
 
 	$effect(() => {
 		shellLayoutState.evening = mode === 'play' || mode === 'close';
-		return () => (shellLayoutState.evening = false);
+		shellLayoutState.closing = mode === 'close';
+		return () => {
+			shellLayoutState.evening = false;
+			shellLayoutState.closing = false;
+		};
 	});
 
 	const theme = $derived(shellLayoutState.tableTheme ?? data.tableTheme);

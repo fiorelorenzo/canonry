@@ -51,10 +51,11 @@
 
 	async function ask() {
 		failed = null;
-		const query = new URLSearchParams({ entity: entry.id });
-		if (sentence) query.set('sentence', sentence);
+		const one = sentence ? `&sentence=${encodeURIComponent(sentence)}` : '';
 		try {
-			const response = await fetch(`/w/${slug}/table/actions?${query}`, { cache: 'no-store' });
+			const response = await fetch(`/w/${slug}/table/actions?entity=${entry.id}${one}`, {
+				cache: 'no-store'
+			});
 			if (!response.ok) throw new Error(String(response.status));
 			offer = (await response.json()) as Offer;
 		} catch {
@@ -136,6 +137,11 @@
 		<Button type="button" variant="ghost" class="min-h-12" onclick={oncancel} data-cancel>
 			{t.cancel}
 		</Button>
-		<span class="ml-auto hidden text-meta text-muted md:inline" aria-hidden="true">Ctrl ↵</span>
+		<span
+			class="ml-auto hidden text-meta text-muted md:inline pointer-coarse:hidden"
+			aria-hidden="true"
+		>
+			Ctrl ↵
+		</span>
 	</div>
 </div>

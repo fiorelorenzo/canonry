@@ -80,6 +80,7 @@
 	const evening = $derived(desk.evening);
 
 	let field = $state<ReturnType<typeof DeskField> | null>(null);
+	/** What is open above the field takes the room of the buttons on a phone. */
 	let fieldOpen = $state(false);
 	let logOpen = $state(false);
 	let now = $state(Date.now());
@@ -338,7 +339,16 @@
 					run: () => createSound()
 				};
 			case 'close':
-				return { title: f.close, body: f.closeDetail, confirm: f.verbs.close, run: endPlay };
+				return {
+					title: f.close,
+					body:
+						recorder.state === 'on' || recorder.state === 'paused'
+							? f.closeDetailRecording
+							: f.closeDetail,
+					confirm: f.verbs.close,
+					plain: true,
+					run: endPlay
+				};
 			case 'cover':
 				return intent.on
 					? null
@@ -567,7 +577,7 @@
 			{#if lastLine}
 				{#key lastLine}
 					<p
-						class="min-w-0 animate-in truncate text-body font-semibold text-ink duration-change fade-in-0 slide-in-from-bottom-1"
+						class="line-clamp-2 min-w-0 animate-in text-body font-semibold break-words text-ink duration-change fade-in-0 slide-in-from-bottom-1"
 						data-last
 					>
 						{lastLine}
@@ -581,15 +591,16 @@
 				<Button
 					type="button"
 					variant="ghost"
-					class="min-h-11 shrink-0"
+					class="min-h-11 shrink-0 max-sm:hidden"
 					onclick={() => (logOpen = true)}
 				>
 					{t.field.log}
 				</Button>
 			{/if}
 		</div>
-		<div class="flex flex-wrap items-end justify-center gap-2.5 md:flex-nowrap">
-			<div class="flex w-full min-w-0 max-md:order-last md:order-none md:max-w-[55rem] md:flex-1">
+		<!-- The field and what is pressed without looking, in one row down to a phone. -->
+		<div class="flex items-end justify-center gap-2.5">
+			<div class="flex min-w-0 flex-1 md:max-w-[55rem]">
 				<DeskField
 					bind:this={field}
 					slug={desk.slug}
@@ -607,40 +618,38 @@
 					onopenclose={(value) => (fieldOpen = value)}
 				/>
 			</div>
-			{#if !fieldOpen || recordingState !== 'none'}
-				<div class={['flex gap-2.5 max-md:w-full', fieldOpen && 'max-md:hidden']}>
+			<div class={['flex gap-2.5', fieldOpen && 'max-md:hidden']}>
+				<Button
+					type="button"
+					variant="secondary"
+					class="min-h-16 min-w-18 flex-col gap-1 rounded-surface text-meta max-md:min-w-14 max-md:px-2 md:min-h-18"
+					onclick={() => mark('')}
+				>
+					{#if desk.actions.at(-1)?.kind === 'mark'}
+						<CheckIcon
+							aria-hidden="true"
+							class="size-5 animate-in text-ok duration-change zoom-in-50"
+						/>
+					{:else}
+						<BookmarkIcon aria-hidden="true" class="size-5" />
+					{/if}
+					{t.field.mark}
+				</Button>
+				{#if recordingState === 'on' || recordingState === 'paused'}
 					<Button
 						type="button"
-						variant="secondary"
-						class="min-h-16 min-w-18 flex-col gap-1 rounded-surface text-meta max-md:min-h-14 max-md:flex-1 max-md:flex-row md:min-h-18"
-						onclick={() => mark('')}
+						variant={paused ? 'default' : 'secondary'}
+						class="min-h-16 min-w-18 flex-col gap-1 rounded-surface text-meta max-md:min-w-14 max-md:px-2 md:min-h-18"
+						onclick={() => (paused ? recorder.resume() : recorder.pause())}
 					>
-						{#if desk.actions.at(-1)?.kind === 'mark'}
-							<CheckIcon
-								aria-hidden="true"
-								class="size-5 animate-in text-ok duration-change zoom-in-50"
-							/>
+						{#if paused}
+							<PlayIcon aria-hidden="true" class="size-5" />{t.field.resume}
 						{:else}
-							<BookmarkIcon aria-hidden="true" class="size-5" />
+							<PauseIcon aria-hidden="true" class="size-5" />{t.field.pause}
 						{/if}
-						{t.field.mark}
 					</Button>
-					{#if recordingState === 'on' || recordingState === 'paused'}
-						<Button
-							type="button"
-							variant={paused ? 'default' : 'secondary'}
-							class="min-h-16 min-w-18 flex-col gap-1 rounded-surface text-meta max-md:min-h-14 max-md:flex-1 max-md:flex-row md:min-h-18"
-							onclick={() => (paused ? recorder.resume() : recorder.pause())}
-						>
-							{#if paused}
-								<PlayIcon aria-hidden="true" class="size-5" />{t.field.resume}
-							{:else}
-								<PauseIcon aria-hidden="true" class="size-5" />{t.field.pause}
-							{/if}
-						</Button>
-					{/if}
-				</div>
-			{/if}
+				{/if}
+			</div>
 		</div>
 	</div>
 </div>

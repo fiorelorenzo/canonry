@@ -9,7 +9,6 @@
 	import CloseIcon from '@lucide/svelte/icons/x';
 	import Cost from '#lib/components/credits/Cost.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Notice } from '#lib/components/ui/notice/index.ts';
 	import { parseDesk, suggest, type DeskScene, type Intent } from '#lib/command/desk.ts';
 	import { fold } from '#lib/command/match.ts';
 	import { hiddenSentences, type IndexedEntry, type WorldIndex } from '#lib/desk/world.ts';
@@ -29,6 +28,8 @@
 		body: string;
 		confirm: string;
 		cost?: { credits: number; what: string; upTo?: boolean };
+		/** Confirmed by a press: it neither shows nor spends. */
+		plain?: boolean;
 		run: () => void | Promise<unknown>;
 	}
 
@@ -90,6 +91,8 @@
 	}
 	let text = $state(typeof localStorage === 'undefined' ? '' : kept());
 	let focused = $state(false);
+	/** Something was just done: the room is shown again until the field is asked for anew. */
+	let done = $state(false);
 	let panel = $state<Panel | null>(null);
 	/** The row the GM moved to, by what it does. */
 	let moved = $state<string | null>(null);
@@ -131,7 +134,7 @@
 		const id = view?.entryId;
 		return id ? index.byId.get(id) : undefined;
 	});
-	const open = $derived(panel !== null || (focused && (rows.length > 0 || !typed)));
+	const open = $derived(panel !== null || (focused && (typed ? rows.length > 0 : !done)));
 
 	$effect(() => {
 		onopenclose?.(open);
@@ -192,6 +195,7 @@
 
 	export async function type(value: string) {
 		panel = null;
+		done = false;
 		moved = null;
 		text = value;
 		focused = true;
@@ -270,7 +274,21 @@
 			return;
 		}
 		onact(intent);
+		settle();
+	}
+
+	function confirmAsked() {
+		if (panel?.kind !== 'question') return;
+		// Taken first: settling empties the panel the question is read from.
+		const { run } = panel.question;
+		settle();
+		void run();
+	}
+
+	/** After a thing is done the screen goes back to the room; a phone's keyboard goes too. */
+	function settle() {
 		panel = null;
+		done = true;
 		if (touch()) close();
 	}
 
@@ -288,7 +306,7 @@
 			if (selected) run(selected);
 		} else if (event.key === 'Escape') {
 			event.preventDefault();
-			if (panel) panel = null;
+			if (panel) settle();
 			else if (text) text = '';
 			else close();
 		} else if (
@@ -317,9 +335,7 @@
 		if (panel?.kind !== 'question') return;
 		if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
 			event.preventDefault();
-			const { run } = panel.question;
-			panel = null;
-			void run();
+			confirmAsked();
 		} else if (event.key === 'Escape') panel = null;
 	}
 
@@ -360,7 +376,7 @@
 								(panel as { sentence: string | null }).sentence,
 								ticked
 							);
-							if (!failed) panel = null;
+							if (!failed) settle();
 							return failed;
 						}}
 					/>
@@ -371,22 +387,29 @@
 					<h2 class="font-display text-head text-ink">{asked.title}</h2>
 					<p class="max-w-measure text-body text-ink-2">{asked.body}</p>
 					<div class="flex flex-wrap items-center gap-2">
-						<HoldButton
-							class="min-h-12 grow md:grow-0"
-							onheld={() => {
-								panel = null;
-								void asked.run();
-							}}
-						>
+						{#snippet words()}
 							{asked.confirm}
 							{#if asked.cost && asked.cost.credits > 0}
 								<Cost credits={asked.cost.credits} what={asked.cost.what} upTo={asked.cost.upTo} />
 							{/if}
-						</HoldButton>
+						{/snippet}
+						<!-- What shows or spends is held; the rest is one press. -->
+						{#if asked.plain}
+							<Button type="button" class="min-h-12 grow md:grow-0" onclick={confirmAsked}>
+								{@render words()}
+							</Button>
+						{:else}
+							<HoldButton class="min-h-12 grow md:grow-0" onheld={confirmAsked}>
+								{@render words()}
+							</HoldButton>
+						{/if}
 						<Button type="button" variant="ghost" class="min-h-12" onclick={() => (panel = null)}>
 							{t.reveal.cancel}
 						</Button>
-						<span class="ml-auto hidden text-meta text-muted md:inline" aria-hidden="true">
+						<span
+							class="ml-auto hidden text-meta text-muted md:inline pointer-coarse:hidden"
+							aria-hidden="true"
+						>
 							Ctrl ↵
 						</span>
 					</div>
@@ -541,13 +564,16 @@
 										{/if}
 									</span>
 									{#if one.does}
+										<!-- What is offered before a word is typed says what it does on every row. -->
 										<span
 											class={[
-												'hidden shrink-0 text-meta font-semibold sm:inline',
-												!on && 'invisible'
+												'shrink-0 text-meta font-semibold',
+												typed ? 'hidden sm:inline' : 'text-muted',
+												typed && !on && 'invisible'
 											]}
 										>
-											{one.does} ↵
+											{one.does}
+											{#if on}<span class="pointer-coarse:hidden" aria-hidden="true">↵</span>{/if}
 										</span>
 									{/if}
 								</li>
@@ -638,8 +664,16 @@
 					panel = null;
 					moved = null;
 					focused = true;
+					done = false;
 				}}
-				onfocus={() => (focused = true)}
+				onfocus={() => {
+					focused = true;
+					done = false;
+				}}
+				onclick={() => {
+					focused = true;
+					done = false;
+				}}
 				onblur={() => {
 					if (!panel && touch() === false) focused = false;
 				}}
@@ -659,7 +693,11 @@
 				<CloseIcon aria-hidden="true" class="size-5" />
 			</Button>
 		{:else}
-			<kbd class="hidden rounded-sm bg-panel px-2 py-0.5 text-meta text-muted md:inline">/</kbd>
+			<kbd
+				class="hidden rounded-sm bg-panel px-2 py-0.5 text-meta text-muted md:inline pointer-coarse:hidden"
+			>
+				/
+			</kbd>
 		{/if}
 	</div>
 </div>
