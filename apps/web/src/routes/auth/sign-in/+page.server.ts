@@ -1,5 +1,5 @@
 /**
- * `/auth/sign-in`: already signed in never sees this page again (redirected home), and
+ * `/auth/sign-in`: already signed in never sees this page again (redirected to `next`, or home), and
  * the social buttons only render for a provider that is actually configured - reading
  * `buildSocialProviders` here rather than hardcoding the list keeps this page honest
  * about what `#lib/server/auth.ts` actually wired up.
@@ -24,6 +24,7 @@ import {
 	chooseLocale,
 	formString,
 	forwardAuthCookies,
+	nextPathOf,
 	oauthContinuation,
 	oauthQueryOf,
 	refuseCredentialQuery
@@ -32,8 +33,13 @@ import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = ({ locals, url }) => {
 	refuseCredentialQuery(url);
-	if (locals.user) redirect(303, '/');
-	return { providers: Object.keys(buildSocialProviders(env)), oauthQuery: oauthQueryOf(url) };
+	const next = nextPathOf(url.searchParams.get('next'));
+	if (locals.user) redirect(303, next ?? '/');
+	return {
+		providers: Object.keys(buildSocialProviders(env)),
+		oauthQuery: oauthQueryOf(url),
+		next
+	};
 };
 
 export const actions: Actions = {
@@ -53,7 +59,7 @@ export const actions: Actions = {
 
 		// LOR-1246: set when this visit began as an MCP client's authorization request.
 		const oauthQuery = formString(formData, 'oauth_query');
-		let next = '/';
+		let next = nextPathOf(formString(formData, 'next')) ?? '/';
 		try {
 			const { headers, response } = await auth().api.signInEmail({
 				// `oauth_query` is read by the OAuth provider's own hook, which is not part of this

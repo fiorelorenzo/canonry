@@ -183,6 +183,16 @@ expect_status 413 "signed in, 600 KB to an ordinary route" \
 # Refused by size it would answer 413: a 404 means the guard let 600 KB through to the action.
 expect_status 404 "signed in, 600 KB to an upload route" "${signed_in[@]}" "${large[@]}" "$upload"
 
+# LOR-2257: the 404 of a world is rendered for another address than the one asked for, and must
+# still find its stylesheet. Somebody signed out is sent to sign-in instead.
+echo "checking error pages and the signed-out redirect"
+expect_status 303 "signed out, opening a world" -H 'accept: text/html' "$base/w/no-such-world"
+missing="$base/w/no-such-world/e/nobody"
+expect_status 404 "signed in, a world that does not exist" "${signed_in[@]}" -H 'accept: text/html' "$missing"
+sheet=$(grep -o 'href="[^"]*\.css"' /tmp/ci-image-boot-body.html | head -1 | cut -d'"' -f2)
+sheet=$(python3 -c 'import sys, urllib.parse; print(urllib.parse.urljoin(*sys.argv[1:]))' "$missing" "$sheet")
+expect_status 200 "its stylesheet" "$sheet"
+
 # LOR-1983: uploads are read in a process of their own, whose script and whose pdf.js only the
 # image shows. An archive of a PDF and a note reads as two documents only if both were read.
 echo "reading an upload"

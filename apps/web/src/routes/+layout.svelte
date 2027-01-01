@@ -1,6 +1,7 @@
 <script lang="ts">
 	import './layout.css';
 	import AppShell from '#lib/components/shell/AppShell.svelte';
+	import { reloadIfRestored, watchSession } from '#lib/components/shell/sign-out.ts';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { providerLabel } from '#lib/providers.ts';
@@ -31,6 +32,11 @@
 		document.documentElement.lang = data.locale;
 	});
 
+	// Another tab signing out takes this one with it (LOR-2257).
+	$effect(() => {
+		if (data.user) return watchSession();
+	});
+
 	// The same thing for the theme (#752), and for the same reason: `app.html` carries
 	// `<html data-theme>` and the two `theme-color` metas, hooks.server.ts writes them per
 	// request, and the appearance page submits through `use:enhance`, so before this a GM
@@ -59,6 +65,8 @@
 	// matters (Slack, Discord, iMessage) silently refuses to resolve.
 	const ogImage = $derived(`${data.origin}/og.png`);
 </script>
+
+<svelte:window onpageshow={data.user ? reloadIfRestored : undefined} />
 
 <svelte:head>
 	<meta name="description" content={DESCRIPTION} />

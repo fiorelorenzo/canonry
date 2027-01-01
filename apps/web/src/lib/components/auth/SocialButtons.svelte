@@ -11,7 +11,16 @@
 	import ProviderMark from './ProviderMark.svelte';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 
-	let { locale, providers }: { locale: Locale; providers: readonly string[] } = $props();
+	let {
+		locale,
+		providers,
+		next = null
+	}: {
+		locale: Locale;
+		providers: readonly string[];
+		/** The page a signed-out visit was for, to come back to. */
+		next?: string | null;
+	} = $props();
 
 	const t = $derived(messages(locale).auth.signIn);
 	// Brand names, never translated (SPEC.md §17).
@@ -20,7 +29,10 @@
 
 	async function carryOn(provider: string) {
 		failed = null;
-		const { error } = await authClient.signIn.social({ provider, callbackURL: resolve('/') });
+		const { error } = await authClient.signIn.social({
+			provider,
+			callbackURL: next ?? resolve('/')
+		});
 		if (error) failed = t.providerFailed(NAMES[provider] ?? provider);
 	}
 </script>

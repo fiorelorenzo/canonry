@@ -1,0 +1,48 @@
+<!doctype html>
+<!-- What is answered when the app cannot render its own error page: a failure in `handle` or in
+		the root layout. No stylesheet of the app can be named from here, and there is no account to
+		read a language from (LOR-2257). -->
+<html lang="it">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>%sveltekit.status% · Canonry</title>
+		<style>
+			:root {
+				color-scheme: light dark;
+			}
+			body {
+				margin: 0;
+				min-height: 100vh;
+				display: grid;
+				place-content: center;
+				padding: 1.5rem;
+				background: light-dark(#f0e9dd, #14100d);
+				color: light-dark(#211812, #faf2e6);
+				font-family: system-ui, sans-serif;
+				line-height: 1.5;
+			}
+			h1 {
+				margin: 0.25rem 0 0;
+				font-family: Georgia, serif;
+				font-size: 1.75rem;
+			}
+			p {
+				margin: 0.5rem 0 0;
+			}
+			a {
+				color: inherit;
+				display: inline-block;
+				margin-top: 1.5rem;
+			}
+		</style>
+	</head>
+	<body>
+		<main>
+			<p>%sveltekit.status%</p>
+			<h1>La pagina non si è caricata</h1>
+			<p lang="en">The page did not load</p>
+			<a href="">Riprova · <span lang="en">Try again</span></a>
+		</main>
+	</body>
+</html>

@@ -20,4 +20,17 @@ describe('withSecurityHeaders', () => {
 		expect(page.headers.get('x-content-type-options')).toBe('nosniff');
 		expect(withSecurityHeaders(new Response(null, { status: 204 })).status).toBe(204);
 	});
+
+	it('keeps a signed-in page out of every cache, and nothing else', () => {
+		const cached = (type: string, signedIn: boolean, cache?: string) => {
+			const headers = new Headers({ 'content-type': type });
+			if (cache) headers.set('cache-control', cache);
+			const response = withSecurityHeaders(new Response('', { headers }), signedIn);
+			return response.headers.get('cache-control');
+		};
+		expect(cached('text/html', true)).toBe('private, no-store');
+		expect(cached('text/html', false)).toBeNull();
+		expect(cached('image/webp', true)).toBeNull();
+		expect(cached('text/html', true, 'private, max-age=60')).toBe('private, max-age=60');
+	});
 });

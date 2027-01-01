@@ -659,7 +659,9 @@ export const en: Messages = {
 		},
 		signOut: {
 			title: 'Signing out',
-			heading: 'Signing out…'
+			heading: 'Signing out…',
+			failed: 'Sign-out failed.',
+			retry: 'Try again'
 		},
 		accountDeleted: {
 			title: 'Account deleted',
