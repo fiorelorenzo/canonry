@@ -25,7 +25,6 @@ import {
 	universeMember,
 	user
 } from '@canonry/db/schema';
-import { isHttpError } from '@sveltejs/kit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { RevealPreview } from '#lib/server/reveal.ts';
 import { load as playersPage } from '../../../../p/[universe]/[slug]/+page.server.js';
@@ -54,16 +53,6 @@ He owes Sennah.
 /** When something was revealed differs between a preview and the reveal. */
 const timeless = (value: unknown) =>
 	JSON.parse(JSON.stringify(value, (key, v) => (key === 'revealedAt' ? undefined : v))) as unknown;
-
-async function statusOf(promise: Promise<unknown>): Promise<number> {
-	try {
-		await promise;
-	} catch (err) {
-		if (isHttpError(err)) return err.status;
-		throw err;
-	}
-	throw new Error('expected an HTTP error');
-}
 
 // Each preview is a whole reveal and a read of the page, several round trips each.
 describe('/w/[universe]/players/reveal/[slug] (LOR-1601)', { timeout: 30_000 }, () => {
