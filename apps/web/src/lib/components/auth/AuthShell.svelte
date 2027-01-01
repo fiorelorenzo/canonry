@@ -8,6 +8,7 @@
 	 * No page chrome from the root layout applies here: AppShell is a pass-through when signed
 	 * out, so this is the whole frame, skip-link target included.
 	 */
+	import { PUBLIC_SITE_ORIGIN } from '$app/env/public';
 	import { resolve } from '$app/paths';
 	import type { Snippet } from 'svelte';
 	import Mark from '#lib/components/brand/Mark.svelte';
@@ -52,7 +53,7 @@
 	]}
 >
 	<header class={[COLUMN, 'row-start-1 pt-5 lg:col-start-1 lg:pt-7']}>
-		<a href="https://canonry.io" class="inline-flex items-center gap-2.5 text-ink hover:opacity-80">
+		<a href={PUBLIC_SITE_ORIGIN} class="inline-flex items-center gap-2.5 text-ink hover:opacity-80">
 			<Mark size={28} />
 			<span class="font-display text-head">Canonry</span>
 		</a>
@@ -92,7 +93,7 @@
 		{#if switcher}
 			<LocaleSwitcher {locale} class="mb-2 w-full" />
 		{/if}
-		<a href="https://canonry.io" class={LINK}>{t.footer.whatCanonryIs}</a>
+		<a href={PUBLIC_SITE_ORIGIN} class={LINK}>{t.footer.whatCanonryIs}</a>
 		<a href={resolve('docs')} class={LINK}>{t.footer.docs}</a>
 		<a href={resolve('privacy')} class={LINK}>{t.footer.privacy}</a>
 		<a href={TERMS_URL[locale]} rel="external" class={LINK}>{t.footer.terms}</a>

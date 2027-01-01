@@ -322,6 +322,20 @@ waitlist form (a failed send still records the signup, HTTP 400 with `mail_faile
 as preflight's `landing-docker-boot` and in ci.yml's main-only `docker-boot` job. The
 landing's preview and prod both ship from this repo (next sections).
 
+## Which origin each app links to (LOR-2255)
+
+The app links to the public site (the terms, "What Canonry is", also in its mails) and the
+public site links to the app. Each reads the other's origin when it starts, and unset means
+production, so the prod stacks need nothing. The preview stacks need one line each in their
+`shared/secrets.env`, or they send a reader to production:
+
+| File                                               | Line                                                      |
+| -------------------------------------------------- | --------------------------------------------------------- |
+| `/opt/apps/canonry/preview/shared/secrets.env`         | `PUBLIC_SITE_ORIGIN=https://landing-preview.canonry.io` |
+| `/opt/apps/canonry-landing/preview/shared/secrets.env` | `PUBLIC_APP_ORIGIN=https://preview.canonry.io`          |
+
+The line is read by the next release or `docker compose up -d` of that stack.
+
 ## The landing preview stack (LOR-1327)
 
 `https://landing-preview.canonry.io` is the landing's own non-prod stack, the counterpart
