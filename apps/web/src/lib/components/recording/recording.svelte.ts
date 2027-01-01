@@ -57,6 +57,8 @@ export class Recorder {
 	/** False until the stack says recording is switched on, and where it is not. */
 	available = $state(false);
 	elapsedMs = $state(0);
+	/** How long since sound last arrived, said while nothing is heard. */
+	quietMs = $state(0);
 	level = $state(0);
 	callLevel = $state(0);
 	trouble = $state<Trouble | null>(null);
@@ -142,6 +144,23 @@ export class Recorder {
 			else await this.store.forget(session.recordingId);
 		}
 		return list;
+	}
+
+	/** The inputs the way in shows a level for, before anything is recorded. */
+	microphone(deviceId: string | null, mode: 'room' | 'call'): Promise<Input> {
+		return this.browser.microphone(deviceId, mode);
+	}
+
+	callSound(): Promise<Input> {
+		return this.browser.call();
+	}
+
+	meter(input: Input, onLevel: (rms: number) => void): () => void {
+		return this.browser.level(input, onLevel);
+	}
+
+	get api(): Api {
+		return this.deps.api;
 	}
 
 	/** Opens the way in: how to record, and who agrees. */
@@ -309,6 +328,7 @@ export class Recorder {
 		if (!this.live) return;
 		const now = this.browser.now();
 		this.elapsedMs = now - this.session!.startedAt;
+		this.quietMs = now - this.soundAt;
 		this.browser.title(`${this.state === 'paused' ? '❚❚' : '●'} ${clock(this.elapsedMs)} · `);
 		if (this.state === 'paused') return;
 		if (now - this.aliveAt > STOPPED_MS) {

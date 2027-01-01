@@ -16,6 +16,8 @@ export type Item =
 			/** Where the segment starts, from the start of the recording. */
 			startMs: number;
 			bytes: ArrayBuffer;
+			/** An uploaded file's name. */
+			name?: string | undefined;
 	  }
 	| { kind: 'event'; action: Action; body: Record<string, unknown> };
 

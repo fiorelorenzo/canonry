@@ -125,6 +125,7 @@ export const httpApi: Api = {
 							headers: {
 								'content-type': 'application/octet-stream',
 								'x-start-ms': String(item.startMs),
+								...(item.name ? { 'x-name': encodeURIComponent(item.name) } : {}),
 								'x-sha256': hex(await crypto.subtle.digest('SHA-256', item.bytes))
 							},
 							body: item.bytes,
