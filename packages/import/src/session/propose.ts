@@ -298,7 +298,9 @@ function mentioned(sentence: string, entries: readonly WorldEntry[]): string {
 
 // A reading can say one secret twice, as an entry's note and as its change: written once.
 const gmBlock = (lines: readonly string[]) =>
-	lines.length ? `:::gmnote\n${[...new Set(lines)].map((line) => `- ${line}`).join('\n')}\n:::` : '';
+	lines.length
+		? `:::gmnote\n${[...new Set(lines)].map((line) => `- ${line}`).join('\n')}\n:::`
+		: '';
 
 const joined = (...parts: string[]) => parts.filter(Boolean).join('\n\n');
 
