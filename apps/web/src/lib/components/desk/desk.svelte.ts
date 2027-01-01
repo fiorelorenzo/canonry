@@ -141,7 +141,9 @@ export class DeskState {
 	/** What the screen draws from: the world and the evening, or their covered projections. */
 	index = $derived(this.safe ? this.#covered : this.world);
 	shown = $derived(
-		this.safe && this.world ? coveredEvening(this.evening, this.world) : this.evening
+		this.safe && this.world
+			? coveredEvening(this.evening, this.world, this.partial)
+			: this.evening
 	);
 
 	last = $derived.by(() => lastUndoable(this.evening));

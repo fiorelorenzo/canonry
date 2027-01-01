@@ -209,6 +209,11 @@ describe('a covered screen', () => {
 		expect(coveredEvening(turns, full).turns!.order.map((one) => one.name)).toEqual(['', 'Aldric']);
 	});
 
+	it('holds every untold name back while only the first, covered, world is here', () => {
+		const names = coveredEvening(reduce(actions), covered, true).turns!.order.map((one) => one.name);
+		expect(names.join('')).not.toContain('ZQ');
+	});
+
 	it('brings nobody in, and lists nobody, through a secret tie, covered or not', () => {
 		expect(peopleAt(full, 'rat')).toEqual(['aldric']);
 		expect(peopleAt(covered, 'rat')).toEqual([]);

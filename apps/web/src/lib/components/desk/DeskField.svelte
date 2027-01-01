@@ -12,7 +12,12 @@
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { parseDesk, suggest, type DeskScene, type Intent } from '#lib/command/desk.ts';
 	import { fold } from '#lib/command/match.ts';
-	import { hiddenSentences, type IndexedEntry, type WorldIndex } from '#lib/desk/world.ts';
+	import {
+		hiddenSentences,
+		neighbours,
+		type IndexedEntry,
+		type WorldIndex
+	} from '#lib/desk/world.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import { cn } from '#lib/utils/cn.ts';
 	import type { FastLaneHit } from '#lib/components/table/types.ts';
@@ -551,7 +556,7 @@
 					{/if}
 				</div>
 			{:else}
-				<div class={typed ? 'md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]' : ''}>
+				<div class={typed && preview ? 'md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]' : ''}>
 					<div class="min-w-0 p-2">
 						{#if !typed}
 							<p class="px-3 pt-1 pb-1 text-meta font-semibold text-muted">{f.maybe}</p>
@@ -667,6 +672,30 @@
 									? view.detail
 									: lineOf(preview, scene.safe)}
 							</p>
+							<ul class="mt-auto flex flex-wrap gap-2">
+								{#each neighbours(index, preview.id)
+									.filter((one) => one.kind !== 'session' && !one.onlyYou)
+									.slice(0, 3) as other (other.id)}
+									<li>
+										<Button
+											type="button"
+											variant="secondary"
+											class="min-h-11 gap-2 pl-2"
+											onpointerdown={(event: PointerEvent) => event.preventDefault()}
+											onclick={() => openEntry(other.id)}
+										>
+											<Avatar
+												{slug}
+												entry={other}
+												safe={scene.safe}
+												symbol="sm"
+												class="size-8 rounded-md"
+											/>
+											{other.name}
+										</Button>
+									</li>
+								{/each}
+							</ul>
 						</div>
 					{/if}
 				</div>

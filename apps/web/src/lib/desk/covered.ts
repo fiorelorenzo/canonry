@@ -36,17 +36,20 @@ export function coveredWorld(world: DeskWorld): DeskWorld {
 	};
 }
 
-/** Names players were not given, and the words of them. */
-function untold(full: WorldIndex): (name: string) => boolean {
+/** Names players were not given, and the words of them. Until the whole world is here
+ * (`partial`), every name that is not known to be told or made up tonight is held back. */
+function untold(full: WorldIndex, made: string[], partial: boolean): (name: string) => boolean {
 	const told = new Set<string>();
 	const held: string[] = [];
 	for (const entry of full.entries) {
 		if (entry.players !== 'none' && entry.playersName) told.add(fold(entry.playersName));
 		else held.push(...entry.labels);
 	}
+	for (const name of made) told.add(fold(name));
 	return (name) => {
 		const typed = fold(name);
 		if (told.has(typed)) return false;
+		if (partial) return true;
 		return held.some((label) => label === typed || ` ${label} `.includes(` ${typed} `));
 	};
 }
@@ -74,8 +77,12 @@ function coveredAction(action: Action, hidden: (name: string) => boolean): Actio
 	}
 }
 
-export function coveredEvening(evening: Evening, full: WorldIndex): Evening {
-	const hidden = untold(full);
+export function coveredEvening(evening: Evening, full: WorldIndex, partial = false): Evening {
+	const hidden = untold(
+		full,
+		evening.made.map((one) => one.name),
+		partial
+	);
 	return {
 		...evening,
 		made: evening.made.map((one) => ({ ...one, role: '' })),

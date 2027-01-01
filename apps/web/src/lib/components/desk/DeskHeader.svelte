@@ -124,7 +124,7 @@
 		onclick={onplace}
 	>
 		{#if place?.coverId && (!safe || place.players !== 'none')}
-			<Avatar {slug} entry={place} {safe} class="hidden size-14 rounded-lg sm:block" />
+			<Avatar {slug} entry={place} {safe} class="hidden h-16 w-19 rounded-lg sm:block" />
 		{/if}
 		<span class="min-w-0">
 			<span

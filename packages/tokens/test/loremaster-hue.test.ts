@@ -83,7 +83,7 @@ const ALLOWED: Record<string, string> = {
 	'web/src/lib/components/ui/kind-symbol/kind-symbol.svelte': 'the symbol of a proposed entry',
 	'web/src/lib/components/ui/proposal-frame/proposal-frame.svelte': 'the frame of a proposal',
 	'web/src/routes/dev/ai-marking/+page.svelte': 'gallery of the AI marks',
-	'web/src/routes/dev/ui/+page.svelte': 'gallery of the line grammar and variants',
+	'web/src/routes/dev/ui/+page.svelte': 'gallery of the line grammar and variants'
 };
 
 const UTILITY =

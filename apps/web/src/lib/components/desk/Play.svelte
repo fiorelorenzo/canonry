@@ -573,7 +573,12 @@
 						class="flex animate-in items-start gap-4 rounded-surface bg-panel p-3 duration-change ease-arrive fade-in-0 slide-in-from-bottom-2"
 					>
 						<span
-							class="grid h-24 w-20 shrink-0 place-items-center rounded-lg bg-panel-2 text-muted"
+							class={[
+								'grid shrink-0 place-items-center rounded-lg bg-panel-2 text-muted',
+								roomy
+									? 'h-28 w-23 md:h-36 md:w-28 min-[67.5rem]:h-44 min-[67.5rem]:w-34 min-[86rem]:h-53 min-[86rem]:w-42'
+									: 'h-24 w-20'
+							]}
 						>
 							<UserIcon class="size-8" aria-hidden="true" />
 						</span>
@@ -601,16 +606,16 @@
 			<div class="mt-3 grid grid-cols-2 gap-3">
 				<Button
 					type="button"
-					variant="secondary"
-					class="min-h-14 gap-2"
+					variant="ghost"
+					class="min-h-14 gap-2 ring-2 ring-control ring-inset"
 					onclick={() => field?.type(locale === 'it' ? 'arriva ' : 'enter ')}
 				>
 					<PlusIcon aria-hidden="true" class="size-5" />{t.room.add}
 				</Button>
 				<Button
 					type="button"
-					variant="secondary"
-					class="min-h-14 gap-2"
+					variant="ghost"
+					class="min-h-14 gap-2 ring-2 ring-control ring-inset"
 					onclick={() => field?.type(locale === 'it' ? 'improvvisa ' : 'improvise ')}
 				>
 					<SparklesIcon aria-hidden="true" class="size-5" />{t.room.improvise}
