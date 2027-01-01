@@ -124,4 +124,25 @@ describe('canonSaveRunning', () => {
 		);
 		expect((await latest())?.state).toBe('failed');
 	});
+
+	it('says when a check of the save was refused for the balance', async () => {
+		const id = await save();
+		await db
+			.update(canonSaveJob)
+			.set({
+				status: 'done',
+				propagationOutcome: { status: 'ok' },
+				auditOutcome: { status: 'error', errorName: 'InsufficientCreditsError' }
+			})
+			.where(eq(canonSaveJob.id, id));
+		expect(await latestSaveJob(db, universeId, entityId)).toMatchObject({
+			outOfCredits: true,
+			partlyChecked: true
+		});
+		await db
+			.update(canonSaveJob)
+			.set({ propagationOutcome: { status: 'error', errorName: 'InsufficientCreditsError' } })
+			.where(eq(canonSaveJob.id, id));
+		expect(await latestSaveJob(db, universeId, entityId)).toMatchObject({ partlyChecked: false });
+	});
 });

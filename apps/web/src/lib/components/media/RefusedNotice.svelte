@@ -1,19 +1,13 @@
 <script lang="ts">
-	/** Why a generation was refused, and where to get credits when that is the reason. */
-	import { resolve } from '$app/paths';
-	import { InlineLink } from '#lib/components/ui/link/index.ts';
+	/** Why a generation was refused; one for the balance is the card every refusal is. */
+	import OutOfCredits from '#lib/components/credits/OutOfCredits.svelte';
 	import { Notice } from '#lib/components/ui/notice/index.ts';
-	import { messages, type Locale } from '#lib/i18n/index.ts';
 
-	let { refused, locale }: { refused: { words: string; outOfCredits: boolean }; locale: Locale } =
-		$props();
+	let { refused }: { refused: { words: string; outOfCredits: boolean } } = $props();
 </script>
 
-<Notice tone="danger" class="mt-3" role="alert">
-	{refused.words}
-	{#if refused.outOfCredits}
-		<InlineLink href={resolve('settings/billing')}>
-			{messages(locale).universe.ask.noCredits.plans}
-		</InlineLink>
-	{/if}
-</Notice>
+{#if refused.outOfCredits}
+	<div class="mt-3"><OutOfCredits title={refused.words} /></div>
+{:else}
+	<Notice tone="danger" class="mt-3" role="alert">{refused.words}</Notice>
+{/if}

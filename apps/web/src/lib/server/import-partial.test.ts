@@ -307,7 +307,6 @@ describe('a vault larger than what is covered (LOR-2077)', () => {
 			waiting: { documents: 50, pages: 50, credits: 100 },
 			passed: []
 		});
-		expect(shown.short!.restartsOn).toBeInstanceOf(Date);
 
 		// The whole of it is refused as before, and nothing is read.
 		expect(await press(who, shown, false)).toMatchObject({

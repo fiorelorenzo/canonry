@@ -12,7 +12,7 @@
  * Which driver runs stays behind `#lib/server/onboarding.ts` and `packages/import`.
  */
 import { createHash } from 'node:crypto';
-import { eq, getBalance, type Db, type ImportDocumentPages } from '@canonry/db';
+import { eq, type Db, type ImportDocumentPages } from '@canonry/db';
 import { universe } from '@canonry/db/schema';
 import {
 	countImportDocuments,
@@ -108,8 +108,6 @@ export interface ImportPreview {
 
 export interface ImportShortfall {
 	creditsLeft: number;
-	/** When the account's included credits start again. */
-	restartsOn: Date | null;
 	/** What can be read now, whole documents in their order; null when nothing can. */
 	part: { pages: number; credits: number } | null;
 	/** What waits for credits, and what reading it takes after the part. */
@@ -131,7 +129,6 @@ export async function importShortfall(
 	const read = documents - cover.waiting.length - cover.passed.length;
 	return {
 		creditsLeft: cover.creditsLeft,
-		restartsOn: (await getBalance(database, userId)).periodEnd,
 		part: read === 0 ? null : { pages: cover.now.pages, credits: cover.now.credits },
 		waiting: {
 			documents: cover.waiting.length,

@@ -41,7 +41,6 @@
 		locale,
 		aiEnabled,
 		askCredits,
-		periodEnd,
 		record,
 		opened,
 		highlightTurnId = null,
@@ -52,7 +51,6 @@
 		locale: Locale;
 		aiEnabled: boolean;
 		askCredits: number;
-		periodEnd: Date | null;
 		record: {
 			query: string;
 			matchedCount: number;
@@ -262,7 +260,6 @@
 				{locale}
 				{aiEnabled}
 				{askCredits}
-				{periodEnd}
 				heading={t.onWorld}
 				{suggestions}
 				onAsk={send}

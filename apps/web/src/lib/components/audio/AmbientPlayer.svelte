@@ -16,6 +16,7 @@
 	 * verification method - reading the live Web Audio graph back with `tab.evaluate` -
 	 * and touches nothing this component does not already expose through its own state.
 	 */
+	import OutOfCredits from '#lib/components/credits/OutOfCredits.svelte';
 	import { refreshCredits } from '#lib/components/credits/refresh.ts';
 	import Cost from '#lib/components/credits/Cost.svelte';
 	import { onDestroy, onMount } from 'svelte';
@@ -87,7 +88,7 @@
 	let diagnosticsTick = $state(0);
 	// Each is about one place, so a screen that has moved on shows none of it.
 	let creatingFor = $state<string | null>(null);
-	let createProblem = $state<{ placeId: string; message: string } | null>(null);
+	let createProblem = $state<{ placeId: string; message: string; short?: boolean } | null>(null);
 	let partlyMade = $state<{ placeId: string; failed: number } | null>(null);
 
 	async function create(): Promise<void> {
@@ -107,7 +108,11 @@
 				message?: string;
 			} | null;
 			if (!response.ok)
-				createProblem = { placeId: place, message: body?.message ?? t.createFailed };
+				createProblem = {
+					placeId: place,
+					message: body?.message ?? t.createFailed,
+					short: response.status === 402
+				};
 			else if (body?.failed) partlyMade = { placeId: place, failed: body.failed };
 			// A press that failed part way still leaves the sounds it made.
 			await refreshAll();
@@ -297,7 +302,11 @@
 			<Cost {credits} upTo what={messages(locale).credits.paid.sound} />
 		{/if}
 	</Button>
-	{#if createProblem && createProblem.placeId === placeId}
+	{#if createProblem && createProblem.placeId === placeId && createProblem.short}
+		<div class="mt-2">
+			<OutOfCredits title={createProblem.message} cost={credits} upTo />
+		</div>
+	{:else if createProblem && createProblem.placeId === placeId}
 		<Notice tone="danger" class="mt-2" role="alert">{createProblem.message}</Notice>
 	{/if}
 {/snippet}

@@ -8,16 +8,16 @@ const GAP = 8;
 
 export interface TipOptions {
 	tip: HTMLElement;
-	/** The press cannot go through. A pointer or a key goes to `go` at once; a finger is told
-	 * `why` first, with a button named `action`. */
-	stop?: { why: string; action: string; go: () => void };
+	/** A finger's tap does not press: it says `why`, with a button named `action` that does. */
+	touch?: { why: string; action: string; go: () => void };
 }
 
-/** The line a finger gets instead of being taken away: why, and the way to the plans. */
-function explain(host: HTMLElement, { why, action, go }: NonNullable<TipOptions['stop']>) {
+/** The line a finger gets instead of being taken away: what this is, and the way on. */
+function explain(host: HTMLElement, { why, action, go }: NonNullable<TipOptions['touch']>) {
 	const line = document.createElement('div');
 	line.popover = 'auto';
-	line.setAttribute('role', 'alert');
+	line.setAttribute('role', 'dialog');
+	line.setAttribute('aria-label', why);
 	line.className =
 		'pointer-events-auto fixed inset-x-3 top-auto bottom-24 mx-auto flex w-auto max-w-md items-center justify-between gap-3 rounded-lg bg-primary px-4 py-2 text-body text-primary-foreground';
 	const words = document.createElement('p');
@@ -31,14 +31,23 @@ function explain(host: HTMLElement, { why, action, go }: NonNullable<TipOptions[
 		go();
 	});
 	line.append(words, button);
-	line.addEventListener('toggle', (e) => (e as ToggleEvent).newState === 'closed' && line.remove());
+	// Closed from inside, the keyboard and the reader go back to what opened it.
+	line.addEventListener('toggle', (e) => {
+		if ((e as ToggleEvent).newState !== 'closed') return;
+		const within =
+			line.contains(document.activeElement) || document.activeElement === document.body;
+		line.remove();
+		if (within) host.focus({ preventScroll: true });
+	});
 	// Inside a modal dialog, anything outside it cannot be pressed.
 	(host.closest('[role="dialog"]') ?? document.body).append(line);
 	line.showPopover();
+	// A dialog that takes the focus is announced.
+	button.focus({ preventScroll: true });
 	return line;
 }
 
-export function tipped({ tip, stop }: TipOptions) {
+export function tipped({ tip, touch }: TipOptions) {
 	return (mark: HTMLElement) => {
 		const host = mark.closest<HTMLElement>('button, a, [role="menuitem"], [role="option"]') ?? mark;
 		const own = host === mark;
@@ -102,15 +111,16 @@ export function tipped({ tip, stop }: TipOptions) {
 			[
 				'click',
 				(e: Event) => {
-					// A long press asked what this is; it did not press.
-					if (!held && !stop) return hide();
+					// A finger asks what this is. On a control that spends, its tap is the press and a
+					// long press asks; on a number that is nothing else, the tap asks.
+					if (!held && !(finger && (touch || own))) return hide();
 					e.preventDefault();
 					e.stopImmediatePropagation();
-					if (!held && stop) {
+					if (!held) {
 						hide();
 						line?.remove();
-						if (finger) line = explain(host, stop);
-						else stop.go();
+						if (touch) line = explain(host, touch);
+						else show();
 					}
 					held = false;
 				},

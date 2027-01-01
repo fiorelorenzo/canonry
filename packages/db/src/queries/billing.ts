@@ -42,6 +42,7 @@ export interface Balance {
 	freeImportPages: number;
 	plan: string;
 	periodEnd: Date | null;
+	renewal: Renewal;
 	/** LOR-2014: the account's switch for preparing material ahead of play. */
 	prepareEnabled: boolean;
 }
@@ -77,8 +78,39 @@ async function openMonth(
 	return opened!;
 }
 
+/** What becomes of the included credits: only `renews` gets new ones on `date`. */
+export type Renewal =
+	| { kind: 'renews'; date: Date }
+	/** Cancelled: the paid plan ends on `date`, and Free's credits take its place. */
+	| { kind: 'ends'; date: Date }
+	/** A payment has not gone through; nothing renews until it does. */
+	| { kind: 'unpaid' }
+	/** A paid plan with no subscription behind it, its period over. */
+	| { kind: 'ended' }
+	| null;
+
+function renewalOf(row: typeof userBilling.$inferSelect, periodEnd: Date | null): Renewal {
+	// A free account is renewed by the calendar, whatever Stripe says of a purchase.
+	if (row.plan === 'free') return periodEnd && { kind: 'renews', date: periodEnd };
+	if (!row.stripeSubscriptionId || !row.subscriptionStatus) {
+		return periodEnd && periodEnd < new Date() ? { kind: 'ended' } : null;
+	}
+	if (row.subscriptionStatus !== 'active' && row.subscriptionStatus !== 'trialing') {
+		return { kind: 'unpaid' };
+	}
+	if (row.subscriptionCancelAtPeriodEnd) {
+		return row.subscriptionPeriodEnd && { kind: 'ends', date: row.subscriptionPeriodEnd };
+	}
+	return periodEnd && { kind: 'renews', date: periodEnd };
+}
+
 export function toBalance(row: typeof userBilling.$inferSelect): Balance {
 	const now = new Date();
+	// A free account's period is the calendar month (`openMonth`).
+	const periodEnd =
+		row.plan === 'free'
+			? new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1))
+			: row.periodEnd;
 	return {
 		userId: row.userId,
 		subscriptionCredits: row.subscriptionCredits,
@@ -94,11 +126,8 @@ export function toBalance(row: typeof userBilling.$inferSelect): Balance {
 		warmBudgetRemaining: row.warmBudgetCredits - row.warmBudgetSpent,
 		freeImportPages: row.freeImportPages,
 		plan: row.plan,
-		// A free account's period is the calendar month (`openMonth`).
-		periodEnd:
-			row.plan === 'free'
-				? new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1))
-				: row.periodEnd,
+		periodEnd,
+		renewal: renewalOf(row, periodEnd),
 		prepareEnabled: row.prepareEnabled
 	};
 }
@@ -487,6 +516,8 @@ export interface ChargeInput {
 	idempotencyKey?: string | null;
 	/** The hold the charge is taken out of (`holdCredits`). */
 	holdId?: string | null;
+	/** What the movement was for; kept as the ledger row's note. */
+	note?: string | undefined;
 }
 
 export interface ChargeResult {
@@ -583,7 +614,8 @@ export async function recordAndCharge(db: Db, input: ChargeInput): Promise<Charg
 			credits: -input.credits,
 			operation: input.operation,
 			modelCallId: call.id,
-			idempotencyKey: input.idempotencyKey ?? null
+			idempotencyKey: input.idempotencyKey ?? null,
+			note: input.note
 		});
 
 		return { modelCallId: call.id, balance: toBalance(updated), alreadyCharged: false };
@@ -1022,18 +1054,92 @@ export async function deleteByoKey(db: Db, userId: string, provider: string): Pr
 	await db.delete(byoKey).where(and(eq(byoKey.userId, userId), eq(byoKey.provider, provider)));
 }
 
-/** The account's last movements, newest first, for its billing page (LOR-2267). */
-export async function recentCreditMovements(db: Db, userId: string, limit = 10) {
-	return db
+/** One line of the account's movements, as a person would tell it. */
+export interface CreditMovement {
+	id: string;
+	kind: (typeof creditTransaction.$inferSelect)['kind'];
+	operation: string | null;
+	credits: number;
+	createdAt: Date;
+	/** The entry a save was of. */
+	subject: string | null;
+	/** An import's free pages. */
+	freePages: number;
+}
+
+/** The latest movements, newest first: one line for a save, whatever its checks cost, and one
+ * for an import, whatever its documents cost. Grouped before the limit, so no line is cut. */
+export async function recentCreditMovements(
+	db: Db,
+	userId: string,
+	limit = 10
+): Promise<CreditMovement[]> {
+	const { operation, idempotencyKey, kind, id, note } = creditTransaction;
+	// A save's checks share the saved revision as their request id.
+	const save = sql`${kind} = 'spend' and ${operation} in ('propagate.plan', 'audit.flag')`;
+	// `import-document:<job>:<document>`
+	const group = sql<string>`case
+		when ${kind} = 'spend' and ${operation} = 'import.document'
+			then coalesce('import:' || nullif(split_part(${idempotencyKey}, ':', 2), ''), ${id}::text)
+		when ${save} then coalesce('save:' || ${modelCall.requestId}, ${id}::text)
+		else ${id}::text
+	end`;
+	const rows = db
 		.select({
-			id: creditTransaction.id,
-			kind: creditTransaction.kind,
-			operation: creditTransaction.operation,
-			credits: creditTransaction.credits,
-			createdAt: creditTransaction.createdAt
+			id: sql<string>`${id}`.as('movement_id'),
+			kind: sql<CreditMovement['kind']>`${kind}`.as('movement_kind'),
+			operation: sql<string | null>`${operation}`.as('movement_operation'),
+			credits: sql<string>`${creditTransaction.credits}`.as('movement_credits'),
+			createdAt: sql<Date>`${creditTransaction.createdAt}`.as('movement_at'),
+			subject: sql<string | null>`case when ${save} then nullif(${note}, '') end`.as(
+				'movement_subject'
+			),
+			freePages:
+				sql<number>`coalesce(substring(${note} from '^([0-9]+) free imported pages$')::int, 0)`.as(
+					'movement_free_pages'
+				),
+			group: group.as('movement_group')
 		})
 		.from(creditTransaction)
+		.leftJoin(modelCall, eq(modelCall.id, creditTransaction.modelCallId))
 		.where(eq(creditTransaction.userId, userId))
-		.orderBy(desc(creditTransaction.createdAt), desc(creditTransaction.id))
+		.as('movement');
+	const latest = sql`max(${rows.createdAt})`;
+	return db
+		.select({
+			id: sql<string>`(array_agg(${rows.id} order by ${rows.createdAt} desc))[1]`,
+			kind: rows.kind,
+			operation: sql<
+				string | null
+			>`(array_agg(${rows.operation} order by ${rows.createdAt} desc))[1]`,
+			credits: sql<number>`sum(${rows.credits})`.mapWith(Number),
+			createdAt: latest.mapWith(creditTransaction.createdAt),
+			subject: sql<string | null>`max(${rows.subject})`,
+			freePages: sql<number>`sum(${rows.freePages})::int`
+		})
+		.from(rows)
+		.groupBy(rows.group, rows.kind)
+		.orderBy(desc(latest))
 		.limit(limit);
+}
+
+/** What other work has set aside on the balance, and whether an import is among it. */
+export async function heldWork(
+	db: Db,
+	userId: string
+): Promise<{ credits: number; importing: boolean }> {
+	const [row] = await db
+		.select({
+			credits: sql<string>`coalesce(sum(${creditHold.credits}), 0)`,
+			importing: sql<boolean>`coalesce(bool_or(${creditHold.operation} = 'import.document'), false)`
+		})
+		.from(creditHold)
+		.where(
+			and(
+				eq(creditHold.userId, userId),
+				eq(creditHold.warm, false),
+				gt(creditHold.expiresAt, new Date())
+			)
+		);
+	return { credits: Number(row?.credits ?? 0), importing: row?.importing ?? false };
 }

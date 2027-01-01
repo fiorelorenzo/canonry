@@ -26,6 +26,7 @@ function page(
 		balance: {
 			plan: held,
 			periodEnd,
+			renewal: { kind: 'renews', date: periodEnd },
 			subscriptionCredits: 1,
 			subscriptionCeiling: 1,
 			warmBudgetRemaining: 1,
@@ -40,6 +41,7 @@ function page(
 			status: 'active',
 			startedAt: new Date('2026-03-01T12:00:00Z'),
 			periodEnd,
+			renewal: { kind: 'renews', date: periodEnd },
 			cancelAtPeriodEnd,
 			planId: next
 		},
@@ -91,6 +93,7 @@ describe('a subscribed account', () => {
 			balance: {
 				plan: 'plus',
 				periodEnd,
+				renewal: { kind: 'renews', date: periodEnd },
 				subscriptionCredits: 40,
 				subscriptionCeiling: 100,
 				warmBudgetRemaining: 10,
@@ -105,12 +108,14 @@ describe('a subscribed account', () => {
 					kind: 'refund',
 					operation: 'ask.answer',
 					credits: 2,
+					subject: null,
+					freePages: 0,
 					createdAt: periodEnd
 				}
 			]
 		});
-		expect(html).toContain('60 used');
-		expect(html).toContain('style="width: 60%;"');
+		expect(html).toContain('40 left');
+		expect(html).toContain('style="width: 40%;"');
 		expect(html).toContain('up to 6 credits');
 		expect(html).toContain('Refund: An answer');
 	});
@@ -122,6 +127,7 @@ describe('a subscribed account', () => {
 				status: 'past_due',
 				startedAt: periodEnd,
 				periodEnd,
+				renewal: { kind: 'renews', date: periodEnd },
 				cancelAtPeriodEnd: false,
 				planId: 'plus'
 			}

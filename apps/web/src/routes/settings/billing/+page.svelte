@@ -3,6 +3,7 @@
 	import { invalidateAll } from '$app/navigation';
 	import type { SubmitFunction } from '$app/forms';
 	import { resolve } from '$app/paths';
+	import { renewalSentence } from '#lib/components/credits/renewal.ts';
 	import ConfirmPlanChange from '#lib/components/settings/ConfirmPlanChange.svelte';
 	import { readSavedCard, type KnownMethod } from '#lib/components/settings/saved-card.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
@@ -83,8 +84,27 @@
 				).filter((row): row is [string, number] => row[1] !== undefined)
 			: []
 	);
-	/** A movement, in the words the price list uses. */
-	function movementName(kind: string, operation: string | null): string {
+	const movedAt = $derived(dateFormat(data.locale, { dateStyle: 'medium', timeStyle: 'short' }));
+	/** A movement, in the words the price list uses; a save and an import in their own. */
+	function movementName({
+		kind,
+		operation,
+		subject,
+		freePages,
+		credits: amount
+	}: {
+		kind: string;
+		operation: string | null;
+		subject: string | null;
+		freePages: number;
+		credits: number;
+	}): string {
+		if (kind === 'spend' && subject) return t.movements.saveOf(subject);
+		if (kind === 'spend' && operation === 'import.document') {
+			return amount === 0 && freePages
+				? t.movements.importingFree(freePages)
+				: t.movements.importing;
+		}
 		const named: Record<string, string> = {
 			'ask.answer': t.costs.answer,
 			'entry.complete': t.costs.completedEntry,
@@ -144,7 +164,10 @@
 			? [
 					{
 						label: quotaT.includedHeading,
-						note: quotaT.includedPopoverBody,
+						note: [
+							quotaT.includedPopoverBody,
+							renewalSentence(data.balance.renewal, data.locale)
+						].join(' '),
 						remaining: data.balance.subscriptionCredits,
 						total: data.balance.subscriptionCeiling
 					},
@@ -158,6 +181,7 @@
 						? [
 								{
 									label: t.freeImports.heading,
+									words: t.freeImports.remaining,
 									note: t.freeImports.note(data.freeImportPages),
 									remaining: data.balance.freeImportPages,
 									total: data.freeImportPages
@@ -165,8 +189,9 @@
 							]
 						: [])
 				].map((meter) => ({
+					words: t.remaining,
 					...meter,
-					used: Math.max(0, Math.min(meter.total, meter.total - meter.remaining))
+					left: Math.max(0, Math.min(meter.total, meter.remaining))
 				}))
 			: []
 	);
@@ -271,15 +296,15 @@
 							aria-label={meter.label}
 							aria-valuemin={0}
 							aria-valuemax={meter.total}
-							aria-valuenow={meter.used}
-							aria-valuetext={t.used(meter.used)}
+							aria-valuenow={meter.left}
+							aria-valuetext={meter.words(meter.left)}
 						>
 							<div
 								class="h-full rounded-full bg-ink"
-								style:width="{meter.total > 0 ? (meter.used / meter.total) * 100 : 0}%"
+								style:width="{meter.total > 0 ? (meter.left / meter.total) * 100 : 0}%"
 							></div>
 						</div>
-						<span class="block text-meta text-ink tabular-nums">{t.used(meter.used)}</span>
+						<span class="block text-meta text-ink tabular-nums">{meter.words(meter.left)}</span>
 						<span class="block text-meta text-ink-2">{meter.note}</span>
 					</dd>
 				</div>
@@ -409,8 +434,10 @@
 					{#each data.movements as movement (movement.id)}
 						<li class="flex justify-between gap-4 text-body">
 							<span class="min-w-0 text-ink-2">
-								{movementName(movement.kind, movement.operation)}
-								<span class="block text-meta text-muted">{day(movement.createdAt)}</span>
+								{movementName(movement)}
+								<span class="block text-meta text-muted">
+									{movedAt.format(new Date(movement.createdAt))}
+								</span>
 							</span>
 							<span class="flex-none text-ink tabular-nums">
 								{movement.credits > 0 ? '+' : ''}{credits.format(movement.credits)}

@@ -98,6 +98,8 @@ export interface WithQuotaMeta extends WithUsageMeta {
 	 * once. Threaded straight through to `recordAndCharge` - see its doc comment for
 	 * what happens on a retry and on a race with a concurrent call. */
 	idempotencyKey?: string;
+	/** What the spend was for, as the account's movements name it: an entry's name. */
+	subject?: string | undefined;
 }
 
 /** The quota-enforced counterpart to `withUsage`: resolves the operation's price and holds it
@@ -169,6 +171,7 @@ export async function withQuota<T>(
 			latencyMs,
 			requestId,
 			idempotencyKey: meta.idempotencyKey ?? null,
+			note: meta.subject,
 			holdId: await holdId()
 		});
 		log.logCall({
