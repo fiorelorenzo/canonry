@@ -18,8 +18,9 @@
  * already claimed a job and then crashed, which is not otherwise reachable through the
  * public `schedule()`/`waitForIdle()` surface.
  *
- * Runs against `TEST_DATABASE_URL` (never the shared dev database - see this repo's own
- * `TEST_DB_SUFFIX` convention), each test its own uniquely-slugged universe.
+ * Its queues claim and sweep whole tables, and other files' routes start the production worker
+ * on the shared database, so this file has a database of its own. Each test has its own
+ * uniquely-slugged universe.
  */
 import { randomUUID } from 'node:crypto';
 import {
@@ -90,12 +91,8 @@ import {
 	type UniverseIndexBackfillRow
 } from './backfill-store.js';
 import { createIndexBackfills } from './canon-save-backfill.js';
+import { createOwnDatabase } from '../../../test-own-database.ts';
 import { SHIPPED_ENTITY_KIND_ID } from '@canonry/db/schema';
-
-const DATABASE_URL =
-	process.env.TEST_DATABASE_URL ??
-	process.env.DATABASE_URL ??
-	'postgres://canonry:canonry@127.0.0.1:55432/canonry';
 
 function unique(prefix: string): string {
 	return `${prefix}-${randomUUID().slice(0, 8)}`;
@@ -279,58 +276,15 @@ async function waitForEntityRow(
 
 describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on save)', () => {
 	let db: Db;
+	let url: string;
+	let dropDatabase: () => Promise<void>;
 
 	beforeAll(async () => {
-		db = createDb(DATABASE_URL, { max: 1 });
-		// #193's convention, for `model_config` rather than `image_model_config`: this file is
-		// the one that deactivates and swaps the shared active `embedding` row, and it is not
-		// alone in `apps/web` in reading it. `relation-label-embedder.test.ts` and
-		// `import-similarity.test.ts` both resolve the `embedding` purpose through
-		// `onboarding.ts`, and while this file has the row deactivated that resolution throws,
-		// falls back to the network-free stand-in and records no `createGatewayEmbedder` call,
-		// so their which-embedder and billing assertions read `[]` and fail. Measured rather
-		// than guessed, twice: deactivating the row in the first file's own `beforeAll` fails
-		// exactly the two assertions that failed in a real run of the whole suite, and running
-		// the whole suite with the lock removed from both fails the third file's #309 billing
-		// assertion, which is how that one was found at all. `params-merge.test.ts` already
-		// takes this lock for the same table, so the four queue rather than race. A fifth,
-		// `backfill-report.test.ts`, takes it for a different table (LOR-1371): this file's
-		// queues sweep, claim and settle `universe_index_backfill` over every universe in it,
-		// which is what moved that file's own rows under it. Each of the files taking it holds
-		// a single connection (`max: 1`), which is what makes a session-scoped lock mean
-		// anything.
-		//
-		// **The explicit hook timeout below is part of the lock, not decoration.** This file
-		// holds the lock for about 13.5 seconds of its run (measured), and vitest's default
-		// `hookTimeout` is 10 seconds, so a file whose `beforeAll` waits for it fails the whole
-		// *file* with `Hook timed out in 10000ms` and reports its tests skipped rather than
-		// waiting its turn. Forced and observed rather than reasoned about: holding this lock for
-		// 12s here and running `params-merge.test.ts` alongside kills one of the two files
-		// outright, which is exactly the shape of the intermittent "1 file failed, 3 skipped" run
-		// that first showed up. Every `beforeAll` that takes this lock carries a timeout longer
-		// than the longest holder's run.
-		await db.execute(sql`select pg_advisory_lock(hashtext('model_config'), 0)`);
-		// One active model_config row for 'cheap', shared with whichever other suite in this
-		// same test run claims it first - see packages/copilot/src/audit.test.ts's own
-		// comment: the unique index is on (purpose) where active, and racing to create it is
-		// expected, not a bug, since only *some* active row needs to exist.
-		try {
-			await db.insert(modelConfig).values({
-				purpose: 'cheap',
-				provider: 'test-provider',
-				modelId: unique('test-cheap'),
-				active: true,
-				params: {}
-			});
-		} catch {
-			// Another suite already provided one.
-		}
-		// Long enough to outwait any other holder of the lock above; see that comment.
+		({ db, url, drop: dropDatabase } = await createOwnDatabase('canonsave', { max: 1 }));
 	}, 120_000);
 
 	afterAll(async () => {
-		await db.execute(sql`select pg_advisory_unlock(hashtext('model_config'), 0)`);
-		await closeDb(db);
+		await dropDatabase();
 	});
 
 	async function fixture(overrides: Partial<typeof universe.$inferInsert> = {}) {
@@ -2674,8 +2628,8 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 		sweep: () => Promise<T>,
 		table: typeof universe | typeof entity = universe
 	): Promise<T> {
-		const deleter = createDb(DATABASE_URL, { max: 1 });
-		const watcher = createDb(DATABASE_URL, { max: 1 });
+		const deleter = createDb(url, { max: 1 });
+		const watcher = createDb(url, { max: 1 });
 		try {
 			let commit!: () => void;
 			const held = new Promise<void>((resolve) => (commit = resolve));

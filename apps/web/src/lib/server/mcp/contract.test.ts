@@ -52,17 +52,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { createMcpHandler, McpServer, type CallToolResult } from '@modelcontextprotocol/server';
-import {
-	and,
-	closeDb,
-	createDb,
-	desc,
-	eq,
-	inArray,
-	replaceMcpGrants,
-	sql,
-	type Db
-} from '@canonry/db';
+import { and, closeDb, createDb, desc, eq, inArray, replaceMcpGrants, type Db } from '@canonry/db';
 import {
 	mcpCall,
 	mcpOrigin,
@@ -133,7 +123,6 @@ interface TableSide extends Side {
 }
 
 let db: Db;
-let lockDb: Db;
 let auth: Auth;
 let world: World;
 let universeSlug: string;
@@ -420,11 +409,6 @@ describe('both adapters over one registry (LOR-1316)', () => {
 	let mcpTable: TableSide;
 
 	beforeAll(async () => {
-		// The `model_config` lock `endpoint.test.ts` takes, for the same reason: another file's
-		// backfill sweep acts on every universe in the shared database, and this file's worlds
-		// carry entries.
-		lockDb = createDb(env.DATABASE_URL ?? '', { max: 1 });
-		await lockDb.execute(sql`select pg_advisory_lock(hashtext('model_config'), 0)`);
 		db = createDb(env.DATABASE_URL ?? '', { max: 4 });
 		auth = createAuth({
 			baseURL: ORIGIN,
@@ -495,7 +479,7 @@ describe('both adapters over one registry (LOR-1316)', () => {
 		mcpGm = await realEndpointSide(await listen(endpoint));
 		mcpTable = await adapterSide();
 		ai = aiSdkSide();
-	}, 120_000);
+	});
 
 	afterAll(async () => {
 		await Promise.all(open.splice(0).map((client) => client.close()));
@@ -509,8 +493,6 @@ describe('both adapters over one registry (LOR-1316)', () => {
 		}
 		await db.delete(oauthClient).where(eq(oauthClient.clientId, CLIENT_ID));
 		await closeDb(db);
-		await lockDb.execute(sql`select pg_advisory_unlock(hashtext('model_config'), 0)`);
-		await closeDb(lockDb);
 	});
 
 	const mcpFor = (audience: Audience): Side => (audience === 'gm' ? mcpGm : mcpTable);

@@ -23,7 +23,6 @@ import {
 	inArray,
 	replaceMcpGrants,
 	revokeMcpGrants,
-	sql,
 	type Db
 } from '@canonry/db';
 import {
@@ -62,22 +61,14 @@ interface Gm {
 
 describe('the /mcp endpoint (LOR-1315)', () => {
 	let db: Db;
-	/** One connection of its own, because a session-scoped advisory lock on a pool means nothing. */
-	let lockDb: Db;
 	let auth: Auth;
 	const open: Client[] = [];
-	/** Everything this file creates, deleted in `afterAll`: `canon-save.test.ts`'s backfill sweeps
-	 * act on every universe in the shared database, and entity-bearing universes left behind by
-	 * this file are work for them to drain. */
+	/** Everything this file creates, deleted in `afterAll`: the production worker that a saving
+	 * route starts in another file's process sweeps every universe in the shared database, and
+	 * entity-bearing universes left behind by this file are work for it. */
 	const createdUsers: string[] = [];
 
 	beforeAll(async () => {
-		// The `model_config` lock the other files that touch backfills take (`canon-save.test.ts`,
-		// `import-similarity.test.ts`): while this file holds it `canon-save.test.ts` is not in the
-		// middle of a model swap, and the other way round. 120s because `canon-save.test.ts` holds
-		// it for about 13.5s of its run and a hook that waits past the timeout fails the file.
-		lockDb = createDb(env.DATABASE_URL ?? '', { max: 1 });
-		await lockDb.execute(sql`select pg_advisory_lock(hashtext('model_config'), 0)`);
 		db = createDb(env.DATABASE_URL ?? '', { max: 4 });
 		auth = createAuth({
 			baseURL: ORIGIN,
@@ -94,7 +85,7 @@ describe('the /mcp endpoint (LOR-1315)', () => {
 				clientDiscoveryId: 'cimd'
 			})
 			.onConflictDoNothing();
-	}, 120_000);
+	});
 
 	afterEach(async () => {
 		await Promise.all(open.splice(0).map((client) => client.close()));
@@ -110,8 +101,6 @@ describe('the /mcp endpoint (LOR-1315)', () => {
 		}
 		await db.delete(oauthClient).where(eq(oauthClient.clientId, CLIENT_ID));
 		await closeDb(db);
-		await lockDb.execute(sql`select pg_advisory_unlock(hashtext('model_config'), 0)`);
-		await closeDb(lockDb);
 	});
 
 	function endpoint(limits: McpRateLimits = LIMITS, database: Db = db) {

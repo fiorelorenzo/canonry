@@ -1,15 +1,19 @@
 /**
  * A database of one test file's own, for a file that needs to be the only one acting on it.
- * The import queue claims any queued job of its database (`startQueuedImports`), and test
- * files run in separate processes on one database: a job claimed by a file that does not wait
- * for it stays `running` when that file's process ends.
+ * The queues and sweeps claim rows of a whole table, and test files run in separate processes
+ * on one database: a job claimed by another file's process is run with that file's model, or
+ * left claimed when that process ends.
  */
 import { closeDb, createDb, runMigrations, type Db } from '@canonry/db';
 import postgres from 'postgres';
 import { testDatabaseUrl } from './test-database-url.ts';
 
-/** Creates and migrates it. `label` is the file's alone; `drop` closes and removes it. */
-export async function createOwnDatabase(label: string): Promise<{
+/** Creates and migrates it. `label` is the file's alone; `drop` closes and removes it. A file
+ * that holds a session lock or relies on one connection passes `max: 1`. */
+export async function createOwnDatabase(
+	label: string,
+	{ max = 6 }: { max?: number } = {}
+): Promise<{
 	db: Db;
 	/** Its address, for a second client. */
 	url: string;
@@ -33,7 +37,7 @@ export async function createOwnDatabase(label: string): Promise<{
 	}
 
 	await recreate(true);
-	const db = createDb(url.toString(), { max: 6 });
+	const db = createDb(url.toString(), { max });
 	const drop = async () => {
 		await closeDb(db);
 		await recreate(false);
