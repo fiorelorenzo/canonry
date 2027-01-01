@@ -4,6 +4,8 @@
 	 * and what went wrong when something did. The pane beside a page and the Ask page at full
 	 * width draw the same one.
 	 */
+	import { page } from '$app/state';
+	import Cost from '#lib/components/credits/Cost.svelte';
 	import { resolve } from '$app/paths';
 	import { untrack } from 'svelte';
 	import RotateCcwIcon from '@lucide/svelte/icons/rotate-ccw';
@@ -49,6 +51,8 @@
 		onAskRest: () => void;
 		onOpenEntry?: (slug: string) => void;
 	} = $props();
+	// What asking costs here, said wherever a press asks again.
+	const askCredits = $derived((page.data as { askCredits?: number }).askCredits);
 
 	// A turn drawn while it was still asking fails in front of the reader; one from the
 	// history failed long ago.
@@ -140,6 +144,9 @@
 				<div>
 					<Button type="button" size="sm" disabled={busy} onclick={() => onRetry(turn.id)}>
 						<RotateCcwIcon aria-hidden="true" />{t.retry}
+						{#if aiEnabled && askCredits !== undefined}
+							<Cost credits={askCredits} what={messages(locale).credits.paid.answer} />
+						{/if}
 					</Button>
 				</div>
 			{/if}
@@ -166,6 +173,9 @@
 					onclick={onAskRest}
 				>
 					{t.askRest}
+					{#if aiEnabled && askCredits !== undefined}
+						<Cost credits={askCredits} what={messages(locale).credits.paid.answer} />
+					{/if}
 				</Button>
 			{/if}
 		</Notice>

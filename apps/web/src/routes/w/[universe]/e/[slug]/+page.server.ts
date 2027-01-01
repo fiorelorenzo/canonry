@@ -910,10 +910,7 @@ export const actions: Actions = {
 			if (keyFailed) return fail(502, { completeError: keyFailed });
 			if (err instanceof InsufficientCreditsError) {
 				return fail(402, {
-					completeError: messages(locals.locale).entry.errors.notEnoughCredits(
-						err.required,
-						err.available
-					),
+					completeError: messages(locals.locale).entry.errors.notEnoughCredits,
 					outOfCredits: true
 				});
 			}

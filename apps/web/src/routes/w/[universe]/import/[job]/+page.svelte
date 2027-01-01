@@ -5,6 +5,7 @@
 	 * whatever becomes of this page, which asks again every second. Once ended, what is kept, what
 	 * is not and why, and one thing to do next.
 	 */
+	import Cost from '#lib/components/credits/Cost.svelte';
 	import { tabTitle } from '#lib/tab-title.ts';
 	import { untrack } from 'svelte';
 	import { enhance } from '$app/forms';
@@ -120,7 +121,6 @@
 	// What the credits cover of what is left, when not all of it (LOR-2077).
 	const short = $derived(job.status === 'stopped_at_ceiling' ? data.resume?.short : null);
 	const part = $derived(short?.part ?? null);
-	const credits = (value: number) => t.upload.estimate.estimatedCredits(value);
 
 	const canResume = $derived(
 		!!data.resume && !data.resume.generationOff && job.status === 'stopped_at_ceiling'
@@ -335,11 +335,8 @@
 			<ImportShortfall
 				locale={data.locale}
 				{short}
-				lead={t.job.left(
-					data.resume!.all.pages,
-					credits(data.resume!.all.credits),
-					credits(short.creditsLeft)
-				)}
+				lead={t.job.left(data.resume!.all.pages)}
+				cost={data.resume!.all.credits}
 				pages={data.resume!.all.pages}
 			/>
 		{/if}
@@ -354,15 +351,12 @@
 						<input type="hidden" name="pages" value={part.pages} />
 					{/if}
 					<Button type="submit" class="min-h-13 px-6" busy={submitting} busyLabel={t.job.resuming}>
-						{#if part}
-							{data.resume!.credits === 0
-								? t.upload.short.readFree(part.pages)
-								: t.upload.short.read(part.pages, credits(data.resume!.credits))}
-						{:else}
-							{data.resume!.credits === 0
-								? t.job.resumeFree
-								: t.job.resumeFor(credits(data.resume!.credits))}
-						{/if}
+						{part ? t.upload.short.read(part.pages) : t.job.resume}
+						<Cost
+							credits={data.resume!.credits}
+							what={messages(data.locale).credits.paid.importing}
+							gate={false}
+						/>
 					</Button>
 				</form>
 			{/if}

@@ -49,6 +49,12 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 			await providerFor(conn, 'cheap')
 		),
 		propagationCap: world.propagationCap,
+		draftPrice: await priceShown(
+			conn,
+			locals.user!.id,
+			'propagate.diff',
+			await providerFor(conn, 'premium')
+		),
 		narrationStylePresets,
 		currentNarrationStyleId: world.narrationStyleId,
 		narrationStyleName: ownCustomNarrationStyle?.name ?? '',

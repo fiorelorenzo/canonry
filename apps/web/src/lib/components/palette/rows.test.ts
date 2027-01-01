@@ -6,7 +6,8 @@ import {
 	entryRowValue,
 	rulesRowValue,
 	selectedRow,
-	typedRows
+	typedRows,
+	askRowPrice
 } from './rows.ts';
 
 const typed = {
@@ -107,5 +108,14 @@ describe('Enter with a rules page found by the words', () => {
 			actionRowValue('nav-rules')
 		);
 		expect(selectedRow({ ...found, hits: [HIT], actions: [] })).toBe(entryRowValue('e1'));
+	});
+});
+
+describe('the ask row’s price', () => {
+	it('is said only where asking is paid: not with writing off, not outside a world', () => {
+		const askCredits = 2;
+		expect(askRowPrice({ askCredits, loremaster: { aiEnabled: true } })).toBe(2);
+		expect(askRowPrice({ askCredits, loremaster: { aiEnabled: false } })).toBeUndefined();
+		expect(askRowPrice({})).toBeUndefined();
 	});
 });

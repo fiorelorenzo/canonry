@@ -54,6 +54,7 @@ import {
 	universesForUser
 } from '@canonry/db';
 import { db } from '#lib/server/db.ts';
+import { CREDITS_KEY } from '#lib/components/credits/refresh.ts';
 import { billingSummaryFor } from '#lib/server/billing/subscription.ts';
 import {
 	parseTableTheme,
@@ -65,7 +66,8 @@ import { parseRailChoice, RAIL_COOKIE, type RailChoice } from '#lib/components/s
 import type { ShellQuota, UniverseSummary } from '#lib/components/shell/types.ts';
 import type { LayoutServerLoad } from './$types';
 
-export const load: LayoutServerLoad = async ({ cookies, locals, url }) => {
+export const load: LayoutServerLoad = async ({ cookies, depends, locals, url }) => {
+	depends(CREDITS_KEY);
 	let universes: UniverseSummary[] = [];
 	let shellQuota: ShellQuota | null = null;
 	/** LOR-1695: providers whose key failed on its last call, so a background failure is seen. */
@@ -103,6 +105,7 @@ export const load: LayoutServerLoad = async ({ cookies, locals, url }) => {
 		// field), matching exactly what /settings/billing labels "Included this
 		// period". The total is what the period started from.
 		shellQuota = {
+			remaining: summary.balance.totalCredits,
 			includedRemaining: summary.balance.subscriptionCredits,
 			includedTotal: summary.balance.subscriptionCeiling,
 			warmRemaining: summary.balance.warmBudgetRemaining,

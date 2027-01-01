@@ -379,6 +379,7 @@
 				placeKnown={context.placeRevealed && !context.placePartial}
 				placeOnlyYou={context.placeOnlyYou}
 				{npcPending}
+				npcPrice={data.npcPrice}
 				locationPending={locationCreating}
 				{aiOff}
 				noteOpen={showNoteForm}

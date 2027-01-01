@@ -74,6 +74,8 @@
 	 * override the same way the two dialogs this replaces did - `sm:max-w-3xl` here is
 	 * that override, wide enough for a real grid instead of one column.
 	 */
+	import { refreshCredits } from '#lib/components/credits/refresh.ts';
+	import Cost from '#lib/components/credits/Cost.svelte';
 	import { MAX_INSTRUCTION_CHARS } from '#lib/bounds.ts';
 	import { resolve } from '$app/paths';
 	import { refreshAll } from '$app/navigation';
@@ -239,6 +241,7 @@
 			refused = { words: t.entry.media.genericGenerationFailed, outOfCredits: false };
 		} finally {
 			generating = false;
+			void refreshCredits();
 		}
 	}
 
@@ -270,6 +273,7 @@
 			refused = { words: t.entry.media.inBody.generateFailed, outOfCredits: false };
 		} finally {
 			generating = false;
+			void refreshCredits();
 		}
 	}
 
@@ -811,7 +815,7 @@
 					{#if candidates.length === 0}
 						{#if scene?.model}
 							<p class="mt-2 text-body text-ink-2">
-								{t.entry.media.inBody.sceneCost(scene.price)}
+								{t.entry.media.inBody.sceneCost}
 							</p>
 						{:else}
 							<p class="mt-2 text-body text-ink-2">{t.entry.media.inBody.sceneNotConfigured}</p>
@@ -826,6 +830,9 @@
 								onclick={generateScene}
 							>
 								{t.entry.media.inBody.generateButton}
+								{#if scene?.model}
+									<Cost credits={scene.price} what={t.credits.paid.image} />
+								{/if}
 							</Button>
 							{#if !data.hasImageStyle}
 								{@render noStyleNotice('text-meta text-ink-2')}

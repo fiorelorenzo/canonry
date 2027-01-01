@@ -30,6 +30,7 @@ afterAll(async () => {
 /** What the shell is told about the rail on a browser holding `cookie`. */
 async function told(cookie: string | undefined, userId: string | null = id) {
 	const data = (await load({
+		depends: () => {},
 		cookies: { get: (name: string) => (name === 'canonry_rail' ? cookie : undefined) },
 		locals: { locale: 'en', user: userId ? { id: userId, name: 'GM', email: '' } : null },
 		url: new URL('http://canonry.invalid/')

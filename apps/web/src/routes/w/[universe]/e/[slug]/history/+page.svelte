@@ -1,5 +1,6 @@
 <script lang="ts">
 	/** LOR-1605: the versions of an entry, the changes between two of them, and bringing one back. */
+	import Cost from '#lib/components/credits/Cost.svelte';
 	import { tabTitle } from '#lib/tab-title.ts';
 	import * as Select from '#lib/components/ui/select/index.ts';
 	import NativeFallback from '#lib/components/ui/native-fallback/native-fallback.svelte';
@@ -72,7 +73,14 @@
 						<input type="hidden" name="latest" value={data.latest} />
 						<input type="hidden" name="aliases" value="on" />
 						<Button type="submit" variant="secondary" size="sm" busy={restoring}>
-							{data.savePrice ? t.undoRestoreFor(data.savePrice) : t.undoRestore}
+							{t.undoRestore}
+							{#if data.savePrice}
+								<Cost
+									credits={data.savePrice}
+									upTo
+									what={messages(data.locale).credits.paid.restore}
+								/>
+							{/if}
 						</Button>
 					</form>
 				</Notice>
@@ -123,7 +131,14 @@
 						<p class="text-meta text-muted">{t.restoreNote}</p>
 						<div class="flex flex-wrap gap-2">
 							<Button type="submit" busy={restoring}>
-								{data.savePrice ? t.restoreFor(data.savePrice) : t.restore}
+								{t.restore}
+								{#if data.savePrice}
+									<Cost
+										credits={data.savePrice}
+										upTo
+										what={messages(data.locale).credits.paid.restore}
+									/>
+								{/if}
 							</Button>
 							<Button variant="ghost" href={historyHref}>{t.cancelRestore}</Button>
 						</div>

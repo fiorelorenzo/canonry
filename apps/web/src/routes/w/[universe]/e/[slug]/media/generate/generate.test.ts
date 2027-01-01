@@ -274,7 +274,7 @@ describe('POST .../media/generate (#408)', () => {
 		const { errors } = messages('en').entry;
 
 		generate.mockRejectedValueOnce(new InsufficientCreditsError(userId, 4, 1));
-		expect(await refusal()).toEqual({ status: 402, message: errors.notEnoughCredits(4, 1) });
+		expect(await refusal()).toEqual({ status: 402, message: errors.notEnoughCredits });
 		generate.mockRejectedValueOnce(new Error('422 {"detail":"version does not exist"}'));
 		expect(await refusal()).toEqual({ status: 502, message: errors.imageServiceFailed });
 		generate.mockRestore();

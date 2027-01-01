@@ -38,12 +38,10 @@
 	import RailTip from './RailTip.svelte';
 	import { shortcutHelp } from './shortcut-help.svelte.ts';
 	import { signOut } from './sign-out.ts';
-	import type { ShellQuota } from './types';
 
 	let {
 		user,
 		locale,
-		quota,
 		universeSlug,
 		compact = false
 
@@ -54,7 +52,6 @@
 	}: {
 		user: { name: string; email: string };
 		locale: Locale;
-		quota: ShellQuota | null;
 		universeSlug: string | null;
 		/** The rail is closed: the initials alone, named by a tooltip (`rail-closed:`). */
 		compact?: boolean;
@@ -78,13 +75,6 @@
 			dark: settingsT.appearance.dark,
 			system: settingsT.appearance.system
 		}[pageData.themePreference]
-	);
-
-	// The included quota, not the warm budget: F2 counts them separately and the footer meter
-	// above already shows both, so the one number this row can afford is the one a GM means
-	// when they ask what is left. I5's own mock draws it as the included pair.
-	const creditsLabel = $derived(
-		quota ? t.quota.ratio(quota.includedRemaining, quota.includedTotal) : null
 	);
 
 	let menuOpen = $state(false);
@@ -215,9 +205,6 @@
 			{#snippet child({ props })}
 				<a href={resolve('settings/billing')} {...props}>
 					{t.accountMenu.planAndCredits}
-					{#if creditsLabel}
-						<span class="ml-auto text-meta text-muted">{creditsLabel}</span>
-					{/if}
 				</a>
 			{/snippet}
 		</DropdownMenu.Item>

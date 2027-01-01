@@ -104,9 +104,7 @@ export const en: Messages = {
 			},
 			includedPopoverBody: 'Used for drafts, answers, images and imports.',
 			warmPopoverBody:
-				'Used to prepare drafts before a session. It never draws on the included quota.',
-			nearlySpent: (heading, ratio) => `${heading} nearly spent: ${ratio} left`,
-			spent: (heading) => `${heading} spent`
+				'Used to prepare drafts before a session. It never draws on the included quota.'
 		},
 		door: {
 			title: 'Every choice has consequences',
@@ -985,6 +983,33 @@ export const en: Messages = {
 			'The Loremaster answers in your interface language, even about an entry in another one.'
 	},
 
+	credits: {
+		amount: (value) => {
+			const n = numberFormat('en', { maximumFractionDigits: 2, useGrouping: 'always' }).format(
+				value
+			);
+			return pluralRules('en').select(value) === 'one' ? `${n} credit` : `${n} credits`;
+		},
+		upToShort: 'up to',
+		upTo: (value) =>
+			`up to ${numberFormat('en', { maximumFractionDigits: 2 }).format(value)} credits`,
+		left: (value) => `${numberFormat('en', { useGrouping: 'always' }).format(value)} credits left`,
+		renews: (date) => `Renews on ${date}.`,
+		notEnough: 'Not enough credits. Press to see the plans.',
+		short: 'Not enough credits.',
+		seePlans: 'See the plans',
+		prepSpent: 'Table prep is nearly spent.',
+		paid: {
+			answer: 'Paid when you send the question. Writing an entry is paid separately.',
+			draft: 'Paid when the draft arrives.',
+			save: 'Paid only if changes get drafted. Saving itself is free.',
+			restore: 'Paid only if changes get drafted. Restoring itself is free.',
+			image: 'Paid only if the image arrives.',
+			sound: 'Paid for each new sound that gets made. Reused ones are free.',
+			importing: 'Paid as pages are read.',
+			reading: 'Paid as entries are read.'
+		}
+	},
 	limits: {
 		tooLong: (max) =>
 			`Too long: the limit is ${numberFormat('en', { useGrouping: 'always' }).format(max)} characters.`,
@@ -1106,8 +1131,7 @@ export const en: Messages = {
 			touches: (count) =>
 				count === 1 ? 'Your change touches 1 entry' : `Your change touches ${count} entries`,
 			hint: 'Remove the ones that do not matter.',
-			draft: (count, credits) =>
-				`Draft ${count === 1 ? 'the change' : `${count} changes`} \u00b7 ${credits} ${credits === 1 ? 'credit' : 'credits'}`,
+			draft: (count) => `Draft ${count === 1 ? 'the change' : `${count} changes`}`,
 			drafting: 'Drafting the changes',
 			drop: (name) => `Drop ${name}`,
 			sentenceChanged: (entryName) => `from ${entryName}, the sentence you changed`,
@@ -1220,15 +1244,12 @@ export const en: Messages = {
 		},
 
 		complete: {
-			button: 'Complete entry',
-			buttonPriced: (credits) =>
-				`Complete entry \u00b7 ${credits} ${credits === 1 ? 'credit' : 'credits'}`,
+			button: 'Complete',
+			hint: 'Drafts the whole entry. Paid when the draft arrives.',
 			running: 'The Loremaster is drafting this entry',
 			empty: 'Nothing to complete. Nothing was charged.',
-			emptyCharged: (credits) =>
-				`Nothing to complete. ${credits} ${credits === 1 ? 'credit' : 'credits'} charged.`,
-			emptyNowCharged: (credits) =>
-				`After 5 empty drafts in a day, an empty draft costs ${credits} ${credits === 1 ? 'credit' : 'credits'} too.`,
+			emptyCharged: 'Nothing to complete. The draft was charged:',
+			emptyNowCharged: 'After 5 empty drafts in a day, an empty draft is charged too:',
 			genericFailure: 'Could not complete the entry',
 			aiOff: 'Writing is off in this world.',
 			notReadYet: 'Not read yet.'
@@ -1344,8 +1365,6 @@ export const en: Messages = {
 			seeChangesOf: (n) => `See what changed in version ${n}`,
 			restore: 'Restore',
 			restoreOf: (n) => `Restore version ${n}`,
-			restoreFor: (credits) =>
-				`Restore \u00b7 up to ${credits} ${credits === 1 ? 'credit' : 'credits'}`,
 			opensSecret:
 				'Restoring puts text you now keep secret back in the open. Check it before revealing.',
 			restoreHeading: (n) => `Restore version ${n}?`,
@@ -1354,8 +1373,6 @@ export const en: Messages = {
 			onlyNames: (now, then) => `Only the other names change: now ${now}, then ${then}.`,
 			cancelRestore: 'Cancel',
 			undoRestore: 'Undo the restore',
-			undoRestoreFor: (credits) =>
-				`Undo the restore \u00b7 up to ${credits} ${credits === 1 ? 'credit' : 'credits'}`,
 			restoreNote:
 				'Restoring adds a new version. Players keep what they read until you reveal again.',
 			restored: (version, as) => `Version ${version} is back, as version ${as}.`,
@@ -1422,14 +1439,6 @@ export const en: Messages = {
 			oneImage: 'One image',
 			notConfigured: 'not configured',
 			suggestedForCharacter: 'suggested for a character',
-			// Same idiom as `settings.billing.creditsCount`: grouped digits, plural-aware unit.
-			creditsLabel: (count) => {
-				const n = numberFormat('en', { maximumFractionDigits: 0, useGrouping: 'always' }).format(
-					count
-				);
-				const form = pluralRules('en').select(Math.round(count));
-				return form === 'one' ? `${n} credit` : `${n} credits`;
-			},
 			privateHint: 'Players see nothing until you insert it.',
 			generateAction: 'Generate',
 			generating: 'Generating\u2026',
@@ -1451,8 +1460,7 @@ export const en: Messages = {
 				existingHeading: "This entry's images",
 				emptyExisting: 'No images yet. Upload or generate one below.',
 				generateHeading: 'Generate a new one',
-				sceneCost: (credits) =>
-					`One wide scene image of this entry, ${credits} ${credits === 1 ? 'credit' : 'credits'}.`,
+				sceneCost: 'One wide scene image of this entry.',
 				sceneNotConfigured: 'No image model is set up for scenes.',
 				generateButton: 'Generate',
 				insertThisImage: 'Insert this image',
@@ -1535,7 +1543,6 @@ export const en: Messages = {
 		},
 		editor: {
 			save: 'Save',
-			saveFor: (credits) => `Save \u00b7 up to ${credits} ${credits === 1 ? 'credit' : 'credits'}`,
 			saving: 'Saving…',
 			bodyAriaLabel: 'Entry body, markdown',
 			names: {
@@ -1606,8 +1613,7 @@ export const en: Messages = {
 			modifierMustBeString: 'modifier must be a string',
 			featureInvalid: 'feature must be "portrait", "variants" or "scene"',
 			generationOff: 'Generation is off in this world.',
-			notEnoughCredits: (required, available) =>
-				`This takes ${required} ${required === 1 ? 'credit' : 'credits'} and you have ${available}.`,
+			notEnoughCredits: 'Not enough credits for this.',
 			imagesNotSetUp: 'Image generation is not available. Try again later.',
 			imageServiceFailed: 'The image service did not answer. Try again or change the instruction.',
 			mediaAssetIdMustBeString: 'mediaAssetId must be a string',
@@ -1679,7 +1685,6 @@ export const en: Messages = {
 			editNewer: 'The card now says',
 			editHidden: 'Only for you',
 			draftLabel: (count) => (count === 1 ? 'Draft the change' : `Draft ${count} changes`),
-			cost: (credits) => (credits === 1 ? 'Costs 1 credit' : `Costs ${credits} credits`),
 			drop: 'Drop',
 			importDone: 'Nothing from this import is waiting.',
 			noAnswer: 'No answer came back, so your decision may or may not be saved.',
@@ -2219,14 +2224,8 @@ export const en: Messages = {
 				timeLabel: 'Time',
 				estimatedMinutes: (minutes) => `about ${minutes} minute${minutes === 1 ? '' : 's'}`,
 				costLabel: 'Cost',
-				estimatedCredits: (credits) => {
-					const n = numberFormat('en', { maximumFractionDigits: 2, useGrouping: 'always' }).format(
-						credits
-					);
-					return pluralRules('en').select(credits) === 'one' ? `${n} credit` : `${n} credits`;
-				},
-				paidPages: (count, price) =>
-					count === 1 ? `1 page at ${price}.` : `${count} pages at ${price} each.`,
+				paidPages: (count) =>
+					count === 1 ? '1 page to pay, at' : `${count} pages to pay, each at`,
 				freePages: (count) =>
 					count === 1
 						? '1 page is free, one of the first your account imports.'
@@ -2237,13 +2236,10 @@ export const en: Messages = {
 						? '1 page is the same as at the last import and is not read again.'
 						: `${count} pages are the same as at the last import and are not read again.`,
 				start: 'Start the import',
-				startFor: (credits) => `Start the import, ${credits}`,
-				startFree: 'Start the import, no credits',
 				starting: 'Starting import…'
 			},
 			errors: {
-				costWentUp: (credits) =>
-					`The price rose to ${credits}, so nothing started. Press Start again to accept.`,
+				costWentUp: 'The price went up, so nothing started. Press Start again to accept.',
 				fewerPages: (pages) =>
 					`Fewer pages can be read now: ${pages}, so nothing started. Press again to accept.`,
 				chooseFile: 'Choose a file to upload.',
@@ -2284,7 +2280,7 @@ export const en: Messages = {
 				}
 			},
 			short: {
-				over: (cost, left) => `Reading all of it takes ${cost}, and you have ${left} left.`,
+				over: 'Reading all of it costs more than you have:',
 				canRead: (pages, total) => `${pages} of the ${total} pages can be read now.`,
 				waits: (pages, documents) =>
 					`Waiting until you continue: ${documents} page${documents === 1 ? '' : 's'}, ${pages} to pay for.`,
@@ -2292,11 +2288,10 @@ export const en: Messages = {
 					count === 1
 						? `${names} needs more credits than your plan gives in a month, so it is not read.`
 						: `${count} pages each need more credits than your plan gives in a month, so they are not read: ${names}${more > 0 ? ` and ${more} more` : ''}.`,
-				rest: (credits) => `Reading what waits takes ${credits} more.`,
+				rest: 'Reading what waits takes',
 				none: 'Your credits do not cover the first page.',
 				restarts: (date) => `Included credits renew on ${date}.`,
-				read: (pages, credits) => `Read ${pages} page${pages === 1 ? '' : 's'}, ${credits}`,
-				readFree: (pages) => `Read ${pages} page${pages === 1 ? '' : 's'}, no credits`
+				read: (pages) => `Read ${pages} page${pages === 1 ? '' : 's'}`
 			},
 			sizeLimit: (maxMegabytes) => `Up to ${maxMegabytes} MB.`,
 			skipped: {
@@ -2351,10 +2346,9 @@ export const en: Messages = {
 			cancelAsk: 'Stop now? Proposals are kept, but the import cannot be continued.',
 			cancelConfirm: 'Stop the import',
 			keepGoing: 'Keep going',
-			resumeFor: (credits) => `Continue, ${credits}`,
-			left: (pages, cost, left) =>
-				`Still to be read: ${pages} page${pages === 1 ? '' : 's'}, ${cost} in all. You have ${left} left.`,
-			resumeFree: 'Continue, no credits',
+			resume: 'Continue',
+			left: (pages) =>
+				`Still to be read: ${pages} page${pages === 1 ? '' : 's'}. You have less than they cost:`,
 			resuming: 'Continuing…',
 			startAgain: 'Start the import again',
 			startAgainHint: 'Starting again reads the file from the beginning.',
@@ -2427,8 +2421,7 @@ export const en: Messages = {
 				noCredits: 'You do not have enough credits to continue this import.',
 				fewerPages: (pages) =>
 					`Fewer pages can be read now: ${pages}, so nothing started. Press again to accept.`,
-				costWentUp: (credits) =>
-					`The price rose to ${credits}, so nothing started. Press Continue again to accept.`,
+				costWentUp: 'The price went up, so nothing started. Press Continue again to accept.',
 				jobNotFound: 'Import not found.',
 				signInRequired: 'Sign in required.'
 			}
@@ -2619,10 +2612,9 @@ export const en: Messages = {
 			explain: (sounds, perSound) => {
 				const read = `The Loremaster reads the place’s entry, without secrets, and makes up to ${sounds} sounds.`;
 				return perSound > 0
-					? `${read} Each new sound costs ${perSound} credits; reused ones are free.`
-					: `${read} They use your own key and cost no credits.`;
+					? `${read} Reused sounds are free.`
+					: `${read} They run on your own key.`;
 			},
-			createFor: (credits) => `Create the sound · up to ${credits} credits`,
 			create: 'Create the sound',
 			creating: 'Creating the sound…',
 			createFailed: 'Could not create the sound.',
@@ -2633,10 +2625,9 @@ export const en: Messages = {
 			missing: (count, perSound) => {
 				const left = count === 1 ? '1 sound missing.' : `${count} sounds missing.`;
 				return perSound > 0
-					? `${left} Each new sound costs ${perSound} credits; reused ones are free.`
-					: `${left} They use your own key and cost no credits.`;
+					? `${left} Reused sounds are free.`
+					: `${left} They run on your own key.`;
 			},
-			createMissingFor: (credits) => `Complete the sound · up to ${credits} credits`,
 			createMissing: 'Complete the sound',
 			loopType: { continuous: 'loop', oneshot: 'once', interval: 'at times' },
 			layerSummary: (count) => `${count} ${count === 1 ? 'sound' : 'sounds'}`,
@@ -2712,7 +2703,7 @@ export const en: Messages = {
 			soundAiOff: 'Generation is off in this world.',
 			soundRunning: 'This sound is already being made. It appears here when it is ready.',
 			soundNoCredits: 'Not enough credits to create this sound.',
-			soundNoCreditsToStart: (credits) => `You need at least ${credits} credits to start.`,
+			soundNoCreditsToStart: 'Not enough credits to start.',
 			soundFailed: 'Could not create the sound.',
 			placeMoved: 'The table moved to another place, so nothing was done. Tap again.',
 			noteProposalFailed: 'could not create the note proposal',
@@ -3177,10 +3168,6 @@ export const en: Messages = {
 				resume: 'Turn writing back on',
 				placeholder: 'Search your canon…'
 			},
-			price: (credits) =>
-				credits === 1 ? 'An answer costs 1 credit.' : `An answer costs ${credits} credits.`,
-			priceWriting: 'An entry it writes is charged on its own.',
-			freeSearch: 'Searching your canon costs nothing.',
 			newQuestion: 'New question',
 			conversations: 'Conversations',
 			hero: {
@@ -3428,13 +3415,13 @@ export const en: Messages = {
 				resumeWriting: 'Resume writing',
 				offNotice: (universeName) =>
 					`Writing is off for ${universeName}. Search and mention suggestions stay free.`,
-				waiting: (entries, credits) =>
-					`${entries === 1 ? '1 entry has' : `${entries} entries have`} not been read yet. Resuming reads ${entries === 1 ? 'it' : 'them'}, ${credits === 0 ? 'at no credits' : `at ${credits} credits for every 40 sentences of each`}.`
+				waiting: (entries) =>
+					`${entries === 1 ? '1 entry has' : `${entries} entries have`} not been read yet. Resuming reads ${entries === 1 ? 'it' : 'them'}; each 40 sentences of an entry cost`
 			},
 			propagationCap: {
 				heading: 'Entries per save',
 				description: (universeName, ownTextKeys) =>
-					`How many entries one save may propose in ${universeName}. Each drafted change costs a credit${ownTextKeys ? ', unless your own key runs it' : ''}.`,
+					`How many entries one save may propose in ${universeName}. Each drafted change is paid${ownTextKeys ? ', unless your own key runs it' : ''}:`,
 				capLabel: 'At most',
 				noLimitLabel: 'No limit',
 				save: 'Save',
@@ -3446,7 +3433,7 @@ export const en: Messages = {
 					};
 				},
 				noLimitNotice:
-					'Every connected entry may be proposed. Each draft costs a credit, or none on your key, and only when you confirm.',
+					'Every connected entry may be proposed. Drafts are paid only when you confirm, and not at all on your key.',
 				invalidCapError: 'Enter a number of 1 or more, or turn the limit off.'
 			},
 			imageStyle: {

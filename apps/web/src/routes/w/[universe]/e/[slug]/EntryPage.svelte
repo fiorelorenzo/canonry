@@ -11,6 +11,7 @@
 	 *
 	 * The route mounts this once per entry, so nothing here has to be reset between entries.
 	 */
+	import Cost from '#lib/components/credits/Cost.svelte';
 	import { tabTitle } from '#lib/tab-title.ts';
 	import { onMount, tick, untrack } from 'svelte';
 	import LockIcon from '@lucide/svelte/icons/lock';
@@ -25,7 +26,6 @@
 	import RelationsPanel, { type EntryRelation } from '#lib/components/entry/RelationsPanel.svelte';
 	import LinkAdder from '#lib/components/entry/LinkAdder.svelte';
 	import EntryName from '#lib/components/entry/EntryName.svelte';
-	import CreditCost from '#lib/components/entry/CreditCost.svelte';
 	import { keyboardScrollable } from '#lib/utils/keyboard-scrollable.js';
 	import EntryKindChip from '#lib/components/entry/EntryKindChip.svelte';
 	import AliasEditor from '#lib/components/entry/AliasEditor.svelte';
@@ -237,7 +237,9 @@
 	let reviewPane = $state<ReturnType<typeof EntryReview> | null>(null);
 	let completing = $state(false);
 	/** What the last completion said when it drafted nothing, and whether credits would fix it. */
-	let completeMessage = $state<{ words: string; outOfCredits: boolean } | null>(null);
+	let completeMessage = $state<{ words: string; outOfCredits: boolean; cost?: number } | null>(
+		null
+	);
 
 	async function onDrafted(): Promise<void> {
 		await tick();
@@ -757,14 +759,12 @@
 									busy={saving}
 									busyLabel={t.entry.editor.saving}
 									hint={formatShortcut(saveShortcut)}
-									aria-label={data.savePrice ? t.entry.editor.saveFor(data.savePrice) : undefined}
-									title={data.savePrice ? t.entry.editor.saveFor(data.savePrice) : undefined}
 									onclick={() => saveForm?.requestSubmit()}
 									onkeydown={swallowHeldDecision}
 								>
 									{t.entry.editor.save}
 									{#if data.savePrice}
-										<CreditCost credits={data.savePrice} />
+										<Cost credits={data.savePrice} upTo what={t.credits.paid.save} />
 									{/if}
 								</Button>
 							{/snippet}
@@ -903,7 +903,8 @@
 							/>
 							{#if data.universe.aiEnabled && !data.complete.emptyIsFree && data.complete.price > 0}
 								<p class="text-meta text-muted">
-									{t.entry.complete.emptyNowCharged(data.complete.price)}
+									{t.entry.complete.emptyNowCharged}
+									<Cost credits={data.complete.price} what={t.entry.complete.hint} gate={false} />
 								</p>
 							{/if}
 						</div>
@@ -1031,6 +1032,9 @@
 						{:else if completeMessage}
 							<p class="rounded-surface bg-panel p-4 text-meta text-muted">
 								{completeMessage.words}
+								{#if completeMessage.cost}
+									<Cost credits={completeMessage.cost} what={t.entry.complete.hint} gate={false} />
+								{/if}
 								{#if completeMessage.outOfCredits}
 									<InlineLink href={resolve('settings/billing')}>
 										{t.universe.ask.noCredits.plans}

@@ -76,6 +76,9 @@
 	 * bound on the one surface where the pill hides (table mode) rather than opening a
 	 * panel nobody can see.
 	 */
+	import Cost from '#lib/components/credits/Cost.svelte';
+	import { page } from '$app/state';
+	import type { Snippet } from 'svelte';
 	import { MAX_QUESTION_CHARS } from '#lib/bounds.ts';
 	import { aliasLabel } from '#lib/aliasLabel.ts';
 	import { resolve } from '$app/paths';
@@ -101,7 +104,8 @@
 		entryRowValue,
 		rulesRowValue,
 		selectedRow,
-		typedRows
+		typedRows,
+		askRowPrice
 	} from './rows';
 	import { looksLikeQuestion } from './question';
 	import { paletteState } from './palette-state.svelte';
@@ -118,6 +122,7 @@
 		placement = 'dialog',
 		query = $bindable(''),
 		onAsk,
+		sendMark,
 		onNavigate,
 		placeholder,
 		autofocus = true,
@@ -143,6 +148,8 @@
 		placement?: 'dialog' | 'docked';
 		query?: string;
 		onAsk?: (question: string) => void;
+		/** Docked only: what the send button carries, such as what asking costs. */
+		sendMark?: Snippet;
 		onNavigate?: () => void;
 		/** Docked only: what the box asks for, when it is not the usual question. */
 		placeholder?: string;
@@ -157,6 +164,8 @@
 	const t = $derived(messages(locale).shell.palette);
 	const kinds = getKindCatalogue();
 	const docked = $derived(placement === 'docked');
+	// What asking costs in this world, from the universe's own layout.
+	const askCredits = $derived(askRowPrice((page.data ?? {}) as Parameters<typeof askRowPrice>[0]));
 
 	// T5 (round fifteen), issue #432: the dialog footer's own three pairs, in the shared
 	// `KeyHint` shape rather than plain text with no `kbd` at all.
@@ -363,11 +372,13 @@
 	<InputGroup.Button
 		type="button"
 		size="icon-xs"
-		aria-label={t.sendLabel}
-		title={t.sendLabel}
-		disabled={trimmedQuery.length === 0}
+		title={sendMark ? undefined : t.sendLabel}
+		aria-disabled={trimmedQuery.length === 0}
+		class={['aria-disabled:opacity-50', sendMark && 'w-auto gap-1.5 px-1.5']}
 		onclick={ask}
 	>
+		<span class="sr-only">{t.sendLabel}</span>
+		{@render sendMark?.()}
 		<SendIcon aria-hidden="true" />
 	</InputGroup.Button>
 {/snippet}
@@ -391,6 +402,15 @@
 				<span class="min-w-0 truncate">
 					{isQuestion ? t.askQuestion : t.askAbout} <b>{trimmedQuery}</b>
 				</span>
+				{#if askCredits !== undefined}
+					<!-- The dock asks with it, and a short balance is answered there. -->
+					<Cost
+						credits={askCredits}
+						what={messages(locale).credits.paid.answer}
+						gate={false}
+						class="ml-auto text-meta font-normal text-muted"
+					/>
+				{/if}
 			</Command.Item>
 		{/if}
 	</Command.Group>

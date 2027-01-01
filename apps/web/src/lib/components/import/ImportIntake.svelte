@@ -8,6 +8,7 @@
 	 * File-first (#790): choosing or dropping a file posts straight to `?/upload`. Without
 	 * scripting the file input and its button are there instead.
 	 */
+	import Cost from '#lib/components/credits/Cost.svelte';
 	import { tick, type Snippet } from 'svelte';
 	import { enhance } from '$app/forms';
 	import UploadIcon from '@lucide/svelte/icons/upload';
@@ -58,7 +59,6 @@
 
 	// What can be read now of an import that costs more than there is (LOR-2077).
 	const part = $derived(shown?.short?.part ?? null);
-	const credits = (value: number) => t.upload.estimate.estimatedCredits(value);
 
 	let submitting = $state(false);
 	let dragging = $state(false);
@@ -284,7 +284,7 @@
 
 			{#if shown.blocked !== 'no_documents'}
 				<dl class="grid rounded-lg bg-panel-2 px-4 py-2 text-body">
-					{#each [[t.upload.estimate.timeLabel, t.upload.estimate.estimatedMinutes(shown.estimatedMinutes)], ...(shown.blocked ? [] : [[t.upload.estimate.costLabel, t.upload.estimate.estimatedCredits(shown.estimatedCredits)]])] as [term, value] (term)}
+					{#each [[t.upload.estimate.timeLabel, t.upload.estimate.estimatedMinutes(shown.estimatedMinutes)], ...(shown.blocked ? [] : [[t.upload.estimate.costLabel, '']])] as [term, value] (term)}
 						<div class="flex items-baseline justify-between gap-3 py-2">
 							<dt class="text-ink-2">{term}</dt>
 							<!-- The cost is the figure to see before the button that spends it. -->
@@ -294,7 +294,15 @@
 									term === t.upload.estimate.costLabel && 'text-head'
 								]}
 							>
-								{value}
+								{#if term === t.upload.estimate.costLabel}
+									<Cost
+										credits={shown.estimatedCredits}
+										what={messages(locale).credits.paid.importing}
+										gate={false}
+									/>
+								{:else}
+									{value}
+								{/if}
 							</dd>
 						</div>
 					{/each}
@@ -303,10 +311,12 @@
 					<ul class="grid gap-1 text-meta text-ink-2" data-testid="import-quote">
 						{#if paid > 0}
 							<li>
-								{t.upload.estimate.paidPages(
-									paid,
-									t.upload.estimate.estimatedCredits(shown.pagePrice)
-								)}
+								{t.upload.estimate.paidPages(paid)}
+								<Cost
+									credits={shown.pagePrice}
+									what={messages(locale).credits.paid.importing}
+									gate={false}
+								/>
 							</li>
 						{/if}
 						{#if shown.freePages > 0}
@@ -440,10 +450,8 @@
 				<ImportShortfall
 					{locale}
 					short={shown.short}
-					lead={t.upload.short.over(
-						credits(shown.estimatedCredits),
-						credits(shown.short.creditsLeft)
-					)}
+					lead={t.upload.short.over}
+					cost={shown.estimatedCredits}
 					pages={shown.pages}
 				/>
 			{/if}
@@ -474,15 +482,16 @@
 					busyLabel={t.upload.estimate.starting}
 				>
 					{#if part}
-						{part.credits === 0
-							? t.upload.short.readFree(part.pages)
-							: t.upload.short.read(part.pages, credits(part.credits))}
+						{t.upload.short.read(part.pages)}
 					{:else}
-						{shown.blocked || shown.short
-							? t.upload.estimate.start
-							: shown.estimatedCredits === 0
-								? t.upload.estimate.startFree
-								: t.upload.estimate.startFor(credits(shown.estimatedCredits))}
+						{t.upload.estimate.start}
+					{/if}
+					{#if part || (!shown.blocked && !shown.short)}
+						<Cost
+							credits={part ? part.credits : shown.estimatedCredits}
+							what={messages(locale).credits.paid.importing}
+							gate={false}
+						/>
 					{/if}
 				</Button>
 				<!-- What a choice submits the form with. Last, so that Enter in a field still starts. -->

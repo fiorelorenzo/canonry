@@ -28,7 +28,7 @@
 	import FlagCard from '#lib/components/audit/FlagCard.svelte';
 	import CardPictures from './CardPictures.svelte';
 	import CardStack from './CardStack.svelte';
-	import Cost from './Cost.svelte';
+	import Cost from '#lib/components/credits/Cost.svelte';
 	import { sameLink } from './queue.js';
 	import EditCard from './EditCard.svelte';
 	import LinkRows from './LinkRows.svelte';
@@ -249,7 +249,7 @@
 										onclick={() => onDraft(row!.id)}
 									>
 										{t.proposals.queue.draftLabel(1)}
-										<Cost credits={draftPrice} {locale} />
+										<Cost credits={draftPrice} what={t.credits.paid.draft} />
 									</Button>
 								{/if}
 								<Button
@@ -408,7 +408,7 @@
 						onclick={() => onDraft(row!.id)}
 					>
 						{t.proposals.queue.draftLabel(1)}
-						<Cost credits={draftPrice} {locale} />
+						<Cost credits={draftPrice} what={messages(locale).credits.paid.draft} />
 					</Button>
 				{/if}
 			{:else}

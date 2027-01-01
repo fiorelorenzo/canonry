@@ -140,10 +140,7 @@ export const POST: RequestHandler = async ({ request, params, locals }) => {
 		const keyFailed = ownKeyMessage(locals.locale, err);
 		if (keyFailed) error(502, keyFailed);
 		if (err instanceof InsufficientCreditsError) {
-			error(
-				402,
-				messages(locals.locale).entry.errors.notEnoughCredits(err.required, err.available)
-			);
+			error(402, messages(locals.locale).entry.errors.notEnoughCredits);
 		}
 		if (err instanceof MediaAssetNotOwnedError) {
 			error(404, messages(locals.locale).entry.errors.noSuchGeneratedImage);

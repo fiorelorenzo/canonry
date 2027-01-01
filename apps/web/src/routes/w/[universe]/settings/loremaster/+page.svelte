@@ -3,6 +3,7 @@
 	 * What the Loremaster may do in this world: its voice (#451 U2), whether it writes (C10, the
 	 * switch named for what it stops) and how much a save may propose (C3, U3).
 	 */
+	import Cost from '#lib/components/credits/Cost.svelte';
 	import { MAX_INSTRUCTION_CHARS } from '#lib/bounds.ts';
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
@@ -243,7 +244,12 @@
 		<SaveState save={writing} class="mt-2" />
 		{#if !aiEnabled && data.notReadYet > 0}
 			<p class="mt-3 text-meta text-ink-2" data-not-read-yet>
-				{t.aiToggle.waiting(data.notReadYet, data.readingCredits)}
+				{t.aiToggle.waiting(data.notReadYet)}
+				<Cost
+					credits={data.readingCredits}
+					what={messages(data.locale).credits.paid.reading}
+					gate={false}
+				/>
 			</p>
 		{/if}
 		{#if !aiEnabled}
@@ -264,6 +270,11 @@
 		<h3 class="font-display text-title text-ink">{t.propagationCap.heading}</h3>
 		<p class="mt-1 max-w-measure text-body text-ink-2">
 			{t.propagationCap.description(data.current.name, data.ownTextKeys)}
+			<Cost
+				credits={data.draftPrice}
+				what={messages(data.locale).credits.paid.draft}
+				gate={false}
+			/>
 		</p>
 		<form
 			method="POST"

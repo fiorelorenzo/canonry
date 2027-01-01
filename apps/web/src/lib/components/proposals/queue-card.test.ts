@@ -1,5 +1,5 @@
 /** LV6: what the card on top of the queue draws while it waits and once it is decided. */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { render } from 'svelte/server';
 import { messages } from '#lib/i18n/index.ts';
 import DecisionCard from './DecisionCard.svelte';
@@ -31,6 +31,11 @@ const candidate = (outcome: string) => ({
 	valueClaim: null,
 	timing: null
 });
+
+// The cost reads the page's language and balance.
+vi.mock('$app/state', () => ({
+	page: { url: new URL('http://localhost/'), route: { id: null }, data: { locale: 'it' } }
+}));
 
 describe('the card on top of the queue', () => {
 	const drawn = (busy: boolean) => {
@@ -217,7 +222,7 @@ describe('what drafting costs on the queue', () => {
 		const cost = /<span[^>]*data-cost[\s\S]*?<\/button>/.exec(body)![0];
 		expect(cost).toContain('<svg');
 		expect(cost).toContain('>2</span>');
-		expect(cost).toMatch(/sr-only">Costa 2 crediti/);
+		expect(cost).toMatch(/sr-only">\s*2 crediti/);
 		expect(body).not.toContain('Prepara la modifica ·');
 	});
 });

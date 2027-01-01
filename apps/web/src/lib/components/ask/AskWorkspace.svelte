@@ -4,6 +4,7 @@
 	 * composer in the middle, and the entry a source opens on the right (G5). The
 	 * conversation is the pane's own, at full width.
 	 */
+	import Cost from '#lib/components/credits/Cost.svelte';
 	import { tick, untrack } from 'svelte';
 	import { page } from '$app/state';
 	import ConversationList from './ConversationList.svelte';
@@ -231,7 +232,13 @@
 		</div>
 		{#if empty}
 			<!-- #413: a suggestion names the question it asks, so pressing it asks it. -->
-			<ul class={[PAGE_WIDTH_CLASS.reading, 'mt-6 grid gap-2 @xl:grid-cols-3']}>
+			{#if aiEnabled}
+				<!-- Each of these asks, at this price. -->
+				<p class={[PAGE_WIDTH_CLASS.reading, 'mt-6 flex justify-end text-meta text-muted']}>
+					<Cost credits={askCredits} what={messages(locale).credits.paid.answer} />
+				</p>
+			{/if}
+			<ul class={[PAGE_WIDTH_CLASS.reading, 'mt-1.5 grid gap-2 @xl:grid-cols-3']}>
 				{#each suggestions as suggestion (suggestion)}
 					<li class="flex">
 						<button

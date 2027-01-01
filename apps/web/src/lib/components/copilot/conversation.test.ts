@@ -3,6 +3,7 @@ import { ask } from './conversation.ts';
 import { quickAskState, startConversation } from './quick-ask-state.svelte.ts';
 
 vi.mock('$app/state', () => ({ page: { url: new URL('http://localhost/w/valdoria') } }));
+vi.mock('#lib/components/credits/refresh.ts', () => ({ refreshCredits: vi.fn() }));
 vi.mock('#lib/components/loremaster/signals.svelte.ts', () => ({
 	refreshLoremaster: vi.fn()
 }));

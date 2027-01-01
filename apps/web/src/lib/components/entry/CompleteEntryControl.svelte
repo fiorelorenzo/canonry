@@ -20,10 +20,10 @@
 	 * draft that finds nothing to add is not charged. The wait and the outcome are drawn by the
 	 * page, in the reading flow where the proposal lands.
 	 */
+	import Cost from '#lib/components/credits/Cost.svelte';
 	import { enhance } from '$app/forms';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import SparklesIcon from '@lucide/svelte/icons/sparkles';
-	import CreditCost from './CreditCost.svelte';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 
 	let {
@@ -42,7 +42,7 @@
 		 * page renders the waiting state down in the reading flow, not up here. */
 		running?: boolean;
 		/** The empty-completion or failure sentence, `null` to clear it. */
-		onMessage?: (message: { words: string; outOfCredits: boolean } | null) => void;
+		onMessage?: (message: { words: string; outOfCredits: boolean; cost?: number } | null) => void;
 		/** A real proposal exists now (never fired for the empty case, which rejected
 		 * itself). */
 		onDrafted?: () => void;
@@ -63,7 +63,11 @@
 				const charged = Number(result.data.completeCharged ?? 0);
 				onMessage?.(
 					result.data.completeEmpty
-						? { words: charged ? t.emptyCharged(charged) : t.empty, outOfCredits: false }
+						? {
+								words: charged ? t.emptyCharged : t.empty,
+								outOfCredits: false,
+								cost: charged
+							}
 						: null
 				);
 			} else if (result.type === 'failure' && result.data) {
@@ -93,13 +97,11 @@
 		size="sm"
 		class="-ml-2 min-h-11 text-ink-2"
 		disabled={!aiEnabled || running}
-		aria-label={price > 0 ? t.buttonPriced(price) : undefined}
-		title={price > 0 ? t.buttonPriced(price) : undefined}
 	>
 		<SparklesIcon aria-hidden="true" />
 		{t.button}
 		{#if price > 0}
-			<CreditCost credits={price} />
+			<Cost credits={price} what={t.hint} />
 		{/if}
 	</Button>
 </form>

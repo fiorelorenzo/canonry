@@ -42,7 +42,7 @@ export const POST: RequestHandler = async (event) => {
 		error(502, t.soundFailed);
 	}
 	if (outcome.status === 'running') error(409, t.soundRunning);
-	if (outcome.status === 'short') error(402, t.soundNoCreditsToStart(outcome.credits));
+	if (outcome.status === 'short') error(402, t.soundNoCreditsToStart);
 
 	// Every screen of this table redraws with the sound in it.
 	publishTableEvent(access.universe.id, 'prepared', {});
