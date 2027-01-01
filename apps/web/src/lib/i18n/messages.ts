@@ -406,7 +406,6 @@ export interface Messages {
 			/** Links to `/docs/languages` (issue #131), the sentence right before the link
 			 * text - the link itself reuses `docsLanguages.title` rather than a second key
 			 * that would just have to say the same thing. */
-			learnMorePrompt: string;
 		};
 
 		billing: {
@@ -899,6 +898,8 @@ export interface Messages {
 	players: {
 		wikiLabel: string;
 		backToDiary: string;
+		/** An address of the wiki with nothing at it. */
+		notInWiki: string;
 		notDiscovered: string;
 		revealed: string;
 		indexTitle: string;
@@ -1422,6 +1423,8 @@ export interface Messages {
 				record: (name: string) => string;
 				itself: string;
 				numbered: (label: string, n: number, total: number) => string;
+				/** The words on the mark itself. */
+				label: string;
 			};
 			readingCorrectionRefused: string;
 		};
@@ -2373,6 +2376,10 @@ export interface Messages {
 	table: {
 		/** The page's title and the browser tab's. */
 		title: string;
+		/** The button that opens the screen's own settings. */
+		menu: string;
+		/** LOR-2253: the strip while the server cannot be reached, and the same as a reason. */
+		network: { offline: string; reason: string };
 		/** The mark on a GM-only entry the table screen names (LOR-1795). */
 		onlyYou: string;
 		/** The same mark where only text fits, as in a list of choices. */
@@ -2443,10 +2450,10 @@ export interface Messages {
 
 		who: {
 			heading: string;
-			foundIn: (ms: number) => string;
 			empty: string;
 			declaredPlace: string;
-			hopsFromPlace: (hops: number) => string;
+			/** A pin whose link to the place goes through something kept from the screen. */
+			connected: string;
 			/** After a line the machine read from a sentence, or a rule derived. */
 			read: string;
 			derived: string;
@@ -2458,6 +2465,9 @@ export interface Messages {
 			/** Asked once before a person or thing is revealed: it cannot be taken back. */
 			confirmReveal: (name: string) => string;
 			revealedInPart: string;
+			/** The eye of an entry the players already know, or never will. */
+			known: (name: string) => string;
+			keptFromPlayers: (name: string) => string;
 			confirmRevealRest: (name: string) => string;
 			/** B1100: what a tap at the table puts in the players’ diary. */
 			diaryName: string;
@@ -2512,6 +2522,10 @@ export interface Messages {
 			cancel: string;
 			saveAsProposal: string;
 			savingAsProposal: string;
+			notSaved: (reason: string) => string;
+			tryAgain: string;
+			/** The running session among the entries a note can be about. */
+			thisSession: (name: string) => string;
 		};
 		instantSearch: {
 			whoIsThis: string;
@@ -2609,10 +2623,9 @@ export interface Messages {
 			unknownReason: string;
 			savedAsProposal: (via: string) => string;
 			savedAsProposalScaffold: (via: string) => string;
-			markedRevealed: (name: string, sessionKept: boolean) => string;
+			markedRevealed: (name: string) => string;
 			/** Players knew it already, in the version revealed then: the new one waits (RD11). */
 			revealedOlder: (name: string) => string;
-			noteSaveFailed: string;
 			sessionEnded: (proposalCount: number) => string;
 		};
 
@@ -2950,6 +2963,8 @@ export interface Messages {
 				waitingFromEntry: (pending: number, entryName: string) => string;
 				waitingFromImport: (pending: number) => string;
 				waitingFromOther: (pending: number) => string;
+				/** Of what waits, the sentences that do not add up. */
+				waitingFromFlags: (pending: number) => string;
 				decide: string;
 				/** Guardrail 7's wording discipline applies to a settled day too: it says
 				 * nothing is waiting, never that the world is consistent. */

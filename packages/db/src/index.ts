@@ -443,6 +443,7 @@ export {
 	declareSessionContext,
 	SessionContextEntityError,
 	runningSessionContext,
+	eveningStartedAt,
 	endSessionContext,
 	pinnedNeighbors,
 	type WarmArtifactRow,

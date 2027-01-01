@@ -19,7 +19,8 @@
 	/**
 	 * The one list of sections both settings pages share, the world's and the account's (RD13):
 	 * a column beside the page from 1024px, a row to scroll above it below that. The section
-	 * being read is brought into view in the row, without moving the page.
+	 * being read is brought into view in the row, without moving the page, and the row fades at
+	 * its edges so a section cut there reads as more to scroll to.
 	 */
 	import { page } from '$app/state';
 	import CircleDashedIcon from '@lucide/svelte/icons/circle-dashed';
@@ -41,7 +42,7 @@
 
 <nav
 	aria-label={label}
-	class="relative -mx-4 flex [scrollbar-width:none] gap-1 overflow-x-auto px-4 pt-1 pb-2 lg:sticky lg:top-6 lg:mx-0 lg:w-52 lg:shrink-0 lg:flex-col lg:self-start lg:overflow-visible lg:p-0"
+	class="relative -mx-4 flex [scrollbar-width:none] gap-1 overflow-x-auto [mask-image:linear-gradient(to_right,transparent,black_2rem,black_calc(100%-2rem),transparent)] px-4 pt-1 pb-2 lg:sticky lg:top-6 lg:mx-0 lg:w-52 lg:shrink-0 lg:flex-col lg:self-start lg:overflow-visible lg:[mask-image:none] lg:p-0"
 >
 	{#each sections as section, index (section.href)}
 		{@const active = page.url.pathname === section.href}

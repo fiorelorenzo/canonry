@@ -261,8 +261,7 @@ export const it: Messages = {
 			signInLink: 'Accedi',
 			save: 'Salva',
 			saved: 'Salvato.',
-			error: 'Scegli una lingua dall\u2019elenco.',
-			learnMorePrompt: 'Cosa viene tradotto'
+			error: 'Scegli una lingua dall\u2019elenco.'
 		},
 
 		billing: {
@@ -818,6 +817,7 @@ export const it: Messages = {
 	players: {
 		wikiLabel: 'Wiki dei giocatori',
 		backToDiary: 'Torna al diario',
+		notInWiki: 'Questa pagina non è nella wiki.',
 		notDiscovered: 'Non ancora scoperto',
 		revealed: 'Rivelato',
 		indexTitle: 'Il diario di campagna',
@@ -1298,7 +1298,8 @@ export const it: Messages = {
 				record: (name) =>
 					`Non torna con un dato registrato ${withArticle('su', name)}. Guardali insieme.`,
 				itself: 'Due cose che questa frase dice non tornano. Guardale.',
-				numbered: (label, n, total) => `${label} (${n} di ${total})`
+				numbered: (label, n, total) => `${label} (${n} di ${total})`,
+				label: 'Non torna'
 			},
 			readingCorrectionRefused: 'Non si può correggere da qui.'
 		},
@@ -2341,6 +2342,8 @@ export const it: Messages = {
 	table: {
 		title: 'Gioca',
 		onlyYou: 'Solo per te',
+		menu: 'Opzioni del tavolo',
+		network: { offline: 'Nessuna connessione.', reason: 'nessuna connessione' },
 		onlyYouNamed: (name) => `${name} (solo per te)`,
 		entryView: {
 			back: 'Torna al tavolo',
@@ -2401,10 +2404,9 @@ export const it: Messages = {
 
 		who: {
 			heading: 'Chi è qui',
-			foundIn: (ms) => `trovati in ${ms}ms`,
 			empty: 'Ancora nessun legame con questo luogo.',
 			declaredPlace: 'il luogo dichiarato',
-			hopsFromPlace: (hops) => `a ${hops} ${hops === 1 ? 'salto' : 'salti'} dal luogo dichiarato`,
+			connected: 'collegato qui',
 			read: 'letto',
 			derived: 'dedotto',
 			saysHeading: (name) => `Cosa dice il canone ${withArticle('di', name)}`,
@@ -2412,8 +2414,10 @@ export const it: Messages = {
 			revealed: 'I giocatori lo sanno',
 			reveal: (name) => `Rivela ${name} ai giocatori`,
 			revealNeedsSession: 'Dichiara una sessione per rivelare qualcosa ai giocatori.',
-			confirmReveal: (name) => `Rivelare ${name} ai giocatori? Resta rivelato.`,
+			confirmReveal: (name) => `Rivelare ${name} ai giocatori?`,
 			revealedInPart: 'I giocatori ne conoscono una parte',
+			known: (name) => `I giocatori conoscono già ${name}`,
+			keptFromPlayers: (name) => `Solo tu vedi ${name}`,
 			confirmRevealRest: (name) =>
 				`I giocatori conoscono una parte ${withArticle('di', name)}. Così ricevono anche tutto ciò che avevi lasciato fuori. Rivelare tutto?`,
 			diaryKept: 'La sessione \u00e8 solo tua: il diario non ne mostra niente.',
@@ -2462,7 +2466,10 @@ export const it: Messages = {
 			notePlaceholder: 'es. Aldric ha esitato quando ho nominato il registro',
 			cancel: 'Annulla',
 			saveAsProposal: 'Salva come proposta',
-			savingAsProposal: 'Salvataggio come proposta…'
+			savingAsProposal: 'Salvataggio come proposta…',
+			notSaved: (reason) => `Nota non salvata: ${reason}`,
+			tryAgain: 'Riprova',
+			thisSession: (name) => `${name} (questa sessione)`
 		},
 		instantSearch: {
 			whoIsThis: 'Chi è?',
@@ -2568,15 +2575,9 @@ export const it: Messages = {
 			savedAsProposal: (via) => `Salvata come proposta (${via})`,
 			savedAsProposalScaffold: (via) =>
 				`Salvata come proposta (${via}, senza modello: scheda vuota)`,
-			markedRevealed: (name, sessionKept) =>
-				`Rivelazione registrata: ${name}. ${
-					sessionKept
-						? 'La sessione \u00e8 solo tua: il diario non ne mostra niente.'
-						: 'Nel diario entra il nome della sessione, non il suo testo.'
-				}`,
+			markedRevealed: (name) => `Rivelato ai giocatori: ${name}.`,
 			revealedOlder: (name) =>
 				`I giocatori conoscono già ${name}, ma leggono una versione precedente. Rivela quella nuova dalla sua pagina.`,
-			noteSaveFailed: 'Nota non salvata',
 			sessionEnded: (proposalCount) =>
 				`Sessione terminata. ${proposalCount} proposta${proposalCount === 1 ? '' : 'e'} arrivat${proposalCount === 1 ? 'a' : 'e'} mentre giocavate.`
 		},
@@ -2888,6 +2889,8 @@ export const it: Messages = {
 				waitingFromEntry: (pending, entryName) => `${pending} ${withArticle('da', entryName)}`,
 				waitingFromImport: (pending) => `${pending} da un\u2019importazione`,
 				waitingFromOther: (pending) => `${pending} da altrove`,
+				waitingFromFlags: (pending) =>
+					`${pending} ${pending === 1 ? 'contraddizione' : 'contraddizioni'}`,
 				decide: 'Decidi',
 				nothingWaiting: 'Niente da decidere',
 				changedHeading: 'Cambiato di recente',

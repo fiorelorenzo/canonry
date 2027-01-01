@@ -112,6 +112,8 @@ export interface ProposalSummary {
 	rationale?: string;
 	targetEntityId?: string;
 	targetName?: string;
+	/** A note's entry is the GM's alone. */
+	targetOnlyYou?: boolean;
 	preview?: string;
 	/** A stable id, not a display phrase - `+page.svelte`'s own `actionLabel` looks up the
 	 * locale-appropriate label (`table.actionLabels`), so the same tap never freezes an
@@ -122,6 +124,16 @@ export interface ProposalSummary {
 	/** An NPC draft, read at the table and decided in the queue (RD8). */
 	draft?: { name: string; body: string; place: string };
 }
+
+/** One line of "Arrived now": something of this evening that still waits or stands. The page
+ * words it, so no locale's wording travels in it. */
+export type Arrival = { key: string } & (
+	| { type: 'draft'; draft: NonNullable<ProposalSummary['draft']>; scaffold: boolean }
+	| { type: 'note'; name: string; onlyYou: boolean }
+	| { type: 'location' }
+	/** `older`: the players keep the copy they had, edited since (RD11). */
+	| { type: 'reveal'; name: string; older: boolean }
+);
 
 /** A row of the search by meaning: an entry of the world, shown as the names' index shows one,
  * or a page of an imported source. */

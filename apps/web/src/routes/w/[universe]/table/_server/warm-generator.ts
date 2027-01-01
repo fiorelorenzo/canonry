@@ -136,6 +136,7 @@ export function buildNpcDraftGenerator(input: NpcDraftGeneratorInput): WarmGener
 					: {
 							source: 'table-quick-action',
 							action: '+ NPC here',
+							placeEntityId: candidate.subjectEntityId,
 							placeName: input.placeName
 						}
 			}
