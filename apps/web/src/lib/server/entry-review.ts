@@ -425,7 +425,7 @@ export async function draftForEntry(
 		if (waiting.has(latest) && !drafted.has(latest)) continue;
 		if (!waiting.has(latest)) unchanged++;
 		for (const older of group.slice(0, -1)) {
-			await dropCandidateFromPlan(db, { universeId, proposalId: older.row.id });
+			await dropCandidateFromPlan(db, { universeId, proposalId: older.row.id, discard: true });
 		}
 	}
 	return {
