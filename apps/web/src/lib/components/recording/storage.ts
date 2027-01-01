@@ -6,7 +6,9 @@
  */
 import {
 	cutAway,
+	trimmed,
 	type Cut,
+	type Forgone,
 	type Item,
 	type OutboxStore,
 	type Queued,
@@ -28,6 +30,8 @@ export interface Session {
 	captured: Record<string, number>;
 	/** The next segment number of each track. */
 	segments: Record<string, number>;
+	/** The first piece per "track/segment" that an answer, a pause or another device left unsent. */
+	forgone?: Record<string, number>;
 	/** The last moment sound was captured, from the start of the recording. */
 	aliveMs: number;
 	paused: boolean;
@@ -198,16 +202,43 @@ export class BrowserStore implements OutboxStore, SessionStore {
 		await this.forget(recordingId);
 	}
 
-	async cut(recordingId: string, cuts: readonly Cut[]): Promise<void> {
+	async cut(recordingId: string, cuts: readonly Cut[]): Promise<Forgone[]> {
 		const store = await this.store('outbox', 'readwrite');
+		const gone: Forgone[] = [];
 		const request = store.index('recording').openCursor(recordingId);
 		request.onsuccess = () => {
 			const cursor = request.result;
 			if (!cursor) return;
-			if (cutAway((cursor.value as Stored).item, cuts)) cursor.delete();
+			const { item } = cursor.value as Stored;
+			if (item.kind === 'chunk' && cutAway(item, cuts)) {
+				const { track, segment, seq } = item;
+				gone.push({ track, segment, seq });
+				cursor.delete();
+			}
 			cursor.continue();
 		};
 		await finished(store.transaction);
+		return gone;
+	}
+
+	async trim(recordingId: string, gone: Forgone): Promise<void> {
+		const acts = await done<(Stored & { key: number })[]>(
+			(await this.store('outbox')).index('sound').getAll(0)
+		);
+		for (const stored of acts) {
+			const { item } = stored;
+			if (stored.recordingId !== recordingId || item.kind !== 'event' || item.action !== 'stop') {
+				continue;
+			}
+			const body = JSON.parse(
+				new TextDecoder().decode(await this.unseal(stored.iv!, stored.sealed!))
+			) as Record<string, unknown>;
+			const next = trimmed({ ...item, body }, gone) as Extract<Item, { kind: 'event' }>;
+			const { iv, sealed } = await this.seal(new TextEncoder().encode(JSON.stringify(next.body)));
+			const store = await this.store('outbox', 'readwrite');
+			store.put({ ...stored, iv, sealed });
+			await finished(store.transaction);
+		}
 	}
 
 	async chunks(): Promise<number> {

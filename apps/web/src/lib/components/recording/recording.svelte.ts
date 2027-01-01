@@ -3,6 +3,7 @@
  * Sound is cut into runs of the browser's recorder (a segment each), every piece goes in the line
  * of `outbox.ts`, and what interrupts the sound is written in the same line as a gap.
  */
+import { SvelteMap } from 'svelte/reactivity';
 import { ApiError, httpApi, type Api, type RecordingList, type Status } from './api.ts';
 import { browserPlatform, type Input, type Platform, type Run } from './capture.ts';
 import {
@@ -10,6 +11,7 @@ import {
 	type Action,
 	type Aside,
 	type Cut,
+	type Forgone,
 	type Lost,
 	type OutboxStore,
 	type Queued,
@@ -122,10 +124,11 @@ export class Recorder {
 	private account: string | null = null;
 	private storage: Store | null = null;
 	private sender: Sender | null = null;
-	private aside = new Map<string, Aside>();
+	private aside = new SvelteMap<string, Aside>();
 	private waiters: (() => void)[] = [];
 	private listening = false;
 	private unhold: (() => void) | null = null;
+	private strips = 0;
 	private session: Session | null = null;
 	private lanes: Lane[] = [];
 	private line: Promise<void> = Promise.resolve();
@@ -181,7 +184,8 @@ export class Recorder {
 							.then(() => this.look())
 							.then(() => this.answerWaiters());
 					},
-					gate: (queued) => this.cuts(queued)
+					gate: (queued) => this.cuts(queued),
+					forgone: (recordingId, gone) => this.forgone(recordingId, gone)
 				},
 				undefined,
 				exclusive && ((work) => exclusive(account, work))
@@ -218,6 +222,18 @@ export class Recorder {
 			if (error instanceof ApiError) return [];
 			throw error;
 		}
+	}
+
+	/** Keeps with the recording that a piece will never be sent, so the end does not count it. */
+	private forgone(recordingId: string, { track, segment, seq }: Forgone): void {
+		const session = [this.session, this.left].find((one) => one?.recordingId === recordingId);
+		if (!session) return;
+		const key = `${track}/${segment}`;
+		session.forgone = {
+			...session.forgone,
+			[key]: Math.min(seq, session.forgone?.[key] ?? seq)
+		};
+		void this.write(() => this.store.write(session));
 	}
 
 	private get live(): boolean {
@@ -315,6 +331,20 @@ export class Recorder {
 
 	get api(): Api {
 		return this.deps.api;
+	}
+
+	/**
+	 * A strip is on screen until the function this answers is called. The desk moves it as an
+	 * evening starts, so a way in left open goes only when no strip takes its place.
+	 */
+	shown(): () => void {
+		this.strips++;
+		return () => {
+			this.strips--;
+			queueMicrotask(() => {
+				if (this.strips === 0) this.cancel();
+			});
+		};
 	}
 
 	/** Opens the way in: how to record, and who agrees. */
@@ -676,7 +706,7 @@ export class Recorder {
 		session.stopped = true;
 		const segments = Object.entries(session.captured).map(([key, chunks]) => {
 			const [track, segment] = key.split('/').map(Number);
-			return { track, segment, chunks };
+			return { track, segment, chunks: Math.min(chunks, session.forgone?.[key] ?? chunks) };
 		});
 		this.session = session;
 		await this.put('stop', { atMs, segments });

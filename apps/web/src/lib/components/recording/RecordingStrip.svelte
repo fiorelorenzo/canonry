@@ -18,7 +18,7 @@
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
-	import type { RecordingList } from './api.ts';
+	import type { RecordingList, Status } from './api.ts';
 	import ConsentPanel from './ConsentPanel.svelte';
 	import LevelBars from './LevelBars.svelte';
 	import { clock, recorder, type Unsent } from './recording.svelte.ts';
@@ -43,6 +43,8 @@
 
 	let list = $state.raw<RecordingList | null>(null);
 	let consenting = $state(false);
+	/** Why the answers do not let it go on, read while they are shown. */
+	let block = $state<Status['consent']['block']>(null);
 	let asking = $state<'discard' | 'end' | 'delete' | null>(null);
 	let failure = $state(false);
 	let justMarked = $state(false);
@@ -103,7 +105,7 @@
 	});
 
 	// A way in left open goes with the desk, and the microphone it tried with it.
-	onDestroy(() => recorder.cancel());
+	onDestroy(recorder.shown());
 
 	let seenMarks = recorder.marks;
 	$effect(() => {
@@ -392,11 +394,13 @@
 					recordingId={recorder.recordingId}
 					{locale}
 					how="said_aloud"
+					onStatus={(status) => (block = status.consent.block)}
 					onGiveUp={() => (asking = 'discard')}
 				/>
 				{#if paused}
 					<Dialog.Footer>
 						<Button
+							disabled={block !== null}
 							onclick={() => {
 								consenting = false;
 								void recorder.resume();

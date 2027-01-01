@@ -48,6 +48,30 @@ export interface Cut {
 	endMs: number | null;
 }
 
+/** A piece of sound this device will never send: the end must not ask the server for it. */
+export interface Forgone {
+	track: number;
+	segment: number;
+	seq: number;
+}
+
+/** A queued end without the pieces from `gone` on. */
+export function trimmed(item: Item, { track, segment, seq }: Forgone): Item {
+	if (item.kind !== 'event' || item.action !== 'stop') return item;
+	const segments = (item.body.segments ?? []) as (Forgone & { chunks: number })[];
+	return {
+		...item,
+		body: {
+			...item.body,
+			segments: segments.map((one) =>
+				one.track === track && one.segment === segment
+					? { ...one, chunks: Math.min(one.chunks, seq) }
+					: one
+			)
+		}
+	};
+}
+
 /** The device's clock for a moment of the recording runs behind the server's by about one trip. */
 const CLOCK_SKEW_MS = 1000;
 
@@ -66,8 +90,10 @@ export interface OutboxStore {
 	remove(key: number): Promise<void>;
 	/** Everything of one recording. */
 	drop(recordingId: string): Promise<void>;
-	/** Deletes the sound of a recording captured inside `cuts`. */
-	cut(recordingId: string, cuts: readonly Cut[]): Promise<void>;
+	/** Deletes the sound of a recording captured inside `cuts`, and says which pieces went. */
+	cut(recordingId: string, cuts: readonly Cut[]): Promise<Forgone[]>;
+	/** Takes a piece that went, and what followed it in its segment, off a queued end. */
+	trim(recordingId: string, gone: Forgone): Promise<void>;
 	/** How many pieces of sound wait. */
 	chunks(): Promise<number>;
 	waiting(): Promise<Waiting[]>;
@@ -98,6 +124,7 @@ export interface SenderHooks {
 	idle(setAside: number): void;
 	/** What may no longer be kept of a recording, asked after the server was out of reach. */
 	gate?(queued: Queued): Promise<Cut[]>;
+	forgone?(recordingId: string, gone: Forgone): void;
 }
 
 const BACKOFF_MS = [1000, 2000, 4000, 8000, 15_000];
@@ -140,6 +167,11 @@ export class Sender {
 		return this.running;
 	}
 
+	private async forgo(recordingId: string, gone: Forgone): Promise<void> {
+		await this.store.trim(recordingId, gone);
+		this.hooks.forgone?.(recordingId, gone);
+	}
+
 	/** Sends nothing more: the account's line is gone or another's is used. */
 	halt(): void {
 		this.halted = true;
@@ -160,7 +192,9 @@ export class Sender {
 					const cuts = await this.hooks.gate(queued);
 					this.asked.add(recordingId);
 					if (cuts.length > 0) {
-						await this.store.cut(recordingId, cuts);
+						for (const gone of await this.store.cut(recordingId, cuts)) {
+							await this.forgo(recordingId, gone);
+						}
 						continue;
 					}
 				}
@@ -179,6 +213,10 @@ export class Sender {
 			} else if (verdict.do === 'let go') {
 				failures = 0;
 				await this.store.remove(queued.key);
+				// Refused for good by an answer, a pause or another device: never asked for again.
+				if (item.kind === 'chunk' && verdict.why !== 'closed' && verdict.why !== 'refused') {
+					await this.forgo(recordingId, item);
+				}
 				this.hooks.lost(queued, verdict.why);
 			} else if (verdict.do === 'aside') {
 				failures = 0;
@@ -266,10 +304,19 @@ export class MemoryOutbox implements OutboxStore {
 		this.items = this.items.filter((one) => one.recordingId !== recordingId);
 		return Promise.resolve();
 	}
-	cut(recordingId: string, cuts: readonly Cut[]): Promise<void> {
-		this.items = this.items.filter(
-			(one) => one.recordingId !== recordingId || !cutAway(one.item, cuts)
-		);
+	cut(recordingId: string, cuts: readonly Cut[]): Promise<Forgone[]> {
+		const gone: Forgone[] = [];
+		this.items = this.items.filter(({ recordingId: of, item }) => {
+			if (of !== recordingId || item.kind !== 'chunk' || !cutAway(item, cuts)) return true;
+			gone.push(item);
+			return false;
+		});
+		return Promise.resolve(gone);
+	}
+	trim(recordingId: string, gone: Forgone): Promise<void> {
+		for (const one of this.items) {
+			if (one.recordingId === recordingId) one.item = trimmed(one.item, gone);
+		}
 		return Promise.resolve();
 	}
 	chunks(): Promise<number> {

@@ -432,6 +432,19 @@ describe('what a recording may not do (LOR-2284)', () => {
 			]
 		});
 
+	it('keeps the way in open when the desk moves the strip, and closes it with the desk', async () => {
+		const t = await recording();
+		const first = t.recorder.shown();
+		t.recorder.start();
+		first();
+		const second = t.recorder.shown();
+		await settle();
+		expect(t.recorder.state).toBe('asking');
+		second();
+		await settle();
+		expect(t.recorder.state).toBe('off');
+	});
+
 	it('uploads nothing said after a no, coming back from offline', async () => {
 		const t = await recording();
 		await t.begin();
@@ -450,6 +463,32 @@ describe('what a recording may not do (LOR-2284)', () => {
 		expect(await t.store.chunks()).toBe(0);
 		expect(t.recorder.state).toBe('paused');
 		expect(t.recorder.pausedBy).toBe('consent');
+		// The end asks the server for nothing that was never sent.
+		await t.recorder.stop();
+		await settle();
+		const stop = t.remote.arrived.at(-1) as Extract<Item, { kind: 'event' }>;
+		expect(stop.body.segments).toEqual([{ track: 0, segment: 0, chunks: 3 }]);
+	});
+
+	it('asks for nothing it deleted, also when the evening ended with no network', async () => {
+		const t = await recording();
+		await t.begin();
+		await t.web.pass(5);
+		t.remote.network(false);
+		await t.web.pass(30);
+		await t.recorder.stop();
+		t.remote.has({
+			state: 'paused',
+			events: [{ kind: 'pause', atMs: 16_500, endMs: null, text: 'consent' }]
+		});
+		t.remote.network(true);
+		const again = await recording({ store: t.store, api: t.remote });
+		await settle();
+		await settle();
+		expect(again.recorder.state).toBe('off');
+		expect(t.remote.said()).toEqual(['0/0/0', '0/0/1', '0/0/2', 'stop']);
+		const stop = t.remote.arrived.at(-1) as Extract<Item, { kind: 'event' }>;
+		expect(stop.body.segments).toEqual([{ track: 0, segment: 0, chunks: 3 }]);
 	});
 
 	it('remembers a discard pressed with no network, and carries it out', async () => {
