@@ -49,6 +49,8 @@
 		itemKind,
 		listedRows,
 		queueHref,
+		tickedChanges,
+		ticksClash,
 		SOURCE_ORDER,
 		type QueueCategory,
 		type QueueData,
@@ -92,8 +94,15 @@
 
 	type Row = QueueItem & { settled?: boolean };
 
+	/** An entry's change asked for by address is on the card of the first one. */
 	// svelte-ignore state_referenced_locally
-	const initialId = openId ?? listedRows(data.items)[0]?.id ?? null;
+	const asked = data.items.find((item) => item.id === openId);
+	// svelte-ignore state_referenced_locally
+	const initialId =
+		(asked?.kind === 'update' ? asked.within?.[0] : null) ??
+		openId ??
+		listedRows(data.items)[0]?.id ??
+		null;
 	/** A card asked for by address that no longer waits is read, never decided. */
 	// svelte-ignore state_referenced_locally
 	const settledRow: Row[] =
@@ -202,8 +211,23 @@
 					(link) => !link.waitingFor && decisions.linksOn.has(linkOnKey(row.id, link.key))
 				);
 			},
+			ticked: (row, action) => {
+				const card = cards.get(row);
+				if (card?.type !== 'change' || !card.changes) return null;
+				const on = tickedChanges(card.changes, decisions.ticks);
+				if (action === 'accept' && ticksClash(card.changes, on)) return [];
+				return card.changes
+					.filter((one) => on.includes(one.candidate.id))
+					.map((one) => ({ id: one.candidate.id, version: one.candidate.version }));
+			},
 			edited: (id, card) => {
 				const row = decisions.rows.find((found) => found.id === id);
+				const held = decisions.current;
+				// One change of the entry card in view: the whole card is read again.
+				if (held && held.id !== id && row?.within?.includes(held.id)) {
+					void cards.reload(held, null);
+					return;
+				}
 				if (!row) return;
 				cards.put(row, card);
 				const name = card.type === 'change' ? card.candidate.targetName : null;
@@ -229,7 +253,12 @@
 				cards.patch(id, (candidate) => ({ ...candidate, notAdmitted })),
 			opened: (id, diff) =>
 				cards.patch(id, (candidate) => ({ ...candidate, diff, openable: false })),
-			plotSettled: (id, diff) => cards.patch(id, (candidate) => ({ ...candidate, diff, plot: [] })),
+			plotSettled: (id, settled) => {
+				cards.patch(id, (candidate) => ({ ...candidate, ...settled }));
+				// One change of an entry's card is read again with the card.
+				const held = decisions.current;
+				if (held && held.id !== id) void cards.reload(held, null);
+			},
 			decided: (action, row) => {
 				picked = null;
 				if (action === 'undo') gone.clear();
@@ -381,7 +410,8 @@
 			!event.altKey &&
 			current?.outcome === 'pending' &&
 			card?.type === 'change' &&
-			card.editable
+			card.editable &&
+			!card.changes
 		) {
 			event.preventDefault();
 			decisions.startEdit(current.id, card.editable);
@@ -524,6 +554,12 @@
 					<span class="block text-meta text-ink-2">{itemKind(row, t)}</span>
 				{/if}
 			</span>
+			{#if row.changes && row.outcome === 'pending'}
+				<span class="text-meta text-ink-2" title={tq.changes(row.changes)}>
+					<span aria-hidden="true">{row.changes}</span>
+					<span class="sr-only">{tq.changes(row.changes)}</span>
+				</span>
+			{/if}
 			{#if row.links && row.outcome === 'pending'}
 				<span class="text-meta text-ink-2" title={tq.linkCount(row.links)}>
 					<span aria-hidden="true">{row.links}</span>
@@ -784,7 +820,7 @@
 			{#if !finished}
 				<!-- On a short screen the card keeps the height: its buttons carry their keys. -->
 				<div
-					class="hidden shrink-0 justify-center pb-1 lg:pointer-fine:[@media(min-height:50rem)]:flex"
+					class="hidden shrink-0 justify-center pt-2 pb-1 lg:pointer-fine:[@media(min-height:50rem)]:flex"
 				>
 					<KeyHint pairs={keyPairs} />
 				</div>

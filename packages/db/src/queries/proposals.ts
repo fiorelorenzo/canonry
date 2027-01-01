@@ -2,7 +2,7 @@
 // proposal - "nothing else in the codebase may write canon from a proposal" - so every
 // path that turns a proposal's outcome into a change lives here, in one transaction each,
 // never split across a caller and this file.
-import { and, eq, desc, inArray, isNull, ne, or, sql } from 'drizzle-orm';
+import { and, eq, desc, inArray, isNull, ne, or, sql, type SQL } from 'drizzle-orm';
 import {
 	aliasKey,
 	bareNameKey,
@@ -40,7 +40,12 @@ import {
 	takenPictures
 } from './card-pictures.js';
 import { keepPatch } from './kept.js';
-import { leaveOffTakenNames, sightingsOf, type RelationTypeWaitingRelation } from './import.js';
+import {
+	leaveOffTakenNames,
+	sightingsOf,
+	type RelationTypeVocabPatch,
+	type RelationTypeWaitingRelation
+} from './import.js';
 import { entity } from '../schema/entity.js';
 import { importJob } from '../schema/source.js';
 import { entityKind, entityKindAdmitted } from '../schema/entity-kind.js';
@@ -79,6 +84,7 @@ import {
 	type EntityUpdatePatchShape
 } from './draft-base.js';
 import { withdrawHiddenText } from './revealed.js';
+import { cardPlot, keptFromPlayers } from './plot.js';
 import {
 	revertTypeChanges,
 	snapshotTypes,
@@ -597,6 +603,126 @@ async function supersedeRelationsWaitingOn(
 	return settled.map((row) => row.id);
 }
 
+const TYPE_QUESTIONS = [
+	'relation_type_reuse',
+	'relation_type_widen',
+	'relation_type_new'
+] as const satisfies readonly ProposalKind[];
+
+/** The type questions in `outcome` that have a link naming `endpointProposalId`, and of each,
+ * whether any of its links can still be made. */
+async function typeQuestionsNaming(
+	tx: Queryable,
+	endpointProposalId: string,
+	outcome: SQL | undefined
+): Promise<{ id: string; dead: boolean }[]> {
+	const questions = await tx
+		.select({ id: proposal.id, patch: proposal.patch })
+		.from(proposal)
+		.where(
+			and(
+				outcome,
+				inArray(proposal.kind, TYPE_QUESTIONS),
+				sql`${proposal.patch} -> 'relations' @> any (array[
+					jsonb_build_array(jsonb_build_object('fromProposalId', ${endpointProposalId}::text)),
+					jsonb_build_array(jsonb_build_object('toProposalId', ${endpointProposalId}::text))])`
+			)
+		);
+	if (questions.length === 0) return [];
+	const linksOf = (patch: unknown) => (patch as RelationTypeVocabPatch).relations;
+	const gone = await goneEndpoints(
+		tx,
+		questions.flatMap(({ patch }) =>
+			linksOf(patch).flatMap((link) => [link.fromProposalId, link.toProposalId])
+		)
+	);
+	return questions.map(({ id, patch }) => ({
+		id,
+		dead: linksOf(patch).every(
+			(link) => gone.has(link.fromProposalId ?? '') || gone.has(link.toProposalId ?? '')
+		)
+	}));
+}
+
+/** Which of these proposed entries will never be made. */
+export async function goneEndpoints(
+	db: Pick<Db, 'select'>,
+	ids: readonly (string | null | undefined)[]
+): Promise<Set<string>> {
+	const asked = [...new Set(ids.filter((id): id is string => typeof id === 'string'))];
+	if (asked.length === 0) return new Set();
+	const rows = await db
+		.select({ id: proposal.id })
+		.from(proposal)
+		.where(
+			and(
+				inArray(proposal.id, asked),
+				inArray(proposal.outcome, ['rejected', 'superseded']),
+				isNull(proposal.appliedRevisionId),
+				sql`${proposal.rejectReason} is distinct from 'same_as'`
+			)
+		);
+	return new Set(rows.map((row) => row.id));
+}
+
+/** The `reject_reason` of a name a reading asked about that an entry goes by. */
+const NAME_ANSWERED = 'name_answered';
+
+/** A name a reading asked about is answered once an entry goes by it, and asked again when the
+ * accept that made the entry is taken back. */
+async function settleAnsweredNames(tx: Queryable, universeId: string): Promise<void> {
+	const asked = await tx
+		.select({
+			id: proposal.id,
+			outcome: proposal.outcome,
+			name: sql<string>`${proposal.patch} ->> 'name'`
+		})
+		.from(proposal)
+		.where(
+			and(
+				eq(proposal.universeId, universeId),
+				eq(proposal.kind, 'draft_entity'),
+				eq(proposal.trigger, 'save'),
+				isNull(proposal.planId),
+				or(
+					eq(proposal.outcome, 'pending'),
+					and(eq(proposal.outcome, 'superseded'), eq(proposal.rejectReason, NAME_ANSWERED))
+				)
+			)
+		);
+	if (asked.length === 0) return;
+	const entries = await entriesGoingBy(
+		tx,
+		universeId,
+		asked.map((row) => row.name)
+	);
+	const answered = (name: string) => entriesNamed(entries, name).length > 0;
+	const settle = asked.filter((row) => row.outcome === 'pending' && answered(row.name));
+	const revive = asked.filter((row) => row.outcome !== 'pending' && !answered(row.name));
+	if (settle.length > 0) {
+		await tx
+			.update(proposal)
+			.set({ outcome: 'superseded', rejectReason: NAME_ANSWERED, decidedAt: new Date() })
+			.where(
+				inArray(
+					proposal.id,
+					settle.map((row) => row.id)
+				)
+			);
+	}
+	if (revive.length > 0) {
+		await tx
+			.update(proposal)
+			.set({ outcome: 'pending', rejectReason: null, decidedAt: null })
+			.where(
+				inArray(
+					proposal.id,
+					revive.map((row) => row.id)
+				)
+			);
+	}
+}
+
 /** The `reject_reason` a relation carries when its endpoint entry was rejected. A stable
  * word rather than a sentence, because it is read by the review screen (which localises it)
  * and by the accept-rate query (which excludes it), not by a person. */
@@ -937,9 +1063,15 @@ export async function reopenProposal(
 				)
 			);
 		const refused = await refusedEnds(waiting.flatMap((row) => [row.target, row.related]));
-		const back = waiting.filter(
-			(row) => !refused.has(row.target ?? '') && !refused.has(row.related ?? '')
+		const asked = await typeQuestionsNaming(
+			tx,
+			existing.id,
+			and(eq(proposal.outcome, 'superseded'), eq(proposal.rejectReason, RELATION_ENDPOINT_REJECTED))
 		);
+		const back = [
+			...waiting.filter((row) => !refused.has(row.target ?? '') && !refused.has(row.related ?? '')),
+			...asked.filter((question) => !question.dead)
+		];
 		if (back.length > 0) {
 			await tx
 				.update(proposal)
@@ -1550,19 +1682,37 @@ async function takesCreate(
 
 async function acceptProposalTx(db: Db, input: AcceptProposalInput): Promise<ProposalRow> {
 	return db.transaction(async (tx) => {
-		const [existing] = await tx
+		const [found] = await tx
 			.select()
 			.from(proposal)
 			.where(eq(proposal.id, input.proposalId))
 			.for('update')
 			.limit(1);
-		if (!existing) throw new ProposalNotFoundError(input.proposalId);
-		if (existing.outcome === 'accepted') return existing;
-		if (existing.outcome !== 'pending') {
-			throw new ProposalAlreadyDecidedError(input.proposalId, existing.outcome);
+		if (!found) throw new ProposalNotFoundError(input.proposalId);
+		if (found.outcome === 'accepted') return found;
+		if (found.outcome !== 'pending') {
+			throw new ProposalAlreadyDecidedError(input.proposalId, found.outcome);
 		}
-		if (input.seenVersion !== undefined && shownVersion(existing) !== input.seenVersion) {
-			throw new ProposalChangedError(existing.id);
+		if (input.seenVersion !== undefined && shownVersion(found) !== input.seenVersion) {
+			throw new ProposalChangedError(found.id);
+		}
+		// Guardrail 6: what the card shows as kept from players is written under the entry's
+		// secrets, and stays marked, so that a reveal asks again if it is ever in the open. A
+		// change to a deleted entry's mentions computes its own text.
+		const marked =
+			['create', 'draft_entity', 'update'].includes(found.kind) && !readMentionPatch(found.patch)
+				? cardPlot(found.patch)
+				: [];
+		let existing = found;
+		if (marked.length > 0) {
+			const kept = keptFromPlayers(found, marked, found.id);
+			existing = (
+				await tx
+					.update(proposal)
+					.set({ evidence: kept.evidence, patch: { ...(kept.patch as object), plot: marked } })
+					.where(eq(proposal.id, found.id))
+					.returning()
+			)[0]!;
 		}
 		// LOR-1236: a claim is a premise, so the derivation lock comes before the first write.
 		if (existing.kind === 'relation' || existing.kind === 'value_claim') {
@@ -1991,6 +2141,7 @@ async function acceptProposalTx(db: Db, input: AcceptProposalInput): Promise<Pro
 		// this, the column only ever moved on a drop, and a plan whose candidates were all
 		// accepted kept advertising them as still outstanding forever.
 		if (existing.planId) await shiftPlanEstimate(tx, existing.planId, -1);
+		if (appliedRevisionId) await settleAnsweredNames(tx, existing.universeId);
 		return updated;
 	});
 }
@@ -2106,6 +2257,7 @@ async function foldCreateProposalOntoExistingSlug(
 		// Issue #508, same as the ordinary accept above: this candidate is decided, so the
 		// plan stops counting it among the ones it is still expected to spend on.
 		if (existing.planId) await shiftPlanEstimate(tx, existing.planId, -1);
+		await settleAnsweredNames(tx, existing.universeId);
 		return updated;
 	});
 }
@@ -2304,6 +2456,25 @@ export async function rejectProposal(db: Db, input: RejectProposalInput): Promis
 		// dangling-row failure this issue exists to avoid rather than trade for. Settled
 		// here, in the same transaction as the decision that caused it.
 		await supersedeRelationsWaitingOn(tx, existing.id);
+		// A question about a link type none of whose links can be made any more goes with them.
+		const dead = (
+			await typeQuestionsNaming(tx, existing.id, eq(proposal.outcome, 'pending'))
+		).filter((question) => question.dead);
+		if (dead.length > 0) {
+			await tx
+				.update(proposal)
+				.set({
+					outcome: 'superseded',
+					decidedAt: new Date(),
+					rejectReason: RELATION_ENDPOINT_REJECTED
+				})
+				.where(
+					inArray(
+						proposal.id,
+						dead.map((question) => question.id)
+					)
+				);
+		}
 
 		// Issue #508: a rejected candidate is no longer one of the plan's open ones. The
 		// early return above for an already-rejected row is what keeps a double reject from
@@ -2689,6 +2860,7 @@ export async function undoAcceptedProposal(
 		// the accept above lowered it: a column that only ever falls would leave a plan that
 		// was accepted and undone claiming less than it is going to spend.
 		if (existing.planId) await shiftPlanEstimate(tx, existing.planId, 1);
+		if (existing.appliedRevisionId) await settleAnsweredNames(tx, existing.universeId);
 		return updated;
 	});
 }

@@ -34,6 +34,7 @@ const ALLOWED: Record<string, string> = {
 	'web/src/lib/components/media/Studio.svelte': 'the buttons that ask it to draw and retouch',
 	'web/src/lib/components/proposals/DecisionCard.svelte': 'the button that asks it to draft',
 	'web/src/lib/components/proposals/DecisionQueue.svelte': 'the button that asks it to draft',
+	'web/src/lib/components/proposals/EntryChanges.svelte': 'what each change would add',
 	'web/src/lib/components/proposals/ImportJobNotice.svelte': 'the extraction at work',
 	'web/src/lib/components/proposals/ProposalDiffCard.svelte': 'what a proposal would change',
 	'web/src/lib/components/shell/PhoneNav.svelte': 'the count of what is proposed (RD7)',

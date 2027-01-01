@@ -143,12 +143,19 @@
 							? t.instructionOnly
 							: caveat === 'sourceUnchecked'
 								? t.sourceUnchecked
-								: t.embeddingOnly}
+								: caveat === 'similarEntry'
+									? t.similarEntry
+									: t.embeddingOnly}
 					</span>
 				{/if}
 				{#each views as view, i (i)}
 					<span class="mb-2 block last:mb-0">
-						<EvidenceQuote quote={view.quote}>{reasonText(view.reason)}</EvidenceQuote>
+						<!-- A source with no words to quote is a line, not a quotation. -->
+						{#if inline && !view.quote}
+							<span class="block text-meta text-ink-2">{reasonText(view.reason)}</span>
+						{:else}
+							<EvidenceQuote quote={view.quote}>{reasonText(view.reason)}</EvidenceQuote>
+						{/if}
 						{#if opens?.(view)}
 							{@const way = opens(view)!}
 							<InlineLink href={way.href}>{way.label}</InlineLink>

@@ -959,9 +959,6 @@ export interface Messages {
 	/** LOR-2085: sentences an import pointed at as giving the plot away. */
 	plot: {
 		mark: string;
-		note: (count: number) => string;
-		keep: (count: number) => string;
-		show: (count: number) => string;
 		reveal: (count: number) => string;
 		table: (count: number) => string;
 		see: string;
@@ -1905,6 +1902,17 @@ export interface Messages {
 			keyboardEdit: string;
 			appended: string;
 			acceptWith: (count: number) => string;
+			/** Several changes to one entry on one card, each with its own tick. */
+			changes: (count: number) => string;
+			acceptCount: (count: number) => string;
+			rejectCount: (count: number) => string;
+			include: (number: number) => string;
+			pickOne: string;
+			sameSentence: string;
+			alreadySaid: string;
+			changeRefused: string;
+			seeRest: string;
+			moreBelow: string;
 			links: (count: number) => string;
 			linksHint: string;
 			pictures: (count: number) => string;
@@ -2019,9 +2027,17 @@ export interface Messages {
 				question: string;
 				source: (path: string | null) => string;
 				same: (name: string) => string;
-				orNew: string;
+				mine: string;
+				theirs: string;
+				create: string;
 				joined: string;
 			};
+			/** Guardrail 6: the marked sentences of a card, and the GM's way to open them. */
+			hiddenFromPlayers: (count: number) => string;
+			hiddenCount: (count: number) => string;
+			showToPlayers: string;
+			playersWillRead: (count: number) => string;
+			hideFromPlayers: (count: number) => string;
 			gmOnly: string;
 			/** Issue #628: #191's admission check runs against the real endpoint types at
 			 * accept time, which is the first moment they are known - propose time can only
@@ -2100,6 +2116,7 @@ export interface Messages {
 		evidence: {
 			button: string;
 			embeddingOnly: string;
+			similarEntry: string;
 			/** The forced-open header for an Ask-originated draft: its strongest link is the
 			 * GM's own request, not anything in canon (issue #270). */
 			instructionOnly: string;

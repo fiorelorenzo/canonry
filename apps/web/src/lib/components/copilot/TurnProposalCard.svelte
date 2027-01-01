@@ -7,7 +7,8 @@
 		return (
 			(candidate.kind === 'draft_entity' || candidate.kind === 'update') &&
 			!candidate.mention &&
-			!candidate.plot?.length &&
+			!candidate.marks?.hidden.length &&
+			!candidate.marks?.shown.length &&
 			!candidate.sameAs?.length &&
 			candidate.currentText === null
 		);

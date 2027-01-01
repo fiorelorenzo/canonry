@@ -1218,11 +1218,17 @@ describe('duplicates', () => {
 });
 
 describe('a stale edit is refused at accept', () => {
-	it('refuses an update a tool wrote against a body the entry no longer has, and still accepts one that is current', async () => {
+	it('refuses a rewrite of a sentence the entry no longer has, and puts an addition on the text as it is now', async () => {
 		const id = await revealedEntry(unique('Stale'), 'The first version.');
-		const stale = await call(gm(), 'propose_edit', {
+		const added = await call(gm(), 'propose_edit', {
 			entry: id,
 			changes: [{ type: 'append', text: 'Added by an assistant.' }],
+			summary: 'x',
+			evidence: entryEvidence()
+		});
+		const stale = await call(gm(), 'propose_edit', {
+			entry: id,
+			changes: [{ type: 'replace', find: 'first', replaceWith: 'second' }],
 			summary: 'x',
 			evidence: entryEvidence()
 		});
@@ -1236,14 +1242,8 @@ describe('a stale edit is refused at accept', () => {
 		expect(kept!.body).toBe('The first version, then the GM edited it.');
 		expect((await storedProposal(stale.proposalId)).outcome).toBe('pending');
 
-		const current = await call(gm(), 'propose_edit', {
-			entry: id,
-			changes: [{ type: 'append', text: 'Added again.' }],
-			summary: 'x',
-			evidence: entryEvidence()
-		});
-		await acceptProposal(db, { proposalId: current.proposalId });
+		await acceptProposal(db, { proposalId: added.proposalId });
 		const [now] = await db.select({ body: entity.body }).from(entity).where(eq(entity.id, id));
-		expect(now!.body).toBe('The first version, then the GM edited it.\n\nAdded again.');
+		expect(now!.body).toBe('The first version, then the GM edited it.\n\nAdded by an assistant.');
 	});
 });

@@ -14,7 +14,8 @@
 		proposalId,
 		universeSlug,
 		locale,
-		headingLevel
+		headingLevel,
+		compact = false
 	}: {
 		pictures: CardPictures;
 		isOn: (id: string) => boolean;
@@ -24,6 +25,8 @@
 		universeSlug: string;
 		locale: Locale;
 		headingLevel: 2 | 3;
+		/** Inside one change of an entry's card: the rows alone, small. */
+		compact?: boolean;
 	} = $props();
 
 	/** The characters of a file's name that are never cut: its extension and a little before. */
@@ -38,12 +41,14 @@
 	);
 </script>
 
-<section class="border-t border-line px-5 py-4 md:px-9" data-pictures>
-	<svelte:element this={`h${headingLevel}`} class="text-body font-semibold text-ink">
-		{t.pictures(pictures.items.length)}
-	</svelte:element>
-	{#if onToggle}
-		<p class="text-meta text-ink-2">{t.picturesHint}</p>
+<section class={compact ? '' : 'border-t border-line px-5 py-4 md:px-9'} data-pictures>
+	{#if !compact}
+		<svelte:element this={`h${headingLevel}`} class="text-body font-semibold text-ink">
+			{t.pictures(pictures.items.length)}
+		</svelte:element>
+		{#if onToggle}
+			<p class="text-meta text-ink-2">{t.picturesHint}</p>
+		{/if}
 	{/if}
 	<!-- One row each, as the links are: the tick, the picture and its name, all in sight. -->
 	<ul class="mt-2 space-y-2">
@@ -60,7 +65,11 @@
 					<img
 						src={resolve(`w/${universeSlug}/review/${proposalId}/pictures/${picture.id}`)}
 						alt=""
-						class={['size-20 flex-none rounded-md object-cover', !isOn(picture.id) && 'opacity-40']}
+						class={[
+							'flex-none rounded-md object-cover',
+							compact ? 'size-12' : 'size-20',
+							!isOn(picture.id) && 'opacity-40'
+						]}
 					/>
 					<span class="min-w-0 flex-1">
 						<!-- A name too long for its row loses its middle: its end says what file it is. -->

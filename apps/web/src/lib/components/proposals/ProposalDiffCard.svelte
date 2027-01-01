@@ -3,10 +3,12 @@
 	 * #51: one proposal's diff (C4), evidence (C5) and decision (C6, C7). The focused card
 	 * of the queue and of the entry's pane (`DecisionCard`).
 	 */
-	import { stripMentionSyntax, pointsAt } from '@canonry/lang';
+	import { stripMentionSyntax } from '@canonry/lang';
 	import { resolve } from '$app/paths';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import { getKindCatalogue } from '#lib/kinds-context.ts';
+	import DiffRows from './DiffRows.svelte';
+	import EyeOffIcon from '@lucide/svelte/icons/eye-off';
 	import CircleSlashIcon from '@lucide/svelte/icons/circle-slash';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
@@ -104,8 +106,8 @@
 		/** Sentences the draft keeps under the entry's secrets can be written in the open
 		 * (LOR-1979). */
 		openable?: boolean;
-		/** LOR-2085: sentences that may give the plot away, in the open text. */
-		plot?: string[];
+		/** Guardrail 6: sentences that accepting keeps from players, and those the GM opened. */
+		marks?: { hidden: string[]; shown: string[] };
 		evidenceViews: EvidenceView[];
 		evidenceCaveat: EvidenceCaveat | null;
 		relationVocab: DiffCandidateRelationVocabView | null;
@@ -202,7 +204,7 @@
 		onSameAs?: (id: string) => void;
 		/** LOR-1979: writes the passages this draft keeps under the entry's secrets in the open. */
 		onOpenKept?: () => void;
-		/** LOR-2085: keeps the marked sentences from players, or leaves them and marks them no more. */
+		/** Guardrail 6: opens the marked sentences to players, or keeps them from players again. */
 		onSettlePlot?: (choice: 'keep' | 'show') => void;
 		/** LOR-1895: whether accepting keeps the link to the GM, and the tick that says so. */
 		onlyYou?: boolean;
@@ -242,7 +244,6 @@
 			: null;
 
 	let t = $derived(messages(locale).proposals);
-	let tp = $derived(messages(locale).plot);
 	// An entity kind named on this card is a shipped one (the bundle's word) or one of the
 	// world's own (its label, LOR-1230): the catalogue answers for both.
 	const kinds = getKindCatalogue();
@@ -282,10 +283,20 @@
 	// RD3: what the Loremaster proposes is dashed amber while it waits, the GM's own is a
 	// plain solid line; either is drawn solid once accepted and keeps no line once turned down.
 	/** The sentences this card marks; a decided card marks nothing. */
-	let marked = $derived(candidate.outcome === 'pending' ? (candidate.plot ?? []) : []);
+	let marks = $derived(candidate.outcome === 'pending' ? candidate.marks : undefined);
+	let marked = $derived(Boolean(marks && marks.hidden.length + marks.shown.length > 0));
+	/** LOR-2002: asked before anything else, with what each of the two says. */
+	let sameAs = $derived(
+		onSameAs && candidate.outcome === 'pending' ? (candidate.sameAs ?? []) : []
+	);
+	let ownText = $derived(
+		candidate.diff.rows
+			.flatMap((row) => (row.kind === 'gap' || row.kind === 'removed' ? [] : [row.text]))
+			.join('\n')
+	);
 	/** A short change to an entry is drawn as the old sentence over the new one (LV6). */
 	const short = $derived(
-		why && candidate.kind === 'update' && candidate.outcome === 'pending' && marked.length === 0
+		why && candidate.kind === 'update' && candidate.outcome === 'pending' && !marked
 			? shortChange(candidate.diff)
 			: null
 	);
@@ -324,7 +335,7 @@
 	/** A change that only adds at the end: the queue shows what the entry says and what follows
 	 * it, not the added words alone. */
 	let appended = $derived.by(() => {
-		if (!entryText || candidate.outcome !== 'pending' || marked.length > 0) return null;
+		if (!entryText || candidate.outcome !== 'pending' || marked) return null;
 		const rows = candidate.diff.rows;
 		const first = rows.findIndex((row) => row.kind === 'added');
 		if (first < 0 || !rows.slice(first).every((row) => row.kind === 'added')) return null;
@@ -350,36 +361,6 @@
 	function shippedForkHref(notAdmitted: DiffCandidateNotAdmittedView): string {
 		return `${resolve(`w/${universeSlug}/settings/relations`)}${shippedForkQuery(notAdmitted)}`;
 	}
-
-	/** C5's popover hangs off the first changed row, as it did off the first changed
-	 * sentence before Q1: one popover per proposal, on the evidence's own first claim,
-	 * rather than one per region repeating the same sources. */
-	let firstChangedRow = $derived(
-		candidate.diff.rows.findIndex((row) => row.kind !== 'gap' && row.kind !== 'kept')
-	);
-
-	/** The block a row is the first of, whose label goes above it. */
-	let lastMarked = $derived(
-		candidate.diff.rows.findLastIndex(
-			(row) =>
-				row.kind !== 'gap' &&
-				row.kind !== 'removed' &&
-				!row.heading &&
-				!row.secret &&
-				pointsAt(row.text, marked)
-		)
-	);
-	/** Every row of a kept passage is tinted, so where it ends shows: open text may follow it. */
-	const KEPT_ROW = 'bg-panel-2';
-
-	const opensBlock = (at: number) => {
-		const row = candidate.diff.rows[at]!;
-		const previous = candidate.diff.rows[at - 1];
-		if (row.kind === 'gap' || !row.secret) return null;
-		return previous && previous.kind !== 'gap' && previous.secret === row.secret
-			? null
-			: row.secret;
-	};
 
 	let title = $derived(
 		candidate.relationVocab
@@ -411,88 +392,164 @@
 	byGm={writtenByGm}
 	data-proposal-id={candidate.id}
 >
-	<header class="mb-2 flex flex-wrap items-start justify-between gap-3">
-		<div class="min-w-0 flex-1 basis-40">
-			{#if candidate.targetSlug}
-				<a
-					href={resolve(`w/${universeSlug}/e/${candidate.targetSlug}`)}
-					class="font-serif text-title font-semibold text-ink hover:underline"
-					target="_blank"
-				>
-					{title}
-				</a>
-			{:else}
-				<svelte:element
-					this={`h${headingLevel}`}
-					class="font-serif text-title font-semibold text-ink"
-				>
-					{title}
-				</svelte:element>
-			{/if}
-			<p class="mt-0.5 flex flex-wrap items-center gap-2 text-meta text-muted">
-				<!-- The queue's list already says new and where from: the card says the kind. -->
-				{#if !footless || !candidate.targetType}
-					<Badge>
-						{candidate.mention ? t.diffCard.mention.badge : t.diffCard.kindLabel(candidate.kind)}
-					</Badge>
+	{#if sameAs.length > 0 && onSameAs}
+		<!-- Guardrail 3: the question stands first, with what each of the two says side by side. -->
+		<section class="mb-4 border-b border-line pb-4" data-same-as>
+			<svelte:element this={`h${headingLevel}`} class="text-title font-semibold text-ink">
+				{t.diffCard.sameAs.question}
+			</svelte:element>
+			<div class="mt-2 grid gap-3 sm:grid-cols-2">
+				<div class="rounded-md bg-panel-2 px-4 py-3">
+					<p class="text-meta font-semibold text-ink-2">{t.diffCard.sameAs.mine}</p>
+					<p class="font-serif text-prose font-semibold text-ink">{candidate.targetName}</p>
+					<p class="mt-1 flex flex-wrap gap-2 text-meta text-muted">
+						{#if candidate.targetType}
+							<Badge>
+								<KindSymbol kind={kinds().root(candidate.targetType)} size="sm" />
+								{kindLabel(candidate.targetType)}
+							</Badge>
+						{/if}
+						{#if candidate.gmOnly}
+							<Badge>{t.diffCard.gmOnly}</Badge>
+						{/if}
+						{#if candidate.edited}
+							<Badge data-edited>{t.diffCard.edited}</Badge>
+						{/if}
+					</p>
+					{#if marked}
+						<!-- Its marked sentences are settled here, where it is read. -->
+						<div class="mt-1 font-serif text-body text-ink">
+							<DiffRows
+								rows={candidate.diff.rows}
+								{locale}
+								{changeBar}
+								{added}
+								{marks}
+								{onSettlePlot}
+							/>
+						</div>
+					{:else}
+						<p class="mt-1 font-serif text-body whitespace-pre-wrap text-ink">{ownText}</p>
+					{/if}
+				</div>
+				<ul class="space-y-3">
+					{#each sameAs as other (other.id)}
+						<li class="rounded-md bg-panel-2 px-4 py-3">
+							<p class="text-meta font-semibold text-ink-2">{t.diffCard.sameAs.theirs}</p>
+							<p class="font-serif text-prose font-semibold text-ink">{other.name}</p>
+							{#if other.excerpt}
+								<p class="mt-1 font-serif text-body whitespace-pre-wrap text-ink">
+									{other.excerpt}
+								</p>
+							{/if}
+							<p class="mt-1 text-meta text-ink-2">{t.diffCard.sameAs.source(other.path)}</p>
+							<!-- In the queue both answers stand in the card's foot. -->
+							{#if !footless}
+								<Button
+									variant="secondary"
+									class="mt-2 h-auto min-h-11 whitespace-normal sm:min-h-10"
+									onclick={() => onSameAs(other.id)}
+								>
+									{t.diffCard.sameAs.same(other.name)}
+								</Button>
+							{/if}
+						</li>
+					{/each}
+				</ul>
+			</div>
+		</section>
+	{/if}
+	<!-- While the question stands, the new entry is named beside the one it may be. -->
+	{#if sameAs.length === 0}
+		<header class="mb-2 flex flex-wrap items-start justify-between gap-3">
+			<div class="min-w-0 flex-1 basis-40">
+				{#if candidate.targetSlug}
+					<a
+						href={resolve(`w/${universeSlug}/e/${candidate.targetSlug}`)}
+						class="font-serif text-title font-semibold text-ink hover:underline"
+						target="_blank"
+					>
+						{title}
+					</a>
+				{:else}
+					<svelte:element
+						this={`h${headingLevel}`}
+						class="font-serif text-title font-semibold text-ink"
+					>
+						{title}
+					</svelte:element>
 				{/if}
-				{#if candidate.edited}
-					<Badge data-edited>{t.diffCard.edited}</Badge>
-				{/if}
-				{#if originLabel && (!footless || candidate.origin.startsWith('mcp:'))}
-					<!-- LOR-1313, guardrail 2 over MCP: who wrote this is the first thing a GM reads
+				<p class="mt-0.5 flex flex-wrap items-center gap-2 text-meta text-muted">
+					<!-- The queue's list already says new and where from: the card says the kind. -->
+					{#if !footless || !candidate.targetType}
+						<Badge>
+							{candidate.mention ? t.diffCard.mention.badge : t.diffCard.kindLabel(candidate.kind)}
+						</Badge>
+					{/if}
+					{#if candidate.edited}
+						<Badge data-edited>{t.diffCard.edited}</Badge>
+					{/if}
+					{#if originLabel && (!footless || candidate.origin.startsWith('mcp:'))}
+						<!-- LOR-1313, guardrail 2 over MCP: who wrote this is the first thing a GM reads
 					     about a proposal, so it sits beside the kind and not in the evidence. The client
 					     name is the assistant's own word, shown as it gave it. -->
-					<Badge data-origin={candidate.origin}>{originLabel}</Badge>
-				{/if}
-				{#if candidate.targetType}
-					<Badge>
-						<KindSymbol kind={kinds().root(candidate.targetType)} size="sm" />
-						{kindLabel(candidate.targetType)}
-					</Badge>
-				{/if}
-				{#if candidate.gmOnly}
-					<Badge>{t.diffCard.gmOnly}</Badge>
-				{/if}
-				{#if candidate.relationVocab && candidate.relationVocab.relations.length > 0}
-					<!-- Issue #638: 102 of a first import's 130 vocabulary questions unblock one
+						<Badge data-origin={candidate.origin}>{originLabel}</Badge>
+					{/if}
+					{#if candidate.targetType}
+						<Badge>
+							<KindSymbol kind={kinds().root(candidate.targetType)} size="sm" />
+							{kindLabel(candidate.targetType)}
+						</Badge>
+					{/if}
+					{#if candidate.gmOnly}
+						<Badge>{t.diffCard.gmOnly}</Badge>
+					{/if}
+					{#if marks && marks.hidden.length > 0}
+						<!-- Said at the top too: the sentences themselves may be under the card's cut. -->
+						<Badge icon={EyeOffIcon} data-hidden-count>
+							{t.diffCard.hiddenCount(marks.hidden.length)}
+						</Badge>
+					{/if}
+					{#if candidate.relationVocab && candidate.relationVocab.relations.length > 0}
+						<!-- Issue #638: 102 of a first import's 130 vocabulary questions unblock one
 					     relation and three of them carry 36, so what a GM needs while triaging is
 					     the number, next to the kind rather than only as the heading over the
 					     waiting list further down the card. -->
-					<Badge>{t.relationVocab.unblocks(candidate.relationVocab.relations.length)}</Badge>
-				{/if}
-				{#if candidate.relationLabel && !candidate.relationVocab && !footless}
-					<span>{relationLabel}</span>
-				{/if}
-				<!-- A link type's stored reason is the importer's English: the card says why below, in
+						<Badge>{t.relationVocab.unblocks(candidate.relationVocab.relations.length)}</Badge>
+					{/if}
+					{#if candidate.relationLabel && !candidate.relationVocab && !footless}
+						<span>{relationLabel}</span>
+					{/if}
+					<!-- A link type's stored reason is the importer's English: the card says why below, in
 				     the reader's language, and shows a GM's own reason there as theirs. -->
-				{#if !candidate.relationVocab && !(footless && (sentence || candidate.evidenceViews.length > 0))}
-					<span>{candidate.rationale}</span>
-				{/if}
-			</p>
-		</div>
-		{#if candidate.outcome === 'accepted'}
-			<Badge variant="ok">{t.diffCard.accepted}</Badge>
-		{:else if candidate.outcome === 'rejected'}
-			<Badge variant="danger">
-				{t.diffCard.rejected}{candidate.rejectReason
-					? ` \u00b7 ${t.diffCard.rejectReasonLabel(candidate.rejectReason)}`
-					: ''}
-			</Badge>
-		{:else if candidate.outcome === 'superseded' && candidate.rejectReason === 'endpoint_rejected'}
-			<!-- Issue #613: a relation whose entry the GM rejected. It is settled, and it says
+					{#if !candidate.relationVocab && !(footless && (sentence || candidate.evidenceViews.length > 0))}
+						<span>{candidate.rationale}</span>
+					{/if}
+				</p>
+			</div>
+			{#if candidate.outcome === 'accepted'}
+				<Badge variant="ok">{t.diffCard.accepted}</Badge>
+			{:else if candidate.outcome === 'rejected'}
+				<Badge variant="danger">
+					{t.diffCard.rejected}{candidate.rejectReason
+						? ` \u00b7 ${t.diffCard.rejectReasonLabel(candidate.rejectReason)}`
+						: ''}
+				</Badge>
+			{:else if candidate.outcome === 'superseded' && candidate.rejectReason === 'endpoint_rejected'}
+				<!-- Issue #613: a relation whose entry the GM rejected. It is settled, and it says
 			     so, because the alternative was a row sitting pending forever against an entry
 			     that is never coming. Not the danger treatment: the GM rejected the entry, not
 			     this, and nothing here failed. -->
-			<Badge icon={CircleSlashIcon}>{t.diffCard.supersededEndpoint}</Badge>
-		{:else if candidate.outcome === 'superseded' && candidate.rejectReason === 'source_changed'}
-			<Badge icon={CircleSlashIcon}>{t.diffCard.supersededSource}</Badge>
-		{:else if candidate.outcome === 'superseded' && candidate.rejectReason === 'name_taken'}
-			<Badge icon={CircleSlashIcon}>{t.diffCard.supersededName}</Badge>
-		{:else if candidate.outcome === 'superseded' && candidate.rejectReason === 'same_as'}
-			<Badge variant="ok">{t.diffCard.sameAs.joined}</Badge>
-		{/if}
-	</header>
+				<Badge icon={CircleSlashIcon}>{t.diffCard.supersededEndpoint}</Badge>
+			{:else if candidate.outcome === 'superseded' && candidate.rejectReason === 'source_changed'}
+				<Badge icon={CircleSlashIcon}>{t.diffCard.supersededSource}</Badge>
+			{:else if candidate.outcome === 'superseded' && candidate.rejectReason === 'name_taken'}
+				<Badge icon={CircleSlashIcon}>{t.diffCard.supersededName}</Badge>
+			{:else if candidate.outcome === 'superseded' && candidate.rejectReason === 'same_as'}
+				<Badge variant="ok">{t.diffCard.sameAs.joined}</Badge>
+			{/if}
+		</header>
+	{/if}
 
 	{#if candidate.sourceSkipped && candidate.outcome === 'pending'}
 		<p class="mb-3 text-meta text-warn" role="status" data-source-skipped>
@@ -734,118 +791,26 @@
 				</div>
 			{/each}
 		</div>
-	{:else if candidate.diff.rows.length > 0}
-		<!-- Q1 (round twelve, docs/design/DECISIONS.md): C4's toggle is repealed, so every
-		     changed region is here at once with the unchanged sentences around it, and
-		     comparing is reading rather than remembering. `proseDiff` decided what a region
-		     is and what context it keeps; this only paints it.
-
-		     RD3: what is proposed is dashed amber, colour and line together. A changed row
-		     carries the dashed bar; added words are underlined with the proposed line, removed
-		     words are struck through in --color-muted, and a screen reader is told in words.
-		     Once decided the amber goes: an accepted change is drawn solid, a rejected one
-		     carries no line at all. -->
+	{:else if candidate.diff.rows.length > 0 && sameAs.length === 0}
 		<div class="mb-3 max-w-measure font-serif text-prose text-ink-2" data-change>
 			{#if candidate.diff.regions > 1}
-				<!-- `text-muted` is 4.13:1 on this card at 11px, so these two labels take
-				     `text-ink-2` (9.63:1 light, 9.54:1 dark) rather than adding a fresh AA
-				     failure to the ten this palette already has at muted. -->
+				<!-- `text-muted` is 4.13:1 on this card at 11px, so this label takes `text-ink-2`
+				     (9.63:1 light, 9.54:1 dark). -->
 				<p class="mb-2 font-mono text-meta text-ink-2">
 					{t.diffCard.changedRegions(candidate.diff.regions)}
 				</p>
 			{/if}
-			{#each candidate.diff.rows as row, i (i)}
-				{@const block = opensBlock(i)}
-				{#if block}
-					<p
-						class="mt-2 bg-panel-2 pt-1 pb-1.5 pl-3 font-sans text-meta font-semibold text-ink-2"
-						data-kept={block}
-					>
-						{t.diffCard.keptPassage(block)}
-					</p>
-				{/if}
-				{#if row.kind === 'gap'}
-					<p class="my-2 flex items-center gap-2 pl-3 font-mono text-meta text-ink-2">
-						<span aria-hidden="true" class="h-px w-4 bg-line-2"></span>
-						{t.diffCard.unchangedUnits(row.units)}
-					</p>
-				{:else if row.kind === 'kept'}
-					<p
-						class={['mb-1.5 border-l-2 border-transparent pl-3', row.secret && KEPT_ROW]}
-						class:font-semibold={row.heading}
-						class:text-ink={row.heading}
-					>
-						{row.text}
-					</p>
-				{:else}
-					<p
-						class={['mb-1.5 border-l-2 py-0.5 pr-2 pl-3', changeBar, row.secret && KEPT_ROW]}
-						class:font-semibold={row.heading}
-					>
-						<!-- Removal and addition are carried by strikethrough and by weight, so the
-					     one reader who gets neither is the one using a screen reader: this says
-					     it in words. -->
-						<!-- The trailing space is an entity because a mustache holding a string
-					     literal is a lint error, and without it a screen reader runs the label
-					     into the sentence. -->
-						<span class="sr-only">
-							{row.kind === 'removed'
-								? t.diffCard.removedLabel
-								: row.kind === 'added'
-									? t.diffCard.addedLabel
-									: t.diffCard.changedLabel}&#32;
-						</span>
-						{#if row.kind === 'removed'}
-							<span class="text-muted line-through decoration-[1.5px]">
-								{row.text}
-							</span>
-						{:else if row.kind === 'added'}
-							<span class={added}>{row.text}</span>
-						{:else}
-							<!-- The words inside a reworded sentence, in the order it reads: what
-						     leaves is struck where it stood, what arrives is bold, and the words
-						     that survive carry neither. -->
-							{#each row.spans as span, s (s)}
-								<!-- The space between two runs is written here rather than left to the
-							     markup: whitespace between sibling blocks does not survive into the
-							     rendered text, which is how "kept bywhoever is" happens. -->
-								{#if span.kind === 'kept'}
-									<span>{s > 0 ? ' ' : ''}{span.text}</span>
-								{:else if span.kind === 'removed'}
-									<span class="text-muted line-through decoration-[1.5px]">
-										{s > 0 ? ' ' : ''}{span.text}
-									</span>
-								{:else}
-									<span class={added}>{s > 0 ? ' ' : ''}{span.text}</span>
-								{/if}
-							{/each}
-						{/if}
-						{#if !why && candidate.evidenceViews.length > 0 && i === firstChangedRow}
-							<EvidencePopover
-								views={candidate.evidenceViews}
-								caveat={candidate.evidenceCaveat}
-								{locale}
-							/>
-						{/if}
-					</p>
-				{/if}
-				{#if row.kind !== 'gap' && row.kind !== 'removed' && !row.heading && !row.secret && pointsAt(row.text, marked)}
-					<!-- In the queue the question stands once, under the last marked sentence. -->
-					<div class="-mt-1 mb-3 pl-3 font-sans text-meta font-semibold text-warn" data-plot>
-						<p>{footless && i === lastMarked ? tp.note(marked.length) : tp.mark}</p>
-						{#if footless && i === lastMarked && onSettlePlot}
-							<div class="mt-1 flex flex-wrap gap-2">
-								<Button variant="secondary" size="sm" onclick={() => onSettlePlot('keep')}>
-									{tp.keep(marked.length)}
-								</Button>
-								<Button variant="ghost" size="sm" onclick={() => onSettlePlot('show')}>
-									{tp.show(marked.length)}
-								</Button>
-							</div>
-						{/if}
-					</div>
-				{/if}
-			{/each}
+			<DiffRows rows={candidate.diff.rows} {locale} {changeBar} {added} {marks} {onSettlePlot}>
+				{#snippet after()}
+					{#if !why && candidate.evidenceViews.length > 0}
+						<EvidencePopover
+							views={candidate.evidenceViews}
+							caveat={candidate.evidenceCaveat}
+							{locale}
+						/>
+					{/if}
+				{/snippet}
+			</DiffRows>
 		</div>
 	{/if}
 
@@ -860,29 +825,6 @@
 				{t.diffCard.openKept}
 			</Button>
 		</div>
-	{/if}
-
-	<!-- Where no sentence carries the question (a heading, say) it is asked here. -->
-	{#if marked.length > 0 && onSettlePlot && (!footless || lastMarked < 0)}
-		<Notice tone="warn" class="mb-3 max-w-measure">
-			<p>{tp.note(marked.length)}</p>
-			<div class="mt-2 flex flex-wrap gap-2">
-				<Button
-					variant="secondary"
-					class="h-auto min-h-11 whitespace-normal sm:min-h-10"
-					onclick={() => onSettlePlot('keep')}
-				>
-					{tp.keep(marked.length)}
-				</Button>
-				<Button
-					variant="ghost"
-					class="h-auto min-h-11 whitespace-normal sm:min-h-10"
-					onclick={() => onSettlePlot('show')}
-				>
-					{tp.show(marked.length)}
-				</Button>
-			</div>
-		</Notice>
 	{/if}
 
 	{#if candidate.waitingOnEntries.length > 0 && candidate.outcome === 'pending'}
@@ -903,15 +845,10 @@
 		     an entry still waiting) keeps this from being a button that fails. Reject stays. -->
 		<Notice class="mb-3">
 			<p>{t.diffCard.movedOn}</p>
-			<!-- Folded rather than scrolled: a scroll box here would need a name and a tab stop. -->
-			<details class="mt-2">
-				<summary class="cursor-pointer text-meta font-medium text-ink-2">
-					{t.diffCard.currentText}
-				</summary>
-				<p class="mt-1 font-serif whitespace-pre-wrap" data-current-text>
-					{stripMentionSyntax(candidate.currentText)}
-				</p>
-			</details>
+			<p class="mt-2 text-meta font-semibold text-ink-2">{t.diffCard.currentText}</p>
+			<p class="mt-1 font-serif whitespace-pre-wrap" data-current-text>
+				{stripMentionSyntax(candidate.currentText)}
+			</p>
 		</Notice>
 	{/if}
 
@@ -980,37 +917,6 @@
 			/>
 			{t.diffCard.onlyYou}
 		</label>
-	{/if}
-	{#if onSameAs && candidate.outcome === 'pending' && candidate.sameAs && candidate.sameAs.length > 0}
-		<!-- LOR-2002: asked once, with what each of the two says (guardrail 3): what this card
-		     says is above, what the other says is here. Accept keeps them two. -->
-		<section class="mb-3 max-w-measure border-t border-line pt-3" data-same-as>
-			<svelte:element this={`h${blockHeadingLevel}`} class="text-meta font-semibold text-ink-2">
-				{t.diffCard.sameAs.question}
-			</svelte:element>
-			<ul class="mt-2 space-y-3">
-				{#each candidate.sameAs as other (other.id)}
-					<li>
-						<p class="text-body font-semibold text-ink">{other.name}</p>
-						{#if other.excerpt}
-							<EvidenceQuote quote={other.excerpt}>
-								{t.diffCard.sameAs.source(other.path)}
-							</EvidenceQuote>
-						{:else}
-							<p class="text-meta text-muted">{t.diffCard.sameAs.source(other.path)}</p>
-						{/if}
-						<Button
-							variant="secondary"
-							class="mt-2 h-auto min-h-11 whitespace-normal sm:min-h-10"
-							onclick={() => onSameAs(other.id)}
-						>
-							{t.diffCard.sameAs.same(other.name)}
-						</Button>
-					</li>
-				{/each}
-			</ul>
-			<p class="mt-2 text-meta text-muted">{t.diffCard.sameAs.orNew}</p>
-		</section>
 	{/if}
 	{#if candidate.mention && candidate.outcome === 'pending'}
 		{#if onAccept && onReject}

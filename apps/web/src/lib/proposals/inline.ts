@@ -160,14 +160,20 @@ export async function openKeptPassages(
 	return ((await response.json()) as { diff: ProseDiff }).diff;
 }
 
-/** Keeps a pending card's marked sentences from players, or leaves them, and answers its diff. */
+/** What a pending card's text reads once its marked sentences are settled. */
+export interface SettledMarks {
+	diff: ProseDiff;
+	marks: { hidden: string[]; shown: string[] };
+}
+
+/** Keeps a pending card's marked sentences from players, or opens them to players. */
 export async function settlePlotMarks(
 	universeSlug: string,
 	proposalId: string,
 	choice: 'keep' | 'show',
 	version: number
-): Promise<ProseDiff> {
+): Promise<SettledMarks> {
 	const action = choice === 'keep' ? 'keepPlot' : 'showPlot';
 	const response = await post(universeSlug, proposalId, action, { version });
-	return ((await response.json()) as { diff: ProseDiff }).diff;
+	return (await response.json()) as SettledMarks;
 }

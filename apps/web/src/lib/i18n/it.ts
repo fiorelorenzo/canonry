@@ -900,12 +900,6 @@ export const it: Messages = {
 
 	plot: {
 		mark: 'Potrebbe svelare la trama',
-		note: (count) =>
-			count === 1
-				? 'La frase segnata qui sopra potrebbe svelare la trama. Se riveli la voce, i giocatori possono vederla.'
-				: `Le ${count} frasi segnate qui sopra potrebbero svelare la trama. Se riveli la voce, i giocatori possono vederle.`,
-		keep: (count) => (count === 1 ? 'Nascondila ai giocatori' : 'Nascondile ai giocatori'),
-		show: (count) => (count === 1 ? 'Lasciala nel testo aperto' : 'Lasciale nel testo aperto'),
 		reveal: (count) =>
 			count === 1
 				? 'Una frase segnata qui sotto potrebbe svelare la trama. Leggila prima di rivelare.'
@@ -1869,6 +1863,16 @@ export const it: Messages = {
 			editKind: 'Tipo',
 			editText: 'Testo',
 			appended: 'Si aggiunge in fondo',
+			changes: (count) => (count === 1 ? '1 modifica' : `${count} modifiche`),
+			acceptCount: (count) => `Accetta ${count}`,
+			rejectCount: (count) => `Rifiuta ${count}`,
+			include: (number) => `Includi la modifica ${number}`,
+			pickOne: 'Due modifiche riscrivono la stessa frase. Lasciane una.',
+			sameSentence: 'Riscrive la stessa frase di una modifica spuntata.',
+			alreadySaid: 'La voce lo dice già.',
+			changeRefused: 'La voce è cambiata nello stesso punto.',
+			seeRest: 'Vedi il resto',
+			moreBelow: 'Altro sotto',
 			acceptWith: (count) => (count === 1 ? 'Accetta con 1 legame' : `Accetta con ${count} legami`),
 			links: (count) =>
 				count === 1 ? 'Un legame di questa voce' : `${count} legami di questa voce`,
@@ -1981,8 +1985,7 @@ export const it: Messages = {
 			renamed: (from, to) => `Nuovo nome: ${to} (ora ${from})`,
 			namesAdded: (names) => `Altri nomi aggiunti: ${names}`,
 			namesRemoved: (names) => `Altri nomi tolti: ${names}`,
-			movedOn:
-				'La voce è cambiata in un passaggio che la bozza riscrive, quindi non si può accettare. Rifiutala o modifica la voce.',
+			movedOn: 'La voce è cambiata nello stesso punto. Rifiuta, o modifica la voce a mano.',
 			currentText: 'La voce ora dice',
 			endTie: 'Chiudere il legame',
 			valueClaimValue: (value) => `\u201c${value}\u201d`,
@@ -2005,13 +2008,24 @@ export const it: Messages = {
 			supersededSource: 'Ritirato: la pagina non lo dice più',
 			supersededName: 'Ritirato: nome di un’altra voce',
 			sameAs: {
-				question: 'È la stessa voce?',
+				question: 'Forse è una voce che hai già',
 				source: (path) =>
-					path ? `Anche in questa importazione, da "${path}"` : 'Già nel tuo mondo',
-				same: (name) => `Sì, è "${name}"`,
-				orNew: 'Con Accetta resta una voce a parte.',
+					path
+						? `Da ${path.slice(path.lastIndexOf('/') + 1)}, in questa importazione`
+						: 'Già nel tuo mondo',
+				same: (name) => `Unisci a ${name}`,
+				mine: 'Voce nuova',
+				theirs: 'Voce che hai già',
+				create: 'Crea voce nuova',
 				joined: "Unita all'altra scheda"
 			},
+			hiddenFromPlayers: (count) =>
+				count === 1 ? 'Resta nascosta ai giocatori' : 'Restano nascoste ai giocatori',
+			hiddenCount: (count) => (count === 1 ? '1 frase nascosta' : `${count} frasi nascoste`),
+			showToPlayers: 'Mostra ai giocatori',
+			playersWillRead: (count) =>
+				count === 1 ? 'I giocatori potranno leggerla' : 'I giocatori potranno leggerle',
+			hideFromPlayers: (count) => (count === 1 ? 'Tienila nascosta' : 'Tienile nascoste'),
 			gmOnly: 'Solo GM',
 			notAdmittedNotice: (typeLabel, fromLabel, toLabel) =>
 				`"${typeLabel}" non ammette ${fromLabel} verso ${toLabel}.`,
@@ -2060,7 +2074,8 @@ export const it: Messages = {
 
 		evidence: {
 			button: 'Mostra la fonte',
-			embeddingOnly: 'Solo similarità di embedding',
+			embeddingOnly: 'Testo simile, nessun legame',
+			similarEntry: 'Abbinata per testo simile. Controlla che sia la stessa voce.',
 			instructionOnly: 'La tua richiesta al Loremaster, non un legame nel canone',
 			close: 'Chiudi',
 			reasonRelation: (path, hops) => {
@@ -2082,14 +2097,12 @@ export const it: Messages = {
 			reasonSourceQuote: (source, verified) =>
 				verified ? `citato da "${source}"` : `citato da "${source}", non verificato`,
 			sourceUnchecked: 'Una citazione che Canonry non può verificare, non una frase del tuo canone',
-			reasonImportAmbiguous: (path, count, page) => {
-				const form = pluralRules('it').select(count);
-				return `corrispondenza ambigua in "${path ?? "l'importazione"}"${page ? `, pagina ${page}` : ''}, con ${count} ${form === 'one' ? 'voce' : 'voci'}`;
-			},
+			reasonImportAmbiguous: (path, _count, page) =>
+				`da ${path ?? "un'importazione"}${page ? `, pagina ${page}` : ''}`,
 			reasonImportMatched: (path, page) =>
-				`corrisponde a una voce esistente in "${path ?? "l'importazione"}"${page ? `, pagina ${page}` : ''}`,
+				`da ${path ?? "un'importazione"}${page ? `, pagina ${page}` : ''}`,
 			reasonImportExtracted: (path, page) =>
-				`estratto da "${path ?? "l'importazione"}"${page ? `, pagina ${page}` : ''}`
+				`da ${path ?? "un'importazione"}${page ? `, pagina ${page}` : ''}`
 		},
 
 		rejectChips: {

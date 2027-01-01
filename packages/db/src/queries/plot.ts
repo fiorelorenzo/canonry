@@ -1,10 +1,15 @@
-// LOR-2085, guardrail 6: the sentences of an import's text that may give a plot away are pointed
-// at and hidden nowhere. A card carries them in its patch: `plot` to be marked, `plotKept` once
-// the GM keeps them from players, `plotDismissed` once the GM says they are fine to show. Nothing
-// but the GM's own screens reads these.
+// LOR-2085, guardrail 6: the sentences of a card's text that may give a plot away, and every line
+// that calls itself a secret, are marked. A marked sentence is kept from players when the card is
+// accepted, unless the GM opens it first. A card carries them in its patch: `plot` to be marked,
+// `plotKept` once they are under the entry's secrets, `plotDismissed` once the GM says they are
+// fine to show. Nothing but the GM's own screens reads these.
 import {
 	aliasTexts,
+	hiddenSentences,
 	keepPlot,
+	openKept,
+	pointsAt,
+	secretLines,
 	sentenceKey,
 	splitSecretBlocks,
 	stillOpen,
@@ -101,19 +106,140 @@ function leaks(before: string, after: string, sentences: readonly string[]): boo
 	);
 }
 
-/** The sentences a pending card marks: still open in what it drafts, and, for an edit, not said
- * openly by the entry already (B162: keeping those back would take them from players). */
+interface DraftPatch extends PlotPatch {
+	body?: string;
+	after?: string;
+	before?: string;
+	visibility?: string;
+}
+
+const draftOf = (patch: DraftPatch) => patch.after ?? patch.body ?? '';
+
+/** The sentences an accept of a pending card keeps from players: still open in what it drafts,
+ * not dismissed, and, for an edit, not said openly by the entry already (B162: keeping those back
+ * would take them from players). An entry for the GM alone has nothing to keep. */
 export function cardPlot(patch: unknown): string[] {
-	const { body, after, before, plot } = (patch ?? {}) as PlotPatch & {
-		body?: string;
-		after?: string;
-		before?: string;
-	};
-	if (!plot?.length) return [];
-	const open = stillOpen(after ?? body ?? '', plot);
-	if (after === undefined) return open;
-	const already = new Set(stillOpen(before ?? '', open));
+	const card = (patch ?? {}) as DraftPatch;
+	if (card.visibility === 'gm_only') return [];
+	const draft = draftOf(card);
+	const dismissed = new Set(card.plotDismissed);
+	const open = stillOpen(draft, [...(card.plot ?? []), ...secretLines(draft)]).filter(
+		(one) => !dismissed.has(one)
+	);
+	if (card.after === undefined || open.length === 0) return open;
+	const already = new Set(stillOpen(card.before ?? '', open));
 	return open.filter((one) => !already.has(one));
+}
+
+/** The marked sentences of a card that already stand under its secrets. */
+function fencedPlot(patch: DraftPatch): string[] {
+	if (!patch.plotKept?.length) return [];
+	const hidden = hiddenSentences(draftOf(patch));
+	return patch.plotKept.filter((one) => hidden.some((said) => pointsAt(said, [one])));
+}
+
+/** What a card says of its marked sentences: those players will not read once it is accepted, and
+ * those the GM has opened to them. */
+export function cardMarks(patch: unknown): { hidden: string[]; shown: string[] } {
+	const card = (patch ?? {}) as DraftPatch;
+	return {
+		hidden: union(cardPlot(card), fencedPlot(card)),
+		shown: stillOpen(draftOf(card), card.plotDismissed ?? [])
+	};
+}
+
+interface MarkedCard {
+	patch: unknown;
+	evidence: unknown;
+}
+
+/** A card's patch and evidence with `change` made to its text. Each part another reading may take
+ * off again is changed where it stands and recorded as it now reads, so that it can be found. */
+function reworded(card: MarkedCard, change: (text: string) => string) {
+	const patch = card.patch as DraftPatch;
+	const evidence = card.evidence as {
+		ownText?: string;
+		additions?: { text: string }[];
+		notes?: Record<string, string>;
+	};
+	const field = patch.after === undefined ? 'body' : 'after';
+	let written = patch[field] ?? '';
+	const part = (text: string) => {
+		const now = change(text);
+		const replaced = replaceBlock(written, text, now);
+		if (replaced === null) return text;
+		written = replaced;
+		return now;
+	};
+	// The evidence of a card the Loremaster drafted is a list, and holds no part of its text.
+	const told = Array.isArray(evidence)
+		? evidence
+		: {
+				...evidence,
+				...(evidence.ownText === undefined ? {} : { ownText: part(evidence.ownText) }),
+				...(evidence.additions
+					? { additions: evidence.additions.map((one) => ({ ...one, text: part(one.text) })) }
+					: {}),
+				...(evidence.notes
+					? {
+							notes: Object.fromEntries(
+								Object.entries(evidence.notes).map(([file, note]) => [file, part(note)])
+							)
+						}
+					: {})
+			};
+	return { field, before: patch[field] ?? '', text: change(written), evidence: told } as const;
+}
+
+const added = (list: readonly string[] | undefined, more: readonly string[]) => [
+	...new Set([...(list ?? []), ...more])
+];
+const without = (list: readonly string[] | undefined, less: readonly string[]) =>
+	(list ?? []).filter((one) => !less.includes(one));
+
+/** The card with `sentences` under its entry's secrets. Throws where that would not keep them
+ * from players. */
+export function keptFromPlayers(
+	card: MarkedCard,
+	sentences: readonly string[],
+	proposalId: string
+): MarkedCard {
+	const { plot: _, ...patch } = card.patch as DraftPatch;
+	const next = reworded(card, (text) => keepPlot(text, sentences));
+	if (leaks(next.before, next.text, sentences)) throw new PlotNotKeptError(proposalId);
+	return {
+		patch: {
+			...patch,
+			[next.field]: next.text,
+			plotKept: added(patch.plotKept, sentences),
+			...(patch.plotDismissed ? { plotDismissed: without(patch.plotDismissed, sentences) } : {})
+		},
+		evidence: next.evidence
+	};
+}
+
+/** The card with its marked sentences in the open, and marked no more. */
+function openedToPlayers(card: MarkedCard): MarkedCard | null {
+	const patch = card.patch as DraftPatch;
+	const fenced = fencedPlot(patch);
+	const sentences = union(cardPlot(patch), fenced);
+	if (sentences.length === 0) return null;
+	const { plot: _, ...rest } = patch;
+	const next = reworded(card, (text) =>
+		openKept(
+			text,
+			fenced.map((one) => ({ text: one, replaces: null }))
+		)
+	);
+	return {
+		patch: {
+			...rest,
+			[next.field]: next.text,
+			...(rest.plotKept ? { plotKept: without(rest.plotKept, fenced) } : {}),
+			plotDismissed: added(rest.plotDismissed, sentences)
+		},
+		evidence: next.evidence
+	};
 }
 
 /** The entry a dismissal is of: by its id once it has one, and by the names it goes by, which is
@@ -168,9 +294,9 @@ export async function dismissedPlot(
 }
 
 /**
- * The GM's own click on one pending card about the sentences it marks. `'keep'` writes them under
- * the entry's secrets, `'show'` leaves them in the open and marks them no more. Nothing reaches
- * canon: the proposal still waits for its accept.
+ * The GM's own click on one pending card about the sentences it marks. `'show'` leaves them in the
+ * open and marks them no more; `'keep'` puts them, and those shown before, under the entry's
+ * secrets. Nothing reaches canon: the proposal still waits for its accept.
  */
 export async function settlePlot(
 	db: Db,
@@ -195,63 +321,19 @@ export async function settlePlot(
 			)
 			.for('update')
 			.limit(1);
-		if (
-			existing &&
-			input.seenVersion !== undefined &&
-			shownVersion(existing) !== input.seenVersion
-		) {
+		if (!existing) return;
+		if (input.seenVersion !== undefined && shownVersion(existing) !== input.seenVersion) {
 			throw new ProposalChangedError(input.proposalId);
 		}
-		const sentences = cardPlot(existing?.patch);
-		if (sentences.length === 0) return;
-		const { plot: _, ...patch } = existing!.patch as PlotPatch & {
-			body?: string;
-			after?: string;
-		};
-		const evidence = existing!.evidence as {
-			ownText?: string;
-			additions?: { text: string }[];
-			notes?: Record<string, string>;
-		};
-		const added = (list: string[] | undefined) => [...new Set([...(list ?? []), ...sentences])];
-		let next: Record<string, unknown> = { ...patch, plotDismissed: added(patch.plotDismissed) };
-		let told = evidence;
-		if (input.choice === 'keep') {
-			const field = patch.after === undefined ? 'body' : 'after';
-			// Each part another reading may take off again is kept where it stands and recorded as it
-			// now reads, so that it can still be found.
-			let written = patch[field] ?? '';
-			const kept = (part: string) => {
-				const now = keepPlot(part, sentences);
-				const replaced = replaceBlock(written, part, now);
-				if (replaced === null) return part;
-				written = replaced;
-				return now;
-			};
-			told = {
-				...evidence,
-				...(evidence.ownText === undefined ? {} : { ownText: kept(evidence.ownText) }),
-				...(evidence.additions
-					? { additions: evidence.additions.map((one) => ({ ...one, text: kept(one.text) })) }
-					: {}),
-				...(evidence.notes
-					? {
-							notes: Object.fromEntries(
-								Object.entries(evidence.notes).map(([file, note]) => [file, kept(note)])
-							)
-						}
-					: {})
-			};
-			written = keepPlot(written, sentences);
-			if (leaks(patch[field] ?? '', written, sentences)) {
-				throw new PlotNotKeptError(input.proposalId);
-			}
-			next = { ...patch, [field]: written, plotKept: added(patch.plotKept) };
+		let next: MarkedCard | null;
+		if (input.choice === 'show') next = openedToPlayers(existing);
+		else {
+			const patch = existing.patch as DraftPatch;
+			const sentences = union(cardPlot(patch), cardMarks(patch).shown);
+			next = sentences.length ? keptFromPlayers(existing, sentences, input.proposalId) : null;
 		}
-		await tx
-			.update(proposal)
-			.set({ patch: next, evidence: told })
-			.where(eq(proposal.id, input.proposalId));
+		if (!next) return;
+		await tx.update(proposal).set(next).where(eq(proposal.id, input.proposalId));
 	});
 }
 

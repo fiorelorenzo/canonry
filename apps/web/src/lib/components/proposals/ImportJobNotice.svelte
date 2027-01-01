@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	/**
 	 * What an import says about itself over its proposals in the queue: that it is still running
 	 * (D2 = B: review starts before it ends), why it stopped, and what the source no longer holds
@@ -76,11 +77,17 @@
 {#if job.matched.length > 0}
 	<!-- Closed over a card, so a long list never pushes what waits off the screen. -->
 	<details
-		class="mb-4 rounded-lg bg-panel px-4 py-3 text-body text-ink"
+		class="group mb-4 rounded-lg bg-panel px-4 py-3 text-body text-ink"
 		open={alone && job.matched.length <= 10}
 		data-matched
 	>
-		<summary class="cursor-pointer font-medium">
+		<summary
+			class="flex cursor-pointer list-none items-center gap-2 font-medium [&::-webkit-details-marker]:hidden"
+		>
+			<ChevronRightIcon
+				aria-hidden="true"
+				class="size-4 shrink-0 transition-transform duration-press group-open:rotate-90"
+			/>
 			{t.matched.heading(job.matched.length)}
 		</summary>
 		<ul class="mt-3 flex flex-col gap-1.5">

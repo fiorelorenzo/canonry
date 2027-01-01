@@ -252,6 +252,31 @@ async function holdLinks(db: Db, items: QueueItem[]): Promise<void> {
 	}
 }
 
+/**
+ * Several drafted changes to one entry are decided on one card: the first of them listed holds
+ * the others, which have a line of their own only once it no longer waits.
+ */
+function holdChanges(items: QueueItem[], entryOf: ReadonlyMap<string, string | null>): void {
+	const byEntry = new Map<string, QueueItem[]>();
+	for (const item of items) {
+		if (item.kind !== 'update' || item.card !== 'change') continue;
+		const entry = entryOf.get(item.id);
+		if (!entry) continue;
+		const changes = byEntry.get(entry);
+		if (changes) changes.push(item);
+		else byEntry.set(entry, [item]);
+	}
+	for (const [first, ...rest] of byEntry.values()) {
+		// Stated on every one, so that a card read before never keeps what is no longer so.
+		first!.within = undefined;
+		first!.changes = rest.length > 0 ? rest.length + 1 : undefined;
+		for (const item of rest) {
+			item.within = [first!.id];
+			item.changes = undefined;
+		}
+	}
+}
+
 /** LOR-1678: a skipped note, or one with nothing to add, raises no proposal, so without this the
  * GM cannot tell it was read. */
 async function matchedNotes(
@@ -353,6 +378,7 @@ export async function decisionQueue(
 	const place = new Map(sorted.map((group, index) => [group.key, index]));
 	items.sort((a, b) => place.get(a.group)! - place.get(b.group)!);
 	await holdLinks(db, items);
+	holdChanges(items, new Map(rows.map((row) => [row.id, row.targetEntityId])));
 	return {
 		groups: sorted,
 		items,

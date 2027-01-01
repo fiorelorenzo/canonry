@@ -276,6 +276,7 @@ export {
 	readEntityCreatePatch,
 	ProposalEntityKindMissingError,
 	ProposalClaimRefusedError,
+	goneEndpoints,
 	ProposalStaleError,
 	readEntityUpdatePatch,
 	ProposalNotFoundError,
@@ -323,6 +324,7 @@ export {
 	type ProposalEdit
 } from './queries/proposal-review.js';
 export {
+	cardMarks,
 	cardPlot,
 	dismissedPlot,
 	PlotNotKeptError,

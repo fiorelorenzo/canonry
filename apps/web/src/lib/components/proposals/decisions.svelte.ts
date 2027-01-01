@@ -14,7 +14,8 @@ import {
 	InlineReviewError,
 	openKeptPassages,
 	settlePlotMarks,
-	type InlineDecision
+	type InlineDecision,
+	type SettledMarks
 } from '#lib/proposals/inline.ts';
 import type { DecisionCardData, EditableText } from '#lib/server/decision-card.ts';
 import type { EntryLink } from '#lib/server/entry-links.ts';
@@ -77,6 +78,8 @@ export interface Done {
 	notice: string | null;
 	/** Why a chosen link was not added: it still waits. */
 	linkFailure: string | null;
+	/** How many changes of an entry's card were decided together. */
+	changes?: number;
 }
 
 /** Where a decided card goes: accepted to the right, everything else to the left (LV6). */
@@ -111,6 +114,9 @@ export interface DecisionHooks<Row> {
 	exitMs?: () => number;
 	/** A decision was written: what was read before it may say something else now. */
 	written?: (action: InlineDecision) => void;
+	/** The ticked changes of a card that holds several of one entry: each is decided by its own
+	 * request. Null for any other card. */
+	ticked?: (row: Row, action: 'accept' | 'reject') => { id: string; version: number }[] | null;
 	/** The links the GM turned on in a new entry's card: they are added right after it. */
 	chosen?: (row: Row) => EntryLink[];
 	/** The GM rewrote a row's card. */
@@ -119,8 +125,8 @@ export interface DecisionHooks<Row> {
 	lost?: (id: string) => void;
 	/** The GM wrote a row's kept passages in the open: its card shows this diff now. */
 	opened?: (id: string, diff: ProseDiff) => void;
-	/** LOR-2085: the GM settled a card's marked sentences. */
-	plotSettled?: (id: string, diff: ProseDiff) => void;
+	/** Guardrail 6: the GM settled a card's marked sentences. */
+	plotSettled?: (id: string, settled: SettledMarks) => void;
 }
 
 const BARE_KEYS = (['accept', 'reject', 'undo', 'next', 'previous'] as const).map((id) =>
@@ -155,6 +161,14 @@ export class Decisions<Row extends DecisionRow> {
 	linksOn = new SvelteSet<string>();
 	/** The pictures unticked, by card and picture (`linkOnKey`): the accept leaves them off. */
 	picturesOff = new SvelteSet<string>();
+	/** The ticks the GM set on the changes of an entry's card, by proposal. */
+	ticks = new SvelteMap<string, boolean>();
+	/** The cards read to their end, by what they hold. */
+	seenEnd = new SvelteSet<string>();
+	/** The card in view while it goes on under its cut and nobody has been to its end: whatever
+	 * would accept it shows the rest instead, so nothing ticked down there is accepted unseen
+	 * (guardrail 1). */
+	cut: { id: string; show: () => void } | null = null;
 	#arrivedAt: number | null = null;
 	#hooks: DecisionHooks<Row>;
 
@@ -280,7 +294,8 @@ export class Decisions<Row extends DecisionRow> {
 		}
 		if (!current) return null;
 		if (current.outcome !== 'pending') return null;
-		if (this.editing === current.id) return null;
+		// What is being rewritten is saved or left before anything is decided.
+		if (this.editing) return null;
 		if (this.#hooks.readable?.(current) === false) return null;
 		if (!this.settled()) return null;
 		const card = current.card ?? 'change';
@@ -305,6 +320,17 @@ export class Decisions<Row extends DecisionRow> {
 		const target = this.#target(action);
 		if (!target || this.busy) return;
 		if (action === 'undo') return this.#undo(target);
+		if (
+			this.cut?.id === target.id &&
+			(action === 'accept' || action === 'widenAndAccept' || action === 'sameAs')
+		) {
+			this.cut.show();
+			return;
+		}
+		if (action === 'accept' || action === 'reject') {
+			const ticked = this.#hooks.ticked?.(target, action);
+			if (ticked) return this.#decideTicked(action, target, ticked);
+		}
 		this.busy = true;
 		this.failure = null;
 		this.unsure = false;
@@ -374,6 +400,9 @@ export class Decisions<Row extends DecisionRow> {
 			if (!ahead) await this.#settle(action, target, outcome, { folded, linkIds, falling });
 			for (const id of falling) if (!fallen.includes(id)) this.#mark(id, 'pending');
 			for (const id of fallen) this.#mark(id, 'superseded', 'endpoint_rejected');
+			// A link type that fell with the entry may be what came next.
+			if (fallen.includes(this.currentId!))
+				this.currentId = this.#nextPendingAfter(this.currentId!);
 			const linked = await this.#addLinks(links);
 			const card = target.card ?? 'change';
 			this.rejectChipsFor = action === 'reject' && card === 'change' ? target.id : null;
@@ -430,6 +459,83 @@ export class Decisions<Row extends DecisionRow> {
 			}
 		} finally {
 			this.#flying = null;
+			this.leaving = null;
+			this.busy = false;
+		}
+	}
+
+	/** Rejects one change of an entry's card, ticked or not. */
+	async rejectChange(id: string, version: number): Promise<void> {
+		const target = this.#target('reject');
+		if (target && !this.busy) await this.#decideTicked('reject', target, [{ id, version }]);
+	}
+
+	/**
+	 * The one press of an entry's card: each ticked change is decided by its own request, in the
+	 * order the card lists them, and one line takes them all back. What is not ticked stays.
+	 */
+	async #decideTicked(
+		action: 'accept' | 'reject',
+		target: Row,
+		ticked: { id: string; version: number }[]
+	): Promise<void> {
+		if (ticked.length === 0) return;
+		this.busy = true;
+		this.failure = null;
+		this.unsure = false;
+		const slug = this.#hooks.universeSlug();
+		const outcome = action === 'accept' ? 'accepted' : 'rejected';
+		const side: Side = action === 'accept' ? 'right' : 'left';
+		const done: string[] = [];
+		const notices: string[] = [];
+		this.leaving = { id: target.id, side };
+		try {
+			const exit = this.#hooks.exitMs?.() ?? 0;
+			if (exit > 0) await new Promise((left) => setTimeout(left, exit));
+			for (const { id, version } of ticked) {
+				const ofCard = linkOnKey(id, '');
+				const leftPictures = [...this.picturesOff].flatMap((key) =>
+					key.startsWith(ofCard) ? [key.slice(ofCard.length)] : []
+				);
+				const answer = await decideProposal(slug, id, action, {
+					version,
+					...(action === 'accept' && leftPictures.length > 0 ? { leftPictures } : {})
+				});
+				done.push(id);
+				this.#mark(id, outcome);
+				if (answer.notice) notices.push(answer.notice);
+			}
+		} catch (err) {
+			if (err instanceof InlineReviewError) {
+				this.failure = this.#said(err);
+				if (err.cardChanged) void this.#hooks.changed?.(target.id);
+			} else this.#unanswered(target.id);
+		}
+		try {
+			if (done.length === 0) return;
+			const stays = done.includes(target.id)
+				? null
+				: this.rows.find((row) => row.id === target.id)!.outcome;
+			this.#went.set(target.id, side);
+			this.rejectChipsFor = action === 'reject' ? done.at(-1)! : null;
+			this.history.push({
+				id: target.id,
+				title: target.title,
+				card: 'change',
+				outcome,
+				steps: done.map((id) => ({ id, undoing: outcome })),
+				added: 0,
+				fallen: [],
+				notice: notices.join(' ') || null,
+				linkFailure: null,
+				changes: done.length
+			});
+			await this.#settle(action, target, outcome);
+			if (stays !== null) this.#mark(target.id, stays);
+			if (outcome === 'accepted') noteAccept(slug);
+			else void refreshLoremaster(slug);
+			this.#hooks.written?.(action);
+		} finally {
 			this.leaving = null;
 			this.busy = false;
 		}
@@ -663,8 +769,8 @@ export class Decisions<Row extends DecisionRow> {
 		this.busy = true;
 		this.failure = null;
 		try {
-			const diff = await settlePlotMarks(this.#hooks.universeSlug(), id, choice, version);
-			this.#hooks.plotSettled?.(id, diff);
+			const settled = await settlePlotMarks(this.#hooks.universeSlug(), id, choice, version);
+			this.#hooks.plotSettled?.(id, settled);
 			this.arrived();
 		} catch (err) {
 			this.failure = this.#said(err);

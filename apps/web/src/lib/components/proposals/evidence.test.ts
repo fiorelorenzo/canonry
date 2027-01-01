@@ -70,7 +70,7 @@ describe('normalizeEvidence', () => {
 		expect(caveat).toBe('instructionOnly');
 	});
 
-	it('describes a clean import extraction as new, with the source document path', () => {
+	it('describes a clean import extraction as new, with the file it came from', () => {
 		const { views, caveat } = normalizeEvidence('import', {
 			documentId: 'doc-1',
 			sourceRef: { documentId: 'doc-1', path: 'places/sable-reach.md' },
@@ -79,7 +79,7 @@ describe('normalizeEvidence', () => {
 			ambiguousCandidateIds: []
 		});
 		expect(views).toEqual([
-			{ quote: null, reason: { kind: 'importExtracted', path: 'places/sable-reach.md' } }
+			{ quote: null, reason: { kind: 'importExtracted', path: 'sable-reach.md' } }
 		]);
 		expect(caveat).toBeNull();
 	});
@@ -98,16 +98,16 @@ describe('normalizeEvidence', () => {
 		]);
 	});
 
-	it('marks an ambiguous import match as forced-open weak evidence', () => {
+	it('leaves an ambiguous import match to the question the card asks, with no caveat', () => {
 		const { caveat, views } = normalizeEvidence('import', {
 			sourceRef: { path: 'characters/aldric.md' },
 			similarity: 0.7,
 			ambiguousCandidateIds: ['a', 'b']
 		});
-		expect(caveat).toBe('embeddingOnly');
+		expect(caveat).toBeNull();
 		expect(views[0]?.reason).toEqual({
 			kind: 'importAmbiguous',
-			path: 'characters/aldric.md',
+			path: 'aldric.md',
 			count: 2
 		});
 	});

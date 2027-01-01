@@ -23,6 +23,8 @@
 		frame,
 		foot,
 		view,
+		moreLabel,
+		onEnd,
 		children
 	}: {
 		/** The proposal on top: another one is another card. */
@@ -44,10 +46,54 @@
 		foot?: Snippet;
 		/** What the card shows besides which card it is: each is read from its top. */
 		view: string;
+		/** What the cut edge says when the card goes on below it. */
+		moreLabel: string;
+		/** The card's end has been on screen. */
+		onEnd?: (() => void) | undefined;
 		children: Snippet;
 	} = $props();
 
 	const swipe = new Swipe();
+	let scroller = $state<HTMLElement | null>(null);
+	/** Whether the card goes on under its cut. */
+	let more = $state(false);
+
+	/** A few pixels of a margin are no more to read. */
+	const SLACK = 12;
+
+	function measure() {
+		// A card gone or not laid out yet has not been read.
+		if (!scroller?.isConnected || scroller.clientHeight === 0) return;
+		more = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight > SLACK;
+		if (!more) onEnd?.();
+	}
+
+	/** Follows the card's own height and the room it has, which change as it is read. */
+	function watchCut(node: HTMLElement) {
+		scroller = node;
+		const observer = new ResizeObserver(() => measure());
+		observer.observe(node);
+		observer.observe(node.firstElementChild!);
+		node.addEventListener('scroll', measure, { passive: true });
+		return () => {
+			observer.disconnect();
+			node.removeEventListener('scroll', measure);
+		};
+	}
+
+	/** Brings what is under the cut into view. */
+	export function seeRest() {
+		scroller?.scrollBy({
+			top: scroller.clientHeight * 0.8,
+			behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
+		});
+	}
+
+	// A card that already fits is read when it says so again: the resize that measured it may
+	// have come before there was an `onEnd` to tell.
+	$effect(() => {
+		if (onEnd && !more) measure();
+	});
 	let drag = $state<number | null>(null);
 	let width = $state(0);
 
@@ -89,7 +135,7 @@
 
 <!-- A short card is short: the foot below keeps its place whatever the card holds. -->
 <div
-	class="relative isolate flex min-h-0 flex-initial flex-col"
+	class="stack relative isolate flex min-h-0 flex-initial flex-col"
 	style:padding-bottom="{edges * 0.875}rem"
 >
 	{#each Array.from({ length: edges }, (_, i) => i) as i (i)}
@@ -145,16 +191,39 @@
 					role="group"
 					aria-label={title}
 					data-card-scroll
+					{@attach watchCut}
 				>
-					{@render children()}
+					<div>{@render children()}</div>
 				</div>
 			{/key}
+			{#if more}
+				<!-- The cut edge says there is more: the card's own fill fades over the last line. -->
+				<div
+					class="pointer-events-none absolute inset-x-0 bottom-0 flex h-20 items-end justify-center rounded-b-surface bg-linear-to-t from-panel from-45% to-transparent pb-2"
+					data-more
+				>
+					<button
+						type="button"
+						class="pointer-events-auto min-h-8 rounded-full bg-control px-4 text-meta font-semibold text-ink"
+						onclick={() => {
+							// This button goes once the end is reached: the focus stays on the card.
+							scroller?.focus({ preventScroll: true });
+							seeRest();
+						}}
+					>
+						{moreLabel} <span aria-hidden="true">&darr;</span>
+					</button>
+				</div>
+			{/if}
 		</div>
 	{/key}
 </div>
 {#if behind > 0}
 	<!-- A phone gives the card the height: the list's button above says how many wait. -->
-	<p class="mt-1 shrink-0 text-center text-meta font-semibold text-ink-2 max-md:hidden" data-behind>
+	<p
+		class="behind mt-1 shrink-0 text-center text-meta font-semibold text-ink-2 max-md:hidden"
+		data-behind
+	>
 		{behindLabel}
 	</p>
 {/if}
@@ -231,6 +300,28 @@
 		.card :global([data-slot='proposal-frame']),
 		.card :global([data-flag-id]) {
 			padding: 1.25rem 2.25rem;
+		}
+	}
+	/* A phone or a short screen gives the card its height: no stack under it. */
+	@media (max-width: 47.99rem), (max-height: 50rem) {
+		.stack {
+			padding-bottom: 0 !important;
+		}
+		.edge,
+		.behind {
+			display: none;
+		}
+	}
+	@media (max-height: 50rem) {
+		.card :global(header > div > h2),
+		.card :global(header > div > h3),
+		.card :global(header > div > a) {
+			font-size: var(--text-title);
+			line-height: var(--text-title--line-height);
+			margin-bottom: 0.25rem;
+		}
+		.card :global([data-slot='proposal-frame']) {
+			padding-block: 0.25rem;
 		}
 	}
 	@media (prefers-reduced-motion: no-preference) {

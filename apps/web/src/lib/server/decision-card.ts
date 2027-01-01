@@ -12,11 +12,12 @@ import {
 	readCardPictures,
 	readEntityCreatePatch,
 	readEntityUpdatePatch,
+	readMentionPatch,
 	sameAsOptions,
 	type Db,
 	type ProposalRow
 } from '@canonry/db';
-import { entity } from '@canonry/db/schema';
+import { entity, proposal } from '@canonry/db/schema';
 import type { FlagView } from '#lib/components/audit/flag-view.js';
 import type { Locale } from '#lib/i18n/index.ts';
 import { stripMentionSyntax } from '#lib/markdown.ts';
@@ -28,6 +29,8 @@ import {
 } from '#lib/server/entry-review.ts';
 import { entryLinks, type EntryLink } from '#lib/server/entry-links.ts';
 import {
+	awaitsDraft,
+	clashesOf,
 	enrichCandidates,
 	getProposal,
 	hasDraftedPatch,
@@ -83,6 +86,16 @@ async function cardPictures(db: Db, row: ProposalRow): Promise<CardPictures | un
 	return { items, hasCover: Boolean(target?.cover) };
 }
 
+/** One of several changes to an entry that wait, decided by its own tick on the entry's card. */
+export interface EntryChange {
+	candidate: DiffCandidate;
+	sentence: ReviewSentence | null;
+	editable?: EditableText;
+	pictures?: CardPictures;
+	/** The changes listed before this one that it cannot go with. */
+	clashes: string[];
+}
+
 export type DecisionCardData =
 	| {
 			type: 'change';
@@ -97,6 +110,8 @@ export type DecisionCardData =
 			entryText?: string;
 			/** The pictures an accept would attach (LOR-2259). */
 			pictures?: CardPictures;
+			/** Every drafted change to this entry that waits, when there are several. */
+			changes?: EntryChange[];
 	  }
 	| { type: 'flag'; flag: FlagView; outcome: string }
 	| { type: 'name'; name: NewName; entryName: string | null; outcome: string };
@@ -110,6 +125,48 @@ function editableOf(row: ProposalRow, candidate: DiffCandidate): EditableText | 
 	if (row.kind !== 'update') return;
 	const { after } = readEntityUpdatePatch(row.patch);
 	return after === undefined ? undefined : { body: after, version: candidate.version };
+}
+
+/** The drafted changes that wait on the entry `row` changes, oldest first, when it is one of
+ * several. */
+async function entryChanges(db: Db, row: ProposalRow, locale: Locale): Promise<EntryChange[]> {
+	if (row.kind !== 'update' || row.outcome !== 'pending' || !row.targetEntityId) return [];
+	const waiting = (
+		await db
+			.select()
+			.from(proposal)
+			.where(
+				and(
+					eq(proposal.universeId, row.universeId),
+					eq(proposal.targetEntityId, row.targetEntityId),
+					eq(proposal.kind, 'update'),
+					eq(proposal.outcome, 'pending')
+				)
+			)
+			.orderBy(proposal.createdAt, proposal.rank, proposal.id)
+	).filter((one) => !awaitsDraft(one) && !readMentionPatch(one.patch));
+	if (waiting.length < 2 || !waiting.some((one) => one.id === row.id)) return [];
+	const resolved = await resolveCandidates(
+		db,
+		waiting.map((one) => ({
+			...one,
+			rationale: importRationaleOf(one.evidence, locale) ?? one.rationale
+		}))
+	);
+	const clashes = clashesOf(resolved);
+	return Promise.all(
+		enrichCandidates(resolved).map(async (candidate, at) => {
+			const editable = editableOf(waiting[at]!, candidate);
+			const pictures = await cardPictures(db, waiting[at]!);
+			return {
+				candidate,
+				sentence: await sentenceForProposal(db, candidate.id),
+				clashes: clashes[at]!,
+				...(editable ? { editable } : {}),
+				...(pictures ? { pictures } : {})
+			};
+		})
+	);
 }
 
 /** The slugs of the entries quoted as sources, so each can be opened. */
@@ -203,10 +260,12 @@ export async function decisionCard(
 		excerpt: stripMentionSyntax(text).slice(0, 280)
 	}));
 	const sentence = await sentenceForProposal(db, proposalId);
+	const changes = await entryChanges(db, row, locale);
 	// A link type's card shows the evidence of each link that waits on it.
 	const quoted = [
 		candidate!.evidenceViews,
-		...(candidate!.relationVocab?.relations.map((relation) => relation.evidenceViews) ?? [])
+		...(candidate!.relationVocab?.relations.map((relation) => relation.evidenceViews) ?? []),
+		...changes.map((change) => change.candidate.evidenceViews)
 	]
 		.flat()
 		.flatMap((view) =>
@@ -223,11 +282,13 @@ export async function decisionCard(
 					view.reason.kind === 'entryQuote' && view.reason.entityId ? [view.reason.entityId] : []
 				)
 			),
-			...(sentence?.entryId ? [sentence.entryId] : [])
+			...(sentence?.entryId ? [sentence.entryId] : []),
+			...changes.flatMap((change) => change.sentence?.entryId ?? [])
 		]),
 		...(links.length > 0 ? { links } : {}),
 		...(editable ? { editable } : {}),
 		...(pictures ? { pictures } : {}),
-		...(entryText ? { entryText: stripMentionSyntax(entryText) } : {})
+		...(entryText ? { entryText: stripMentionSyntax(entryText) } : {}),
+		...(changes.length > 0 ? { changes } : {})
 	};
 }

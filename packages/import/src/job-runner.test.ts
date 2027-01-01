@@ -520,7 +520,7 @@ describe('ImportJobRunner (issues #26, #27, #30, #36)', () => {
 			.from(proposalTable)
 			.where(eq(proposalTable.universeId, universeId));
 		if (!row) throw new Error('expected one proposal');
-		expect(row.rationale).toBe('Estratto da "notes/millbrook.md" come nuova voce.');
+		expect(row.rationale).toBe('Estratto da "millbrook.md" come nuova voce.');
 		expect(row.locale).toBe('it');
 	});
 

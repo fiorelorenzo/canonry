@@ -892,12 +892,6 @@ export const en: Messages = {
 
 	plot: {
 		mark: 'May give the plot away',
-		note: (count) =>
-			count === 1
-				? 'A sentence marked above may give the plot away. Revealing the entry can show it to the players.'
-				: `${count} sentences marked above may give the plot away. Revealing the entry can show them to the players.`,
-		keep: (count) => (count === 1 ? 'Keep it from players' : 'Keep them from players'),
-		show: (count) => (count === 1 ? 'Leave it in the open' : 'Leave them in the open'),
 		reveal: (count) =>
 			count === 1
 				? 'A sentence marked below may give the plot away. Read it before revealing.'
@@ -1821,6 +1815,16 @@ export const en: Messages = {
 			editKind: 'Kind',
 			editText: 'Text',
 			appended: 'Added at the end',
+			changes: (count) => (count === 1 ? '1 change' : `${count} changes`),
+			acceptCount: (count) => `Accept ${count}`,
+			rejectCount: (count) => `Reject ${count}`,
+			include: (number) => `Include change ${number}`,
+			pickOne: 'Two changes rewrite the same sentence. Keep one.',
+			sameSentence: 'It rewrites the same sentence as a ticked change.',
+			alreadySaid: 'The entry already says this.',
+			changeRefused: 'The entry changed in the same place.',
+			seeRest: 'See the rest',
+			moreBelow: 'More below',
 			acceptWith: (count) => (count === 1 ? 'Accept with 1 link' : `Accept with ${count} links`),
 			links: (count) => (count === 1 ? 'One link of this entry' : `${count} links of this entry`),
 			linksHint: 'Ticked ones come with the entry. The others stay to decide.',
@@ -1925,8 +1929,7 @@ export const en: Messages = {
 			renamed: (from, to) => `New name: ${to} (now ${from})`,
 			namesAdded: (names) => `Other names added: ${names}`,
 			namesRemoved: (names) => `Other names removed: ${names}`,
-			movedOn:
-				'The entry changed in a passage this draft rewrites, so it cannot be accepted. Reject it, or edit the entry yourself.',
+			movedOn: 'The entry changed in the same place. Reject this, or edit the entry by hand.',
 			currentText: 'The entry now says',
 			endTie: 'End the link',
 			valueClaimValue: (value) => `\u201c${value}\u201d`,
@@ -1949,12 +1952,24 @@ export const en: Messages = {
 			supersededSource: 'Withdrawn: the page no longer says it',
 			supersededName: 'Withdrawn: another entry’s name',
 			sameAs: {
-				question: 'Is it the same as this?',
-				source: (path) => (path ? `Also in this import, from "${path}"` : 'Already in your world'),
-				same: (name) => `Yes, it is "${name}"`,
-				orNew: 'Accept keeps it as an entry of its own.',
+				question: 'You may have this entry already',
+				source: (path) =>
+					path
+						? `From ${path.slice(path.lastIndexOf('/') + 1)}, in this import`
+						: 'Already in your world',
+				same: (name) => `Merge into ${name}`,
+				mine: 'New entry',
+				theirs: 'Entry you already have',
+				create: 'Create a new entry',
 				joined: 'Joined to the other card'
 			},
+			hiddenFromPlayers: (count) =>
+				count === 1 ? 'Stays hidden from players' : 'Stay hidden from players',
+			hiddenCount: (count) => (count === 1 ? '1 sentence hidden' : `${count} sentences hidden`),
+			showToPlayers: 'Show to players',
+			playersWillRead: (count) =>
+				count === 1 ? 'Players will be able to read it' : 'Players will be able to read them',
+			hideFromPlayers: (count) => (count === 1 ? 'Keep it hidden' : 'Keep them hidden'),
 			gmOnly: 'GM only',
 			notAdmittedNotice: (typeLabel, fromLabel, toLabel) =>
 				`"${typeLabel}" does not allow ${fromLabel} to ${toLabel}.`,
@@ -1995,7 +2010,8 @@ export const en: Messages = {
 
 		evidence: {
 			button: 'Show source',
-			embeddingOnly: 'Embedding similarity only',
+			embeddingOnly: 'Similar wording, no link',
+			similarEntry: 'Matched by similar wording. Check it is the same entry.',
 			instructionOnly: 'Your request to the Loremaster, not a canon link',
 			close: 'Close',
 			reasonRelation: (path, hops) => {
@@ -2017,14 +2033,12 @@ export const en: Messages = {
 			reasonSourceQuote: (source, verified) =>
 				verified ? `quoted from "${source}"` : `quoted from "${source}", not checked`,
 			sourceUnchecked: 'A quote Canonry cannot check, not a sentence of your canon',
-			reasonImportAmbiguous: (path, count, page) => {
-				const form = pluralRules('en').select(count);
-				return `ambiguous match in "${path ?? 'the import'}"${page ? `, page ${page}` : ''}, against ${count} ${form === 'one' ? 'entry' : 'entries'}`;
-			},
+			reasonImportAmbiguous: (path, _count, page) =>
+				`from ${path ?? 'an import'}${page ? `, page ${page}` : ''}`,
 			reasonImportMatched: (path, page) =>
-				`matched an existing entry in "${path ?? 'the import'}"${page ? `, page ${page}` : ''}`,
+				`from ${path ?? 'an import'}${page ? `, page ${page}` : ''}`,
 			reasonImportExtracted: (path, page) =>
-				`extracted from "${path ?? 'the import'}"${page ? `, page ${page}` : ''}`
+				`from ${path ?? 'an import'}${page ? `, page ${page}` : ''}`
 		},
 
 		rejectChips: {
