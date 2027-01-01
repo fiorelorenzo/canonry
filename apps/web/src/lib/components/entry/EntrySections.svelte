@@ -3,26 +3,21 @@
 	 * asked for. Exported because the entry page owns the state. */
 	export const DEFAULT_SECTIONS_OPEN = {
 		facts: false,
-		history: false,
-		audit: false
+		history: false
 	};
 </script>
 
 <script lang="ts">
 	/**
 	 * LOR-2237: everything about an entry that is not its text or its links, quiet and in one
-	 * order, under the text: who can see it, then what does not add up (first when there is
-	 * something), the facts and the history. The pictures are above, with the text (LOR-2263). Each
+	 * order, under the text: who can see it, the facts and the history. The pictures are above, with the text (LOR-2263). Each
 	 * collapsible section says how many it holds. Native `<details>`, so a section opens with no
 	 * script and carries an id the page can scroll to.
 	 */
-	import { untrack } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { dateFormat, messages, type Locale } from '#lib/i18n/index.ts';
 	import type { AuthorKind, EntityVisibility } from '@canonry/db/schema';
 	import FactsPanel, { type FactRow } from './FactsPanel.svelte';
-	import AuditFlagsPanel from '../audit/AuditFlagsPanel.svelte';
-	import type { FlagView } from '../audit/flag-view.js';
 	import EntryVisibilityControl from './EntryVisibilityControl.svelte';
 	import EyeIcon from '@lucide/svelte/icons/eye';
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
@@ -30,7 +25,7 @@
 	import { EmptyState } from '#lib/components/ui/empty-state/index.ts';
 	import { InlineLink } from '#lib/components/ui/link/index.ts';
 
-	export type SectionId = 'facts' | 'history' | 'audit';
+	export type SectionId = 'facts' | 'history';
 	export type SectionOpenState = Record<SectionId, boolean>;
 
 	let {
@@ -42,7 +37,6 @@
 		activeFactId,
 		onFactToggle,
 		entrySlug,
-		audit,
 		revealedIn,
 		entityId,
 		visibility,
@@ -65,7 +59,6 @@
 		activeFactId: string | null;
 		onFactToggle: (fact: FactRow) => void;
 		entrySlug: string;
-		audit: FlagView[];
 		revealedIn: {
 			confirmedAt: string | Date;
 			sessionName: string | null;
@@ -94,17 +87,10 @@
 			: t.entry.sections.notRevealed
 	);
 
-	const flaggedAtFirst = untrack(() => audit.length > 0);
-	let sections = $derived.by(() => {
-		const audited = { id: 'audit' as const, label: t.entry.sections.audit, count: audit.length };
-		const rest = [
-			{ id: 'facts' as const, label: t.entry.sections.facts, count: facts.length },
-			{ id: 'history' as const, label: t.entry.sections.history, count: history.count }
-		];
-		// What does not add up comes first when there is something to check, and stays where it
-		// was once checked, so that its way back is under the hand that just answered.
-		return flaggedAtFirst || audit.length > 0 ? [audited, ...rest] : [...rest, audited];
-	});
+	let sections = $derived([
+		{ id: 'facts' as const, label: t.entry.sections.facts, count: facts.length },
+		{ id: 'history' as const, label: t.entry.sections.history, count: history.count }
+	]);
 </script>
 
 <div
@@ -174,7 +160,7 @@
 						onToggle={onFactToggle}
 						{locale}
 					/>
-				{:else if section.id === 'history'}
+				{:else}
 					{#if history.last}
 						<p class="mb-1 text-body text-ink-2">
 							{t.entry.history.summary(
@@ -195,8 +181,6 @@
 							explanation={t.entry.history.explanation}
 						/>
 					{/if}
-				{:else}
-					<AuditFlagsPanel flags={audit} {universeSlug} {locale} />
 				{/if}
 			</div>
 		</details>

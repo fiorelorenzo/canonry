@@ -56,20 +56,21 @@
 	import EntryProseWithSecrets from '#lib/components/players/EntryProseWithSecrets.svelte';
 	import { flaggedSentences } from '#lib/components/audit/flag-marks.ts';
 	import CompleteEntryControl from '#lib/components/entry/CompleteEntryControl.svelte';
-	import EntryReview from '#lib/components/entry/EntryReview.svelte';
+	import AfterSave from '#lib/components/entry/AfterSave.svelte';
 	import PublicEntryView from '#lib/components/players/PublicEntryView.svelte';
 	import RevealedVersionNotice from '#lib/components/players/RevealedVersionNotice.svelte';
 	import type { SavedMark } from '#lib/components/entry/save-wait.js';
-	import NewNames from '#lib/components/entry/NewNames.svelte';
-	import PauseChips from '#lib/components/entry/PauseChips.svelte';
-	import type { Paused } from '#lib/pause.ts';
+	import EndedNote from '#lib/components/entry/EndedNote.svelte';
+	import NameChoice from '#lib/components/entry/NameChoice.svelte';
+	import { EvidenceQuote } from '#lib/components/ui/evidence-quote/index.ts';
 	import EntrySections, {
 		DEFAULT_SECTIONS_OPEN,
 		type SectionOpenState
 	} from '#lib/components/entry/EntrySections.svelte';
 	import MarkdownEditor from '#lib/components/entry/MarkdownEditor.svelte';
 	import { fetchEntryNames, withPageNames } from '#lib/entry-names.ts';
-	import LanguageControl from '#lib/components/entry/LanguageControl.svelte';
+	import LanguageMenu from '#lib/components/entry/LanguageMenu.svelte';
+	import RoomNamesMenu from '#lib/components/entry/RoomNamesMenu.svelte';
 	import SessionOrdinalControl from '#lib/components/entry/SessionOrdinalControl.svelte';
 	import {
 		claimDraft,
@@ -153,8 +154,16 @@
 	let discarded = $state<WritingDraft | null>(null);
 	let discardedTimer: ReturnType<typeof setTimeout> | undefined;
 	let editor = $state<ReturnType<typeof MarkdownEditor> | null>(null);
-	/** LOR-1317: what the GM paused on while writing. */
-	let paused = $state<Paused | null>(null);
+	let linking = $state(true);
+	let ambiguous = $state(false);
+	/** Names turned down while writing, which the page's data does not hold yet. */
+	let turnedDown = $state.raw<string[]>([]);
+	let refused = $derived(new Set([...data.notEntries, ...turnedDown]));
+	let endedSlugs = $derived(new Set(data.ended.map((each) => each.slug)));
+	/** The entries over by now that the saved text names. */
+	let endedHere = $derived(
+		data.ended.filter((each) => data.mentionTargets.some((target) => target.slug === each.slug))
+	);
 	/** The unsaved text the room opened with, offered once with the saved one. */
 	let restored = $state<{ body: string; dropped: boolean } | null>(null);
 	/** The browser would not keep the draft: leaving asks first. */
@@ -180,7 +189,6 @@
 		} else {
 			untrack(() => {
 				tracking = false;
-				paused = null;
 				void offerUnsaved();
 				if (!wasWriting) return;
 				wasWriting = false;
@@ -318,16 +326,7 @@
 	// ------------------------------------------------------------------ pane
 
 	let review = $derived(data.review);
-	let pendingCount = $derived(review ? review.drafted.length + review.undrafted.length : 0);
-	/** All that waits on this entry: what is proposed and what does not add up. */
-	let waiting = $derived(pendingCount + data.audit.flags.length);
-
-	/** To the proposals, or to what does not add up when that is all there is. */
-	function openWaiting(): void {
-		if (pendingCount === 0) return void openSection('audit');
-		document.getElementById('entry-review')?.scrollIntoView({ behavior: motion(), block: 'start' });
-	}
-	let reviewPane = $state<ReturnType<typeof EntryReview> | null>(null);
+	let afterSave = $state<ReturnType<typeof AfterSave> | null>(null);
 	let completing = $state(false);
 	/** What the last completion said when it drafted nothing, and whether credits would fix it. */
 	let completeMessage = $state<{ words: string; outOfCredits: boolean; cost?: number } | null>(
@@ -336,7 +335,7 @@
 
 	async function onDrafted(): Promise<void> {
 		await tick();
-		reviewPane?.focusDecisions();
+		afterSave?.focusDecisions();
 	}
 
 	let activeFact = $state<FactRow | null>(null);
@@ -356,27 +355,16 @@
 			?.scrollIntoView({ behavior: motion(), block: 'center' });
 	}
 
-	async function openSection(id: keyof SectionOpenState): Promise<void> {
-		sectionsOpen[id] = true;
-		await tick();
-		document
-			.getElementById(`entry-detail-${id}`)
-			?.scrollIntoView({ behavior: motion(), block: 'start' });
-	}
-
-	/** LOR-1276: the mark on a sentence leads to its flag's card in the pane. False when the
+	/** LOR-1276: the mark on a sentence leads to its flag's card under the text. False when the
 	 * card is not there, and the link then goes to `Da decidere`. */
 	function showFlag(id: string): boolean {
 		const card = document.querySelector<HTMLElement>(
-			`#entry-detail-audit [data-flag-id="${CSS.escape(id)}"]`
+			`#entry-after [data-flag-id="${CSS.escape(id)}"]`
 		);
 		if (!card) return false;
-		sectionsOpen.audit = true;
-		void tick().then(() => {
-			card.focus({ preventScroll: true });
-			// From its title down: a card with two quotes is taller than a phone.
-			card.scrollIntoView({ block: 'start' });
-		});
+		card.focus({ preventScroll: true });
+		// From its title down: a card with two quotes is taller than a phone.
+		card.scrollIntoView({ block: 'start' });
 		return true;
 	}
 
@@ -392,31 +380,51 @@
 				(relation) =>
 					`${data.entity.name} ${relationWord(t.relationTypeLabel, relation)} ${relation.other.name}`
 			),
-		...data.facts
-			.filter((fact) => fact.read && !fact.sourceEntry)
-			.map((fact) => stripMentionSyntax(fact.statement))
+		// A fact read is shown as the sentence it was read in: its words alone say nothing.
+		...new Set(
+			data.facts.filter((fact) => fact.read && !fact.sourceEntry).map((fact) => fact.sourceExcerpt)
+		)
 	]);
 
 	// ------------------------------------------------------------------ the map and the links
 
-	/** What is really happening to the last save, as `EntryReview` hears it. */
+	/** What is really happening to the last save, as `AfterSave` hears it. */
 	let phase = $state<'idle' | 'reading' | 'answered'>('idle');
 	let touched = $derived(review?.touched ?? []);
+	/** The entries this one names or is named by, which no link already joins. */
+	let named = $derived.by(() => {
+		const linked = new Set(data.relations.map((relation) => relation.other.id));
+		return data.mentions
+			.filter((entry) => !linked.has(entry.id))
+			.map(({ cites, ...other }) => ({
+				other,
+				validFrom: null,
+				validTo: null,
+				link: {
+					words: cites ? t.entry.page.names : t.entry.page.namedBy,
+					style: 'derived' as const,
+					read: false
+				}
+			}));
+	});
 	/** A phone's strip holds fewer than the map beside the text. */
 	let windowWidth = $state(0);
 	let strip = $derived(windowWidth > 0 && windowWidth < 640);
 	let around = $derived(
 		neighbourhood(
-			data.relations.map((relation) => ({
-				other: relation.other,
-				validFrom: relation.validFrom,
-				validTo: relation.validTo,
-				link: {
-					words: relationWord(t.relationTypeLabel, relation),
-					style: relation.derived ? ('derived' as const) : ('written' as const),
-					read: relation.read !== null
-				}
-			})),
+			[
+				...data.relations.map((relation) => ({
+					other: relation.other,
+					validFrom: relation.validFrom,
+					validTo: relation.validTo,
+					link: {
+						words: relationWord(t.relationTypeLabel, relation),
+						style: relation.derived ? ('derived' as const) : ('written' as const),
+						read: relation.read !== null
+					}
+				})),
+				...named
+			],
 			{
 				touched,
 				answered: phase === 'answered',
@@ -426,19 +434,8 @@
 			}
 		)
 	);
-	/** The map gives way to what there is to do beside it. */
-	let compact = $derived(
-		saved !== null ||
-			phase !== 'idle' ||
-			pendingCount > 0 ||
-			completing ||
-			completeMessage !== null ||
-			(review?.newNames.length ?? 0) > 0
-	);
 	/** One link or none needs less room than a neighbourhood. */
 	let sparse = $derived(around.total <= 1);
-	/** What a save asks stands above the text on a phone. */
-	let savedFirst = $derived(saved !== null);
 	function openEntry(slug: string): void {
 		void goto(resolve(`w/${data.universe.slug}/e/${slug}`));
 	}
@@ -756,8 +753,7 @@
 			{:else}
 				<div
 					class={[
-						'entry-body min-w-0 rounded-b-surface bg-panel px-5 pt-4 pb-6 @min-[52rem]:min-h-[calc(100dvh-22rem)] @min-[52rem]:px-9.5 @min-[52rem]:pb-10',
-						savedFirst && 'rounded-t-surface @min-[52rem]:rounded-t-none'
+						'entry-body min-w-0 rounded-b-surface bg-panel px-5 pt-4 pb-6 @min-[52rem]:min-h-[calc(100dvh-22rem)] @min-[52rem]:px-9.5 @min-[52rem]:pb-10'
 					]}
 				>
 					{#if data.olderVersion}
@@ -771,8 +767,8 @@
 						</div>
 					{/if}
 
-					<!-- Only what there is to say about this text: unsaved, saved, what to check. -->
-					{#if discarded || unsaved || saved || waiting > 0 || data.notReadYet}
+					<!-- Only what there is to say about this text: unsaved, saved. -->
+					{#if discarded || unsaved || saved || data.notReadYet}
 						<div class="mb-4 flex flex-wrap items-center gap-x-2 gap-y-1" data-entry-row>
 							{#if discarded}
 								<span class="text-meta text-ink-2" role="status">{t.entry.page.discarded}</span>
@@ -795,11 +791,6 @@
 							{/if}
 							{#if saved}
 								<Badge variant="ok">{t.entry.page.saved}</Badge>
-							{/if}
-							{#if waiting > 0}
-								<Button type="button" variant="secondary" size="sm" onclick={openWaiting}>
-									{t.entry.page.toDecide(waiting)}
-								</Button>
 							{/if}
 							{#if data.notReadYet}
 								<span class="text-meta text-muted" data-not-read-yet>
@@ -834,6 +825,31 @@
 						onFlag={showFlag}
 						linkNames
 					/>
+					{#if data.origin}
+						<div class="mt-2" data-origin>
+							<EvidenceQuote quote={data.origin.quote}>
+								<InlineLink href={resolve(`w/${data.universe.slug}/e/${data.origin.entry.slug}`)}>
+									{t.entry.review.sentenceMentions(data.origin.entry.name)}
+								</InlineLink>
+							</EvidenceQuote>
+						</div>
+					{/if}
+					{#key data.entity.id}
+						<AfterSave
+							bind:this={afterSave}
+							bind:phase
+							{review}
+							flags={data.audit.flags}
+							ended={endedHere}
+							universeSlug={data.universe.slug}
+							entry={data.entity}
+							entries={writingNames}
+							aiEnabled={data.universe.aiEnabled}
+							{saved}
+							locale={data.locale}
+							onThisEntryChanged={() => void refreshAll()}
+						/>
+					{/key}
 					<div class="mt-4 empty:hidden">
 						<CompleteEntryControl
 							aiEnabled={data.universe.aiEnabled}
@@ -896,19 +912,13 @@
 				<div class="entry-side">
 					<div
 						class={[
-							'entry-map relative bg-panel pt-2 @min-[52rem]:rounded-surface @min-[52rem]:pt-0 @min-[52rem]:pb-0',
-							// What a save asks stands under it on a phone, so the card closes here.
-							savedFirst && 'rounded-b-surface'
+							'entry-map relative bg-panel pt-2 @min-[52rem]:rounded-surface @min-[52rem]:pt-0 @min-[52rem]:pb-0'
 						]}
 					>
 						<div
 							class={[
 								'h-30 @min-[36rem]:h-56 @min-[52rem]:transition-[height] @min-[52rem]:duration-panel @min-[52rem]:ease-arrive',
-								compact
-									? '@min-[52rem]:h-80'
-									: sparse
-										? '@min-[52rem]:h-64'
-										: '@min-[52rem]:h-[max(24rem,calc(100dvh-8rem))]'
+								sparse ? '@min-[52rem]:h-64' : '@min-[52rem]:h-[max(24rem,calc(100dvh-8rem))]'
 							]}
 						>
 							<EntryMap
@@ -956,7 +966,7 @@
 						{/if}
 					</div>
 
-					<div class={['entry-now space-y-4 empty:hidden', savedFirst && 'entry-now-first']}>
+					<div class="entry-now space-y-4 empty:hidden">
 						{#if completing}
 							<div class="rounded-surface bg-panel p-4">
 								<ModelRunning label={t.entry.complete.running} locale={data.locale} />
@@ -973,31 +983,6 @@
 									</InlineLink>
 								{/if}
 							</p>
-						{/if}
-
-						{#if review}
-							<div class="empty:hidden">
-								<EntryReview
-									bind:this={reviewPane}
-									bind:phase
-									{review}
-									universeSlug={data.universe.slug}
-									entitySlug={data.entity.slug}
-									aiEnabled={data.universe.aiEnabled}
-									{saved}
-									locale={data.locale}
-									onThisEntryChanged={() => void refreshAll()}
-								/>
-							</div>
-							{#if !writing}
-								<NewNames
-									names={review.newNames}
-									universeSlug={data.universe.slug}
-									entryName={data.entity.name}
-									entries={writingNames}
-									locale={data.locale}
-								/>
-							{/if}
 						{/if}
 
 						{#if saved && readLines.length > 0}
@@ -1130,7 +1115,6 @@
 						facts={data.facts}
 						notReadYet={data.notReadYet}
 						history={data.history}
-						audit={data.audit.flags}
 						bind:open={sectionsOpen}
 						activeFactId={activeFact?.id ?? null}
 						onFactToggle={(fact) => void toggleFact(fact)}
@@ -1197,6 +1181,20 @@
 			unseen: data.entity.visibility === 'gm_only'
 		}}
 	>
+		{#snippet menu()}
+			<RoomNamesMenu
+				locale={data.locale}
+				{linking}
+				{ambiguous}
+				onLinking={(on) => editor?.setLinking(on)}
+			/>
+			<LanguageMenu
+				language={data.entity.language}
+				languageSource={data.entity.languageSource}
+				locale={data.locale}
+			/>
+		{/snippet}
+
 		{#snippet price()}
 			{#if data.savePrice}
 				<Cost credits={data.savePrice} upTo what={t.credits.paid.save} />
@@ -1273,7 +1271,10 @@
 			namesLoading={names === null}
 			selfSlug={data.entity.slug}
 			label={t.entry.room.label(data.entity.name)}
-			onpause={(at) => (paused = at)}
+			bind:linking
+			bind:ambiguous
+			ended={endedSlugs}
+			{refused}
 			tint={(text) =>
 				flaggedSentences(text, data.entity.slug, data.audit.flags).flatMap((mark) => mark.parts)}
 			locale={data.locale}
@@ -1285,7 +1286,28 @@
 				hasImageStyle: data.universe.hasImageStyle,
 				picture: data.media.picture
 			}}
-		/>
+		>
+			{#snippet choice(found, close)}
+				{#if found.kind === 'ended'}
+					{@const ended = data.ended.find((each) => each.slug === found.slug)}
+					{#if ended}
+						<EndedNote {ended} universeSlug={data.universe.slug} locale={data.locale} apart />
+					{/if}
+				{:else}
+					<NameChoice
+						name={found.name}
+						sentence={found.sentence}
+						universeSlug={data.universe.slug}
+						entitySlug={data.entity.slug}
+						locale={data.locale}
+						onMade={() => linking && editor?.linkName(found.name, found.sentence)}
+						onUndone={() => editor?.unlinkName(found.name)}
+						onRefused={() => (turnedDown = [...turnedDown, found.name.toLowerCase()])}
+						onClose={close}
+					/>
+				{/if}
+			{/snippet}
+		</MarkdownEditor>
 		<form
 			bind:this={saveForm}
 			method="POST"
@@ -1306,8 +1328,10 @@
 							current: body,
 							saved: data.entity.body
 						});
-						if (then === 'leave') await leaveWriting();
-						else {
+						if (then === 'leave') {
+							await leaveWriting();
+							void afterSave?.reveal();
+						} else {
 							base = data.entity.body;
 							tracking = true;
 						}
@@ -1329,56 +1353,23 @@
 			<input type="hidden" name="base" value={base} />
 		</form>
 
-		<div class="mt-6 flex flex-col gap-4">
-			{#if data.entity.sessionOrdinal !== null}
+		{#if data.entity.sessionOrdinal !== null}
+			<div class="mt-6">
 				<SessionOrdinalControl
 					ordinal={data.entity.sessionOrdinal}
 					locale={data.locale}
 					universeSlug={data.universe.slug}
 				/>
-			{/if}
-			<LanguageControl
-				language={data.entity.language}
-				languageSource={data.entity.languageSource}
-				locale={data.locale}
-			/>
-		</div>
-
-		{#snippet aside()}
-			{#if review}
-				<NewNames
-					names={review.newNames}
-					universeSlug={data.universe.slug}
-					entryName={data.entity.name}
-					entries={writingNames}
-					locale={data.locale}
-				/>
-			{/if}
-			<PauseChips
-				{paused}
-				universeSlug={data.universe.slug}
-				entitySlug={data.entity.slug}
-				entryName={data.entity.name}
-				saved={data.entity.body}
-				entries={writingNames}
-				asked={review?.newNames.map((name) => name.name) ?? []}
-				locale={data.locale}
-				onLink={(name, sentence) => editor?.linkName(name, sentence) ?? false}
-				onUnlink={(name) => editor?.unlinkName(name)}
-				onFocusText={() => editor?.focus()}
-			/>
-			{#if readLines.length > 0}
-				{@render whatWasRead()}
-			{/if}
-		{/snippet}
+			</div>
+		{/if}
 	</WritingRoom>
 {/if}
 
 <svelte:window bind:innerWidth={windowWidth} />
 
 <style>
-	/* One column, in the order a phone reads it: the name, the map's strip, what a save asks,
-	 * the text, then the rest. The side's own box steps out of the way so its parts can stand
+	/* One column, in the order a phone reads it: the name, the map's strip, the text with what a
+	 * save asks under it, then the rest. The side's own box steps out of the way so its parts can stand
 	 * among the others. */
 	.entry-layout {
 		display: flex;
@@ -1475,10 +1466,6 @@
 		order: 5;
 		margin-top: 1rem;
 	}
-	.entry-now.entry-now-first {
-		order: 3;
-		margin-block: 1rem;
-	}
 	.entry-links {
 		order: 6;
 		margin-top: 1rem;
@@ -1515,7 +1502,6 @@
 			grid-row: 1 / span 3;
 		}
 		.entry-now,
-		.entry-now.entry-now-first,
 		.entry-links {
 			margin: 0;
 		}

@@ -25,7 +25,7 @@
 		price,
 		players,
 		children,
-		aside
+		menu
 	}: {
 		locale: Locale;
 		/** The name in the bar, and the room's heading. */
@@ -39,8 +39,8 @@
 		/** An entry's text, which the room's menu shows as the players read it. */
 		players?: PlayersText;
 		children: Snippet;
-		/** What the margin says about the text: beside it where there is room, under it else. */
-		aside?: Snippet;
+		/** More of the room's menu: what is set once and not while writing. */
+		menu?: Snippet;
 	} = $props();
 	const t = $derived(messages(locale).entry);
 
@@ -111,7 +111,7 @@
 			{title}
 		</h1>
 		<div class="ml-auto flex shrink-0 items-center gap-1">
-			{#if players}
+			{#if players || menu}
 				<DropdownMenu.Root>
 					<DropdownMenu.Trigger>
 						{#snippet child({ props })}
@@ -120,10 +120,13 @@
 							</Button>
 						{/snippet}
 					</DropdownMenu.Trigger>
-					<DropdownMenu.Content align="end">
-						<DropdownMenu.Item onSelect={() => (asPlayers = true)}>
-							{t.room.asPlayers}
-						</DropdownMenu.Item>
+					<DropdownMenu.Content align="end" class="w-72 max-w-[calc(100vw-1rem)]">
+						{#if players}
+							<DropdownMenu.Item onSelect={() => (asPlayers = true)}>
+								{t.room.asPlayers}
+							</DropdownMenu.Item>
+						{/if}
+						{@render menu?.()}
 					</DropdownMenu.Content>
 				</DropdownMenu.Root>
 			{/if}
@@ -142,19 +145,8 @@
 	</header>
 
 	<div class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5" data-room-scroll>
-		<div
-			class="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_minmax(0,45rem)_minmax(0,1fr)] xl:gap-6"
-		>
-			<div class="mx-auto w-full max-w-180 min-w-0 pb-24 xl:col-start-2">
-				{@render children()}
-			</div>
-			{#if aside}
-				<aside
-					class="mx-auto w-full max-w-180 space-y-4 pb-8 empty:hidden xl:col-start-3 xl:row-start-1 xl:max-w-80 xl:self-start xl:pt-16"
-				>
-					{@render aside()}
-				</aside>
-			{/if}
+		<div class="mx-auto w-full max-w-180 min-w-0 pb-24">
+			{@render children()}
 		</div>
 	</div>
 </div>

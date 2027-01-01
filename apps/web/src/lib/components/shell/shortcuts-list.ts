@@ -27,7 +27,13 @@ export function shortcutGroups(t: ShortcutsMessages, platform: Platform): Shortc
 				{ keys: ['?'], label: t.help }
 			]
 		},
-		{ title: t.writing, rows: [{ keys: [chord('save')], label: t.save }] },
+		{
+			title: t.writing,
+			rows: [
+				{ keys: [chord('save')], label: t.save },
+				{ keys: [chord('name')], label: t.name }
+			]
+		},
 		{
 			title: t.entries,
 			rows: [

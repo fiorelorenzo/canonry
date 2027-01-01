@@ -24,6 +24,7 @@ import {
 	user
 } from '@canonry/db/schema';
 import type { LinkDetail } from '#lib/map/link-detail.ts';
+import { namings } from './entry-mentions.ts';
 import { NEIGHBOURHOOD_ENTRIES, linkMap } from './link-map.ts';
 
 const DATABASE_URL =
@@ -196,6 +197,32 @@ describe('the map of links (LOR-1273)', () => {
 		// With no entry asked for, the map is centred on the most linked one.
 		const unasked = await linkMap(db, u.id, { center: null, whole: false, locale: 'en' });
 		expect(unasked.nodes[unasked.center!]!.name).toBe('Inn');
+	});
+
+	it('draws a name written before its entry existed, as "Citata in" lists it (LOR-2260)', async () => {
+		const u = await world();
+		const guild = await u.add('Guild', 'faction', 'The charter is kept by Serpieri.');
+		const serpieri = await u.add('Serpieri', 'character');
+
+		const map = await linkMap(db, u.id, { center: 'serpieri', whole: true, locale: 'en' });
+		const name = (i: number) => map.nodes[i]!.name;
+		expect(
+			map.links.map((l) => [name(l.a), map.predicates[l.p]!.label, name(l.b), l.style])
+		).toEqual([['Guild', 'mentions', 'Serpieri', 'derived']]);
+		expect(await namings(db, u.id, new Set([guild.id, serpieri.id]))).toEqual([
+			{ from: guild.id, to: serpieri.id, sentence: 'The charter is kept by Serpieri.' }
+		]);
+		const [kept] = await db.select().from(entity).where(eq(entity.id, guild.id));
+		expect(kept!.body).toBe('The charter is kept by Serpieri.');
+
+		// A text changed is read again.
+		await db.update(entity).set({ body: 'Nobody keeps it.' }).where(eq(entity.id, guild.id));
+		expect(await namings(db, u.id)).toEqual([]);
+
+		// A link somebody wrote is the one line between the two.
+		await u.say(serpieri.id, 'member_of', guild.id);
+		const written = await linkMap(db, u.id, { center: 'serpieri', whole: true, locale: 'en' });
+		expect(written.links.map((l) => l.style)).toEqual(['written']);
 	});
 
 	it('sends a large world by neighbourhood first, each entry where the whole has it', async () => {

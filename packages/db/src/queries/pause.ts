@@ -1,21 +1,26 @@
-// LOR-1317: what the editor asks while the GM pauses, with no model: which of the entries a
-// paragraph names are over by now, by the rule engine's own reading of `status` (LOR-1306), and
-// which of its new names the GM has already said no to. Read only.
+// LOR-1317: what the editor underlines and an entry's page says, with no model: which entries are
+// over by now, by the rule engine's own reading of `status` (LOR-1306), and which names the GM has
+// said are no entries. Read only.
 import {
 	findConstraintFlags,
 	STATUS_PREDICATE_KEY,
 	type ConstraintPredicate
 } from '@canonry/canon';
 import { and, eq, inArray, isNull, max, ne, or, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import type { Db } from '../client.js';
 import { claim } from '../schema/claim.js';
+import { endedAnswer } from '../schema/ended-answer.js';
 import { entity } from '../schema/entity.js';
 import { proposal } from '../schema/proposal.js';
 import { relationType } from '../schema/relation.js';
 import { revision } from '../schema/revision.js';
 
+const source = alias(entity, 'source_entry');
+
 export interface EndedEntry {
 	entityId: string;
+	slug: string;
 	name: string;
 	/** The status as it was written ("dead", "distrutta"). */
 	value: string;
@@ -23,20 +28,21 @@ export interface EndedEntry {
 	since: number;
 	/** The sentence it was read in, or null for a claim somebody asserted (guardrail 3). */
 	quote: string | null;
+	/** The entry that sentence is in. */
+	source: { name: string; slug: string } | null;
 }
 
 /**
- * The entries among `entityIds` that are over at `session`, the session being written (`null`
- * for text that is not of one, which is read after the last session played). The rule engine is
- * asked about each as if the paragraph had them take part in something then, so what it says an
+ * The entries that are over at `session`, the session being written (`null` for text that is not
+ * of one, which is read after the last session played), but for `except`. The rule engine is
+ * asked about each as if the text had them take part in something then, so what it says an
  * ending is, and since when, is what it says of the canon.
  */
 export async function endedEntries(
 	db: Db,
-	input: { universeId: string; entityIds: readonly string[]; session: number | null }
+	input: { universeId: string; except: string; session: number | null }
 ): Promise<EndedEntry[]> {
-	const { universeId, entityIds } = input;
-	if (entityIds.length === 0) return [];
+	const { universeId } = input;
 	const statuses = await db
 		.select({
 			id: relationType.id,
@@ -65,6 +71,9 @@ export async function endedEntries(
 			validFrom: claim.validFrom,
 			validTo: claim.validTo,
 			name: entity.name,
+			slug: entity.slug,
+			sourceName: source.name,
+			sourceSlug: source.slug,
 			spanStart: claim.spanStart,
 			spanEnd: claim.spanEnd,
 			body: revision.body
@@ -72,6 +81,7 @@ export async function endedEntries(
 		.from(claim)
 		.innerJoin(entity, eq(entity.id, claim.subjectEntityId))
 		.leftJoin(revision, eq(revision.id, claim.sourceRevisionId))
+		.leftJoin(source, eq(source.id, revision.entityId))
 		.where(
 			and(
 				eq(claim.universeId, universeId),
@@ -81,7 +91,7 @@ export async function endedEntries(
 					claim.predicateId,
 					statuses.map((row) => row.id)
 				),
-				inArray(claim.subjectEntityId, [...entityIds])
+				ne(claim.subjectEntityId, input.except)
 			)
 		);
 	if (claims.length === 0) return [];
@@ -138,39 +148,83 @@ export async function endedEntries(
 		if (known && known.since <= since) continue;
 		found.set(ending.subjectId, {
 			entityId: ending.subjectId,
+			slug: ending.slug,
 			name: ending.name,
 			value: flag.ending!,
 			since,
 			quote:
 				ending.body !== null && ending.spanStart !== null && ending.spanEnd !== null
 					? ending.body.slice(ending.spanStart, ending.spanEnd)
+					: null,
+			source:
+				ending.sourceName !== null && ending.sourceSlug !== null
+					? { name: ending.sourceName, slug: ending.sourceSlug }
 					: null
 		});
 	}
 	return [...found.values()];
 }
 
-/** Which of `names` the GM has said are not entries. */
-export async function rejectedNames(
-	db: Db,
-	universeId: string,
-	names: readonly string[]
-): Promise<string[]> {
-	if (names.length === 0) return [];
+/** The names the GM has said are not entries, lower case. */
+export async function rejectedNames(db: Db, universeId: string): Promise<string[]> {
 	const rows = await db
-		.select({ name: sql<string>`lower(${proposal.patch} ->> 'name')` })
+		.selectDistinct({ name: sql<string>`lower(${proposal.patch} ->> 'name')` })
 		.from(proposal)
 		.where(
 			and(
 				eq(proposal.universeId, universeId),
 				inArray(proposal.kind, ['create', 'draft_entity']),
 				eq(proposal.outcome, 'rejected'),
-				inArray(
-					sql`lower(${proposal.patch} ->> 'name')`,
-					names.map((name) => name.toLowerCase())
-				)
+				sql`${proposal.patch} ->> 'name' is not null`
 			)
 		);
-	const rejected = new Set(rows.map((row) => row.name));
-	return names.filter((name) => rejected.has(name.toLowerCase()));
+	return rows.map((row) => row.name);
+}
+
+const ending = (entityId: string, endedEntityId: string, value: string) =>
+	and(
+		eq(endedAnswer.entityId, entityId),
+		eq(endedAnswer.endedEntityId, endedEntityId),
+		eq(endedAnswer.value, value)
+	);
+
+/** Which endings the GM has said are fine in one entry's text, as `endingKey`s. */
+export async function answeredEndings(db: Db, entityId: string): Promise<Set<string>> {
+	const rows = await db
+		.select({ ended: endedAnswer.endedEntityId, value: endedAnswer.value })
+		.from(endedAnswer)
+		.where(eq(endedAnswer.entityId, entityId));
+	return new Set(rows.map((row) => endingKey(row.ended, row.value)));
+}
+
+export const endingKey = (endedEntityId: string, value: string) => `${endedEntityId} ${value}`;
+
+/** Says an ending is fine in an entry's text, or takes that back. False when the entry named is
+ * not one of the world's. */
+export async function answerEnding(
+	db: Db,
+	input: {
+		universeId: string;
+		entityId: string;
+		endedEntityId: string;
+		value: string;
+		userId: string;
+		fine: boolean;
+	}
+): Promise<boolean> {
+	const { entityId, endedEntityId, value } = input;
+	const [named] = await db
+		.select({ id: entity.id })
+		.from(entity)
+		.where(and(eq(entity.universeId, input.universeId), eq(entity.id, endedEntityId)));
+	if (!named) return false;
+	if (input.fine) {
+		await db
+			.insert(endedAnswer)
+			.values({ entityId, endedEntityId, value, createdBy: input.userId })
+			.onConflictDoNothing();
+	} else {
+		await db.delete(endedAnswer).where(ending(entityId, endedEntityId, value));
+	}
+	return true;
 }

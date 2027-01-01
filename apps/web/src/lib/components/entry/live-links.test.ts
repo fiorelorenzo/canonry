@@ -1,6 +1,6 @@
 import { resolveMentionName, type MentionTarget } from '@canonry/lang';
 import { describe, expect, it } from 'vitest';
-import { buildNameIndex, linkableAt, linksAt, nameMarks, pausedAt } from './live-links.ts';
+import { buildNameIndex, linkableAt, linksAt, nameMarks, pressableNames } from './live-links.ts';
 
 const entry = (name: string, ...aliases: string[]): MentionTarget => ({
 	name,
@@ -148,39 +148,26 @@ describe('marking names (LOR-1254)', () => {
 	});
 });
 
-describe('what the GM paused on (LOR-1317)', () => {
-	const paused = (source: string, caret = source.length) =>
-		pausedAt(source, caret, index, nameMarks(source, index));
+describe('the names that answer a press while writing', () => {
+	const pressed = (source: string, refused: string[] = []) =>
+		pressableNames(source, index, nameMarks(source, index), {
+			ended: new Set(['aldric-vane']),
+			refused: new Set(refused),
+			resolve: (name) => (name === 'Aldric Vane' ? 'aldric-vane' : undefined)
+		}).map(({ kind, name, sentence }) => ({ kind, name, sentence }));
 
-	it('is the paragraph the caret is in, its new names with their sentences, and who it names', () => {
-		const source =
-			'Old news.\n\nWe met Borin at Il Ratto Dorato. Aldric Vane was there.\n\nLater, nothing.';
-		expect(paused(source, source.indexOf('was there'))).toEqual({
-			text: 'We met Borin at Il Ratto Dorato. Aldric Vane was there.',
-			open: 'We met Borin at Il Ratto Dorato. Aldric Vane was there.',
-			names: [{ name: 'Borin', sentence: 'We met Borin at Il Ratto Dorato.' }],
-			entries: ['the-gilded-rat', 'aldric-vane']
-		});
+	it('are the new ones with their sentence and the entries that are over, linked or plain', () => {
+		expect(pressed('We met Borin. [[Aldric Vane]] was there.')).toEqual([
+			{ kind: 'unknown', name: 'Borin', sentence: 'We met Borin.' },
+			{ kind: 'ended', name: 'Aldric Vane', sentence: '[[Aldric Vane]] was there.' }
+		]);
+		expect(pressed('Then Aldric Vane left.')).toEqual([
+			{ kind: 'ended', name: 'Aldric Vane', sentence: 'Then Aldric Vane left.' }
+		]);
 	});
 
-	// What a model is sent, and what a name may be made from, is judged on the whole text: a
-	// paragraph cut out of a hidden block shows no fence of its own (guardrail 6).
-	it('keeps what a hidden block holds out of what is sent and offered', () => {
-		const inside = 'Open.\n\n:::secret\nFirst.\n\nWe met Borin with Aldric Vane.\n:::';
-		expect(paused(inside, inside.indexOf('Borin'))).toMatchObject({
-			open: '',
-			names: [],
-			entries: ['aldric-vane']
-		});
-		const partly = 'We met Corvin at the gate.\n:::gmnote\nWe met Borin too.\n:::';
-		expect(paused(partly, 3)).toMatchObject({
-			open: 'We met Corvin at the gate.',
-			names: [{ name: 'Corvin', sentence: 'We met Corvin at the gate.' }]
-		});
-	});
-
-	it('is nothing on an empty line', () => {
-		expect(paused('Some text.\n\n')).toBeNull();
+	it('leave out a name the GM said is no entry', () => {
+		expect(pressed('We met Borin.', ['borin'])).toEqual([]);
 	});
 
 	it('finds where a new name can take its link, past one that cannot', () => {

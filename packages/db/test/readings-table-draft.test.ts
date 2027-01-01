@@ -79,7 +79,8 @@ describe('a name in a table row', () => {
 			.select()
 			.from(proposal)
 			.where(and(eq(proposal.universeId, u.id), eq(proposal.kind, 'draft_entity')));
-		expect(draft!.patch).toMatchObject({ name: 'Rigged lanterns', body: '' });
+		expect(draft!.patch).toMatchObject({ name: 'Rigged lanterns' });
+		expect(draft!.patch).not.toHaveProperty('body');
 		expect(draft!.evidence).toMatchObject([{ quote: '| Rigged lanterns | 7 |' }]);
 	});
 });

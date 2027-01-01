@@ -29,10 +29,13 @@ export function watchSave(watch: {
 	saved: SavedMark | null;
 	read: () => Promise<SaveJob | null>;
 	settle: (job: SaveJob) => Promise<void>;
+	/** A part of the running read has answered. */
+	progress?: () => Promise<void>;
 	gaveUp: () => void;
 }): () => void {
 	let stopped = false;
 	let tries = 0;
+	let ready = 0;
 	const ask = async () => {
 		try {
 			const job = await watch.read();
@@ -40,6 +43,10 @@ export function watchSave(watch: {
 			if (job && job.state !== 'running' && speaksFor(job, watch.saved)) {
 				await watch.settle(job);
 				return;
+			}
+			if (job?.state === 'running' && speaksFor(job, watch.saved) && (job.ready ?? 0) > ready) {
+				await watch.progress?.();
+				ready = job.ready!;
 			}
 		} catch {
 			// Asked again below.

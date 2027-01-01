@@ -144,6 +144,7 @@ export const it: Messages = {
 			open: 'Apri la voce',
 			accept: 'Accetta',
 			reject: 'Rifiuta',
+			name: 'Apri il nome sottolineato',
 			undo: 'Annulla'
 		},
 		// Issue #148 (I10 = B): il selettore del drawer nella barra superiore del
@@ -1066,8 +1067,9 @@ export const it: Messages = {
 			players: 'Giocatori',
 			seeAsPlayers: 'Vedi come loro',
 			whatWasRead: 'Cosa è stato letto',
-			toDecide: (count) => `${count} da decidere`,
-			citedIn: 'Citata in'
+			citedIn: 'Citata in',
+			namedBy: 'citata da',
+			names: 'cita'
 		},
 
 		identity: {
@@ -1124,15 +1126,19 @@ export const it: Messages = {
 		review: {
 			regionLabel: 'Cosa tocca una modifica',
 			reading: 'Leggo cosa tocca la modifica',
-			touches: (count) =>
-				count === 1 ? 'La tua modifica tocca 1 voce' : `La tua modifica tocca ${count} voci`,
-			hint: 'Togli quelle che non c’entrano.',
+			touches: (count) => (count === 1 ? 'Tocca 1 voce' : `Tocca ${count} voci`),
 			draft: (count) => `Prepara ${count === 1 ? 'la modifica' : `${count} modifiche`}`,
 			drafting: 'Preparazione delle modifiche',
 			drop: (name) => `Togli ${name}`,
 			sentenceChanged: (entryName) => `${withArticle('da', entryName)}, la frase che hai cambiato`,
 			sentenceMentions: (entryName) => `${withArticle('da', entryName)}, dove se ne parla`,
-			nothing: 'La modifica non tocca altre voci.',
+			nothing: 'Niente da decidere per questa modifica.',
+			namesTitle: 'Nomi senza voce',
+			createNamed: (name, kind) => `Crea la voce ${name} (${kind})`,
+			refuse: (name) => `${name} non è una voce`,
+			leave: 'Lascia in Da decidere',
+			closed: (count) => (count === 1 ? '1 avviso chiuso' : `${count} avvisi chiusi`),
+			left: (count) => `${count} in Da decidere`,
 			failed: 'Non è stato possibile capire cosa tocca la modifica.',
 			stillReading: 'Ci vuole più del solito. Ricarica la pagina più tardi.',
 			cannotDraft: 'Il modello di scrittura non è disponibile. Nessun addebito.',
@@ -1582,14 +1588,10 @@ export const it: Messages = {
 		},
 
 		pause: {
-			heading: 'Su quello che hai appena scritto',
-			newName: (name) => `${name}: una voce nuova?`,
 			kind: 'Tipo',
 			ended: (name, status, session) => `${name}: ${status}, dalla sessione ${session}.`,
 			quoted: 'Dove il canone lo dice',
 			unquoted: 'Nessuna frase registrata.',
-			wouldRead: 'Salvando verrebbe letto',
-			announce: (names) => `Accanto al testo: ${names}`,
 			failed: 'Non ha funzionato. Riprova.'
 		},
 		editor: {

@@ -13,7 +13,8 @@ import {
 	isPronoun,
 	nameKey,
 	stripMentionSyntax,
-	withoutArticle
+	withoutArticle,
+	isNotAName
 } from '@canonry/lang';
 
 /** A state is said in a few words: "lost without a trace". Longer is a description. */
@@ -148,8 +149,12 @@ export function isNoNewName(
 	sentence: string,
 	partly: readonly NamedEntry[],
 	people: readonly string[],
-	language: EntryLanguage
+	language: EntryLanguage,
+	/** The words of the longer names the world holds or the text writes. */
+	longer: ReadonlySet<string> = new Set()
 ): boolean {
+	// LOR-2260: a common noun that stands for a longer name, and what belongs to somebody.
+	if (isNotAName(name, longer)) return true;
 	const bare = nameKey(withoutArticle(name));
 	// Articles alone, never the other determiners: "Nell", "Al" and "Del" are names too.
 	if (bare === '' || isPronoun(bare) || isArticle(bare)) return true;

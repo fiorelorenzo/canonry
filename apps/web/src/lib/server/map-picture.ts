@@ -1,6 +1,8 @@
 /** The entries and lines a small map draws (LV1, LV6). */
 import { inArray, strongestEntries, type Db } from '@canonry/db';
 import { entity } from '@canonry/db/schema';
+import { MENTION_KEY } from '#lib/map/link-detail.ts';
+import { namings } from '#lib/server/entry-mentions.ts';
 
 export interface MapPicture {
 	entries: Array<{ id: string; slug: string; name: string; type: string; cover: string | null }>;
@@ -40,6 +42,34 @@ export async function mapPicture(
 						)
 				).map((row) => [row.id, row.cover])
 	);
+	const links = rows.flatMap((row, a) =>
+		row.links.map(({ to, predicate, style, read }) => ({
+			predicate,
+			a,
+			b: at.get(to)!,
+			style: style as MapPicture['links'][number]['style'],
+			byModel: false,
+			read,
+			// A small map opens no line, so no line says anything.
+			words: ''
+		}))
+	);
+	// And a line for a name in a text, where nothing else joins the two.
+	const joined = new Set(links.flatMap(({ a, b }) => [`${a} ${b}`, `${b} ${a}`]));
+	for (const { from, to } of await namings(db, universeId, new Set(at.keys()))) {
+		const [a, b] = [at.get(from)!, at.get(to)!];
+		if (joined.has(`${a} ${b}`)) continue;
+		joined.add(`${a} ${b}`).add(`${b} ${a}`);
+		links.push({
+			predicate: MENTION_KEY,
+			a,
+			b,
+			style: 'derived',
+			byModel: false,
+			read: false,
+			words: ''
+		});
+	}
 	return {
 		entries: rows.map(({ id, slug, name, kind }) => ({
 			id,
@@ -48,17 +78,6 @@ export async function mapPicture(
 			type: kind,
 			cover: covers.get(id) ?? null
 		})),
-		links: rows.flatMap((row, a) =>
-			row.links.map(({ to, predicate, style, read }) => ({
-				predicate,
-				a,
-				b: at.get(to)!,
-				style,
-				byModel: false,
-				read,
-				// A small map opens no line, so no line says anything.
-				words: ''
-			}))
-		)
+		links
 	};
 }

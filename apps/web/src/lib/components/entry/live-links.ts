@@ -12,9 +12,11 @@ import {
 	mentionKey,
 	sentenceSpans,
 	splitSecretBlocks,
-	type MentionTarget
+	type MentionTarget,
+	isNotAName,
+	wordsOfLongerNames,
+	writtenRuns
 } from '@canonry/lang';
-import { PARAGRAPH_LIMIT, type Paused } from '#lib/pause.ts';
 
 interface Ending {
 	slug: string;
@@ -336,6 +338,7 @@ function opens(source: string, start: number): boolean {
 export function nameMarks(source: string, index: NameIndex): NameMark[] {
 	const marks: NameMark[] = [];
 	const excluded = excludedRanges(source);
+	const longer = wordsOfLongerNames([...index.known, ...writtenRuns(source)]);
 	let next = 0;
 	let offset = 0;
 	const lines = source.split('\n');
@@ -372,7 +375,11 @@ export function nameMarks(source: string, index: NameIndex): NameMark[] {
 				else if (!PARTICLES.has(wordKey(words[i]!.text))) break;
 			}
 			const end = words[to]!.end;
-			if (!(to === from && opens(source, first.start)) && !hidden(end)) {
+			if (
+				!(to === from && opens(source, first.start)) &&
+				!hidden(end) &&
+				!isNotAName(source.slice(first.start, end), longer)
+			) {
 				marks.push({ start: first.start, end, kind: 'unknown' });
 			}
 			from = to;
@@ -382,71 +389,66 @@ export function nameMarks(source: string, index: NameIndex): NameMark[] {
 	return marks;
 }
 
-/** The paragraph around `caret`: the lines up to a blank one on either side. */
-function paragraphAt(source: string, caret: number): Range {
-	let start = 0;
-	for (const gap of source.matchAll(/\n[ \t]*\n/g)) {
-		if (gap.index + gap[0].length <= caret) start = gap.index + gap[0].length;
-		else if (gap.index >= caret) return { start, end: gap.index };
-		else return { start: caret, end: caret };
-	}
-	return { start, end: source.length };
+/** A name in the text being written that opens something when pressed: one no entry goes by, or
+ * an entry that is over by then. */
+export interface PressedName extends Range {
+	kind: 'unknown' | 'ended';
+	name: string;
+	/** The entry that is over; null for a name no entry goes by. */
+	slug: string | null;
+	/** The sentence it stands in, which a new entry quotes (guardrail 3). */
+	sentence: string;
 }
 
-/** The entries `text` names, by name or alias, mentions included. A name two entries go by
- * names neither. */
-function namedIn(text: string, index: NameIndex): string[] {
-	const slugs = new Set<string>();
-	let offset = 0;
-	for (const line of text.split('\n')) {
-		const words = wordsOf(line, offset);
-		for (let from = 0; from < words.length; from += 1) {
-			const { match } = walk(index, line, offset, words, from);
-			if (!match) continue;
-			if (match.slugs.length === 1) slugs.add(match.slugs[0]!);
-			from = match.to;
-		}
-		offset += line.length + 1;
-	}
-	return [...slugs];
-}
+const MENTION = /\[\[([^\]\n]+)\]\]/g;
 
-/** What the GM paused on (LOR-1317): the paragraph the caret is in, the new names in it with
- * their sentences, and the entries it names. Null on an empty line. */
-export function pausedAt(
+export function pressableNames(
 	source: string,
-	caret: number,
 	index: NameIndex,
-	marks: NameMark[]
-): Paused | null {
-	const { start, end } = paragraphAt(source, caret);
-	const text = source.slice(start, end);
-	if (!text.trim() || text.length > PARAGRAPH_LIMIT) return null;
-	// Judged on the whole text: a paragraph cut out of a hidden block shows no fence of its own.
-	const open = splitSecretBlocks(source)
-		.filter((segment) => segment.kind === 'body')
-		.map((segment) =>
-			source.slice(Math.max(segment.start, start), Math.max(start, Math.min(segment.end, end)))
-		)
-		.filter((part) => part.trim())
-		.join('\n');
-	const sentences = sentenceSpans(source).filter(
-		(span) => span.block === 'body' && span.start >= start && span.end <= end
-	);
-	const names = new Map<string, string>();
-	for (const mark of marks) {
-		if (mark.kind !== 'unknown' || mark.start < start || mark.end > end) continue;
-		const name = source.slice(mark.start, mark.end);
-		if (names.has(name)) continue;
-		const sentence = sentences.find((span) => mark.start >= span.start && mark.start < span.end);
-		if (sentence?.text.includes(name)) names.set(name, sentence.text);
+	marks: NameMark[],
+	{
+		ended,
+		refused,
+		resolve
+	}: {
+		/** Slugs of the entries that are over. */
+		ended: ReadonlySet<string>;
+		/** Names the GM has said are not entries, lower case. */
+		refused: ReadonlySet<string>;
+		/** The slug a `[[name]]` leads to. */
+		resolve: (name: string) => string | undefined;
 	}
-	return {
-		text,
-		open,
-		names: [...names].map(([name, sentence]) => ({ name, sentence })),
-		entries: namedIn(text, index)
-	};
+): PressedName[] {
+	const found: Omit<PressedName, 'sentence'>[] = [];
+	for (const { kind, start, end } of marks) {
+		const name = source.slice(start, end);
+		if (kind !== 'unknown' || refused.has(name.toLowerCase())) continue;
+		found.push({ kind: 'unknown', start, end, name, slug: null });
+	}
+	if (ended.size > 0) {
+		for (const segment of splitSecretBlocks(source)) {
+			for (const { start, end, slug } of knownNames(segment.text, index)) {
+				if (!slug || !ended.has(slug)) continue;
+				const at = segment.start + start;
+				const name = source.slice(at, segment.start + end);
+				found.push({ kind: 'ended', start: at, end: segment.start + end, name, slug });
+			}
+		}
+		for (const match of source.matchAll(MENTION)) {
+			const slug = resolve(match[1]!);
+			if (!slug || !ended.has(slug)) continue;
+			const start = match.index + 2;
+			found.push({ kind: 'ended', start, end: start + match[1]!.length, name: match[1]!, slug });
+		}
+	}
+	if (found.length === 0) return [];
+	const sentences = sentenceSpans(source);
+	return found.flatMap((each) => {
+		const sentence = sentences.find((span) => each.start >= span.start && each.start < span.end);
+		// A new entry quotes the sentence its name was read in, so one with none is not offered.
+		if (each.kind === 'unknown' && !sentence?.text.includes(each.name)) return [];
+		return [{ ...each, sentence: sentence?.text ?? '' }];
+	});
 }
 
 /** Where `name` stands as written and can take a link, looking from `sentence` on. */

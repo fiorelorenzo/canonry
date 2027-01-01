@@ -99,9 +99,17 @@ export {
 	type ReadingDraft,
 	type ReadingResult,
 	type ReadingTarget,
-	pendingReadingDraftNamed
+	pendingReadingDraftNamed,
+	entryOrigin
 } from './queries/readings.js';
-export { endedEntries, rejectedNames, type EndedEntry } from './queries/pause.js';
+export {
+	answerEnding,
+	answeredEndings,
+	endedEntries,
+	endingKey,
+	rejectedNames,
+	type EndedEntry
+} from './queries/pause.js';
 export {
 	entriesGoingBy,
 	entryLinks,

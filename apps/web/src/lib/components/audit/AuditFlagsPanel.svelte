@@ -1,12 +1,11 @@
 <script lang="ts">
 	/**
-	 * C9 = B: the entry aside's list of the flags that touch this entry, each the same card the
-	 * queue shows (`FlagCard`, LOR-1584).
+	 * The flags that touch one entry, under its text, each the same card the queue shows
+	 * (`FlagCard`, LOR-1584).
 	 */
 	import { untrack } from 'svelte';
 	import { refreshAll } from '$app/navigation';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
-	import { EmptyState } from '#lib/components/ui/empty-state/index.ts';
 	import { Notice } from '#lib/components/ui/notice/index.ts';
 	import { swallowRepeatClick } from '#lib/components/proposals/decision-keys.js';
 	import { Decisions } from '#lib/components/proposals/decisions.svelte.ts';
@@ -96,16 +95,13 @@
 {#if undoFailure}
 	<Notice tone="danger" class="mb-3" role="alert">{t.proposals.inline.failed(undoFailure)}</Notice>
 {/if}
-{#if flags.length === 0}
-	{#if settled.length === 0}
-		<EmptyState kind="settled" message={t.entry.audit.empty} />
-	{/if}
-{:else}
+{#if flags.length > 0}
 	<!-- A double click on the last flag's button must not reach the one that moves up. -->
 	<ul class="space-y-3" onclickcapture={swallowRepeatClick}>
 		{#each flags as flag (flag.id)}
 			<li>
 				<FlagCard
+					compact
 					{flag}
 					{universeSlug}
 					{locale}

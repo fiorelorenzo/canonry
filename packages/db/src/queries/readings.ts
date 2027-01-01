@@ -8,7 +8,7 @@ import {
 	type EntityAlias,
 	type SentenceSpan,
 	hiddenSentences,
-	inSecret
+	detectLanguage
 } from '@canonry/lang';
 import { and, asc, desc, eq, gte, inArray, isNull, ne, or, sql, type SQL } from 'drizzle-orm';
 import type { Db } from '../client.js';
@@ -1040,14 +1040,9 @@ export async function forgetSentencesNaming(
 	}
 }
 
-/** The text a new entry starts with when a name in `sentence` asks for it: that sentence, and
- * nothing when it is a row of a table, which is no text of its own. */
-const draftText = (sentence: string): string =>
-	sentence.trimStart().startsWith('|') ? '' : sentence;
-
 /** One planless `draft_entity` proposal per new name, unless an entry goes by it by now or the GM
- * has already been asked (and has not answered, or said no). Its body is the sentence it came
- * from, fenced as it was, or empty when that is a table row. Runs under the derivation lock, so two readings cannot both ask. */
+ * has already been asked (and has not answered, or said no). It carries no text: the sentence is
+ * where the entry comes from, not what it says. Runs under the derivation lock, so two readings cannot both ask. */
 async function fileDrafts(
 	tx: Pick<Db, 'select' | 'insert'>,
 	input: ApplyReadingInput,
@@ -1094,6 +1089,10 @@ async function fileDrafts(
 		.where(and(eq(entity.universeId, universeId), clashes(sql`${entity.slug}`)));
 	for (const row of held) slugs.add(row.slug);
 
+	const [source] = await tx
+		.select({ language: entity.language })
+		.from(entity)
+		.where(eq(entity.id, entityId));
 	const rows: (typeof proposal.$inferInsert)[] = [];
 	for (const draft of drafts) {
 		const span = spanAt.get(draft.sentenceStart);
@@ -1113,10 +1112,7 @@ async function fileDrafts(
 				name: draft.name,
 				slug,
 				aliases: [],
-				body:
-					span.block === 'body' || !draftText(span.text)
-						? draftText(span.text)
-						: `:::${span.block}\n${span.text}\n:::`,
+				...draftLanguage(span.text, source?.language ?? null),
 				// LOR-1979: a name a secret gave is one the players must not meet.
 				...(span.block === 'body' ? {} : { visibility: 'gm_only' })
 			},
@@ -1129,6 +1125,44 @@ async function fileDrafts(
 	}
 	for (const batch of batches(rows)) await tx.insert(proposal).values(batch);
 	return rows.length;
+}
+
+/** An empty entry has no words to tell its language by, so the sentence it comes from says it,
+ * or the entry that sentence is in where one sentence is too little to tell. */
+function draftLanguage(sentence: string, source: string | null): { language?: string } {
+	const language = detectLanguage(sentence) ?? source;
+	return language ? { language } : {};
+}
+
+/** The sentence an entry was made from, and the entry it is in (guardrail 3): the draft of a new
+ * name the GM confirmed. Null for any other entry, and once the source entry is gone. */
+export async function entryOrigin(
+	db: Pick<Db, 'select'>,
+	universeId: string,
+	entityId: string
+): Promise<{ quote: string; entry: { name: string; slug: string } } | null> {
+	const [made] = await db
+		.select({ evidence: proposal.evidence })
+		.from(revision)
+		.innerJoin(proposal, eq(proposal.id, revision.proposalId))
+		.where(
+			and(
+				eq(revision.universeId, universeId),
+				eq(revision.entityId, entityId),
+				eq(proposal.kind, 'draft_entity'),
+				eq(proposal.trigger, 'save'),
+				isNull(proposal.planId)
+			)
+		)
+		.limit(1);
+	const source = made ? readingDraftSource(made) : null;
+	if (!source) return null;
+	const [entry] = await db
+		.select({ name: entity.name, slug: entity.slug })
+		.from(entity)
+		.where(and(eq(entity.universeId, universeId), eq(entity.id, source.entityId)))
+		.limit(1);
+	return entry ? { quote: source.quote, entry } : null;
 }
 
 /**
@@ -1156,13 +1190,18 @@ export async function draftNamedEntry(
 		await lockDerivation(tx, universeId);
 		const root = slugifyEntityName(name);
 		const held = await tx
-			.select({ id: entity.id, slug: entity.slug, body: entity.body })
+			.select({
+				id: entity.id,
+				slug: entity.slug,
+				body: entity.body,
+				language: entity.language
+			})
 			.from(entity)
 			.where(eq(entity.universeId, universeId));
 		const slugs = new Set(held.map((row) => row.slug));
 		// LOR-1979: a sentence of a secret stays one in the new entry, and its name with it.
-		const source = held.find((row) => row.id === input.entityId)?.body ?? '';
-		const secret = hiddenSentences(source).includes(input.sentence.trim());
+		const from = held.find((row) => row.id === input.entityId);
+		const secret = hiddenSentences(from?.body ?? '').includes(input.sentence.trim());
 		let slug = root;
 		for (let n = 2; slugs.has(slug); n++) slug = `${root}-${n}`;
 		const shown = {
@@ -1173,10 +1212,7 @@ export async function draftNamedEntry(
 				name,
 				slug,
 				aliases: [],
-				body:
-					secret && draftText(input.sentence)
-						? inSecret(input.sentence)
-						: draftText(input.sentence),
+				...draftLanguage(input.sentence, from?.language ?? null),
 				...(secret ? { visibility: 'gm_only' } : {})
 			},
 			rationale: input.rationale,

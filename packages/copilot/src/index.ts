@@ -115,14 +115,7 @@ export {
 	type CompleteEntryResult
 } from './complete.js';
 
-export {
-	readEntry,
-	readParagraph,
-	PARAGRAPH_READING_OPERATION,
-	type ParagraphReading,
-	type ReadEntryInput,
-	type ReadEntryResult
-} from './reading.js';
+export { readEntry, type ReadEntryInput, type ReadEntryResult } from './reading.js';
 
 // `normalizeRelationLabel` is not here: #669 moved it to `@canonry/lang`, beside the catalogue
 // it compares against, because `packages/db`'s vocabulary dedupe key needs the same answer and
