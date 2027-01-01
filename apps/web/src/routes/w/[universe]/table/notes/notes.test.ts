@@ -18,7 +18,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import ProposalDiffCard from '#lib/components/proposals/ProposalDiffCard.svelte';
 import { decisionCard } from '#lib/server/decision-card.ts';
-import { POST } from './+server.js';
+import { GET, POST } from './+server.js';
 
 const DATABASE_URL =
 	process.env.TEST_DATABASE_URL ??
@@ -33,6 +33,8 @@ describe('POST .../table/notes', () => {
 	let db: Db;
 	let userId: string;
 	let universeId: string;
+	let universeSlug: string;
+	let targetId: string;
 	let proposalId: string;
 
 	beforeAll(async () => {
@@ -47,6 +49,7 @@ describe('POST .../table/notes', () => {
 			.returning();
 		if (!uni) throw new Error('universe insert did not return a row');
 		universeId = uni.id;
+		universeSlug = uni.slug;
 		await db.insert(universeMember).values({ universeId, userId, role: 'owner' });
 		const [target] = await db
 			.insert(entity)
@@ -59,6 +62,7 @@ describe('POST .../table/notes', () => {
 			})
 			.returning();
 		if (!target) throw new Error('entity insert did not return a row');
+		targetId = target.id;
 
 		const response = await POST({
 			params: { universe: uni.slug },
@@ -75,6 +79,50 @@ describe('POST .../table/notes', () => {
 		await db.delete(universe).where(eq(universe.id, universeId));
 		await db.delete(user).where(eq(user.id, userId));
 		await closeDb(db);
+	});
+
+	it('lists every entry of the world, so a note can be about any of them', async () => {
+		await db.insert(entity).values({
+			universeId,
+			kindId: SHIPPED_ENTITY_KIND_ID.event,
+			name: 'The Sable Winter',
+			slug: `${userId}-winter`,
+			visibility: 'gm_only'
+		});
+
+		const response = await GET({
+			params: { universe: universeSlug },
+			locals: { user: { id: userId }, locale: 'en' }
+		} as unknown as Parameters<typeof GET>[0]);
+		const { entries } = (await response.json()) as {
+			entries: { name: string; onlyYou: boolean }[];
+		};
+
+		expect(entries.map(({ name, onlyYou }) => [name, onlyYou])).toEqual([
+			['Aldric Vane', false],
+			['The Sable Winter', true]
+		]);
+	});
+
+	it('files a note once however often the device sends the same one', async () => {
+		const send = async (clientId: string) => {
+			const response = await POST({
+				params: { universe: universeSlug },
+				locals: { user: { id: userId }, locale: 'en' },
+				request: new Request('http://localhost/notes', {
+					method: 'POST',
+					body: JSON.stringify({ targetEntityId: targetId, note: 'Twice sent.', clientId })
+				})
+			} as unknown as Parameters<typeof POST>[0]);
+			return responseSchema.parse(await response.json()).proposal.id;
+		};
+
+		const [first, again] = await Promise.all([send('note-a'), send('note-a')]);
+		const other = await send('note-b');
+
+		expect(again).toBe(first);
+		expect(other).not.toBe(first);
+		expect(await send('note-a')).toBe(first);
 	});
 
 	async function card(): Promise<{ origin: string; html: string }> {

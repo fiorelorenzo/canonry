@@ -150,7 +150,7 @@ describe('every link of the table screen', () => {
 			walked.add(next + url.search);
 			// From a view the full page is reached only to write, by the button that says so.
 			if (fullPage.test(next)) expect(url.search).toBe('?write');
-			if (leavesTable(next, `/w/${slug}/table`)) {
+			if (leavesTable(next, `/w/${slug}/table`, true)) {
 				asked++;
 				continue;
 			}
@@ -223,5 +223,11 @@ describe('every link of the table screen', () => {
 		const { view } = await entryView('cultist');
 
 		expect(view).toMatchObject({ name: 'Cultist', onlyYou: true, body: '', links: [] });
+	});
+
+	it('asks before leaving only while an evening runs (LOR-2253)', () => {
+		const table = `/w/${slug}/table`;
+		expect(leavesTable(`/w/${slug}/campaign`, table, true)).toBe(true);
+		expect(leavesTable(`/w/${slug}/campaign`, table, false)).toBe(false);
 	});
 });

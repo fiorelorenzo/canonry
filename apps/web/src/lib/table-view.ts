@@ -13,7 +13,8 @@ export function tableRulesPath(universeSlug: string, pageId: string): `w/${strin
 	return `w/${universeSlug}/table/rules/${pageId}`;
 }
 
-/** Whether `pathname` is outside the table screen and its views, where secrets are shown. */
-export function leavesTable(pathname: string, tablePath: string): boolean {
-	return pathname !== tablePath && !pathname.startsWith(`${tablePath}/`);
+/** Whether going to `pathname` leaves a running evening for a page that shows secrets: one
+ * outside the table screen and its views, while an evening runs. */
+export function leavesTable(pathname: string, tablePath: string, evening: boolean): boolean {
+	return evening && pathname !== tablePath && !pathname.startsWith(`${tablePath}/`);
 }

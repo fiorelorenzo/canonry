@@ -225,4 +225,26 @@ describe('/w/[universe]: what the world home says', () => {
 		expect(atTable).toContain('The thaw');
 		expect(atTable).not.toContain(it.nextSessionHeading);
 	});
+
+	it('counts sentences that do not add up as contradictions, not as coming from elsewhere', async () => {
+		const row = await world('Flagged');
+		const [plan] = await db
+			.insert(proposalPlan)
+			.values({ universeId: row.id, trigger: 'rules', summary: '' })
+			.returning();
+		await db.insert(proposal).values(
+			[1, 2].map(() => ({
+				universeId: row.id,
+				planId: plan!.id,
+				trigger: 'rules' as const,
+				kind: 'flag' as const,
+				patch: {}
+			}))
+		);
+
+		const body = await read(row);
+
+		expect(body).toContain(t.waitingFromFlags(2));
+		expect(body).not.toContain(t.waitingFromOther(2));
+	});
 });

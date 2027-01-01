@@ -3,8 +3,9 @@
 	 * Who is at the declared place: one row per pin with why they are here, their brief in
 	 * full, what the canon says about them (links and facts as they hold at this session) and
 	 * the two things a GM does about a person mid-scene, reveal them and jot a note. A reveal
-	 * here asks once, since the eye sits beside the note and nothing takes a reveal back; the
-	 * declared place stays one tap in the dock (RD11). One layout at every width: a phone
+	 * here asks once, since the eye sits beside the note and this screen takes no reveal back;
+	 * the declared place stays one tap in the dock (RD11). Once the players know the whole
+	 * entry, or when it is only the GM's, the eye says so and does nothing (LOR-2253). One layout at every width: a phone
 	 * reads the same column as a tablet.
 	 */
 	import { resolve } from '$app/paths';
@@ -54,6 +55,25 @@
 	const kindWord = $derived(messages(locale).proposals.diffCard.entityTypeLabel);
 	const kinds = getKindCatalogue();
 
+	/** What the eye beside a pin says, and whether it can be pressed. */
+	function eye(pin: PinCard): { label: string; title: string; disabled: boolean } {
+		if (pin.onlyYou) {
+			return {
+				label: t.keptFromPlayers(pin.name),
+				title: t.keptFromPlayers(pin.name),
+				disabled: true
+			};
+		}
+		if (pin.revealed && !pin.partial) {
+			return { label: t.known(pin.name), title: t.known(pin.name), disabled: true };
+		}
+		return {
+			label: t.reveal(pin.name),
+			title: canReveal ? t.reveal(pin.name) : t.revealNeedsSession,
+			disabled: !canReveal
+		};
+	}
+
 	const SHOWN = 3;
 
 	/** The pin whose reveal is waiting for a yes. */
@@ -95,6 +115,7 @@
 	<ul class="grid items-start gap-3 2xl:grid-cols-2">
 		{#each pins as pin (pin.entityId)}
 			{@const says = saysOf(pin)}
+			{@const look = eye(pin)}
 			<li class="flex min-w-0 gap-3 rounded-surface bg-panel p-4 md:p-5">
 				<KindSymbol
 					kind={kinds().root(pin.type)}
@@ -121,7 +142,7 @@
 								{:else if pin.hopDistance === 0}
 									{t.declaredPlace}
 								{:else}
-									{t.hopsFromPlace(pin.hopDistance)}
+									{t.connected}
 								{/if}
 							</p>
 						</div>
@@ -132,9 +153,10 @@
 								size="icon"
 								class="size-12"
 								data-reveal
-								aria-label={t.reveal(pin.name)}
-								title={canReveal ? t.reveal(pin.name) : t.revealNeedsSession}
-								disabled={!canReveal}
+								aria-label={look.label}
+								title={look.title}
+								disabled={look.disabled}
+								aria-pressed={pin.revealed && !pin.partial && !pin.onlyYou ? true : undefined}
 								aria-expanded={asking === pin.entityId}
 								busy={revealing === pin.entityId}
 								onclick={() => (asking = asking === pin.entityId ? null : pin.entityId)}

@@ -66,6 +66,11 @@ describe('the mark in an entry', () => {
 		}
 	});
 
+	it('says what it is on the mark itself, not by an icon alone', () => {
+		const links = prose().match(/<a [^>]*class="flag-mark[\s\S]*?<\/a>/g)!;
+		for (const link of links) expect(link).toMatch(/<\/svg>Does not add up<\/a>$/);
+	});
+
 	it('keeps the mark beside a waiting proposal on the same sentence', () => {
 		const html = prose({
 			markedSentences: new Map([

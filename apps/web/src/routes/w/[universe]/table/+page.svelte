@@ -6,13 +6,14 @@
 	 * NPC, searching by meaning) says so with the Loremaster's face and blocks nothing else.
 	 * One column on a phone with the actions under the thumb, two on a wide screen: the people
 	 * first, the place, what arrived and the sound beside them. The place's name is the title.
+	 *
+	 * LOR-2253: nothing here is lost or waits forever when the network drops. A strip says there
+	 * is none, a note stays until the server has it, and a dropped search runs again.
 	 */
 	import { untrack } from 'svelte';
 	import { refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import EyeIcon from '@lucide/svelte/icons/eye';
-	import MoonIcon from '@lucide/svelte/icons/moon';
-	import SunIcon from '@lucide/svelte/icons/sun';
 	import AmbientPlayer from '#lib/components/audio/AmbientPlayer.svelte';
 	import LoremasterFace from '#lib/components/loremaster/LoremasterFace.svelte';
 	import { presenceOf } from '#lib/components/loremaster/face.ts';
@@ -21,18 +22,23 @@
 	import ActionDock from '#lib/components/table/ActionDock.svelte';
 	import DeclareContext from '#lib/components/table/DeclareContext.svelte';
 	import InstantSearch from '#lib/components/table/InstantSearch.svelte';
+	import { Network } from '#lib/components/table/network.svelte.ts';
+	import { NoteOutbox, noteTargets } from '#lib/components/table/note-outbox.svelte.ts';
 	import NpcDraft from '#lib/components/table/NpcDraft.svelte';
 	import PlaceHeader from '#lib/components/table/PlaceHeader.svelte';
 	import PreparedCharacter from '#lib/components/table/PreparedCharacter.svelte';
 	import QuickNoteForm from '#lib/components/table/QuickNoteForm.svelte';
+	import TableMenu from '#lib/components/table/TableMenu.svelte';
+	import { arrivalText, TableNews } from '#lib/components/table/table-news.svelte.ts';
+	import { TableSearch } from '#lib/components/table/table-search.svelte.ts';
+	import { reachable, tableWrite } from '#lib/components/table/table-write.ts';
 	import WhoIsHere from '#lib/components/table/WhoIsHere.svelte';
 	import {
 		connectTableStream,
 		type TableStreamMessage
 	} from '#lib/components/table/stream-client.ts';
-	import type { ProposalSummary } from '#lib/components/table/types.ts';
+	import type { EntityRef } from '#lib/components/table/types.ts';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Card } from '#lib/components/ui/card/index.ts';
 	import { Notice } from '#lib/components/ui/notice/index.ts';
 	import { Page } from '#lib/components/ui/page/index.ts';
@@ -53,48 +59,49 @@
 		shellLayoutState.tableTheme = next;
 	}
 
-	let context = $state(data.context);
-	let pins = $state(data.pins);
-	let pinnedElapsedMs = $state<number | null>(data.pinnedElapsedMs);
+	// `data` changes on `refreshAll()` (declaring context, exiting); the stream and the optimistic
+	// updates below write on top, and this effect is the "resync from the server" half.
+	const news = untrack(() => new TableNews(data));
+	$effect(() => news.load(data));
+	const context = $derived(news.context);
+	const pins = $derived(news.pins);
 
-	// `data` changes on `refreshAll()` (declaring context, exiting); SSE messages and the
-	// optimistic updates below write these too, so they stay `$state` and this effect is only
-	// the "resync from the server" half.
-	$effect(() => {
-		context = data.context;
-		pins = data.pins;
-		pinnedElapsedMs = data.pinnedElapsedMs;
-	});
+	const slug = untrack(() => data.universeSlug);
+	const network = new Network();
+	const search = new TableSearch(slug, network);
+	const outbox = new NoteOutbox(
+		untrack(() => data.userId),
+		slug
+	);
 
 	let showDeclareForm = $state(false);
 	let showNoteForm = $state(false);
-	let noteTargetId = $state<string | null>(null);
 	let npcPending = $state(false);
 	let revealing = $state<string | null>(null);
 	// The location write settles with its own response, the NPC one later over the stream:
 	// two completion signals, two flags.
 	let declaringContext = $state(false);
 	let locationCreating = $state(false);
-	let noteSubmitting = $state(false);
 	let toast = $state<string | null>(null);
-	let proposalCount = 0;
 	let sessionEndedBanner = $state<string | null>(null);
+	/** Every entry of the world by name, asked for when the note form opens. */
+	let entries = $state.raw<EntityRef[]>([]);
 
-	interface Arrival {
-		id: number;
-		text: string;
-		draft?: ProposalSummary['draft'];
-		scaffold?: boolean;
-	}
-	/** What landed this session, newest first. */
-	let arrivals = $state<Arrival[]>([]);
+	// A note this device kept and the server never had is back on the screen.
+	$effect(() => {
+		if (untrack(() => outbox.restore())) showNoteForm = true;
+		if (!navigator.onLine) network.lost();
+	});
 
-	/** The stream names an action by a stable id, so the label is this reader's locale. */
-	function actionLabel(id: ProposalSummary['via']): string {
-		if (id === 'npc-here') return t.actionLabels.npcHere;
-		if (id === 'create-child-location') return t.actionLabels.createChildLocation;
-		return t.actionLabels.quickNote;
-	}
+	$effect(() => {
+		const noteOnScreen = showNoteForm || (!context?.placeEntityId && outbox.draft.failed !== null);
+		if (!noteOnScreen || entries.length > 0 || network.offline) return;
+		void fetch(`/w/${slug}/table/notes`)
+			.then(async (response) => {
+				if (response.ok) entries = ((await response.json()) as { entries: EntityRef[] }).entries;
+			})
+			.catch(() => network.lost());
+	});
 
 	function showToast(message: string) {
 		toast = message;
@@ -103,92 +110,77 @@
 		}, 4000);
 	}
 
-	function markRevealed(entityId: string) {
-		pins = pins.map((pin) =>
-			pin.entityId === entityId ? { ...pin, revealed: true, partial: false, plot: [] } : pin
-		);
-		if (context && context.placeEntityId === entityId) {
-			context = { ...context, placeRevealed: true, placePartial: false, placePlot: [] };
-		}
-	}
-
-	// A new connection replays the backlog. What the first load already reflects is history:
-	// it fills the arrivals, without overwriting fresher pins or toasting again.
-	const loadedUpTo = untrack(() => data.streamHead);
-
 	function handleStreamMessage(message: TableStreamMessage) {
-		const live = message.id > loadedUpTo;
-		if (message.type === 'context') {
-			// Someone moved the party: the place, the people and the sound all follow.
-			if (live) void refreshAll();
-		} else if (message.type === 'prepared') {
-			if (live) void refreshAll();
-		} else if (message.type === 'quick-action') {
-			const payload = message.data as {
-				action: 'npc-here' | 'create-child-location';
-				status?: string;
-				reason?: string;
-			};
-			if (live && payload.status === 'drafting') showToast(t.home.draftingNpc);
-			else if (live && payload.status === 'failed')
-				showToast(
-					t.home.actionFailed[payload.action === 'npc-here' ? 'npc' : 'location'](
-						payload.reason ?? t.home.unknownReason
-					)
-				);
-			npcPending = payload.status === 'drafting';
-		} else if (message.type === 'proposal') {
-			const payload = message.data as ProposalSummary;
-			proposalCount += 1;
-			npcPending = false;
-			const text =
-				payload.via === 'quick-note'
-					? t.arrivals.noteSaved(payload.targetName ?? actionLabel(payload.via))
-					: payload.drafted === 'scaffold'
-						? t.home.savedAsProposalScaffold(actionLabel(payload.via))
-						: t.home.savedAsProposal(actionLabel(payload.via));
-			if (live) showToast(text);
-			arrivals = [
-				{ id: message.id, text, draft: payload.draft, scaffold: payload.drafted === 'scaffold' },
-				...arrivals
-			];
-		} else if (message.type === 'reveal') {
-			const payload = message.data as { entityId: string; name: string; older?: boolean };
-			markRevealed(payload.entityId);
-			const text = payload.older
-				? t.home.revealedOlder(payload.name)
-				: t.home.markedRevealed(payload.name, context?.sessionOnlyYou ?? false);
-			if (live) showToast(text);
-			arrivals = [{ id: message.id, text }, ...arrivals];
-		} else if (message.type === 'session-ended' && live) {
-			sessionEndedBanner = t.home.sessionEnded(proposalCount);
-			void refreshAll();
+		const event = news.apply(message);
+		if (!event) return;
+		switch (event.kind) {
+			case 'refresh':
+				resync();
+				break;
+			case 'ended':
+				sessionEndedBanner = t.home.sessionEnded(event.waiting);
+				resync();
+				break;
+			case 'drafting':
+				npcPending = true;
+				showToast(t.home.draftingNpc);
+				break;
+			case 'failed':
+				npcPending = false;
+				showToast(t.home.actionFailed[event.action](event.reason ?? t.home.unknownReason));
+				break;
+			case 'drafted':
+				npcPending = false;
+				break;
+			case 'arrived':
+				if (event.arrival.type === 'draft') npcPending = false;
+				showToast(arrivalText(event.arrival, t));
 		}
 	}
 
 	// Browser-only, hence an effect. `untrack` keeps one `EventSource` for the component's
 	// whole life: a new one carries no `Last-Event-ID`, so the server would replay the whole
-	// backlog and every event already shown would double up.
+	// backlog, which `news` ignores as history.
 	$effect(() => {
-		const stream = connectTableStream(
-			untrack(() => data.universeSlug),
-			handleStreamMessage
-		);
+		const stream = connectTableStream(slug, handleStreamMessage);
 		return () => stream.close();
 	});
 
-	/** Every write from this page. A refusal is said in the server's own words, and one that
-	 * means the screen is behind (409) reloads it. `null` when nothing was done. */
-	async function post(path: string, body: unknown, fallback: string): Promise<Response | null> {
-		const response = await fetch(`/w/${data.universeSlug}/table/${path}`, {
-			method: 'POST',
-			headers: { 'content-type': 'application/json' },
-			body: JSON.stringify(body)
-		});
-		if (response.ok) return response;
-		const refused = (await response.json().catch(() => null)) as { message?: string } | null;
-		showToast(refused?.message ?? fallback);
-		if (response.status === 409) await refreshAll();
+	/** Reloads what the page shows, never without a network: a reload that cannot fetch would
+	 * leave the browser's own error page where the table was. */
+	function resync() {
+		if (!network.offline) void refreshAll();
+	}
+
+	async function backOnline() {
+		if (!(await reachable())) return;
+		network.reached();
+		if (search.dropped) void search.run();
+		resync();
+	}
+
+	async function write(path: string, body: unknown) {
+		const result = await tableWrite(`/w/${data.universeSlug}/table/${path}`, body);
+		if (!result.ok && result.offline) network.lost();
+		else network.reached();
+		return result;
+	}
+
+	/** A write the screen only needs done or not. A refusal is said in the server's own words,
+	 * and one that means the screen is behind (409) reloads it. `null` when nothing was done. */
+	async function post(
+		path: string,
+		body: unknown,
+		failed?: (reason: string) => string
+	): Promise<Response | null> {
+		const result = await write(path, body);
+		if (result.ok) return result.response;
+		if (result.offline) {
+			showToast(failed ? failed(t.network.reason) : t.network.offline);
+			return null;
+		}
+		showToast(result.message ?? failed?.(t.home.unknownReason) ?? t.home.unknownReason);
+		if (result.status === 409) await refreshAll();
 		return null;
 	}
 
@@ -198,7 +190,7 @@
 	}) {
 		declaringContext = true;
 		try {
-			if (!(await post('context', input, t.home.unknownReason))) return;
+			if (!(await post('context', input))) return;
 			sessionEndedBanner = null;
 			showDeclareForm = false;
 			showNoteForm = false;
@@ -222,7 +214,7 @@
 			const done = await post(
 				'actions',
 				{ kind, placeEntityId, ...input },
-				t.home.actionFailed[kind](t.home.unknownReason)
+				t.home.actionFailed[kind]
 			);
 			if (!done) {
 				if (kind === 'npc') npcPending = false;
@@ -230,7 +222,7 @@
 			}
 			if (kind === 'location')
 				showToast(t.home.savedAsProposal(t.actionLabels.createChildLocation));
-			if (kind === 'reveal') markRevealed(target);
+			if (kind === 'reveal') news.markRevealed(target);
 			return true;
 		} finally {
 			if (kind === 'location') locationCreating = false;
@@ -238,28 +230,36 @@
 		}
 	}
 
-	async function submitNote(input: { targetEntityId: string; note: string }) {
-		noteSubmitting = true;
-		try {
-			const saved = await post('notes', input, t.home.noteSaveFailed);
-			showNoteForm = false;
-			if (saved) await refreshAll();
-		} finally {
-			noteSubmitting = false;
-		}
+	async function submitNote() {
+		const saved = await outbox.send((body) => write('notes', body), {
+			offline: t.network.reason,
+			refused: t.home.unknownReason
+		});
+		if (!saved) return;
+		showNoteForm = false;
+		await refreshAll();
 	}
 
 	async function exitTableMode() {
-		if (!(await post('end', {}, t.home.unknownReason))) return;
-		sessionEndedBanner = t.home.sessionEnded(proposalCount);
+		const done = await post('end', {});
+		if (!done) return;
+		const { waiting } = (await done.json()) as { waiting: number };
+		sessionEndedBanner = t.home.sessionEnded(waiting);
 		showNoteForm = false;
 		showDeclareForm = false;
 		await refreshAll();
 	}
 
+	/** The dock's Note, or the note button of one entry. */
 	function noteAbout(entityId: string | null) {
-		noteTargetId = entityId;
+		const named = (id: string | null) => targets.find((target) => target.id === id) ?? null;
+		outbox.about(named(entityId), named(context?.placeEntityId ?? null));
 		showNoteForm = true;
+	}
+
+	function cancelNote() {
+		outbox.discard();
+		showNoteForm = false;
 	}
 
 	function focusSearch() {
@@ -268,43 +268,37 @@
 		field?.focus({ preventScroll: true });
 	}
 
-	const noteTargets = $derived(
-		pins
-			.map((pin) => ({ id: pin.entityId, name: pin.name, slug: pin.slug, onlyYou: pin.onlyYou }))
-			.concat(
-				context?.placeEntityId && context.placeName
-					? [
-							{
-								id: context.placeEntityId,
-								name: context.placeName,
-								slug: '',
-								onlyYou: context.placeOnlyYou
-							}
-						]
-					: []
-			)
+	const targets = $derived(
+		noteTargets(
+			context?.placeEntityId
+				? {
+						id: context.placeEntityId,
+						name: context.placeName ?? '',
+						slug: '',
+						onlyYou: context.placeOnlyYou
+					}
+				: null,
+			data.sessions.find((session) => session.id === context?.sessionEntityId) ?? null,
+			pins.map((pin) => ({
+				id: pin.entityId,
+				name: pin.name,
+				slug: pin.slug,
+				onlyYou: pin.onlyYou
+			})),
+			entries
+		)
 	);
 </script>
 
 <Page width="wide" title={t.title} bare>
 	<div class="flex flex-col gap-4 md:pb-4">
-		{#snippet themeButton()}
-			<Button
-				type="button"
-				variant="secondary"
-				size="icon"
-				class="size-12"
-				aria-label={theme === 'dark' ? t.theme.toLight : t.theme.toDark}
-				title={theme === 'dark' ? t.theme.toLight : t.theme.toDark}
-				onclick={toggleTheme}
-			>
-				{#if theme === 'dark'}
-					<SunIcon aria-hidden="true" />
-				{:else}
-					<MoonIcon aria-hidden="true" />
-				{/if}
-			</Button>
+		{#snippet tableMenu()}
+			<TableMenu {theme} locale={data.locale} onToggleTheme={toggleTheme} />
 		{/snippet}
+
+		{#if network.offline}
+			<Notice role="status" class="sticky top-0 z-20">{t.network.offline}</Notice>
+		{/if}
 
 		{#if sessionEndedBanner}
 			<Notice role="status">{sessionEndedBanner}</Notice>
@@ -324,15 +318,32 @@
 			/>
 		{/snippet}
 
+		{#snippet noteForm()}
+			<QuickNoteForm
+				{targets}
+				draft={outbox.draft}
+				sessionId={context?.sessionEntityId ?? null}
+				locale={data.locale}
+				pending={outbox.sending}
+				onEdit={(change) => outbox.edit(change)}
+				onSubmit={submitNote}
+				onCancel={cancelNote}
+			/>
+		{/snippet}
+
 		{#if !context?.placeEntityId}
 			<!-- Nothing to play on yet: where the players are is the one thing to say. -->
 			<div class="mx-auto flex w-full max-w-measure flex-col gap-4 md:pt-4">
 				<div class="flex items-center justify-between gap-3">
 					<h1 class="font-display text-page-title text-ink">{t.title}</h1>
-					{@render themeButton()}
+					{@render tableMenu()}
 				</div>
 				{@render declareForm()}
 				<p class="text-center text-body text-balance text-muted">{t.home.noContextDeclared}</p>
+				<!-- A note the server never had waits here too once the evening is closed. -->
+				{#if outbox.draft.failed !== null}
+					{@render noteForm()}
+				{/if}
 			</div>
 			{#if toast}
 				<Toast>{toast}</Toast>
@@ -348,7 +359,7 @@
 				locale={data.locale}
 				onChangePlace={() => (showDeclareForm = !showDeclareForm)}
 				onEnd={exitTableMode}
-				tools={themeButton}
+				tools={tableMenu}
 			/>
 
 			{#if showDeclareForm}
@@ -356,7 +367,7 @@
 					{@render declareForm(() => (showDeclareForm = false))}
 				</div>
 			{/if}
-			<InstantSearch universeSlug={data.universeSlug} locale={data.locale} {aiOff} />
+			<InstantSearch universeSlug={data.universeSlug} locale={data.locale} {aiOff} {search} />
 
 			<ActionDock
 				placeId={context.placeEntityId}
@@ -365,11 +376,13 @@
 				canReveal={context.sessionEntityId !== null}
 				sessionKept={context.sessionOnlyYou}
 				revealing={revealing === context.placeEntityId}
+				placeKnown={context.placeRevealed && !context.placePartial}
+				placeOnlyYou={context.placeOnlyYou}
 				{npcPending}
 				locationPending={locationCreating}
 				{aiOff}
 				noteOpen={showNoteForm}
-				noteKey={noteTargetId}
+				noteKey={outbox.draft.targetEntityId}
 				onWhoIsThis={focusSearch}
 				onNpcHere={() => fireAction('npc')}
 				placePartial={context.placePartial}
@@ -393,14 +406,7 @@
 					{/if}
 				{/snippet}
 				{#snippet note()}
-					<QuickNoteForm
-						targets={noteTargets}
-						initialTargetId={noteTargetId}
-						locale={data.locale}
-						pending={noteSubmitting}
-						onSubmit={submitNote}
-						onCancel={() => (showNoteForm = false)}
-					/>
+					{@render noteForm()}
 				{/snippet}
 			</ActionDock>
 
@@ -411,9 +417,6 @@
 							<h2 id="table-here-heading" class="font-display text-head text-ink">
 								{t.who.heading}
 							</h2>
-							{#if pinnedElapsedMs !== null}
-								<p class="text-meta text-muted">{t.who.foundIn(pinnedElapsedMs)}</p>
-							{/if}
 						</div>
 						<WhoIsHere
 							{pins}
@@ -496,21 +499,21 @@
 								{/key}
 							</div>
 						{/if}
-						{#if arrivals.length === 0 && !data.preparedCharacterId}
+						{#if news.arrivals.length === 0 && !data.preparedCharacterId}
 							<p class="text-body text-muted">{t.arrivals.empty}</p>
 						{:else}
 							<ul class="flex flex-col gap-2" aria-live="polite">
-								{#each arrivals as arrival (arrival.id)}
+								{#each news.arrivals as arrival (arrival.key)}
 									<li class="animate-in duration-change ease-arrive fade-in-0">
-										{#if arrival.draft}
+										{#if arrival.type === 'draft'}
 											<NpcDraft
 												draft={arrival.draft}
-												scaffold={arrival.scaffold ?? false}
+												scaffold={arrival.scaffold}
 												universeSlug={data.universeSlug}
 												locale={data.locale}
 											/>
 										{:else}
-											<p class="text-body text-ink-2">{arrival.text}</p>
+											<p class="text-body text-ink-2">{arrivalText(arrival, t)}</p>
 										{/if}
 									</li>
 								{/each}
@@ -533,3 +536,5 @@
 		{/if}
 	</div>
 </Page>
+
+<svelte:window ononline={backOnline} onoffline={network.lost} />
