@@ -606,6 +606,7 @@ describe('constraint flags (LOR-1306)', () => {
 					body
 				})
 				.returning({ id: revision.id });
+			await db.update(entity).set({ body }).where(eq(entity.id, aldric.id));
 			const sentence = 'Later he is said to guard Cairnmouth.';
 			const spanStart = body.indexOf(sentence);
 			await say(base.universeId, 'located_in', aldric.id, a.id);

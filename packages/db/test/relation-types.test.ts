@@ -254,3 +254,42 @@ describe('relation_type_label (#198)', () => {
 		expect(await db.select().from(relationType).where(eq(relationType.id, rt.id))).toEqual([]);
 	});
 });
+
+describe('a world that has its own type under a key shipped later (LOR-2277)', () => {
+	let db: Db;
+
+	beforeAll(() => {
+		db = testDb();
+	});
+
+	afterAll(async () => {
+		await closeDb(db);
+	});
+
+	it('is not offered the shipped one, whatever its own is called now', async () => {
+		const mine = await insertHomebrewUniverse(db);
+		const other = await insertHomebrewUniverse(db);
+		const [own] = await db
+			.insert(relationType)
+			.values({
+				universeId: mine.id,
+				label: 'keeps',
+				inverseLabel: 'kept by',
+				cardinality: 'many_to_many',
+				allowedFrom: ['character'],
+				allowedTo: ['character']
+			})
+			.returning();
+		await db
+			.update(relationType)
+			.set({ label: 'feeds', inverseLabel: 'fed by' })
+			.where(eq(relationType.id, own!.id));
+
+		const keeps = async (universeId: string) =>
+			(await listRelationTypesForUniverse(db, universeId))
+				.filter((row) => row.key === 'keeps')
+				.map((row) => row.label);
+		expect(await keeps(mine.id)).toEqual(['feeds']);
+		expect(await keeps(other.id)).toEqual(['keeps']);
+	});
+});

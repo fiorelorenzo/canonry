@@ -515,13 +515,17 @@ async function quoteFlags(
 		}
 	}
 	const names = new Map<string, string>();
+	const texts = new Map<string, string>();
 	const ids = [...entityIds];
 	for (let at = 0; at < ids.length; at += LIST_LIMIT) {
 		const rows = await tx
-			.select({ id: entity.id, name: entity.name })
+			.select({ id: entity.id, name: entity.name, body: entity.body })
 			.from(entity)
 			.where(inArray(entity.id, ids.slice(at, at + LIST_LIMIT)));
-		for (const row of rows) names.set(row.id, row.name);
+		for (const row of rows) {
+			names.set(row.id, row.name);
+			texts.set(row.id, row.body);
+		}
 	}
 	const ref = (id: string) => ({ id, name: names.get(id) ?? '' });
 
@@ -530,8 +534,15 @@ async function quoteFlags(
 		const predicate = context.predicateById.get(row.predicateId)!;
 		const extra = detail.get(id);
 		const revisionRow = extra?.revisionId ? revisions.get(extra.revisionId) : undefined;
+		// LOR-2277: a sentence the entry no longer holds is not quoted: the claim shows its line.
 		const quote =
-			extra && revisionRow && extra.spanStart !== null && extra.spanEnd !== null
+			extra &&
+			revisionRow &&
+			extra.spanStart !== null &&
+			extra.spanEnd !== null &&
+			texts
+				.get(revisionRow.entityId)
+				?.includes(revisionRow.body.slice(extra.spanStart, extra.spanEnd))
 				? {
 						entityId: revisionRow.entityId,
 						entityName: names.get(revisionRow.entityId) ?? '',

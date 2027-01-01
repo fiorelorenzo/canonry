@@ -38,7 +38,7 @@ const MISTAKES: Record<string, { claims: unknown[]; names: unknown[] }> = {
 				sentence: 2,
 				quote: 'keeps it',
 				subject: 'Mother Sennah',
-				predicate: 'owns',
+				predicate: 'keeps',
 				object: '@self',
 				holds: 'now'
 			},
@@ -47,7 +47,7 @@ const MISTAKES: Record<string, { claims: unknown[]; names: unknown[] }> = {
 				sentence: 2,
 				quote: 'runs it',
 				subject: 'Mother Sennah',
-				predicate: 'owns',
+				predicate: 'keeps',
 				object: '@self',
 				holds: 'now'
 			},
@@ -55,7 +55,7 @@ const MISTAKES: Record<string, { claims: unknown[]; names: unknown[] }> = {
 				sentence: 2,
 				quote: 'keeps it',
 				subject: 'Aldric Vane',
-				predicate: 'owns',
+				predicate: 'keeps',
 				object: '@self',
 				holds: 'now'
 			}

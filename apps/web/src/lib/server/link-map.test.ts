@@ -116,6 +116,8 @@ async function world() {
 			predicateId: await predicate(key),
 			objectEntityId: object,
 			sourceKind: 'reading',
+			// Kept, so that rules build on it (LOR-2277).
+			keptAt: new Date(),
 			authorKind: 'human',
 			sourceRevisionId: source!.id,
 			spanStart,

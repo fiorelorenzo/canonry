@@ -954,4 +954,8 @@ export {
 	withdrawalFrom,
 	type Withdrawal
 } from './queries/withdrawals.js';
+export { keepReadings } from './queries/kept-readings.js';
+export { quoted } from './queries/stale-quotes.js';
 export { findInText } from './queries/text-search.js';
+export { withoutShadowed } from './queries/relation-types.js';
+export { unkeepReadings } from './queries/kept-readings.js';

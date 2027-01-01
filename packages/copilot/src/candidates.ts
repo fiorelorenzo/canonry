@@ -75,6 +75,10 @@ export interface MentionEvidence {
 	matchedText: string;
 	/** Guardrail 3's evidence: the exact sentence carrying the mention. */
 	sourceSentence: string;
+	/** The entry no longer says `sourceSentence`: the draft written from it is to be checked
+	 * against `now` (`dropStaleQuotes`). */
+	reworded?: boolean;
+	now?: string;
 }
 
 export interface EmbeddingEvidence {

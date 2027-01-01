@@ -52,8 +52,20 @@ export function wordsOfLongerNames(names: Iterable<string>): Set<string> {
 	return held;
 }
 
+/** LOR-2277: "Due guardiani" counts somebody; it does not name them. "Sette Lune" is a name. */
+const NUMBERS = new Set(
+	(
+		'two three four five six seven eight nine ten eleven twelve twenty hundred ' +
+		'due tre quattro cinque sei sette otto nove dieci undici dodici venti cento'
+	).split(' ')
+);
+
 export function isNotAName(name: string, longer: ReadonlySet<string>): boolean {
 	if (BELONGING.test(name)) return true;
+	const [first, ...rest] = name.trim().split(/\s+/);
+	if (NUMBERS.has(first!.toLowerCase()) && rest.every((word) => word === word.toLowerCase())) {
+		return true;
+	}
 	const word = bare(name).toLowerCase();
 	return COMMON_NOUNS.has(word) && longer.has(word);
 }

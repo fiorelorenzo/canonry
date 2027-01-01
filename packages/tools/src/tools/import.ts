@@ -63,7 +63,12 @@ const COVERS: Record<string, string> = {
 	employs: 'whoever works for or collects for another is employed by them',
 	located_in: 'is, lives, works or happens in a place',
 	member_of: 'belongs to a group, whatever their role in it',
-	owns: 'holds or keeps a thing or a place',
+	owns: 'a thing or a place is theirs, it belongs to them',
+	keeps: 'keeps, holds or guards a thing or a place that is not said to be theirs',
+	lives_in: 'makes their home there',
+	works_at: 'has their job in that place',
+	born_in: 'was born there',
+	died_in: 'died there',
 	parent_of: 'mother or father',
 	part_of: 'a place inside a place, a group inside a group',
 	protects: 'guards or shields them'

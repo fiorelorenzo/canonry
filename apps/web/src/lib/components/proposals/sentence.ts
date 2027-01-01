@@ -7,9 +7,13 @@ export function citedSentence(t: Messages, source: ReviewSentence) {
 		quote: source.quote,
 		entryName: source.entryName,
 		entryId: source.entryId,
-		cite:
+		cite: [
 			source.from === 'changed'
 				? t.entry.review.sentenceChanged(source.entryName)
-				: t.entry.review.sentenceMentions(source.entryName)
+				: t.entry.review.sentenceMentions(source.entryName),
+			source.now && t.entry.review.reworded(source.now)
+		]
+			.filter(Boolean)
+			.join('. ')
 	};
 }

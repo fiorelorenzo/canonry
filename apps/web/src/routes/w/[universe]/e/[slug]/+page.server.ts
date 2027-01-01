@@ -25,6 +25,8 @@ import {
 	changeLinks,
 	entitiesWithKindByIds,
 	entriesWriting,
+	keepReadings,
+	unkeepReadings,
 	listRelationTypesForUniverse,
 	renameEntity,
 	setEntityKind,
@@ -194,6 +196,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 				: null,
 		authorKind: f.authorKind,
 		read: f.read,
+		kept: f.kept,
 		sourceEntry:
 			f.sourceEntry.id === current.id
 				? null
@@ -893,6 +896,23 @@ export const actions: Actions = {
 			}
 			throw err;
 		}
+	},
+
+	/** LOR-2277: "Right" on what was read: rules may build on it from here. */
+	keepRead: async ({ request, params, locals }) => {
+		const { conn, world } = await loadEntry(locals, params.universe, params.slug);
+		const data = await request.formData();
+		const ids = data.getAll('claimId').filter((id): id is string => typeof id === 'string');
+		return { kept: await keepReadings(conn, world.id, ids) };
+	},
+
+	/** "Right" undone. */
+	unkeepRead: async ({ request, params, locals }) => {
+		const { conn, world } = await loadEntry(locals, params.universe, params.slug);
+		const data = await request.formData();
+		const ids = data.getAll('claimId').filter((id): id is string => typeof id === 'string');
+		await unkeepReadings(conn, world.id, ids);
+		return {};
 	},
 
 	/** LOR-2263: takes back what `changeLinks` answered. */

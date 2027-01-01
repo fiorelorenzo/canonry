@@ -2,7 +2,8 @@ import type { ConstraintPredicate } from '@canonry/canon';
 
 /**
  * The shipped predicates, with what the constraint rules read of them: the ten relation keys of the
- * baseline migration, `statement` (migration 0004) and `status` (migration 0010). A copy, for the
+ * baseline migration, `statement` (migration 0004), `status` (migration 0010) and the five of
+ * migration 0043. A copy, for the
  * reason `types.ts` gives, and the database path's test compares it with the rows the migrations
  * wrote.
  */
@@ -36,6 +37,11 @@ export const SHIPPED_CONSTRAINT_PREDICATES: readonly ConstraintPredicate[] = [
 	entity('parent_of', false, false, ['character'], ['character']),
 	entity('part_of', true, true, ['place', 'faction'], ['place', 'faction']),
 	entity('protects', false, true, ['character', 'faction'], ['character', 'faction']),
+	entity('lives_in', false, true, ['character', 'faction'], ['place']),
+	entity('works_at', false, true, ['character'], ['place']),
+	entity('keeps', false, true, ['character', 'faction'], ['item', 'place']),
+	entity('born_in', true, false, ['character'], ['place']),
+	entity('died_in', true, false, ['character'], ['place']),
 	{
 		id: 'statement',
 		key: 'statement',

@@ -48,13 +48,13 @@
 			</p>
 		{/if}
 		<p class="mt-4 text-body text-ink">
-			{data.impact.mentioning.length === 0
+			{data.citedIn.length === 0
 				? t.noMentions
-				: t.mentions(data.impact.mentioning.length)}
+				: t.mentions(data.citedIn.length, data.impact.mentioning.length)}
 		</p>
-		{#if data.impact.mentioning.length > 0}
+		{#if data.citedIn.length > 0}
 			<ul class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-body">
-				{#each data.impact.mentioning as mentioning (mentioning.slug)}
+				{#each data.citedIn as mentioning (mentioning.slug)}
 					<li>
 						<InlineLink href={resolve(`w/${data.current.slug}/e/${mentioning.slug}`)}>
 							{mentioning.name}

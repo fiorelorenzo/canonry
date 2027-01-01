@@ -1074,10 +1074,14 @@ export const en: Messages = {
 			latestSession: (ordinal) =>
 				`This is session ${ordinal}, the latest players know. Their time stays there.`,
 			noMentions: 'No other entry mentions it.',
-			mentions: (count) =>
-				count === 1
-					? '1 entry mentions it. Under To decide you choose whether to keep the name as text or remove the sentence.'
-					: `${count} entries mention it. Under To decide you choose, for each, whether to keep the name as text or remove the sentence.`,
+			mentions: (count, linked) =>
+				[
+					count === 1 ? '1 entry mentions it.' : `${count} entries mention it.`,
+					linked > 0 &&
+						`Under To decide you choose, for ${linked}, whether to keep the name as text or remove the sentence.`
+				]
+					.filter(Boolean)
+					.join(' '),
 			copyFirst: 'Keep a copy first.',
 			confirm: (name) => `Delete ${name}`,
 			deleting: 'Deleting',
@@ -1109,7 +1113,17 @@ export const en: Messages = {
 			about: 'About this entry',
 			players: 'Players',
 			seeAsPlayers: 'See it as they do',
-			whatWasRead: 'What was read',
+			whatWasRead: (links, facts) =>
+				`Read in the text: ${[
+					links && `${links} ${links === 1 ? 'link' : 'links'}`,
+					facts && `${facts} ${facts === 1 ? 'fact' : 'facts'}`
+				]
+					.filter(Boolean)
+					.join(', ')}`,
+			right: 'Right',
+			wrong: 'Wrong',
+			rightFor: (link) => `Right: ${link}`,
+			wrongFor: (link) => `Wrong: ${link}`,
 			citedIn: 'Mentioned in',
 			namedBy: 'mentioned by',
 			names: 'mentions'
@@ -1143,7 +1157,7 @@ export const en: Messages = {
 			search: 'Search an entry',
 			noMatch: 'No entry.',
 			verb: 'Link',
-			notFitting: 'Not for these kinds',
+			newType: 'New link type',
 			submit: 'Add',
 			correct: 'Correct',
 			cancel: 'Cancel',
@@ -1167,10 +1181,9 @@ export const en: Messages = {
 		},
 
 		review: {
-			regionLabel: 'What a change touches',
-			reading: 'Reading what the change touches',
-			touches: (count) =>
-				count === 1 ? 'Your change touches 1 entry' : `Your change touches ${count} entries`,
+			regionLabel: 'What a change affects',
+			reading: 'Checking your other entries',
+			touches: (count) => (count === 1 ? 'Affects 1 entry' : `Affects ${count} entries`),
 			draft: (count) => `Draft ${count === 1 ? 'the change' : `${count} changes`}`,
 			drafting: 'Drafting the changes',
 			drop: (name) => `Drop ${name}`,
@@ -1179,6 +1192,8 @@ export const en: Messages = {
 			nothing: 'Nothing to decide for this change.',
 			namesTitle: 'Names without an entry',
 			createNamed: (name, kind) => `Create the entry ${name} (${kind})`,
+			create: (name) => `Create ${name}`,
+			reworded: (now) => `The sentence has changed, check it. Now: “${now}”`,
 			refuse: (name) => `${name} is not an entry`,
 			leave: 'Leave in To decide',
 			closed: (count) => (count === 1 ? '1 closed warning' : `${count} closed warnings`),
@@ -1352,7 +1367,7 @@ export const en: Messages = {
 			intervalNoSessions: 'This world has no sessions yet.',
 			derivedBadge: 'derived',
 			derivedNote: 'Derived from other links, written by nobody. It goes if one of them goes.',
-			readBadge: 'read',
+			readBadge: 'read in text',
 			readNote: 'Read from an entry’s text. You did not set it.',
 			readToggle: 'From the text',
 			readToggleFor: (relation) => `From the text: ${relation}`,
@@ -1377,7 +1392,7 @@ export const en: Messages = {
 		},
 
 		facts: {
-			readBadge: 'read',
+			readBadge: 'read in text',
 			readNote: 'Read from an entry’s text. You did not set it.',
 			empty: 'No facts yet.',
 			explanation: 'Facts are read from the entry’s text. This entry has not been read yet.',

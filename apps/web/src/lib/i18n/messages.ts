@@ -1116,7 +1116,7 @@ export interface Messages {
 			session: (ordinal: number) => string;
 			latestSession: (ordinal: number) => string;
 			noMentions: string;
-			mentions: (count: number) => string;
+			mentions: (count: number, linked: number) => string;
 			copyFirst: string;
 			confirm: (name: string) => string;
 			deleting: string;
@@ -1155,7 +1155,11 @@ export interface Messages {
 			about: string;
 			players: string;
 			seeAsPlayers: string;
-			whatWasRead: string;
+			whatWasRead: (links: number, facts: number) => string;
+			right: string;
+			wrong: string;
+			rightFor: (link: string) => string;
+			wrongFor: (link: string) => string;
 			/** LOR-2263: the entries whose text names this one. */
 			citedIn: string;
 			namedBy: string;
@@ -1193,7 +1197,7 @@ export interface Messages {
 			noMatch: string;
 			verb: string;
 			/** Heads the verbs the two kinds do not admit. */
-			notFitting: string;
+			newType: string;
 			submit: string;
 			correct: string;
 			cancel: string;
@@ -1227,6 +1231,8 @@ export interface Messages {
 			nothing: string;
 			namesTitle: string;
 			createNamed: (name: string, kind: string) => string;
+			reworded: (now: string) => string;
+			create: (name: string) => string;
 			refuse: (name: string) => string;
 			leave: string;
 			closed: (count: number) => string;

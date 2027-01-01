@@ -140,7 +140,9 @@ function connectedTo(
 		select ${to} as id from claim as edge
 		where ${from} = region.id and edge.object_entity_id is not null
 			and edge.universe_id = ${universeId} and edge.status = 'active'
-			and edge.source_kind <> 'derived' and edge.predicate_id = any(${list(predicateIds)})`;
+			and edge.source_kind <> 'derived'
+			and (edge.source_kind <> 'reading' or edge.kept_at is not null)
+			and edge.predicate_id = any(${list(predicateIds)})`;
 	return sql`${column} in (
 		with recursive region(id) as (
 			select unnest(${list(ids)})
@@ -211,6 +213,8 @@ export async function refreshDerivedClaims(
 								eq(claim.universeId, universeId),
 								eq(claim.status, 'active'),
 								ne(claim.sourceKind, 'derived'),
+								// LOR-2277: a reading is a premise only once the GM kept it.
+								or(ne(claim.sourceKind, 'reading'), isNotNull(claim.keptAt)),
 								inArray(
 									claim.predicateId,
 									predicates.map((p) => p.id)

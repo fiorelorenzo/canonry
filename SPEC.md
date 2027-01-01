@@ -223,7 +223,18 @@ the way, on a condition) or is over (LOR-2254). Only sentences the GM wrote are 
 proposal or an import brought in, a parser's import included, waits until the GM edits it. An untouched sentence keeps
 its claims, a removed one takes them with it, and an edited one keeps them as they were until
 it is read. With generation off no model is called. A claim nobody but a reading made is
-marked as read where it is shown. Marking unread entries and the chips are _planned_.
+marked as read where it is shown.
+
+**A link states only what its sentence states, and is built on only once kept (LOR-2277).** A
+direction or a nearness is never containment, keeping or guarding is not owning (`keeps`), and a
+plan or a rumour is no fact: the prompt says so and code refuses or renames what the words cannot
+hold. After a save the entry lists under its text what was read and not yet answered, each with
+"Right" and "Wrong". A reading is **kept** when the GM says it is right or saves the entry again
+with it still standing there; no rule derives anything from a reading before that. Flags still read
+it. What a save takes out of the text is no longer quoted: a name is read from another sentence or
+falls, and so do a listed entry and a flag.
+
+Marking unread entries and the chips are _planned_.
 
 **Predicate and its characteristics.** A predicate keeps a key, a label per locale and
 an inverse label, and adds characteristics the rules read: domain and range kinds
