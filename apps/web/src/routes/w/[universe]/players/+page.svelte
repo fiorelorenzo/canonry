@@ -106,6 +106,26 @@
 			</section>
 		{/if}
 
+		<!-- LOR-2272: notes written in the open that players were given before it was noticed. -->
+		{#if data.openNotes.length > 0}
+			<section aria-labelledby="open-notes">
+				<h2 id="open-notes" class="mb-3 font-display text-head text-ink">{t.notesHeading}</h2>
+				<ul class="flex flex-col gap-3">
+					{#each data.openNotes as entry (entry.slug)}
+						<li class="flex items-center justify-between gap-3 rounded-surface bg-panel p-4">
+							<a
+								class="min-w-0 font-serif text-title font-semibold break-words text-ink underline-offset-4 hover:underline"
+								href={resolve(`w/${data.universe.slug}/e/${entry.slug}`)}
+							>
+								{entry.name}
+							</a>
+							{@render choose(entry)}
+						</li>
+					{/each}
+				</ul>
+			</section>
+		{/if}
+
 		{#snippet entryRow(
 			entry: { slug: string; name: string },
 			type: string,
@@ -174,12 +194,13 @@
 								{@render entryRow(
 									entry,
 									entry.type,
-									`${entry.partial ? reveal.part : reveal.whole} \u00b7 ${reveal.left(
-										entry.left.sentences,
-										entry.left.relations,
-										entry.left.facts,
-										entry.left.headings
-									)}`,
+									`${entry.partial ? reveal.part : reveal.whole} \u00b7 ${reveal.left({
+										sentences: entry.left.sentences,
+										headings: entry.left.headings,
+										pictures: entry.left.pictures,
+										links: entry.left.relations,
+										facts: entry.left.facts
+									})}`,
 									false,
 									true
 								)}

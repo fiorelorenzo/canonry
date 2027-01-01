@@ -85,6 +85,16 @@ export type HandleRejectionReason =
  * translate" doc). The rest of the app is issue #121's sweep, not this file's job to
  * anticipate.
  */
+/** How many of each thing a reveal counts. */
+export interface RevealCount {
+	sentences?: number;
+	pictures?: number;
+	names?: number;
+	links?: number;
+	facts?: number;
+	headings?: number;
+}
+
 export interface Messages {
 	/** #196 (decision L1): the ten shipped relation types' catalogue strings, keyed on
 	 * `relation_type.key` (#195) rather than the stored label, with both directions -
@@ -964,36 +974,72 @@ export interface Messages {
 		links: string;
 		facts: string;
 		claimsNote: string;
-		/** Under a sentence, link or fact players already have; null when no session is recorded. */
+		/** Under a thing players already have; null when no session is recorded. */
 		known: (session: string | null) => string;
 		secret: string;
 		gmNotes: (count: number) => string;
 		picture: string;
-		media: string;
 		stale: string;
 		kept: string;
 		preview: string;
 		previewWhere: string;
 		previewClaims: string;
-		count: (sentences: number, links: number, facts: number, headings: number) => string;
-		immediate: string;
+		previewNothing: string;
+		previewNames: (names: string) => string;
+		/** What a reveal gives, counted: "1 sentence and 1 picture". */
+		things: (count: RevealCount) => string;
+		revealThings: (things: string) => string;
+		/** A reveal that gives an entry with nothing on it. */
+		revealName: string;
+		updateRead: string;
 		reveal: string;
-		revealWhole: string;
-		/** LOR-2263: the entry's names, listed before one players never saw is sent. */
+		tickAll: string;
+		/** What "Tick all" does not tick: sentences that may give the plot away. */
+		tickAllLeaves: (count: number) => string;
+		/** Added to the button's count when a sentence that may give the plot away is ticked. */
+		markedToo: (count: number) => string;
+		immediate: string;
+		/** The entry's names: each one players never saw goes only when ticked. */
 		names: {
 			heading: string;
 			why: string;
 			title: string;
+			newTitle: (former: string) => string;
 			unseen: string;
-			remove: string;
-			removeNamed: (name: string) => string;
-			removed: (name: string) => string;
-			undo: string;
-			undoNamed: (name: string) => string;
-			failed: string;
 		};
-		pickOne: string;
-		done: string;
+		pictures: { heading: string; label: (n: number) => string; cover: string };
+		/** What a reveal changes in what players already read. */
+		changes: {
+			heading: string;
+			removed: string;
+			added: string;
+			/** Where a `[[Name]]` leads, when it changes; null for leading nowhere. */
+			link: (written: string, from: string | null, to: string | null) => string;
+			name: (from: string, to: string) => string;
+			kind: (from: string, to: string) => string;
+			aliases: (from: string, to: string) => string;
+			cover: string;
+			/** The sessions a relation holds in; a null end is open. */
+			sessions: (from: number | null, to: number | null) => string;
+		};
+		/** Taking one thing back from players. */
+		hide: {
+			action: string;
+			named: (what: string) => string;
+			title: string;
+			body: string;
+			confirm: string;
+			done: string;
+			page: string;
+			pageTitle: (name: string) => string;
+			pageBody: string;
+		};
+		done: (things: string) => string;
+		doneName: string;
+		updated: string;
+		undo: string;
+		undone: string;
+		undoFailed: string;
 		see: string;
 		back: string;
 		changed: string;
@@ -1004,7 +1050,7 @@ export interface Messages {
 		knownHeading: string;
 		whole: string;
 		part: string;
-		left: (sentences: number, links: number, facts: number, headings: number) => string;
+		left: (count: RevealCount) => string;
 		chooseShort: string;
 		chooseFor: (name: string) => string;
 	};
@@ -1260,25 +1306,10 @@ export interface Messages {
 			title: string;
 			/** The entry has no page: players were only told things about it. */
 			titleClaims: string;
-			/** Shown when text was fenced after the reveal and the difference is still open. */
+			/** Shown when players still read text the GM has hidden since. */
 			fenced: string;
 			see: string;
-			removed: string;
-			added: string;
-			whole: string;
-			reveal: string;
-			changed: string;
-			/** Revealing failed for a reason other than the entry having changed. */
-			failed: string;
-			/** Where a `[[Name]]` leads, when it changes; null for leading nowhere. */
-			link: (written: string, from: string | null, to: string | null) => string;
-			name: (from: string, to: string) => string;
-			kind: (from: string, to: string) => string;
-			aliases: (from: string, to: string) => string;
-			pictures: (added: number, removed: number) => string;
-			cover: string;
-			/** The sessions a relation holds in; a null end is open. */
-			sessions: (from: number | null, to: number | null) => string;
+			newPictures: (count: number) => string;
 		};
 		prose: {
 			gmView: string;
@@ -2612,13 +2643,20 @@ export interface Messages {
 			/** The eye of an entry the players already know, or never will. */
 			known: (name: string) => string;
 			keptFromPlayers: (name: string) => string;
-			namesHeld: (count: number) => string;
 			confirmRevealRest: (name: string) => string;
-			/** B1100: what a tap at the table puts in the players’ diary. */
-			diaryName: string;
-			/** The same, in a session the GM keeps. */
+			/** What the reveal gives, counted. */
+			gets: (things: string) => string;
+			/** What stays with the GM, counted. */
+			held: (things: string) => string;
+			addPictures: (count: number) => string;
+			addMarked: (count: number) => string;
+			/** The link to the reveal page, for anything finer. */
+			choose: string;
+			checking: string;
+			unreachable: string;
+			revealedToast: (name: string) => string;
+			/** A session the GM keeps: the diary shows nothing of it. */
 			diaryKept: string;
-			confirm: string;
 			cancel: string;
 			note: (name: string) => string;
 			/** A model wrote what is waiting (amber), or only the GM did. */
@@ -2786,6 +2824,8 @@ export interface Messages {
 			placeKept: string;
 			knownInPart: (name: string) => string;
 			noteEmpty: string;
+			/** The line a note taken at the table opens with, in the entry. */
+			noteLabel: (when: string) => string;
 			pickNoteTarget: string;
 			entryNotFound: string;
 			gmOnly: (name: string) => string;
@@ -3936,6 +3976,8 @@ export interface Messages {
 			heading: string;
 			/** LOR-1583: heading of the entries whose players read an older version. */
 			olderHeading: string;
+			/** LOR-2272: table notes written in the open, which players have read. */
+			notesHeading: string;
 			wikiLinkLabel: string;
 			openWikiLink: string;
 			/** Issue #791: the address pill's accessible name, since the pill's visible

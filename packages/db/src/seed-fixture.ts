@@ -464,17 +464,20 @@ export async function seedFixture(
 	await revealEntityLive(db, {
 		universeId: world.id,
 		entityId: sessionId,
-		sessionEntityId: sessionId
+		sessionEntityId: sessionId,
+		pictures: true
 	});
 	await revealEntityLive(db, {
 		universeId: world.id,
 		entityId: aldricId,
-		sessionEntityId: sessionId
+		sessionEntityId: sessionId,
+		pictures: true
 	});
 	await revealEntityLive(db, {
 		universeId: world.id,
 		entityId: gildedRatId,
-		sessionEntityId: sessionId
+		sessionEntityId: sessionId,
+		pictures: true
 	});
 	// The Ashen Ledger carries the secret and gmnote blocks (#84's own worked example) -
 	// revealing the entity itself, not just the fact, is what shows a secret staying hidden
@@ -482,7 +485,8 @@ export async function seedFixture(
 	await revealEntityLive(db, {
 		universeId: world.id,
 		entityId: ashenLedgerId,
-		sessionEntityId: sessionId
+		sessionEntityId: sessionId,
+		pictures: true
 	});
 	await revealClaimLive(db, {
 		universeId: world.id,

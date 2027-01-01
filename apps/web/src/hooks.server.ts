@@ -65,7 +65,7 @@ import {
 	themeFor
 } from '#lib/theme.ts';
 import { negotiateLocale, type Locale } from '@canonry/lang';
-import { eq } from '@canonry/db';
+import { eq, hideOldTableNotes } from '@canonry/db';
 import { user as userTable } from '@canonry/db/schema';
 import { svelteKitHandler } from 'better-auth/svelte-kit';
 import { env } from '#lib/server/runtime-env.ts';
@@ -82,8 +82,14 @@ if (!building) {
 }
 
 /** Runs as the built server starts, before it listens, so a throw here ends the process. */
-export const init: ServerInit = () => {
-	if (!building) requireProductionOrigin(process.env);
+export const init: ServerInit = async () => {
+	if (building) return;
+	requireProductionOrigin(process.env);
+	// LOR-2272: the table notes written in the open before are hidden, once each, before a page is
+	// served. A database that does not answer yet is no reason not to start.
+	await hideOldTableNotes(db()).catch((error: unknown) => {
+		console.error('hiding old table notes:', error);
+	});
 };
 
 /** The slice of a `RequestEvent` locale negotiation actually needs - narrow on purpose,

@@ -984,12 +984,19 @@ the GM is told it may still be read. Nothing else reaches players without a reve
 renumbering a session included. No query behind `/p` reads an entry's live text, name
 or kind, except the name of an entry nothing players read has named.
 
-**The GM can reveal part of an entry**, from its sentences, links and facts, beside what the
-players will read. That preview is the reveal itself, rolled back and read as their page is
-read. A copy of part of an entry holds the chosen sentences in their order and nothing of the
-others; a sentence left out, or written later, is not yet revealed rather than an older
-version. A tap at the table still gives the whole entry. A sentence in a secret block is
+**Every reveal is a choice the GM sees in full**: sentences, titles, pictures, other names,
+links and facts, beside what the players will read. That preview is the reveal itself, rolled
+back and read as their page is read, and nothing goes that is not ticked. Pictures, names the
+players never saw and sentences that may give the plot away are never ticked for the GM. A copy
+of part of an entry holds the chosen sentences in their order and nothing of the others; a
+sentence left out, or written later, is not yet revealed rather than an older version. A tap at
+the table asks first and counts what would go and what stays. A sentence in a secret block is
 revealed only after it is taken out of the block.
+
+**What was given can be taken back**: a reveal is undone for a few minutes, and after that each
+sentence, picture, name, link, fact or the whole page is hidden on its own, after one confirm
+that says a player may already have read it. An entry keeps the session the players first knew
+it in. A note taken at the table is written into a secret block.
 
 **What an import finds may give the plot away is pointed at, never hidden** by the model that
 reads it. The card marks those sentences and the GM keeps them back or leaves them. An accepted

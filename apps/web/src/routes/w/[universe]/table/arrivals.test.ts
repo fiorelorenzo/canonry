@@ -19,6 +19,7 @@ import {
 	universeMember,
 	user
 } from '@canonry/db/schema';
+import { stripSecretsForPlayers } from '@canonry/lang';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { POST as declare } from './context/+server.js';
 import { POST as end } from './end/+server.js';
@@ -186,6 +187,19 @@ describe('what arrived this evening', () => {
 			name: 'Mother Sennah',
 			onlyYou: true
 		});
+	});
+
+	it('writes a note so that players never read it (LOR-2272)', async () => {
+		const response = await call(note, {
+			targetEntityId: ids.corvin,
+			note: 'He hesitated.\n:::\nHe knows the captain.'
+		});
+		const { proposal: filed } = (await response.json()) as {
+			proposal: { patch: { after: string } };
+		};
+
+		expect(stripSecretsForPlayers(filed.patch.after)).toBe('Text.');
+		expect(filed.patch.after).toContain('He knows the captain.');
 	});
 
 	it('counts at closing what waits for the places already left too', async () => {

@@ -3,7 +3,7 @@
  * needs to draw, retouch and decide who sees them.
  */
 import {
-	latestEntityRevelation,
+	firstEntityRevelation,
 	listImageStylePresets,
 	picturesForEntry,
 	revealedImageIds
@@ -26,7 +26,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		picturesForEntry(conn, entity.id),
 		listImageStylePresets(conn, locals.locale),
 		pictureOffer(conn, userId),
-		latestEntityRevelation(conn, entity.id),
+		firstEntityRevelation(conn, entity.id),
 		revealedImageIds(conn, entity.id)
 	]);
 	const players = new Set(shown);

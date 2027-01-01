@@ -42,7 +42,7 @@
 	import { Card } from '#lib/components/ui/card/index.ts';
 	import { Notice } from '#lib/components/ui/notice/index.ts';
 	import { Page } from '#lib/components/ui/page/index.ts';
-	import { Toast } from '#lib/components/ui/toast/index.ts';
+	import { Toast, toast as notify } from '#lib/components/ui/toast/index.ts';
 	import { messages } from '#lib/i18n/index.ts';
 	import { tableThemeCookie } from '#lib/theme.ts';
 	import type { PageData } from './$types';
@@ -103,6 +103,9 @@
 			.catch(() => network.lost());
 	});
 
+	/** The arrivals this screen's own reveals will bring. */
+	const revealedHere = new Set<string>();
+
 	function showToast(message: string) {
 		toast = message;
 		setTimeout(() => {
@@ -134,7 +137,8 @@
 				break;
 			case 'arrived':
 				if (event.arrival.type === 'draft') npcPending = false;
-				showToast(arrivalText(event.arrival, t));
+				// A reveal pressed here says itself, with its Undo.
+				if (!revealedHere.delete(event.arrival.key)) showToast(arrivalText(event.arrival, t));
 		}
 	}
 
@@ -202,14 +206,23 @@
 
 	async function fireAction(
 		kind: 'npc' | 'location' | 'reveal',
-		input: { label?: string; entityId?: string; confirmed?: boolean } = {}
+		input: {
+			label?: string;
+			entityId?: string;
+			confirmed?: boolean;
+			pictures?: boolean;
+			marked?: boolean;
+		} = {}
 	): Promise<boolean> {
 		if (!context?.placeEntityId) return false;
 		const placeEntityId = context.placeEntityId;
 		const target = input.entityId ?? placeEntityId;
 		if (kind === 'npc') npcPending = true;
 		if (kind === 'location') locationCreating = true;
-		if (kind === 'reveal') revealing = target;
+		if (kind === 'reveal') {
+			revealing = target;
+			revealedHere.add(`reveal:${target}`);
+		}
 		try {
 			const done = await post(
 				'actions',
@@ -222,12 +235,30 @@
 			}
 			if (kind === 'location')
 				showToast(t.home.savedAsProposal(t.actionLabels.createChildLocation));
-			if (kind === 'reveal') news.markRevealed(target);
+			if (kind === 'reveal') {
+				const name =
+					target === context.placeEntityId
+						? (context.placeName ?? '')
+						: (pins.find((pin) => pin.entityId === target)?.name ?? '');
+				news.markRevealed(target);
+				const { undo } = (await done.json()) as { undo: string };
+				notify(t.who.revealedToast(name), () => void undoReveal(undo));
+				// What was left unticked keeps the entry known in part: the server says which.
+				await refreshAll();
+			}
 			return true;
 		} finally {
 			if (kind === 'location') locationCreating = false;
 			if (kind === 'reveal') revealing = null;
 		}
+	}
+
+	/** Takes back what a reveal from this screen just gave. */
+	async function undoReveal(token: string) {
+		const done = await post('actions', { kind: 'undo', token });
+		if (!done) return;
+		notify(messages(data.locale).reveal.undone);
+		await refreshAll();
 	}
 
 	async function submitNote() {
@@ -370,7 +401,9 @@
 			<InstantSearch universeSlug={data.universeSlug} locale={data.locale} {aiOff} {search} />
 
 			<ActionDock
+				universeSlug={data.universeSlug}
 				placeId={context.placeEntityId}
+				placeSlug={context.placeSlug}
 				placeName={context.placeName ?? ''}
 				locale={data.locale}
 				canReveal={context.sessionEntityId !== null}
@@ -387,9 +420,8 @@
 				onWhoIsThis={focusSearch}
 				onNpcHere={() => fireAction('npc')}
 				placePartial={context.placePartial}
-				placeNamesHeld={context.placeNamesHeld}
 				placePlot={context.placePlot}
-				onReveal={(confirmed) => fireAction('reveal', { confirmed })}
+				onReveal={(confirmed, ticked) => fireAction('reveal', { confirmed, ...ticked })}
 				onCreateLocation={(label) => fireAction('location', { label })}
 				onToggleNote={() => (showNoteForm ? (showNoteForm = false) : noteAbout(null))}
 			>
@@ -427,7 +459,8 @@
 							canReveal={context.sessionEntityId !== null}
 							sessionKept={context.sessionOnlyYou}
 							{revealing}
-							onReveal={(entityId, confirmed) => fireAction('reveal', { entityId, confirmed })}
+							onReveal={(entityId, confirmed, ticked) =>
+								fireAction('reveal', { entityId, confirmed, ...ticked })}
 							onNote={noteAbout}
 						/>
 					</section>
