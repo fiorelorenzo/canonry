@@ -187,9 +187,7 @@ async function requireKeepable(tx: Db, row: RecordingRow, input: ChunkInput): Pr
 	const holders = row.holders;
 	if (
 		holders &&
-		!holders.some(
-			(one, at) => one.id === holder && toMs <= (holders[at + 1]?.fromMs ?? Infinity)
-		)
+		!holders.some((one, at) => one.id === holder && toMs <= (holders[at + 1]?.fromMs ?? Infinity))
 	) {
 		throw new SessionError('taken', 'Another device is recording it now.');
 	}
