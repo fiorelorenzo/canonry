@@ -54,7 +54,13 @@ import {
 } from '@canonry/db';
 import { isLocale, messages, toLocale } from '#lib/i18n/index.ts';
 import { ownKeyMessage, priceShown, providerFor } from '#lib/server/own-key.ts';
-import { ALIAS_LANGUAGE_PATTERN, mentionKey, mentionNames, type EntityAlias } from '@canonry/lang';
+import {
+	ALIAS_LANGUAGE_PATTERN,
+	mentionKey,
+	mentionNames,
+	type EntityAlias,
+	playerAddress
+} from '@canonry/lang';
 import { buildNameIndex } from '#lib/components/entry/live-links.ts';
 import { entriesBySlug, entriesCiting, plainNamesIn } from '#lib/server/entry-mentions.ts';
 import { kindCatalogueFor, rootKindsBySlug } from '#lib/server/kinds.ts';
@@ -165,7 +171,13 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		// relations panel's form.
 		sessionsForUniverse(conn, world.id),
 		// LOR-1581: the "Players view" is `/p`'s own page, loaded by `/p`'s own loader.
-		loadPublicEntryPage(conn, world.id, world.slug, current.slug, locals.locale),
+		loadPublicEntryPage(
+			conn,
+			world.id,
+			world.slug,
+			playerAddress(current.name, current.id),
+			locals.locale
+		),
 		// LOR-1583: set when the players still read the version of an earlier reveal.
 		revealedDrift(conn, world.id, current.id)
 	]);

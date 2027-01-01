@@ -164,3 +164,4 @@ export {
 // LOR-2090: the url a rules page is indexed and cited under.
 export { RULES_PAGE_URL_PREFIX, rulesPageIdOfUrl, rulesPageUrl } from './rules-url.js';
 export { isNotAName, wordsOfLongerNames, writtenRuns } from './common-nouns.js';
+export { entryIdAt, playerAddress, slugifyEntityName } from './player-address.js';

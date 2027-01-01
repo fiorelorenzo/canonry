@@ -28,8 +28,10 @@ import {
 import type { EntityVisibility, ShippedEntityKind } from '@canonry/db/schema';
 import {
 	detectLanguage,
+	entryIdAt,
 	mentionKey,
 	mentionNames,
+	playerAddress,
 	stripSecretsForPlayers,
 	type Locale,
 	type MentionTarget
@@ -137,25 +139,27 @@ export async function loadPlayerNights(
 	mentionTargets: readonly PublicMentionTarget[]
 ): Promise<{ cast: Record<string, CastMember[]>; outside: CastMember[] }> {
 	const { entries } = await playersKnowledge(db, universeId);
-	const known = new Map(entries.map(({ slug, name, kind }) => [slug, { slug, name, kind }]));
-	const named = new Map(mentionTargets.map((target) => [mentionKey(target.name), target.slug]));
+	const known = new Map(entries.map(({ id, slug, name, kind }) => [id, { slug, name, kind }]));
+	const named = new Map(
+		mentionTargets.map((target) => [mentionKey(target.name), entryIdAt(target.slug)!])
+	);
 	const came = new Set<string>();
 	const cast = Object.fromEntries(
 		sessions.map((session) => {
-			const slugs = new Set([
+			const ids = new Set([
 				...mentionNames(session.body).flatMap((name) => named.get(mentionKey(name)) ?? []),
 				...session.revelations.flatMap((revelation) =>
 					revelation.kind === 'relation'
-						? [revelation.from.slug, revelation.to.slug]
-						: [revelation.entity.slug]
+						? [revelation.from.id, revelation.to.id]
+						: [revelation.entity.id]
 				)
 			]);
-			for (const slug of slugs) came.add(slug);
-			return [session.id, [...slugs].flatMap((slug) => known.get(slug) ?? [])];
+			for (const id of ids) came.add(id);
+			return [session.id, [...ids].flatMap((id) => known.get(id) ?? [])];
 		})
 	);
 	const outside = entries
-		.filter((entry) => entry.status === 'full' && !came.has(entry.slug))
+		.filter((entry) => entry.status === 'full' && !came.has(entry.id))
 		.map(({ slug, name, kind }) => ({ slug, name, kind }))
 		.sort((a, b) => a.name.localeCompare(b.name));
 	return { cast, outside };
@@ -307,6 +311,8 @@ export interface PlayersKind {
 }
 
 export interface PublicEntryPage extends PublicEntityPageData {
+	/** The entry's player address, which the route sends any other spelling to. */
+	address: string;
 	/** The entry's kind in the reader's language, and the shipped kind it renders as. */
 	kind: PlayersKind;
 	/** The sessions of their diary in which it came up, newest first. */
@@ -345,32 +351,36 @@ export async function loadPublicEntryPage(
 	locale: Locale
 ): Promise<PublicEntryPage | undefined> {
 	const result = await loadPublicEntity(db, universeId, universeSlug, entitySlug, locale);
-	return (
-		result && {
-			...result,
-			kind: playersKind(result.entity, locale),
-			sessions: await sessionsNaming(db, universeId, entitySlug, locale)
-		}
-	);
+	if (!result) return undefined;
+	const { entity } = result;
+	// A gap is only ever found by its id, and a live slug only ever finds a discovered entry.
+	const id = entryIdAt(entitySlug) ?? (entity as PublicFullEntity).id;
+	return {
+		...result,
+		address: playerAddress(entity.name, id),
+		kind: playersKind(entity, locale),
+		sessions: await sessionsNaming(db, universeId, id, locale)
+	};
 }
 
 /** The sessions of the diary where something of the entry was learned, or whose recap names it. */
 async function sessionsNaming(
 	db: Db,
 	universeId: string,
-	slug: string,
+	entryId: string,
 	locale: Locale
 ): Promise<{ slug: string; name: string }[]> {
+	const names = (address: string) => entryIdAt(address) === entryId;
 	const sessions = await publicSessionDiary(db, universeId, { locale });
 	return sessions
 		.filter(
 			(session) =>
-				session.slug !== slug &&
-				(session.mentionTargets.some((target) => target.slug === slug) ||
+				session.id !== entryId &&
+				(session.mentionTargets.some((target) => names(target.slug)) ||
 					session.revelations.some((revelation) =>
 						revelation.kind === 'relation'
-							? revelation.from.slug === slug || revelation.to.slug === slug
-							: revelation.entity.slug === slug
+							? revelation.from.id === entryId || revelation.to.id === entryId
+							: revelation.entity.id === entryId
 					))
 		)
 		.map(({ slug, name }) => ({ slug, name }));

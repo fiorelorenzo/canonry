@@ -208,15 +208,18 @@
 			<div bind:this={revealedContainer} class="relative xl:w-96 xl:flex-none">
 				<h2 class="mb-3 font-display text-head text-ink">{t.revealedHeading}</h2>
 
-				{#snippet nameLink(ref: { slug: string; name: string; revealed: boolean }, text: string)}
+				{#snippet nameLink(
+					ref: { slug: string; name: string; address: string | null },
+					text: string
+				)}
 					<InlineLink
 						href={resolve(`w/${data.universe.slug}/e/${ref.slug}`)}
 						data-entry-slug={ref.slug}
 					>
 						{text}
-					</InlineLink>{#if ref.revealed}
+					</InlineLink>{#if ref.address}
 						<Button
-							href={resolve(`p/${data.universe.slug}/${ref.slug}`)}
+							href={resolve(`p/${data.universe.slug}/${ref.address}`)}
 							data-entry-slug={ref.slug}
 							target="_blank"
 							rel="noopener"

@@ -16,6 +16,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { closeDb, createDb, eq, revealEntityLive, type Db } from '@canonry/db';
+import { playerAddress } from '@canonry/lang';
 import { entity, universe, user } from '@canonry/db/schema';
 import { isHttpError } from '@sveltejs/kit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -137,12 +138,12 @@ describe('GET /p/[universe]/preview/[slug] (#364)', () => {
 					body: UNDISCOVERED_BODY
 				}
 			])
-			.returning({ id: entity.id, slug: entity.slug });
+			.returning({ id: entity.id, name: entity.name });
 		if (!session || !revealed || !gmOnly || !undiscovered)
 			throw new Error('fixture entity insert failed');
-		revealedSlug = revealed.slug;
-		gmOnlySlug = gmOnly.slug;
-		undiscoveredSlug = undiscovered.slug;
+		revealedSlug = playerAddress(revealed.name, revealed.id);
+		gmOnlySlug = playerAddress(gmOnly.name, gmOnly.id);
+		undiscoveredSlug = playerAddress(undiscovered.name, undiscovered.id);
 
 		await revealEntityLive(db, {
 			universeId: uni.id,

@@ -5,6 +5,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { closeDb, createDb, eq, publicEntityBySlug, revealEntityLive, type Db } from '@canonry/db';
+import { playerAddress } from '@canonry/lang';
 import { entity, revision, universe, user, SHIPPED_ENTITY_KIND_ID } from '@canonry/db/schema';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { actions, load } from './+page.server.js';
@@ -140,7 +141,7 @@ describe('the history of an entry (LOR-1605)', () => {
 			2
 		]);
 		// Players keep what they read until the GM reveals it again.
-		const read = await publicEntityBySlug(db, universeId, entry.slug);
+		const read = await publicEntityBySlug(db, universeId, playerAddress(entry.name, entry.id));
 		expect(read).toMatchObject({ status: 'full', body: NOW });
 	});
 

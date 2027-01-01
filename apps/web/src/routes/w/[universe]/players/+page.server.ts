@@ -32,6 +32,7 @@
  * a new aggregate query nobody has written. No new column, no new query: reused exactly as
  * it stands for the instant lane.
  */
+import { playerAddress } from '@canonry/lang';
 import { error, fail } from '@sveltejs/kit';
 import {
 	knownEntries,
@@ -50,7 +51,12 @@ import { mentionPreviewExcerpt } from '#lib/markdown.ts';
 import { loadPlayerDiary, loadPlayerNights } from '#lib/server/players.ts';
 import type { PageServerLoad, Actions } from './$types';
 
-type RevealedRef = { slug: string; name: string; revealed: boolean };
+type RevealedRef = {
+	slug: string;
+	name: string;
+	/** Where its players read it, once they have discovered it. */
+	address: string | null;
+};
 type LogItem =
 	| {
 			id: string;
@@ -128,11 +134,15 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		diary.mentionTargets
 	);
 
-	const statusBySlug = new Map(entities.map((item) => [item.slug, item.status]));
-	const revealedRef = (ref: { slug: string; name: string }): RevealedRef => ({
-		...ref,
-		revealed: statusBySlug.get(ref.slug) === 'full'
-	});
+	const bySlug = new Map(entities.map((item) => [item.slug, item]));
+	const revealedRef = (ref: { slug: string; name: string }): RevealedRef => {
+		const item = bySlug.get(ref.slug);
+		return {
+			slug: ref.slug,
+			name: ref.name,
+			address: item?.status === 'full' ? playerAddress(item.name, item.id) : null
+		};
+	};
 
 	const mappedLog = log.map(
 		(entry): LogItem & { sessionId: string | null; sessionName: string | null } =>

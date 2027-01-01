@@ -20,7 +20,10 @@ import {
 	isPlayerVisibleSpan,
 	mentionNames,
 	stripSecretsForPlayers,
-	type EntityAlias
+	type EntityAlias,
+	entryIdAt,
+	playerAddress,
+	slugifyEntityName
 } from '@canonry/lang';
 import {
 	and,
@@ -202,11 +205,11 @@ function shownLinks({ body, links }: { body: string; links: RevealedLink[] }): R
 	return links.filter((link) => names.has(link.written));
 }
 
-/** The slug of every entry `links` point at that players may still be led to, by entry id. */
-async function visibleSlugs(db: Db, links: readonly RevealedLink[]): Promise<Map<string, string>> {
-	if (links.length === 0) return new Map();
+/** The entries `links` point at that players may still be led to. */
+async function visibleSlugs(db: Db, links: readonly RevealedLink[]): Promise<Set<string>> {
+	if (links.length === 0) return new Set();
 	const rows = await db
-		.select({ id: entity.id, slug: entity.slug })
+		.select({ id: entity.id })
 		.from(entity)
 		.where(
 			and(
@@ -214,17 +217,18 @@ async function visibleSlugs(db: Db, links: readonly RevealedLink[]): Promise<Map
 				publiclyVisible(entity.visibility)
 			)
 		);
-	return new Map(rows.map((row) => [row.id, row.slug]));
+	return new Set(rows.map((row) => row.id));
 }
 
 function targetsOf(
 	links: readonly RevealedLink[],
-	slugs: ReadonlyMap<string, string>
+	visible: ReadonlySet<string>
 ): PublicMentionTarget[] {
 	const targets = new Map<string, PublicMentionTarget>();
 	for (const link of links) {
-		const slug = slugs.get(link.entityId);
-		if (slug) targets.set(link.written, { name: link.written, slug, aliases: [] });
+		if (!visible.has(link.entityId)) continue;
+		const slug = playerAddress(link.written, link.entityId);
+		targets.set(link.written, { name: link.written, slug, aliases: [] });
 	}
 	return [...targets.values()];
 }
@@ -428,6 +432,20 @@ function claimShownAt(session: number | null): SQL {
 	)!;
 }
 
+/** What every read for players holds a claim to, one bound for the pages, the lists, the names
+ * and the diary: an end the table has not reached, or one it has passed, is not theirs. */
+async function claimsShown(db: Pick<Db, 'select'>, universeId: string): Promise<SQL> {
+	return claimShownAt(await latestRevealedSession(db, universeId));
+}
+
+/** Whether a claim was told in a session players' diaries show. Read against `revealed_claim`. */
+const toldInASession = sql<boolean>`exists (
+	select 1 from ${revelation} rv
+	join ${entity} night on night.id = rv.session_entity_id
+	where rv.claim_id = ${revealedClaim.claimId} and rv.confirmed_at is not null
+		and night.visibility <> 'gm_only'
+)`;
+
 /** The sentence a claim was read from, `null` for a claim without one and `false` for one whose
  * sentence a fence covers. */
 function sentenceOf(row: {
@@ -497,19 +515,14 @@ export async function namesPlayersHaveSeen(
 		.where(
 			and(
 				eq(revealedClaim.universeId, universeId),
-				claimShownAt(null),
+				await claimsShown(db, universeId),
 				publiclyVisible(otherEntity.visibility),
 				publiclyVisible(claimSubject.visibility),
 				// A link between two undiscovered entries, told outside any session, is on no page.
 				or(
 					entityRevealedExists(otherEntity.id),
 					entityRevealedExists(claimSubject.id),
-					sql`exists (
-						select 1 from ${revelation} rv
-						join ${entity} night on night.id = rv.session_entity_id
-						where rv.claim_id = ${revealedClaim.claimId} and rv.confirmed_at is not null
-							and night.visibility <> 'gm_only'
-					)`
+					toldInASession
 				),
 				entityId === undefined
 					? undefined
@@ -556,26 +569,40 @@ export async function playersGapOf(
 	return seen && { status: 'gap', name: seen.name, type: seen.type };
 }
 
+/** Whether an address made from a live slug says only a name the players were shown. */
+function namedBy(slug: string, copy: { name: string; aliases: EntityAlias[] }): boolean {
+	const plain = slug.replace(/-\d+$/, '');
+	return [copy.name, ...copy.aliases.map((alias) => alias.text)]
+		.map(slugifyEntityName)
+		.some((name) => name === slug || name === plain);
+}
+
 /** #83 acceptance and #85's contract: an entity that does not exist, or exists as `gm_only`,
  * returns undefined - a caller renders both identically (a plain 404), so neither response
  * distinguishes "never existed" from "exists but is the GM's". The same goes for an entity nothing
  * the players read names. One they have heard of, with no confirmed 'entity' revelation, returns
  * E7's gap shape (`playersGapOf`): name and type, nothing else - no id, no aliases, no body, no
  * facts, no relations, no images. Everything a discovered entry returns is its copy (this file's
- * own doc). */
+ * own doc).
+ *
+ * `address` is a player address (`playerAddress`), which finds the entry by its id. A live slug,
+ * what an address was before LOR-2273, still finds a discovered entry whose shown name it is made
+ * from; any other answers as if nothing were there, since answering would tie that name to the
+ * entry. */
 export async function publicEntityBySlug(
 	db: Db,
 	universeId: string,
-	slug: string,
+	address: string,
 	locale?: string
 ): Promise<PublicEntity | undefined> {
+	const id = entryIdAt(address);
 	const [row] = await db
 		.select({ id: entity.id, slug: entity.slug })
 		.from(entity)
 		.where(
 			and(
 				eq(entity.universeId, universeId),
-				eq(entity.slug, slug),
+				id ? eq(entity.id, id) : eq(entity.slug, address),
 				publiclyVisible(entity.visibility)
 			)
 		)
@@ -604,12 +631,15 @@ export async function publicEntityBySlug(
 		.orderBy(desc(revelation.confirmedAt))
 		.limit(1);
 	const copy = revealRow?.confirmedAt ? await copyOf(db, row.id) : undefined;
-	if (!revealRow?.confirmedAt || !copy) return playersGapOf(db, universeId, row.id);
+	if (!revealRow?.confirmedAt || !copy) {
+		return id ? playersGapOf(db, universeId, row.id) : undefined;
+	}
+	if (!id && !namedBy(row.slug, copy)) return undefined;
 
 	// LOR-1234 (B22, B23): every claim below is held against the latest session the table has
 	// revealed something in. With nothing revealed in any session there is nothing to hold an
 	// interval against, and none is applied.
-	const shown = claimShownAt(await latestRevealedSession(db, universeId));
+	const shown = await claimsShown(db, universeId);
 
 	const factRows = await db
 		.select(getTableColumns(revealedClaim))
@@ -635,7 +665,7 @@ export async function publicEntityBySlug(
 	const edgeRows = await db
 		.select({
 			edge: getTableColumns(revealedClaim),
-			other: { id: otherEntity.id, slug: otherEntity.slug },
+			other: { id: otherEntity.id },
 			copy: {
 				name: otherCopy.name,
 				kindKey: otherCopy.kindKey,
@@ -668,14 +698,15 @@ export async function publicEntityBySlug(
 		if (relations.has(identity)) continue;
 		const worded = (locale === undefined ? undefined : edge.translations[locale]) ?? edge;
 		const full = discovered && otherRead !== null;
+		const name = otherRead?.name ?? (direction === 'from' ? edge.objectName! : edge.subjectName);
 		relations.set(identity, {
 			key: edge.predicateKey,
 			label: direction === 'from' ? worded.label : worded.inverseLabel,
 			direction,
 			other: {
 				id: other.id,
-				slug: other.slug,
-				name: otherRead?.name ?? (direction === 'from' ? edge.objectName! : edge.subjectName),
+				slug: playerAddress(name, other.id),
+				name,
 				// Guardrail 6: an undiscovered neighbour carries its shipped kind only.
 				type: full ? otherRead.kindKey : direction === 'from' ? edge.objectKind! : edge.subjectKind,
 				rootKind: (full
@@ -712,7 +743,7 @@ export async function publicEntityBySlug(
 		type: copy.kindKey,
 		rootKind: copy.rootKindKey as ShippedEntityKind,
 		kindLabel: (locale && copy.kindTranslations[locale]) || copy.kindLabel,
-		slug: row.slug,
+		slug: playerAddress(copy.name, row.id),
 		aliases: copy.aliases,
 		body: copy.body,
 		mentionTargets: await mentionTargetsOf(db, [copy]),
@@ -785,6 +816,9 @@ export async function publicMediaAssetIds(
 // -----------------------------------------------------------------------------------------
 
 export interface DiaryEntryRef {
+	id: string;
+	/** The live slug in `sessionDiscoveries`, which the GM's pages link by; the player address
+	 * in `publicSessionDiary`. */
 	slug: string;
 	name: string;
 }
@@ -881,6 +915,7 @@ export async function sessionDiscoveries(
 			id: revelation.id,
 			sessionId: revelation.sessionEntityId,
 			confirmedAt: revelation.confirmedAt,
+			entityId: diaryEntityRef.id,
 			slug: diaryEntityRef.slug,
 			name: diaryCopy.name
 		})
@@ -903,12 +938,15 @@ export async function sessionDiscoveries(
 
 	// A fact needs its subject discovered: without that the diary would name an entry the party
 	// has not found. A claim's revelation never implies its subject's.
+	const shown = await claimsShown(db, universeId);
+
 	const factChildRows = await db
 		.select({
 			id: revelation.id,
 			sessionId: revelation.sessionEntityId,
 			confirmedAt: revelation.confirmedAt,
 			fact: getTableColumns(revealedClaim),
+			entityId: diaryEntityRef.id,
 			slug: diaryEntityRef.slug,
 			name: diaryCopy.name
 		})
@@ -929,7 +967,7 @@ export async function sessionDiscoveries(
 				inArray(revelation.sessionEntityId, sessionIds),
 				publiclyVisible(diaryEntityRef.visibility),
 				entityRevealedExists(diaryEntityRef.id),
-				claimShownAt(null)
+				shown
 			)
 		);
 
@@ -962,7 +1000,7 @@ export async function sessionDiscoveries(
 				inArray(revelation.sessionEntityId, sessionIds),
 				publiclyVisible(diaryRelFrom.visibility),
 				publiclyVisible(diaryRelTo.visibility),
-				claimShownAt(null)
+				shown
 			)
 		);
 
@@ -980,7 +1018,7 @@ export async function sessionDiscoveries(
 			kind: 'entity',
 			confirmedAt: row.confirmedAt,
 			label: row.name,
-			entity: { slug: row.slug, name: row.name }
+			entity: { id: row.entityId, slug: row.slug, name: row.name }
 		});
 	}
 	for (const row of factChildRows) {
@@ -993,7 +1031,7 @@ export async function sessionDiscoveries(
 			predicateKey: row.fact.predicateKey,
 			predicateLabel: ((locale && row.fact.translations[locale]) || row.fact).label,
 			read: row.fact.sourceKind === 'reading',
-			entity: { slug: row.slug, name: row.name }
+			entity: { id: row.entityId, slug: row.slug, name: row.name }
 		});
 	}
 	for (const row of relationChildRows) {
@@ -1008,11 +1046,13 @@ export async function sessionDiscoveries(
 			relationLabel: worded.label,
 			read: edge.sourceKind === 'reading',
 			from: {
+				id: edge.subjectEntityId,
 				slug: row.fromSlug,
 				name: row.fromName ?? edge.subjectName,
 				status: row.fromDiscovered && row.fromName !== null ? 'full' : 'gap'
 			},
 			to: {
+				id: edge.objectEntityId!,
 				slug: row.toSlug,
 				name: row.toName ?? edge.objectName!,
 				status: row.toDiscovered && row.toName !== null ? 'full' : 'gap'
@@ -1024,6 +1064,17 @@ export async function sessionDiscoveries(
 		list.sort((a, b) => a.confirmedAt.getTime() - b.confirmedAt.getTime());
 	}
 	return revelationsBySession;
+}
+
+/** A discovery as a player's page links it. */
+function addressed(found: DiaryRevelation): DiaryRevelation {
+	const at = <T extends DiaryEntryRef>(ref: T): T => ({
+		...ref,
+		slug: playerAddress(ref.name, ref.id)
+	});
+	return found.kind === 'relation'
+		? { ...found, from: at(found.from), to: at(found.to) }
+		: { ...found, entity: at(found.entity) };
 }
 
 /** #530's diary: every `'session'`-type entity the party has actually met, newest first,
@@ -1127,7 +1178,7 @@ export async function publicSessionDiary(
 
 	const result: PublicDiarySession[] = [];
 	for (const row of sessions) {
-		const revelations = discovered.get(row.id) ?? [];
+		const revelations = (discovered.get(row.id) ?? []).map(addressed);
 		const revealedAt = selfRevealedAtBySession.get(row.id) ?? revelations[0]?.confirmedAt;
 		if (!revealedAt) continue; // E7: unrevealed, does not appear at all.
 
@@ -1141,7 +1192,7 @@ export async function publicSessionDiary(
 
 		result.push({
 			id: row.id,
-			slug: row.slug,
+			slug: playerAddress(name, row.id),
 			name,
 			body: copy?.body ?? '',
 			mentionTargets: targetsOf(links.get(row.id) ?? [], slugs),
@@ -1482,7 +1533,7 @@ export async function playersKnowledge(
 	locale?: string
 ): Promise<{ entries: KnownEntryRow[]; links: KnownLinkRow[] }> {
 	const discovered = await db
-		.select({ id: entity.id, slug: entity.slug, copy: getTableColumns(revealedEntry) })
+		.select({ id: entity.id, copy: getTableColumns(revealedEntry) })
 		.from(revealedEntry)
 		.innerJoin(entity, eq(entity.id, revealedEntry.entityId))
 		.where(
@@ -1495,11 +1546,11 @@ export async function playersKnowledge(
 			)
 		);
 	const entries = new Map<string, KnownEntryRow>(
-		discovered.map(({ id, slug, copy }) => [
+		discovered.map(({ id, copy }) => [
 			id,
 			{
 				id,
-				slug,
+				slug: playerAddress(copy.name, id),
 				name: copy.name,
 				status: 'full',
 				kind: copy.rootKindKey as ShippedEntityKind,
@@ -1518,7 +1569,7 @@ export async function playersKnowledge(
 	if (heard.length > 0) {
 		// A name written in a revealed text can be of an entry the GM has since kept to himself.
 		const rows = await db
-			.select({ id: entity.id, slug: entity.slug })
+			.select({ id: entity.id })
 			.from(entity)
 			.where(
 				and(
@@ -1530,13 +1581,12 @@ export async function playersKnowledge(
 					publiclyVisible(entity.visibility)
 				)
 			);
-		const slugs = new Map(rows.map((row) => [row.id, row.slug]));
+		const open = new Set(rows.map((row) => row.id));
 		for (const [id, entry] of heard) {
-			const slug = slugs.get(id);
-			if (!slug) continue;
+			if (!open.has(id)) continue;
 			entries.set(id, {
 				id,
-				slug,
+				slug: playerAddress(entry.name, id),
 				name: entry.name,
 				status: 'gap',
 				kind: entry.type as ShippedEntityKind,
@@ -1550,15 +1600,10 @@ export async function playersKnowledge(
 	}
 
 	const claims = await db
-		.select(getTableColumns(revealedClaim))
+		.select({ ...getTableColumns(revealedClaim), toldInASession })
 		.from(revealedClaim)
 		.leftJoin(claimSourceEntity, eq(claimSourceEntity.id, revealedClaim.sourceEntityId))
-		.where(
-			and(
-				eq(revealedClaim.universeId, universeId),
-				claimShownAt(await latestRevealedSession(db, universeId))
-			)
-		)
+		.where(and(eq(revealedClaim.universeId, universeId), await claimsShown(db, universeId)))
 		.orderBy(asc(revealedClaim.spanStart), asc(revealedClaim.claimId));
 	const links = new Map<string, KnownLinkRow>();
 	for (const claimRow of claims) {
@@ -1571,7 +1616,10 @@ export async function playersKnowledge(
 			}
 			continue;
 		}
-		if (!entries.has(claimRow.objectEntityId) || sentenceOf(claimRow) === false) continue;
+		const object = entries.get(claimRow.objectEntityId);
+		if (!object || sentenceOf(claimRow) === false) continue;
+		// Only a link a page shows: an entry's, once one end is discovered, or a diary's.
+		if (subject.status !== 'full' && object.status !== 'full' && !claimRow.toldInASession) continue;
 		const worded = (locale === undefined ? undefined : claimRow.translations[locale]) ?? claimRow;
 		links.set(`${subject.id}|${claimRow.predicateKey}|${claimRow.objectEntityId}`, {
 			from: subject.id,
