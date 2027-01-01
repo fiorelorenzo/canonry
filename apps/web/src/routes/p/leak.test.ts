@@ -35,14 +35,15 @@ import {
 	createEntityKind,
 	renameEntityKind,
 	revealEntityLive,
-	revealAgain,
 	revealClaimLive,
-	revealedDrift,
 	setEntityCover,
 	type Db,
 	and,
 	isNull,
-	ClaimSentenceHiddenError
+	ClaimSentenceHiddenError,
+	newText,
+	revealChosen,
+	revealOffer
 } from '@canonry/db';
 import { playerAddress } from '@canonry/lang';
 import {
@@ -475,7 +476,8 @@ describe('players wiki: leak test (#85)', () => {
 		await revealEntityLive(db, {
 			universeId: uni.id,
 			entityId: revealed.id,
-			sessionEntityId: session.id
+			sessionEntityId: session.id,
+			pictures: true
 		});
 		await revealClaimLive(db, {
 			universeId: uni.id,
@@ -868,11 +870,14 @@ describe('players wiki: leak test (#85)', () => {
 		);
 		await setEntityCover(db, { entityId: revealedEntity.id, mediaAssetId: attached.id });
 		// Added since the reveal, so the players get it when the GM reveals the entry again.
-		const [shown] = await revealedDrift(db, universeRow.id, revealedEntity.id);
-		await revealAgain(db, {
+		await revealChosen(db, {
 			universeId: universeRow.id,
 			entityId: revealedEntity.id,
-			fingerprint: shown!.fingerprint
+			sessionEntityId: null,
+			...newText((await revealOffer(db, universeRow.id, revealedEntity.id))!),
+			claimIds: [],
+			imageIds: [attached.id],
+			update: true
 		});
 
 		const payload = (await (
@@ -941,11 +946,13 @@ describe('players wiki: leak test (#85)', () => {
 		expect(attached.gmOnly).toBe(true);
 		await setEntityCover(db, { entityId: revealedEntity.id, mediaAssetId: attached.id });
 		// Even revealed again with it as the cover.
-		const [shown] = await revealedDrift(db, universeRow.id, revealedEntity.id);
-		await revealAgain(db, {
+		await revealChosen(db, {
 			universeId: universeRow.id,
 			entityId: revealedEntity.id,
-			fingerprint: shown!.fingerprint
+			sessionEntityId: null,
+			...newText((await revealOffer(db, universeRow.id, revealedEntity.id))!),
+			claimIds: [],
+			update: true
 		});
 
 		const payload = (await (

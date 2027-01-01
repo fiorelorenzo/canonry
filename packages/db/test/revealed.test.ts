@@ -13,7 +13,6 @@ import {
 	publicMediaAssetById,
 	publicSessionDiary,
 	readingTarget,
-	revealAgain,
 	revealClaimLive,
 	revealedDrift,
 	revealEntityLive,
@@ -23,8 +22,6 @@ import {
 	setSessionOrdinal,
 	undoAcceptedProposal,
 	ClaimSentenceHiddenError,
-	EntryNamesChangedError,
-	namesHeldBack,
 	type Db,
 	type PublicDiarySession,
 	type PublicFullEntity
@@ -39,7 +36,14 @@ import { proposal } from '../src/schema/proposal.js';
 import { relationType } from '../src/schema/relation.js';
 import { revision } from '../src/schema/revision.js';
 import { TEST_DATABASE_URL } from './env.js';
-import { insertFact, insertHomebrewUniverse, insertUser, testDb, unique } from './helpers.js';
+import {
+	insertFact,
+	insertHomebrewUniverse,
+	insertUser,
+	testDb,
+	unique,
+	revealUpdate
+} from './helpers.js';
 import { addressOf } from './player-address.js';
 import { playerAddress } from '@canonry/lang';
 
@@ -184,14 +188,8 @@ describe('what players keep reading after a reveal (LOR-1583)', () => {
 	const drift = async (w: { u: { id: string }; aldric?: { id: string } }, row = w.aldric!) =>
 		(await revealedDrift(db, w.u.id, row.id))[0];
 
-	async function revealNew(w: { u: { id: string }; aldric?: { id: string } }, row = w.aldric!) {
-		const shown = await drift(w, row);
-		return revealAgain(db, {
-			universeId: w.u.id,
-			entityId: row.id,
-			fingerprint: shown!.fingerprint
-		});
-	}
+	const revealNew = (w: { u: { id: string }; aldric?: { id: string } }, row = w.aldric!) =>
+		revealUpdate(db, { universeId: w.u.id, entityId: row.id });
 
 	it('holds an edited text, relation and fact until the entry is revealed again', async () => {
 		const w = await world();
@@ -310,21 +308,6 @@ describe('what players keep reading after a reveal (LOR-1583)', () => {
 		).rejects.toThrow(ClaimSentenceHiddenError);
 	});
 
-	it('publishes only the version the GM was shown', async () => {
-		const w = await world();
-		await save(w.aldric, SECOND);
-		const shown = (await drift(w))!;
-		await save(w.aldric, `${SECOND} He sold the gate key.`);
-		expect(
-			await revealAgain(db, {
-				universeId: w.u.id,
-				entityId: w.aldric.id,
-				fingerprint: shown.fingerprint
-			})
-		).toBe('changed');
-		expect((await page(w, w.aldric)).body).toBe(FIRST);
-	});
-
 	it('does not take a second tap at the table for a reveal of an edit', async () => {
 		const w = await world();
 		const later = await make(w.u.id, 'session', 'Session 2');
@@ -440,7 +423,7 @@ describe('what players keep reading after a reveal (LOR-1583)', () => {
 			return row!;
 		};
 		const shown = await attach();
-		await revealEntityLive(db, { universeId: u.id, entityId: aldric.id });
+		await revealEntityLive(db, { universeId: u.id, entityId: aldric.id, pictures: true });
 		const added = await attach();
 		const images = async () => {
 			const found = await publicEntityBySlug(db, u.id, addressOf(aldric));
@@ -766,7 +749,7 @@ describe('what players keep reading after a reveal (LOR-1583)', () => {
 			const second = (await drift({ u }, aldric))!;
 			expect(second.after.facts).toStrictEqual([{ value: 'dead', validFrom: null, validTo: null }]);
 			expect(JSON.stringify(second)).not.toContain('poisoned');
-			expect(second.fingerprint).toBe(first.fingerprint);
+			expect(second.after).toStrictEqual(first.after);
 		});
 
 		it('reveals again when the claim and its successor were both told the same night', async () => {
@@ -1005,7 +988,7 @@ describe('what players keep reading after a reveal (LOR-1583)', () => {
 		});
 	});
 
-	it('gives a one-tap reveal no name the players never had, and the reveal page the ones it listed', async () => {
+	it('gives a one-tap reveal no name the players never had', async () => {
 		const u = await insertHomebrewUniverse(db, authorId);
 		const night = await make(u.id, 'session', unique('Night'));
 		const spy = await make(u.id, 'character', 'The Black Hand’s Spy', 'Sells fish.');
@@ -1021,17 +1004,11 @@ describe('what players keep reading after a reveal (LOR-1583)', () => {
 				.where(eq(revealedEntry.entityId, spy.id));
 			return [copy!.name, ...copy!.aliases.map((alias) => alias.text)];
 		};
-		const tap = (...namesShown: string[]) =>
-			revealEntityLive(db, {
-				universeId: u.id,
-				entityId: spy.id,
-				sessionEntityId: night.id,
-				namesShown: namesShown.length > 0 ? namesShown : undefined
-			});
+		const tap = () =>
+			revealEntityLive(db, { universeId: u.id, entityId: spy.id, sessionEntityId: night.id });
 
 		// Renamed in secret before anybody heard of them.
 		await rename('Bob', 'The Black Hand’s Spy');
-		expect(await namesHeldBack(db, [spy.id])).toEqual(new Map([[spy.id, 1]]));
 		await tap();
 		expect(await theirs()).toEqual(['Bob']);
 
@@ -1039,17 +1016,10 @@ describe('what players keep reading after a reveal (LOR-1583)', () => {
 		await rename('Robert', 'Bob', 'The Black Hand’s Spy');
 		const [drift] = await revealedDrift(db, u.id, spy.id);
 		expect(drift!.after.aliases).toEqual(['Bob']);
-		await revealAgain(db, { universeId: u.id, entityId: spy.id, fingerprint: drift!.fingerprint });
+		await revealUpdate(db, { universeId: u.id, entityId: spy.id });
 		expect(await theirs()).toEqual(['Robert', 'Bob']);
 		expect(await revealedDrift(db, u.id, spy.id)).toEqual([]);
 		await tap();
 		expect(await theirs()).toEqual(['Robert', 'Bob']);
-
-		// The reveal page listed the names and the GM pressed all the same; a list that is no longer
-		// the entry's is refused.
-		await expect(tap('Robert', 'Bob')).rejects.toBeInstanceOf(EntryNamesChangedError);
-		await tap('Robert', 'Bob', 'The Black Hand’s Spy');
-		expect(await theirs()).toEqual(['Robert', 'Bob', 'The Black Hand’s Spy']);
-		expect(await namesHeldBack(db, [spy.id])).toEqual(new Map());
 	});
 });

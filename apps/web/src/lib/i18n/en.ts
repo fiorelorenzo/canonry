@@ -1,6 +1,6 @@
 import { RELATION_TYPE_CATALOGUE } from '@canonry/lang';
 import { numberFormat, pluralRules } from './intl.js';
-import type { Messages } from './messages.js';
+import type { Messages, RevealCount } from './messages.js';
 
 // Shared between `proposals.rejectChips`' five chip labels and
 // `proposals.diffCard.rejectReasonLabel`'s redisplay of a stored reason, so the two
@@ -23,15 +23,17 @@ const PROPOSAL_REJECT_REASON_LABELS_EN: Record<string, string> = {
 const RELATION_TYPE_CATALOGUE_EN = RELATION_TYPE_CATALOGUE.en;
 
 /** "2 sentences, 1 link", leaving out what there is none of. */
-function revealedThings(sentences: number, links: number, facts: number, headings: number): string {
-	return [
-		headings && `${headings} ${headings === 1 ? 'title' : 'titles'}`,
-		sentences && `${sentences} ${sentences === 1 ? 'sentence' : 'sentences'}`,
-		links && `${links} ${links === 1 ? 'link' : 'links'}`,
-		facts && `${facts} ${facts === 1 ? 'fact' : 'facts'}`
-	]
-		.filter(Boolean)
-		.join(', ');
+/** "1 sentence and 1 picture". */
+function countedThings(count: RevealCount): string {
+	const words = [
+		count.headings && `${count.headings} ${count.headings === 1 ? 'title' : 'titles'}`,
+		count.sentences && `${count.sentences} ${count.sentences === 1 ? 'sentence' : 'sentences'}`,
+		count.pictures && `${count.pictures} ${count.pictures === 1 ? 'picture' : 'pictures'}`,
+		count.names && `${count.names} ${count.names === 1 ? 'name' : 'names'}`,
+		count.links && `${count.links} ${count.links === 1 ? 'link' : 'links'}`,
+		count.facts && `${count.facts} ${count.facts === 1 ? 'fact' : 'facts'}`
+	].filter(Boolean);
+	return words.length > 1 ? `${words.slice(0, -1).join(', ')} and ${words.at(-1)}` : words.join('');
 }
 
 export const en: Messages = {
@@ -905,55 +907,90 @@ export const en: Messages = {
 	reveal: {
 		headTitle: (name) => `Reveal ${name}`,
 		title: (name) => `What they learn about ${name}`,
-		intro: 'Tick what players may read. The rest stays hidden.',
+		intro: 'Tick what players read.',
 		session: 'Session',
 		noSession: 'No session',
-		diaryName:
-			'The players’ diary shows the session’s name. Its text appears only if you reveal its entry.',
+		diaryName: 'The diary shows the session’s name, not its text.',
 		diaryKept: 'This session is only yours: it is not in the players’ diary.',
-		diaryText: 'The sentences you reveal also appear in the players\u2019 diary.',
+		diaryText: 'The sentences you reveal also appear in the players’ diary.',
 		sentences: 'Sentences',
 		noSentences: 'This entry has no sentence to choose.',
 		heading: 'Title',
 		links: 'Links',
 		facts: 'Facts',
-		claimsNote:
-			'Links and facts are chosen separately. Players never see the sentence they come from.',
-		known: (session) =>
-			session ? `They already know it \u00b7 ${session}` : 'They already know it',
+		claimsNote: 'Players never see the sentence a link or a fact comes from.',
+		known: (session) => (session ? `Revealed in ${session}` : 'Revealed'),
 		secret: 'Secret: players never get it. Remove the secret block to reveal it.',
 		gmNotes: (count) =>
 			count === 1
 				? '1 GM note is not listed here: it never reaches players.'
 				: `${count} GM notes are not listed here: they never reach players.`,
 		picture: 'Picture',
-		media: 'The cover and the pictures that are not GM only become visible with the sentences.',
-		stale: 'They still read these, no longer in the entry. Revealing more removes them:',
+		stale: 'They still read these, no longer in the entry. Revealing removes them:',
 		kept: 'This entry is only yours. Give it back to players from the entry to reveal it.',
 		preview: 'How they read it',
-		previewWhere: 'Players\u2019 wiki',
+		previewWhere: 'Players’ wiki',
 		previewClaims: 'They also learn:',
-		count: (sentences, links, facts, headings) =>
-			sentences + links + facts + headings === 0
-				? 'Nothing to reveal.'
-				: `Becomes visible: ${revealedThings(sentences, links, facts, headings)}.`,
+		previewNothing: 'They see nothing yet.',
+		previewNames: (names) => `Also known as: ${names}`,
+		things: countedThings,
+		revealThings: (things) => `Reveal ${things}`,
+		revealName: 'Reveal the name',
+		updateRead: 'Update what they read',
+		reveal: 'Reveal',
+		tickAll: 'Tick all',
+		tickAllLeaves: (count) =>
+			count === 1
+				? '“Tick all” leaves out the sentence that may give the plot away.'
+				: `“Tick all” leaves out the ${count} sentences that may give the plot away.`,
+		markedToo: (count) => `, ${count === 1 ? 'one' : count} marked secret`,
 		immediate: 'Visible at once to anyone with the wiki’s address.',
-		reveal: 'Reveal to the party',
-		revealWhole: 'Reveal the whole entry',
 		names: {
-			heading: 'Names that go with the entry',
-			why: 'They leave only from this page, with what you reveal. If one should stay yours, remove it: it goes from the entry.',
+			heading: 'Names',
+			why: 'Players get the ticked names too.',
 			title: 'the title',
-			unseen: 'the players have never seen it',
-			remove: 'Remove',
-			removeNamed: (name) => `Remove "${name}" from the entry’s names`,
-			removed: (name) => `"${name}" is no longer a name of this entry.`,
-			undo: 'Undo',
-			undoNamed: (name) => `Put back "${name}"`,
-			failed: 'That didn’t work. Try again.'
+			newTitle: (former) => `the new title: they know it as ${former}`,
+			unseen: 'never shown to players'
 		},
-		pickOne: 'Tick at least one sentence.',
-		done: 'Revealed.',
+		pictures: { heading: 'Pictures', label: (n) => `Picture ${n}`, cover: 'Cover' },
+		changes: {
+			heading: 'What changes for them',
+			removed: 'They will no longer read',
+			added: 'They will now read',
+			link: (written, from, to) =>
+				from === null
+					? `The link “${written}” will lead to ${to}.`
+					: to === null
+						? `The link “${written}” will no longer lead to ${from}.`
+						: `The link “${written}”: ${from} → ${to}`,
+			name: (from, to) => `Name: ${from} → ${to}`,
+			kind: (from, to) => `Kind: ${from} → ${to}`,
+			aliases: (from, to) => `Other names: ${from || 'none'} → ${to || 'none'}`,
+			cover: 'The cover picture changes.',
+			sessions: (from, to) =>
+				from === null
+					? `until session ${to}`
+					: to === null
+						? `from session ${from}`
+						: `sessions ${from} to ${to}`
+		},
+		hide: {
+			action: 'Hide',
+			named: (what) => `Hide from players: ${what}`,
+			title: 'Hide this from players?',
+			body: (what) => `A player may already have seen this: “${what}”`,
+			confirm: 'Hide from players',
+			done: 'Hidden from players.',
+			page: 'Hide the whole entry',
+			pageTitle: (name) => `Hide ${name} from players?`,
+			pageBody: 'Its page leaves the players’ wiki. A player may already have read it.'
+		},
+		done: (things) => `Revealed ${things}.`,
+		doneName: 'Revealed the name.',
+		updated: 'Updated what they read.',
+		undo: 'Undo',
+		undone: 'Undone.',
+		undoFailed: 'Not undone: it changed since. Hide it instead.',
 		see: 'See how they read it',
 		back: 'Back to players',
 		changed: 'Something changed while you were choosing. Check what they will read.',
@@ -961,12 +998,12 @@ export const en: Messages = {
 		previewFailed: 'Preview unavailable. Reload the page.',
 		choose: 'Choose what they read',
 		knownHeading: 'Entries they know',
-		whole: 'Whole',
+		whole: 'Text revealed',
 		part: 'In part',
-		left: (sentences, links, facts, headings) =>
-			sentences + links + facts + headings === 0
-				? 'Nothing left to tell'
-				: `Left to tell: ${revealedThings(sentences, links, facts, headings)}`,
+		left: (count) => {
+			const things = countedThings(count);
+			return things === '' ? 'Nothing left to reveal' : `Still to reveal: ${things}`;
+		},
 		chooseShort: 'Choose',
 		chooseFor: (name) => `Choose what they learn about ${name}`
 	},
@@ -1225,7 +1262,7 @@ export const en: Messages = {
 			kept: 'Only you can see it. It cannot be revealed.',
 			keptRevealed:
 				'Only you can see it. If you give it back, players read again what they read before.',
-			keep: 'Keep it to myself',
+			keep: 'Hide from players',
 			allow: 'Let it be revealed',
 			giveBack: 'Give it back to players',
 			failed: 'This could not be changed. Reload the page and try again.'
@@ -1233,34 +1270,10 @@ export const en: Messages = {
 		older: {
 			title: 'Players still read an older version of this entry.',
 			titleClaims: 'Players still read an older version of what they were told about this entry.',
-			fenced:
-				'You have hidden text since. A reworded sentence may still be visible to players until you reveal this version.',
+			fenced: 'Players still read text you have hidden. Reveal the new version to remove it.',
 			see: 'See what changes',
-			removed: 'They will no longer read',
-			added: 'They will now read',
-			whole: 'The whole text they will read',
-			reveal: 'Reveal this version',
-			changed: 'The entry changed. Check the differences again.',
-			failed: 'Not revealed. Reload the page and try again.',
-			link: (written, from, to) =>
-				from === null
-					? `The link \u201c${written}\u201d will lead to ${to}.`
-					: to === null
-						? `The link \u201c${written}\u201d will no longer lead to ${from}.`
-						: `The link \u201c${written}\u201d: ${from} \u2192 ${to}`,
-			name: (from, to) => `Name: ${from} \u2192 ${to}`,
-			kind: (from, to) => `Kind: ${from} \u2192 ${to}`,
-			aliases: (from, to) => `Other names: ${from || 'none'} \u2192 ${to || 'none'}`,
-			pictures: (added, removed) => `Pictures: ${added} added, ${removed} removed.`,
-			cover: 'The cover picture changes.',
-			sessions: (from, to) =>
-				from === null
-					? `until session ${to}`
-					: to === null
-						? `from session ${from}`
-						: `sessions ${from} to ${to}`
+			newPictures: (count) => (count === 1 ? '1 picture added' : `${count} pictures added`)
 		},
-
 		prose: {
 			gmView: 'GM view',
 			playersView: 'Players view',
@@ -1532,8 +1545,8 @@ export const en: Messages = {
 					draft: 'Draft: only you see it.',
 					hidden: 'Only you see it.',
 					seen: 'Players see it.',
-					later: 'Players will see it when you reveal the entry.',
-					next: 'Players get it with the next reveal.'
+					later: 'Players see it when you reveal the entry.',
+					next: 'Players don’t see it yet.'
 				},
 				reveal: 'Reveal',
 				reused: 'It was already drawn. No credits were spent.',
@@ -2668,13 +2681,20 @@ export const en: Messages = {
 			revealedInPart: 'The players know part of this',
 			known: (name) => `The players already know ${name}`,
 			keptFromPlayers: (name) => `Only you can see ${name}`,
-			namesHeld: (count) =>
-				count === 1 ? 'Another name stays with you.' : 'Other names stay with you.',
-			confirmRevealRest: (name) =>
-				`The players know part of ${name}. This reveals everything you left out. Reveal all?`,
+			confirmRevealRest: (name) => `The players know part of ${name}. Reveal the rest?`,
+			gets: (things) => `Players read ${things} at once.`,
+			held: (things) => `They don’t get ${things}.`,
+			addPictures: (count) =>
+				count === 1 ? 'Show its picture too' : `Show its ${count} pictures too`,
+			addMarked: (count) =>
+				count === 1
+					? 'Include the sentence that may give the plot away'
+					: `Include the ${count} sentences that may give the plot away`,
+			choose: 'Choose on the reveal page',
+			checking: 'Checking what they would read',
+			unreachable: 'No connection: nothing was revealed.',
+			revealedToast: (name) => `Revealed to the players: ${name}.`,
 			diaryKept: 'The session is yours only: the diary shows nothing of it.',
-			diaryName: 'The diary gets the session\u2019s name, not its text.',
-			confirm: 'Reveal',
 			cancel: 'Cancel',
 			note: (name) => `Note about ${name}`,
 			proposalWaiting: 'Proposal waiting',
@@ -2712,7 +2732,7 @@ export const en: Messages = {
 
 		quickNoteForm: {
 			formLabel: 'Jot a quick note',
-			disclaimer: 'It becomes a proposal you decide after the session.',
+			disclaimer: 'You decide it after the session.',
 			about: 'About',
 			note: 'Note',
 			notePlaceholder: 'e.g. Aldric flinched when I mentioned the ledger',
@@ -2838,9 +2858,13 @@ export const en: Messages = {
 			unknownActionKind: (kind) => `unknown quick action kind "${kind}"`,
 			noSessionDeclared: 'declare a session first',
 			placeKept: 'this place is only yours: make it revealable from its page',
-			knownInPart: (name) =>
-				`The players know only part of ${name}. Tap reveal again to give them the rest.`,
+			askedChanged: (name, things) =>
+				things
+					? `${name} changed after you were asked, so nothing went. It would now give ${things}.`
+					: `${name} changed after you were asked, so nothing went.`,
+			nothingToGive: (name) => `Nothing new of ${name} to give them.`,
 			noteEmpty: 'the note is empty',
+			noteLabel: (when) => `Table note, ${when}`,
 			pickNoteTarget: 'pick which entry this note is about',
 			entryNotFound: 'that entry does not exist in this world',
 			gmOnly: (name) => `${name} is GM only: players cannot see it`,
@@ -3947,7 +3971,7 @@ export const en: Messages = {
 		},
 		players: {
 			heading: 'Players',
-			olderHeading: 'Older versions on the players’ wiki',
+			olderHeading: 'Entries changed since the reveal',
 			wikiLinkLabel: "The players' wiki",
 			openWikiLink: "Open the players' wiki",
 			// Issue #791: the address pill's own accessible name, since the visible label is

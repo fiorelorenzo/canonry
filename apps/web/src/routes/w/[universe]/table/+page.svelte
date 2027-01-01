@@ -10,6 +10,7 @@
 	 * LOR-2253: nothing here is lost or waits forever when the network drops. A strip says there
 	 * is none, a note stays until the server has it, and a dropped search runs again.
 	 */
+	import { SvelteSet } from 'svelte/reactivity';
 	import { untrack } from 'svelte';
 	import { refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -42,7 +43,7 @@
 	import { Card } from '#lib/components/ui/card/index.ts';
 	import { Notice } from '#lib/components/ui/notice/index.ts';
 	import { Page } from '#lib/components/ui/page/index.ts';
-	import { Toast } from '#lib/components/ui/toast/index.ts';
+	import { Toast, toast as notify } from '#lib/components/ui/toast/index.ts';
 	import { messages } from '#lib/i18n/index.ts';
 	import { tableThemeCookie } from '#lib/theme.ts';
 	import type { PageData } from './$types';
@@ -103,6 +104,9 @@
 			.catch(() => network.lost());
 	});
 
+	/** The arrivals this screen's own reveals will bring. */
+	const revealedHere = new SvelteSet<string>();
+
 	function showToast(message: string) {
 		toast = message;
 		setTimeout(() => {
@@ -134,7 +138,8 @@
 				break;
 			case 'arrived':
 				if (event.arrival.type === 'draft') npcPending = false;
-				showToast(arrivalText(event.arrival, t));
+				// A reveal pressed here says itself, with its Undo.
+				if (!revealedHere.delete(event.arrival.key)) showToast(arrivalText(event.arrival, t));
 		}
 	}
 
@@ -167,19 +172,21 @@
 	}
 
 	/** A write the screen only needs done or not. A refusal is said in the server's own words,
-	 * and one that means the screen is behind (409) reloads it. `null` when nothing was done. */
+	 * and one that means the screen is behind (409) reloads it. `null` when nothing was done. A
+	 * reveal is answered in the app's own toast (`say`): its button may be far from the dock. */
 	async function post(
 		path: string,
 		body: unknown,
-		failed?: (reason: string) => string
+		failed?: (reason: string) => string,
+		say: (message: string) => void = showToast
 	): Promise<Response | null> {
 		const result = await write(path, body);
 		if (result.ok) return result.response;
 		if (result.offline) {
-			showToast(failed ? failed(t.network.reason) : t.network.offline);
+			say(failed ? failed(t.network.reason) : t.network.offline);
 			return null;
 		}
-		showToast(result.message ?? failed?.(t.home.unknownReason) ?? t.home.unknownReason);
+		say(result.message ?? failed?.(t.home.unknownReason) ?? t.home.unknownReason);
 		if (result.status === 409) await refreshAll();
 		return null;
 	}
@@ -202,32 +209,62 @@
 
 	async function fireAction(
 		kind: 'npc' | 'location' | 'reveal',
-		input: { label?: string; entityId?: string; confirmed?: boolean } = {}
+		input: {
+			label?: string;
+			entityId?: string;
+			pictures?: boolean;
+			marked?: boolean;
+			asked?: string;
+		} = {}
 	): Promise<boolean> {
 		if (!context?.placeEntityId) return false;
 		const placeEntityId = context.placeEntityId;
 		const target = input.entityId ?? placeEntityId;
 		if (kind === 'npc') npcPending = true;
 		if (kind === 'location') locationCreating = true;
-		if (kind === 'reveal') revealing = target;
+		if (kind === 'reveal') {
+			revealing = target;
+			revealedHere.add(`reveal:${target}`);
+		}
 		try {
 			const done = await post(
 				'actions',
 				{ kind, placeEntityId, ...input },
-				t.home.actionFailed[kind]
+				t.home.actionFailed[kind],
+				kind === 'reveal' ? notify : undefined
 			);
 			if (!done) {
 				if (kind === 'npc') npcPending = false;
+				// Nothing was revealed here, so an arrival of it from elsewhere is still news.
+				if (kind === 'reveal') revealedHere.delete(`reveal:${target}`);
 				return false;
 			}
 			if (kind === 'location')
 				showToast(t.home.savedAsProposal(t.actionLabels.createChildLocation));
-			if (kind === 'reveal') news.markRevealed(target);
+			if (kind === 'reveal') {
+				const name =
+					target === context.placeEntityId
+						? (context.placeName ?? '')
+						: (pins.find((pin) => pin.entityId === target)?.name ?? '');
+				news.markRevealed(target);
+				const { undo } = (await done.json()) as { undo: string };
+				notify(t.who.revealedToast(name), () => void undoReveal(undo));
+				// What was left unticked keeps the entry known in part: the server says which.
+				await refreshAll();
+			}
 			return true;
 		} finally {
 			if (kind === 'location') locationCreating = false;
 			if (kind === 'reveal') revealing = null;
 		}
+	}
+
+	/** Takes back what a reveal from this screen just gave. */
+	async function undoReveal(token: string) {
+		const done = await post('actions', { kind: 'undo', token }, undefined, notify);
+		if (!done) return;
+		notify(messages(data.locale).reveal.undone);
+		await refreshAll();
 	}
 
 	async function submitNote() {
@@ -370,7 +407,9 @@
 			<InstantSearch universeSlug={data.universeSlug} locale={data.locale} {aiOff} {search} />
 
 			<ActionDock
+				universeSlug={data.universeSlug}
 				placeId={context.placeEntityId}
+				placeSlug={context.placeSlug}
 				placeName={context.placeName ?? ''}
 				locale={data.locale}
 				canReveal={context.sessionEntityId !== null}
@@ -387,9 +426,8 @@
 				onWhoIsThis={focusSearch}
 				onNpcHere={() => fireAction('npc')}
 				placePartial={context.placePartial}
-				placeNamesHeld={context.placeNamesHeld}
 				placePlot={context.placePlot}
-				onReveal={(confirmed) => fireAction('reveal', { confirmed })}
+				onReveal={(ticked) => fireAction('reveal', ticked)}
 				onCreateLocation={(label) => fireAction('location', { label })}
 				onToggleNote={() => (showNoteForm ? (showNoteForm = false) : noteAbout(null))}
 			>
@@ -427,7 +465,7 @@
 							canReveal={context.sessionEntityId !== null}
 							sessionKept={context.sessionOnlyYou}
 							{revealing}
-							onReveal={(entityId, confirmed) => fireAction('reveal', { entityId, confirmed })}
+							onReveal={(entityId, ticked) => fireAction('reveal', { entityId, ...ticked })}
 							onNote={noteAbout}
 						/>
 					</section>

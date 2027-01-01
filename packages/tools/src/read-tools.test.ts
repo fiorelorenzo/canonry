@@ -8,11 +8,12 @@ import {
 	closeDb,
 	eq,
 	inArray,
-	revealAgain,
 	revealClaimLive,
-	revealedDrift,
 	revealEntityLive,
-	type Db
+	type Db,
+	newText,
+	revealChosen,
+	revealOffer
 } from '@canonry/db';
 import {
 	SHIPPED_ENTITY_KIND_ID,
@@ -535,11 +536,13 @@ describe('entity_claims', () => {
 		expect(
 			await call(contextFor(other, 'viewer'), 'get_entry', { entry: other.e.aldric })
 		).not.toHaveProperty('entry.body', 'Rewritten since it was read.');
-		const [shown] = await revealedDrift(db, other.universeId, other.e.aldric);
-		await revealAgain(db, {
+		await revealChosen(db, {
 			universeId: other.universeId,
 			entityId: other.e.aldric,
-			fingerprint: shown!.fingerprint
+			sessionEntityId: null,
+			...newText((await revealOffer(db, other.universeId, other.e.aldric))!),
+			claimIds: [],
+			update: true
 		});
 		expect(await read()).not.toContain(other.c.member);
 	});
@@ -755,11 +758,13 @@ describe('time for a non-GM', () => {
 			.set({ validFrom: 1, validLabel: 'the third winter' })
 			.where(eq(claim.id, other.c.member));
 		// The players read the interval as it was revealed, so the Watch is revealed again.
-		const [shown] = await revealedDrift(db, other.universeId, other.e.watch);
-		await revealAgain(db, {
+		await revealChosen(db, {
 			universeId: other.universeId,
 			entityId: other.e.watch,
-			fingerprint: shown!.fingerprint
+			sessionEntityId: null,
+			...newText((await revealOffer(db, other.universeId, other.e.watch))!),
+			claimIds: [],
+			update: true
 		});
 
 		const forViewer = await call(contextFor(other, 'viewer'), 'entity_claims', {

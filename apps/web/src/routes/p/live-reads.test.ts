@@ -143,7 +143,7 @@ describe('players wiki: no read of the live entry (LOR-1583)', () => {
 			.returning();
 		const reveal = { universeId: world.id, sessionEntityId: session.id };
 		for (const id of [aldric.id, inn.id, session.id]) {
-			await revealEntityLive(admin, { ...reveal, entityId: id });
+			await revealEntityLive(admin, { ...reveal, entityId: id, pictures: true });
 		}
 		for (const id of [link!.id, fact!.id]) {
 			await revealClaimLive(admin, { ...reveal, claimId: id });

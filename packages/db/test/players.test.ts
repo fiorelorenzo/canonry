@@ -454,6 +454,7 @@ describe('players', () => {
 				}
 			]);
 			await revealEntityLive(db, {
+				pictures: true,
 				universeId: u.id,
 				entityId: aldric.id,
 				sessionEntityId: session.id
@@ -482,6 +483,7 @@ describe('players', () => {
 			if (!portrait) throw new Error('fixture setup failed');
 			await setEntityCover(db, { entityId: aldric.id, mediaAssetId: portrait.id });
 			await revealEntityLive(db, {
+				pictures: true,
 				universeId: u.id,
 				entityId: aldric.id,
 				sessionEntityId: session.id
@@ -519,6 +521,7 @@ describe('players', () => {
 				generated: true
 			});
 			await revealEntityLive(db, {
+				pictures: true,
 				universeId: u.id,
 				entityId: aldric.id,
 				sessionEntityId: session.id
@@ -689,6 +692,7 @@ describe('players', () => {
 				.returning();
 			if (!asset) throw new Error('fixture setup failed');
 			await revealEntityLive(db, {
+				pictures: true,
 				universeId: u.id,
 				entityId: aldric.id,
 				sessionEntityId: session.id

@@ -15,8 +15,6 @@ import {
 	publicEntityBySlug,
 	publicSessionDiary,
 	readingCorrections,
-	revealAgain,
-	revealedDrift,
 	recordProposalDiff,
 	rejectProposal,
 	relationsFor,
@@ -24,7 +22,10 @@ import {
 	revealEntityLive,
 	saveEntityBody,
 	undoAcceptedProposal,
-	type Db
+	type Db,
+	newText,
+	revealChosen,
+	revealOffer
 } from '@canonry/db';
 import { playerAddress } from '@canonry/lang';
 import {
@@ -567,6 +568,27 @@ describe('readEntry (LOR-1299)', () => {
 		expect(both!.read).toBeNull();
 	});
 
+	it('writes no second claim beside a link the GM stated (LOR-2272)', async () => {
+		const w = await world(CAST);
+		await w.save('Iselde Wrenn', 'She appointed Aldric Vane.');
+		await w.read('Iselde Wrenn', scripted({ claims: [appointedAldric] }));
+		const [said] = await db.select().from(claim).where(eq(claim.universeId, w.universe.id));
+		await db.delete(claim).where(eq(claim.universeId, w.universe.id));
+		await db.insert(claim).values({
+			universeId: w.universe.id,
+			subjectEntityId: said!.subjectEntityId,
+			predicateId: said!.predicateId,
+			objectEntityId: said!.objectEntityId,
+			sourceKind: 'gm',
+			authorKind: 'human'
+		});
+
+		await w.save('Iselde Wrenn', 'She once appointed Aldric Vane to the post.');
+		await w.read('Iselde Wrenn', scripted({ claims: [appointedAldric] }));
+
+		expect(await w.claims()).toEqual([]);
+	});
+
 	it('keeps the readings of the GM\u2019s sentences, their dates and revelations when an accept is undone', async () => {
 		const w = await world(CAST);
 		await w.save('Iselde Wrenn', 'She appointed Aldric Vane.');
@@ -787,8 +809,14 @@ describe('readEntry (LOR-1299)', () => {
 	});
 
 	async function revealNewVersion(universeId: string, entityId: string): Promise<void> {
-		const [shown] = await revealedDrift(db, universeId, entityId);
-		await revealAgain(db, { universeId, entityId, fingerprint: shown!.fingerprint });
+		await revealChosen(db, {
+			universeId: universeId,
+			entityId: entityId,
+			sessionEntityId: null,
+			...newText((await revealOffer(db, universeId, entityId))!),
+			claimIds: [],
+			update: true
+		});
 	}
 
 	it('keeps a revealed relation on the players\u2019 pages until the edited entry is revealed again', async () => {
