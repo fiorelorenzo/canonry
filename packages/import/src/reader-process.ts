@@ -462,6 +462,10 @@ export class UploadReader implements SourceReader {
 		return this.call({ op: 'readBinary', path });
 	}
 
+	picturesInside(path: string): Promise<{ files: string[]; unkept: boolean }> {
+		return this.call({ op: 'picturesInside', path });
+	}
+
 	renderPage(path: string, page: number): Promise<RenderedPage> {
 		return this.call({ op: 'renderPage', path, page });
 	}

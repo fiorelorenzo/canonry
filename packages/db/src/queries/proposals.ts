@@ -33,6 +33,12 @@ import {
 	type LeftOffAlias
 } from './taken-names.js';
 import { bareKeyOf, entriesGoingBy } from './entry-names.js';
+import {
+	attachCardPictures,
+	detachCardPictures,
+	readCardPictures,
+	takenPictures
+} from './card-pictures.js';
 import { keepPatch } from './kept.js';
 import { leaveOffTakenNames, sightingsOf, type RelationTypeWaitingRelation } from './import.js';
 import { entity } from '../schema/entity.js';
@@ -1290,6 +1296,8 @@ export interface AcceptProposalInput {
 	onlyYou?: boolean;
 	/** LOR-2002: for a new entry, the entry the GM says it is: its names and text land there. */
 	onto?: string;
+	/** LOR-2259: the asset ids of the card's pictures the GM unticked, which are not attached. */
+	leftPictures?: readonly string[];
 	/** Issue #628: for a link whose ends its type does not admit, the GM's consent to widen the
 	 * universe's own type as part of this accept. */
 	widen?: boolean;
@@ -1942,6 +1950,21 @@ async function acceptProposalTx(db: Db, input: AcceptProposalInput): Promise<Pro
 			throw new Error(`acceptProposal: unhandled proposal kind "${existing.kind}"`);
 		}
 
+		const pictures = takenPictures(existing.patch, input.leftPictures);
+		if (appliedRevisionId && pictures.length > 0) {
+			const [written] = await tx
+				.select({ entityId: revision.entityId })
+				.from(revision)
+				.where(eq(revision.id, appliedRevisionId))
+				.limit(1);
+			await attachCardPictures(
+				tx as unknown as Db,
+				existing.universeId,
+				written!.entityId,
+				pictures
+			);
+		}
+
 		const [updated] = await tx
 			.update(proposal)
 			.set({
@@ -2049,6 +2072,12 @@ async function foldCreateProposalOntoExistingSlug(
 		// have to resolve onto that row, or a create that lost a slug race would silently
 		// leave its whole subtree unacceptable.
 		await resolveRelationEndpoints(tx, existing.id, target.id);
+		await attachCardPictures(
+			tx as unknown as Db,
+			existing.universeId,
+			target.id,
+			takenPictures(existing.patch, input.leftPictures)
+		);
 
 		const [updated] = await tx
 			.update(proposal)
@@ -2468,6 +2497,12 @@ export async function undoAcceptedProposal(
 				history[acceptedIndex]!,
 				existing.id
 			);
+			await detachCardPictures(
+				tx as unknown as Db,
+				existing.universeId,
+				existing.targetEntityId,
+				readCardPictures(existing.patch)
+			);
 
 			await tx
 				.update(entity)
@@ -2523,6 +2558,13 @@ export async function undoAcceptedProposal(
 					tx,
 					createdRevision.entityId,
 					isReadingDraft(existing) ? readingDraftSource(existing) : null
+				);
+				// Before the delete, which would take the entry's pictures with it.
+				await detachCardPictures(
+					tx as unknown as Db,
+					existing.universeId,
+					createdRevision.entityId,
+					readCardPictures(existing.patch)
 				);
 				await tx.delete(entity).where(eq(entity.id, createdRevision.entityId));
 				await refreshDerivedClaims(tx, existing.universeId, { entityIds: neighbours });

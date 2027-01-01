@@ -171,8 +171,7 @@ function stepsFor(scripts: Script[]) {
 						aliases: [],
 						summary: e.summary,
 						sourceRef: { documentId: script.page.id },
-						evidenceSpan: e.span,
-						images: []
+						evidenceSpan: e.span
 					}
 				}
 			])

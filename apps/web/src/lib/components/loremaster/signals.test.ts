@@ -3,7 +3,7 @@ import {
 	forgetCounts,
 	loremasterSignals,
 	refreshLoremaster,
-	watchSavePlan
+	watchCounts
 } from './signals.svelte.ts';
 
 const reply = (pending: number, savePlanRunning: boolean) =>
@@ -57,7 +57,7 @@ describe('reading the counts again', () => {
 describe('watching a save plan', () => {
 	it('stops asking once the universe or the session is gone', async () => {
 		fetchMock.mockImplementation(async () => new Response(null, { status: 404 }));
-		watchSavePlan('a');
+		watchCounts('a');
 		await vi.advanceTimersByTimeAsync(20_000);
 		expect(fetchMock).toHaveBeenCalledTimes(1);
 	});
@@ -66,7 +66,7 @@ describe('watching a save plan', () => {
 		fetchMock
 			.mockImplementationOnce(async () => new Response(null, { status: 503 }))
 			.mockImplementation(async () => reply(2, false));
-		watchSavePlan('a');
+		watchCounts('a');
 		await vi.advanceTimersByTimeAsync(20_000);
 		expect(fetchMock).toHaveBeenCalledTimes(2);
 		expect(loremasterSignals.counts?.pending).toBe(2);
@@ -74,7 +74,7 @@ describe('watching a save plan', () => {
 
 	it('never has two requests in flight', async () => {
 		fetchMock.mockImplementation(() => new Promise(() => {}));
-		watchSavePlan('a');
+		watchCounts('a');
 		await vi.advanceTimersByTimeAsync(20_000);
 		expect(fetchMock).toHaveBeenCalledTimes(1);
 	});
@@ -82,11 +82,21 @@ describe('watching a save plan', () => {
 	it('does not ask while the tab is hidden', async () => {
 		fetchMock.mockImplementation(async () => reply(0, false));
 		tab.hidden = true;
-		watchSavePlan('a');
+		watchCounts('a');
 		await vi.advanceTimersByTimeAsync(20_000);
 		expect(fetchMock).not.toHaveBeenCalled();
 		tab.hidden = false;
 		await vi.advanceTimersByTimeAsync(2_000);
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+	});
+
+	it('stops asking once the import has ended', async () => {
+		const sign = { jobId: 'j', state: 'finished', pending: 3 };
+		fetchMock.mockImplementation(async () =>
+			Response.json({ pending: 3, savePlanRunning: false, importSign: sign })
+		);
+		watchCounts('a');
+		await vi.advanceTimersByTimeAsync(20_000);
 		expect(fetchMock).toHaveBeenCalledTimes(1);
 	});
 });

@@ -223,7 +223,7 @@ export const IMPORT_GUIDES_IT: readonly ImportGuide[] = [
 						'Ogni file leggibile come testo è un documento, con il suo costo nella stima: testo, Markdown, HTML, RTF, CSV, JSON, PDF e Word.'
 					),
 					p(
-						'Vengono saltati immagini, audio, video, archivi e altri file non testuali; file e cartelle che iniziano con un punto; file vuoti; PDF scansionati dentro una cartella. Carica un PDF scansionato da solo.'
+						'Vengono saltati audio, video, archivi e altri file non testuali; file e cartelle che iniziano con un punto; file vuoti; PDF scansionati dentro una cartella. Carica un PDF scansionato da solo.'
 					),
 					warn('Se niente si legge come testo, Canonry lo dice prima che tu spenda.')
 				]
@@ -232,7 +232,7 @@ export const IMPORT_GUIDES_IT: readonly ImportGuide[] = [
 				heading: 'Cosa aspettarsi',
 				blocks: [
 					p(
-						'Canonry propone voci dal testo che trova e può allegare le immagini richiamate da un documento. HTML, RTF e CSV sono letti così come sono, marcatori compresi.'
+						'Canonry propone voci dal testo che trova. Un’immagine PNG, JPEG o WebP mostrata da un file va alla sua voce quando la accetti; il risultato nomina ogni immagine non tenuta. HTML, RTF e CSV sono letti così come sono, marcatori compresi.'
 					),
 					p(
 						'È più lento e meno preciso di una fonte nota. Se la tua è in elenco, segui la sua guida o sceglila nella schermata di conferma.'

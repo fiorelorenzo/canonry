@@ -128,14 +128,13 @@ describe('loadBuiltinPlaybook', () => {
 		const playbook = await loadBuiltinPlaybook('generic');
 
 		expect(playbook.id).toBe('generic');
-		expect(playbook.version).toBe(6);
+		expect(playbook.version).toBe(7);
 		expect(playbook.modelPurpose).toBe('import');
 		expect(playbook.stepBudget).toBeGreaterThan(0);
 		expect(playbook.tools).toEqual([
 			'source_list',
 			'source_read',
 			'page_image',
-			'image_store',
 			'entity_propose',
 			'relation_propose',
 			'checkpoint',

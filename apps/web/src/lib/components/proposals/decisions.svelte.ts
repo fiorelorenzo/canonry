@@ -21,7 +21,7 @@ import type { EntryLink } from '#lib/server/entry-links.ts';
 import type { ProseDiff } from './proseDiff.ts';
 import { sameLink } from './queue.js';
 import type { DiffCandidateNotAdmittedView } from './ProposalDiffCard.svelte';
-import { swallowHeldDecision } from './decision-keys.js';
+import { swallowHeldDecision, typingIn } from './decision-keys.js';
 
 export interface DecisionRow {
 	id: string;
@@ -153,6 +153,8 @@ export class Decisions<Row extends DecisionRow> {
 	drafts = new SvelteMap<string, EditableText>();
 	/** The links turned on, by card and link (`linkOnKey`). */
 	linksOn = new SvelteSet<string>();
+	/** The pictures unticked, by card and picture (`linkOnKey`): the accept leaves them off. */
+	picturesOff = new SvelteSet<string>();
 	#arrivedAt: number | null = null;
 	#hooks: DecisionHooks<Row>;
 
@@ -337,8 +339,17 @@ export class Decisions<Row extends DecisionRow> {
 			const version = this.#hooks.seen?.(target);
 			if (side) this.leaving = { id: target.id, side };
 			const exit = side ? (this.#hooks.exitMs?.() ?? 0) : 0;
+			const leftPictures =
+				action === 'accept' || action === 'widenAndAccept' || action === 'sameAs'
+					? [...this.picturesOff].flatMap((key) =>
+							key.startsWith(linkOnKey(target.id, ''))
+								? [key.slice(linkOnKey(target.id, '').length)]
+								: []
+						)
+					: [];
 			const written = decideProposal(slug, target.id, action, {
 				...extra,
+				...(leftPictures.length > 0 ? { leftPictures } : {}),
 				...(version === undefined ? {} : { version }),
 				...((action === 'accept' || action === 'widenAndAccept') && this.onlyYou.has(target.id)
 					? { onlyYou: true }
@@ -678,7 +689,7 @@ export class Decisions<Row extends DecisionRow> {
 	/** The bare keys of the vocabulary (G3). `s` rejects too: it is the key RD8 names. */
 	onKeydown = (event: KeyboardEvent): void => {
 		const target = event.target as HTMLElement | null;
-		if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return;
+		if (typingIn(target)) return;
 		// A sheet over the queue owns its keys: nothing under it may be decided.
 		if (target?.closest?.('[role="dialog"]')) return;
 		if (swallowHeldDecision(event)) return;

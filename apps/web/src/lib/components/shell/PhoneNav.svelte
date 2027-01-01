@@ -34,6 +34,8 @@
 		currentPlace,
 		placeHref
 	} from './nav.ts';
+	import ImportSignLink from '#lib/components/import/ImportSign.svelte';
+	import type { ImportSign } from '#lib/components/import/sign.ts';
 	import QuotaAlert from './QuotaAlert.svelte';
 	import { measureDockElement, shellLayoutState } from './shell-layout-state.svelte';
 	import { TERMS_URL } from '#lib/terms.ts';
@@ -50,7 +52,8 @@
 		setupItems,
 		locale,
 		user,
-		quota
+		quota,
+		importSign
 	}: {
 		mode: 'universe' | 'account';
 		universeSlug: string | null;
@@ -61,6 +64,8 @@
 		locale: Locale;
 		user: { name: string };
 		quota: ShellQuota | null;
+		/** The world's import, when there is something to say of it (LOR-2259). */
+		importSign: ImportSign | null;
 	} = $props();
 
 	const t = $derived(messages(locale).shell.phoneNav);
@@ -167,6 +172,9 @@
 	<span class="min-w-0 flex-1 truncate font-serif text-title font-semibold text-ink">
 		{current?.name ?? 'Canonry'}
 	</span>
+	{#if importSign && universeSlug}
+		<ImportSignLink sign={importSign} {universeSlug} {locale} variant="bar" />
+	{/if}
 	<button
 		type="button"
 		onclick={() => (paletteState.open = true)}

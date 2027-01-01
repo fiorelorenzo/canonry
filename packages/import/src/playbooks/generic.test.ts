@@ -38,8 +38,7 @@ describe('generic playbook (issue #44, SPEC.md §6.6)', () => {
 							aliases: [],
 							summary: 'Runs the Ashgate trading post and keeps the peace herself.',
 							sourceRef: { documentId: 'doc-1' },
-							evidenceSpan: seraSpan,
-							images: []
+							evidenceSpan: seraSpan
 						}
 					},
 					{
@@ -52,8 +51,7 @@ describe('generic playbook (issue #44, SPEC.md §6.6)', () => {
 							aliases: [],
 							summary: 'Delivers supplies to Sera every fortnight and owes her money.',
 							sourceRef: { documentId: 'doc-1' },
-							evidenceSpan: torvinSpan,
-							images: []
+							evidenceSpan: torvinSpan
 						}
 					}
 				]),

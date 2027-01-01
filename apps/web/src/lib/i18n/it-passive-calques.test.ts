@@ -45,7 +45,7 @@ function italianStrings(value: unknown, prefix = ''): [string, string][] {
 			['Aldric Vane', 'Cairnmouth', 'un capitano'],
 			[1, 2, 3],
 			[1, 'Cairnmouth', 2],
-			[{ kind: 'generic', files: 2 }]
+			['markdown', 2, 2]
 		];
 		for (const args of samples) {
 			try {

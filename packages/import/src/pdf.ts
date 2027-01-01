@@ -41,7 +41,7 @@ export class PdfPageNotFoundError extends Error {
 /** Caps total pixels pdf.js will rasterise for any one embedded image while rendering
  * a page (`getDocument`'s own `maxImageSize` option) - a defense against a
  * decompression-bomb image embedded in a malicious PDF's own content stream, distinct
- * from media-store.ts's guard on images extracted separately through `image_store`. */
+ * from media-store.ts's guard on the pictures an import keeps. */
 const PDF_MAX_EMBEDDED_IMAGE_PIXELS = 64_000_000;
 
 function isTextItem(item: TextItem | TextMarkedContent): item is TextItem {

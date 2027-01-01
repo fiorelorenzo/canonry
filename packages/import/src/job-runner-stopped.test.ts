@@ -156,8 +156,7 @@ describe('a job stopped under a page (LOR-2093)', () => {
 										aliases: [],
 										...PAGES[page]!.card,
 										sourceRef: { documentId },
-										evidenceSpan: { start: 0, end: 20 },
-										images: []
+										evidenceSpan: { start: 0, end: 20 }
 									}
 								}
 							]

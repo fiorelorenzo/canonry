@@ -7,12 +7,7 @@
  *
  * Run it with `pnpm --filter @canonry/bench models -- --preflight`.
  */
-import {
-	createDocumentRunContext,
-	createImportTools,
-	InMemoryImageStore,
-	InMemorySourceReader
-} from '@canonry/import';
+import { createDocumentRunContext, createImportTools, InMemorySourceReader } from '@canonry/import';
 import { generateObject, generateText } from 'ai';
 import { z } from 'zod';
 import { benchModelFactory } from './factory.js';
@@ -99,10 +94,7 @@ export async function preflight(slugs: string[]): Promise<PreflightRow[]> {
 				// The import loop's own `source_list`, so the check is made with the schema a job sends.
 				tools: createImportTools(
 					createDocumentRunContext('preflight', 'preflight', 'characters.json'),
-					{
-						sources: new InMemorySourceReader({ files: { 'characters.json': '[]' } }),
-						images: new InMemoryImageStore()
-					},
+					{ sources: new InMemorySourceReader({ files: { 'characters.json': '[]' } }) },
 					new Set(['source_list'])
 				),
 				maxOutputTokens: 2048

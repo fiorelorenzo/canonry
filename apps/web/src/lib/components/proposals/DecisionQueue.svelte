@@ -33,7 +33,7 @@
 	import Loader from '#lib/components/brand/Loader.svelte';
 	import LoremasterPresence from '#lib/components/loremaster/LoremasterPresence.svelte';
 	import LoremasterFace from '#lib/components/loremaster/LoremasterFace.svelte';
-	import { inView } from './decision-keys.js';
+	import { inView, typingIn } from './decision-keys.js';
 	import type { DecisionCardData } from '#lib/server/decision-card.ts';
 	import { CardCache } from './card-cache.svelte.ts';
 	import Cost from './Cost.svelte';
@@ -372,9 +372,8 @@
 	function onKeydown(event: KeyboardEvent): void {
 		// A sheet over the card takes the keys with it.
 		if (listOpen || linksOpen) return;
-		const typing = (event.target as HTMLElement | null)?.closest('input, textarea, select');
 		if (
-			!typing &&
+			!typingIn(event.target) &&
 			event.key === 'e' &&
 			!event.ctrlKey &&
 			!event.metaKey &&

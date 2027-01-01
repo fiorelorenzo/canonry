@@ -113,8 +113,7 @@ describe('a bilingual archive export (issue #126, SPEC.md §17)', () => {
 						aliases: [],
 						summary: 'The busiest tavern in Port Verity, run by Mirella Fenn for eleven years.',
 						sourceRef: { documentId: 'doc-en' },
-						evidenceSpan: gildedRatSpan,
-						images: []
+						evidenceSpan: gildedRatSpan
 					}
 				},
 				{
@@ -127,8 +126,7 @@ describe('a bilingual archive export (issue #126, SPEC.md §17)', () => {
 						aliases: ['Widow Fenn'],
 						summary: 'Innkeeper who has run The Gilded Rat for eleven years and forgets nothing.',
 						sourceRef: { documentId: 'doc-en' },
-						evidenceSpan: mirellaSpan,
-						images: []
+						evidenceSpan: mirellaSpan
 					}
 				}
 			]),
@@ -166,8 +164,7 @@ describe('a bilingual archive export (issue #126, SPEC.md §17)', () => {
 							'Non risponde a nessuno tranne il capitano del porto. Ogni sera lo si trova ' +
 							'nella locanda conosciuta come The Gilded Rat, dove ascolta le voci dei marinai.',
 						sourceRef: { documentId: 'doc-it' },
-						evidenceSpan: aldricSpan,
-						images: []
+						evidenceSpan: aldricSpan
 					}
 				},
 				{
@@ -181,8 +178,7 @@ describe('a bilingual archive export (issue #126, SPEC.md §17)', () => {
 						summary:
 							'Pattugliano i moli dal tramonto all\u2019alba e non fanno domande a chi paga bene.',
 						sourceRef: { documentId: 'doc-it' },
-						evidenceSpan: guardianiSpan,
-						images: []
+						evidenceSpan: guardianiSpan
 					}
 				}
 			]),

@@ -169,6 +169,7 @@ export const actions: Actions = {
 		const { userId, world, t, userName } = await signedIn(locals, url);
 		const form = await request.formData();
 		const name = newEntryName(form.get('worldName')) || t.defaultName(userName);
+		let slug = world?.slug;
 		const started = await startImport(form, {
 			userId,
 			locale: locals.locale,
@@ -177,6 +178,7 @@ export const actions: Actions = {
 			target: async () => {
 				if (world) return { universeId: world.id };
 				const created = await createOnboardingUniverse(db(), { userId, name, kind: 'homebrew' });
+				slug = created.slug;
 				return {
 					universeId: created.id,
 					discard: async () => {
@@ -186,6 +188,6 @@ export const actions: Actions = {
 			}
 		});
 		if (!started.ok) return fail(started.status, { ...started.preview, error: started.error });
-		redirect(303, `/onboarding/import/${started.jobId}`);
+		redirect(303, `/w/${slug}/import/${started.jobId}`);
 	}
 };

@@ -47,8 +47,7 @@ describe('world anvil playbook (issue #43, SPEC.md §6.8)', () => {
 							aliases: [],
 							summary: 'A forested vale on the western border, prone to fog and smuggling trails.',
 							sourceRef: { documentId: 'doc-1' },
-							evidenceSpan: { start: 0, end: 40 },
-							images: []
+							evidenceSpan: { start: 0, end: 40 }
 						}
 					}
 				]),
@@ -68,8 +67,7 @@ describe('world anvil playbook (issue #43, SPEC.md §6.8)', () => {
 							aliases: [],
 							summary: 'Steward of Duskwood Vale by title, smuggler by trade.',
 							sourceRef: { documentId: 'doc-1' },
-							evidenceSpan: { start: 0, end: 30 },
-							images: []
+							evidenceSpan: { start: 0, end: 30 }
 						}
 					}
 				]),

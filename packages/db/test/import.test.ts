@@ -490,6 +490,35 @@ describe('import job lifecycle and matching queries (issues #26, #27, #30, #36)'
 			]);
 		});
 
+		it('names an entry once, however many of its files are gone (LOR-2259)', async () => {
+			const { universe: u, owner, job: firstJob } = await jobFixture();
+			const drowned = await entityWithSourceRef(
+				u.id,
+				'Drowned Concord',
+				unique('notes/concord.md'),
+				firstJob.id
+			);
+			await recordEntitySourceRef(db, {
+				entityId: drowned.id,
+				sourceSystem: 'obsidian',
+				externalId: unique('notes/concord-minutes.md'),
+				sourceUrl: null,
+				contentHash: 'hash-v1',
+				lastImportJobId: firstJob.id
+			});
+			const secondJob = await jobInSameUniverse(u.id, owner.id);
+			await syncMissingEntitySourceRefs(db, {
+				universeId: u.id,
+				sourceSystem: 'obsidian',
+				touchedExternalIds: [],
+				importJobId: secondJob.id
+			});
+
+			expect(await missingEntitySourceRefsForJob(db, secondJob.id)).toEqual([
+				expect.objectContaining({ entityId: drowned.id })
+			]);
+		});
+
 		it('unmarks a previously missing ref once its external id reappears in a later run', async () => {
 			const { universe: u, owner, job: firstJob } = await jobFixture();
 			const returningPath = unique('notes/session-1.md');

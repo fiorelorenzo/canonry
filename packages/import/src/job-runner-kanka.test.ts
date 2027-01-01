@@ -61,8 +61,7 @@ function proposes(
 					aliases,
 					summary,
 					sourceRef: { documentId },
-					evidenceSpan: { start: 0, end: 10 },
-					images: []
+					evidenceSpan: { start: 0, end: 10 }
 				}
 			}))
 		),

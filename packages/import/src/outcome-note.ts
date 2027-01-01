@@ -46,16 +46,6 @@ export interface OutcomeNoteLossy {
 	othersCount: number;
 }
 
-/** issue #623: an import that could not keep a picture says so. `path` and `format` name
- * the first one, the way `OutcomeNoteLossy` names the first document rather than listing
- * every one; `count` is the job-wide total, so one skip and nine read the same way
- * without an unbounded sentence on a review screen. */
-export interface OutcomeNoteSkippedImages {
-	path: string;
-	format: string;
-	count: number;
-}
-
 /** What a parser left out: embedded files, or texts longer than the editor can save. */
 export interface OutcomeNoteLeftOut {
 	path: string;
@@ -83,11 +73,10 @@ export type OutcomeNotePayload = (
 ) & {
 	v: 1;
 	/** Absent on `no_documents` and `unchanged` in practice, since neither ran a step
-	 * that could skip an image, but carried on the shared shape rather than repeated per
+	 * that lost anything, but carried on the shared shape rather than repeated per
 	 * kind: #212's `lossy` was added to one branch at a time and the branch its author
 	 * was not thinking about stayed silent. */
 	lossy?: OutcomeNoteLossy;
-	skippedImages?: OutcomeNoteSkippedImages;
 	embeds?: OutcomeNoteLeftOut;
 	tooLong?: OutcomeNoteLeftOut;
 	/** Pages too long to be looked at whole for what they say of other entries (LOR-2011). */

@@ -8,6 +8,8 @@ import {
 	and,
 	eq,
 	inArray,
+	mediaAssetsByIds,
+	readCardPictures,
 	readEntityCreatePatch,
 	readEntityUpdatePatch,
 	sameAsOptions,
@@ -45,6 +47,42 @@ export interface EditableText {
 	newer?: string;
 }
 
+export interface CardPictures {
+	items: { id: string; name: string; gmOnly: boolean }[];
+	/** The entry has a cover already, which none of these replaces. */
+	hasCover: boolean;
+}
+
+/** The card's pictures no entry holds yet, and whether the entry it changes has a cover. */
+async function cardPictures(db: Db, row: ProposalRow): Promise<CardPictures | undefined> {
+	const listed = readCardPictures(row.patch);
+	if (row.outcome !== 'pending' || listed.length === 0) return;
+	const assets = new Map(
+		(
+			await mediaAssetsByIds(
+				db,
+				listed.map((one) => one.assetId)
+			)
+		)
+			.filter((asset) => asset.universeId === row.universeId && asset.entityId === null)
+			.map((asset) => [asset.id, asset])
+	);
+	const items = listed.flatMap(({ assetId, path }) => {
+		const asset = assets.get(assetId);
+		return asset
+			? [{ id: assetId, name: path.slice(path.lastIndexOf('/') + 1), gmOnly: asset.gmOnly }]
+			: [];
+	});
+	if (items.length === 0) return;
+	const [target] = row.targetEntityId
+		? await db
+				.select({ cover: entity.coverAssetId })
+				.from(entity)
+				.where(eq(entity.id, row.targetEntityId))
+		: [];
+	return { items, hasCover: Boolean(target?.cover) };
+}
+
 export type DecisionCardData =
 	| {
 			type: 'change';
@@ -57,6 +95,8 @@ export type DecisionCardData =
 			editable?: EditableText;
 			/** What the entry an update changes says now. */
 			entryText?: string;
+			/** The pictures an accept would attach (LOR-2259). */
+			pictures?: CardPictures;
 	  }
 	| { type: 'flag'; flag: FlagView; outcome: string }
 	| { type: 'name'; name: NewName; entryName: string | null; outcome: string };
@@ -155,6 +195,7 @@ export async function decisionCard(
 			? await entryLinks(db, universeId, row.id, locale)
 			: [];
 	const editable = editableOf(row, candidate!);
+	const pictures = await cardPictures(db, row);
 	const sameAs = offered.map(({ id, name, text, path }) => ({
 		id,
 		name,
@@ -186,6 +227,7 @@ export async function decisionCard(
 		]),
 		...(links.length > 0 ? { links } : {}),
 		...(editable ? { editable } : {}),
+		...(pictures ? { pictures } : {}),
 		...(entryText ? { entryText: stripMentionSyntax(entryText) } : {})
 	};
 }

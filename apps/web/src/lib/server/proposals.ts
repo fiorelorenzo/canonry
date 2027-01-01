@@ -158,7 +158,10 @@ export async function acceptAnyProposalForUniverse(
 	/** For the mentions of a deleted entry (LOR-1319): which of the two changes; for a link,
 	 * whether the GM keeps it (LOR-1895); for a new entry, what the GM says it is the same as
 	 * (LOR-2002). */
-	choice: Pick<AcceptProposalInput, 'removeSentences' | 'onlyYou' | 'seenVersion' | 'widen'> & {
+	choice: Pick<
+		AcceptProposalInput,
+		'removeSentences' | 'onlyYou' | 'seenVersion' | 'widen' | 'leftPictures'
+	> & {
 		sameAsId?: string;
 	} = {}
 ): Promise<ProposalRow> {

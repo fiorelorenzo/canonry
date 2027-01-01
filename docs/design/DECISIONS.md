@@ -4059,3 +4059,16 @@ Decided by Lorenzo on 2026-12-31, after he found the texts read too much like an
 
 The map engine is MIT (Lorenzo, 2026-12-31): the site opens with the same map. It is the package
 `packages/map`, which imports nothing under the AGPL.
+
+## An import inside its world (LOR-2259, 2027-01-01)
+
+The audit of a first import asked for these; how was decided by the agent that built it. Not a
+decision of Lorenzo's until he says so; moving a row means editing it and saying so on the card.
+
+| ID | Question | Answer | Rule it creates |
+| --- | --- | --- | --- |
+| B1123 | Where does an import's page live? (not yet confirmed) | **At `/w/<world>/import/<job>`, inside the world's shell.** The old address redirects there. | A job of a world is a page of that world. |
+| B1124 | How is a running import seen elsewhere? (not yet confirmed) | **A sign in the rail and the phone's top bar, pages read of the total, and once it ends what waits to be decided, until pressed.** It reads the counts the shell already reads while a save's plan runs. | One channel for what changes between page loads. |
+| B1125 | What does the progress show? (not yet confirmed, over D2) | **Counts in plain words, not the feed of proposals.** The queue can be opened while it runs. | The import's page decides nothing and lists no card. |
+| B1126 | Who handles pictures? (not yet confirmed) | **Code, never a model.** The one a page shows goes to the entry its file is named after, else the entry the page is named after, else the only one; it is attached by that card's accept and let go by its undo. The card shows each one with its tick, on until the GM takes it off, and says which becomes the cover. | A picture that is not kept is named with why. |
+

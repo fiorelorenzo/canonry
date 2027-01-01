@@ -1,6 +1,6 @@
 ---
 id: onenote
-version: 8
+version: 9
 name: OneNote page export
 description: Imports one page from a folder tree of exported OneNote pages, trusting the folder hierarchy for parent/subpage relations.
 modelPurpose: import
@@ -97,7 +97,6 @@ to make sense of the hierarchy or a link.
 
 - `source_list` - list files under a path in the unpacked export, to find this page's parent (or a linked page) among its siblings.
 - `source_read` - read one page's raw HTML by path, including a parent or linked page.
-- `image_store` - store an image embedded in this page and get back an asset id to attach.
 - `entity_propose` - emit a candidate entity, with the source reference and the evidence span that produced it.
 - `relation_propose` - emit a candidate relation between two entities you already proposed in this document.
 - `checkpoint` - record progress on this document so a resumed run does not redo it.
@@ -118,9 +117,6 @@ stripped them for you first.
 - **The body's prose is what you propose entities and relations from**, exactly as
   `generic.md` does for any other document: every character, place, faction, item,
   event or session you can ground in the text.
-- **An `<img>` tag pointing into this page's own `<page>_files/` folder is an embedded
-  attachment.** Call `image_store` on that path and put the returned `assetId` in the
-  entity's `images` when you propose it, the same as `docx.md`/`obsidian.md`.
 - **An `<a href="...">` tag pointing at another `.htm`/`.html` file in this same
   export is a candidate relation**, the same as `world-anvil.md`'s inter-article
   links: resolve the target path (relative to this page's own folder, following `../`
@@ -188,14 +184,9 @@ its own children.
    	"aliases": [],
    	"summary": "The lower archive floods every spring tide; the lowest shelves stay permanently underwater.",
    	"sourceRef": { "documentId": "<this document's id>" },
-   	"evidenceSpan": { "start": 40, "end": 220 },
-   	"images": []
+   	"evidenceSpan": { "start": 40, "end": 220 }
    }
    ```
-
-   If the page embeds an image, call `image_store` first and put the returned
-   `assetId` in `images` here rather than as a separate call afterwards -
-   `entity_propose` is the only place an image attaches to an entity.
 
 3. **Resolve this page's parent**, following the folder-tree rule above, and propose
    the relation:

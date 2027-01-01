@@ -15,9 +15,10 @@ import { closeDb, eq, sql, type Db } from '@canonry/db';
 import { mediaAsset, universe, user } from '@canonry/db/schema';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ArchiveSourceReader } from './archive.js';
-import { ImageDecodeError, MediaAssetImageStore } from './media-store.js';
+import { MediaAssetImageStore } from './media-store.js';
 import {
 	DEFAULT_MEDIA_STORE_LIMITS,
+	ImageDecodeError,
 	ImageDimensionsTooLargeError,
 	ImageTooLargeError,
 	UnsupportedImageFormatError

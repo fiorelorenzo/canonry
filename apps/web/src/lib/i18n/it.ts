@@ -1645,6 +1645,10 @@ export const it: Messages = {
 			links: (count) =>
 				count === 1 ? 'Un legame di questa voce' : `${count} legami di questa voce`,
 			linksHint: 'Quelli spuntati entrano con la voce. Gli altri restano da decidere.',
+			pictures: (count) => (count === 1 ? '1 immagine' : `${count} immagini`),
+			picturesHint: 'Togli la spunta a quelle da lasciare fuori.',
+			pictureCover: 'Copertina',
+			pictureHidden: 'Nascosta ai giocatori',
 			linkCount: (count) => (count === 1 ? '1 legame' : `${count} legami`),
 			linkType: (type, label) =>
 				type === 'new'
@@ -1941,7 +1945,7 @@ export const it: Messages = {
 					note ? `Importazione non riuscita: ${note}` : 'Importazione non riuscita.'
 			},
 			documentsProgress: (settled, total) =>
-				`${settled} di ${total} document${total === 1 ? 'o' : 'i'} elaborat${total === 1 ? 'o' : 'i'}`,
+				`${settled} di ${total} ${total === 1 ? 'pagina letta' : 'pagine lette'}`,
 			matched: {
 				heading: (count) =>
 					count === 1
@@ -1970,31 +1974,30 @@ export const it: Messages = {
 
 		outcomeNote: {
 			finished: (documents, proposals) =>
-				`${documents} ${documents === 1 ? 'documento elaborato' : 'documenti elaborati'}, ${proposals} ${proposals === 1 ? 'proposta generata' : 'proposte generate'}`,
-			noDocuments: 'Nessun documento da elaborare.',
-			rulesOnly: 'Nessun documento doveva essere letto da un modello.',
+				`${documents} ${documents === 1 ? 'pagina letta' : 'pagine lette'}, ${proposals} ${proposals === 1 ? 'proposta' : 'proposte'}`,
+			noDocuments: 'Nessuna pagina da leggere.',
+			rulesOnly: 'Nessuna pagina andava letta.',
 			notRead: (count) =>
 				count === 1
-					? 'La generazione è disattivata: 1 documento non è stato letto.'
-					: `La generazione è disattivata: ${count} documenti non sono stati letti.`,
+					? 'La generazione è disattivata: 1 pagina non è stata letta.'
+					: `La generazione è disattivata: ${count} pagine non sono state lette.`,
 			interrupted:
-				'L’importazione si è fermata. Decidi le proposte prima di riavviarla, così non vengono ripetute.',
-			noCredits:
-				'Crediti insufficienti per finire. Ciò che è stato letto resta: continua quando hai più crediti.',
+				'L’importazione si è fermata. Decidi le proposte prima di riavviarla, così non si ripetono.',
+			noCredits: 'Crediti insufficienti per finire. Continua quando hai più crediti.',
 			waiting: (documents, pages) => {
-				const size = pages === 0 ? '' : `, ${pages} pagin${pages === 1 ? 'a' : 'e'}`;
-				return `Da leggere: ${documents} document${documents === 1 ? 'o' : 'i'}${size}. Continua l’importazione quando hai più crediti.`;
+				const size = pages === 0 || pages === documents ? '' : ` (${pages} da pagare)`;
+				return `Da leggere: ${documents} ${documents === 1 ? 'pagina' : 'pagine'}${size}. Continua quando hai più crediti.`;
 			},
 			unchanged: (documents) =>
 				documents === 1
-					? "Nulla di cambiato: l'unico documento corrisponde a ciò che era già stato importato."
-					: `Nulla di cambiato: tutti i ${documents} documenti corrispondono a ciò che era già stato importato.`,
+					? 'La pagina è uguale all’ultima importazione.'
+					: `Tutte le ${documents} pagine sono uguali all’ultima importazione.`,
 			stoppedNoOffender: (documents, proposals) =>
-				`Interrotto prima della fine: ${documents} ${documents === 1 ? 'documento concluso' : 'documenti conclusi'}, ${proposals} ${proposals === 1 ? 'proposta generata' : 'proposte generate'}`,
+				`Interrotta prima della fine: ${documents} ${documents === 1 ? 'pagina letta' : 'pagine lette'}, ${proposals} ${proposals === 1 ? 'proposta' : 'proposte'}`,
 			embeds: (path, count) =>
 				count === 1
-					? `1 file incorporato lasciato fuori, immagini e suoni non vengono letti: ${path}`
-					: `${count} file incorporati lasciati fuori, immagini e suoni non vengono letti, tra cui ${path}`,
+					? `1 file incorporato non importato: ${path}`
+					: `${count} file incorporati non importati, tra cui ${path}`,
 			tooLong: (path, count) =>
 				count === 1
 					? `${path} non è stato proposto: il testo è troppo lungo perché l’editor possa salvarlo`
@@ -2005,12 +2008,12 @@ export const it: Messages = {
 					: `${count} pagine sono lunghe, tra cui ${path}: la parte finale non è stata controllata per le altre voci`,
 			readSince: (path, count) =>
 				count === 1
-					? `1 documento non è stato letto, perché un’importazione successiva lo aveva già letto: ${path}`
-					: `${count} documenti non sono stati letti, perché un’importazione successiva li aveva già letti, il primo è ${path}`,
+					? `${path} non è stata letta: l’aveva già letta un’importazione successiva`
+					: `${count} pagine non sono state lette, già lette da un’importazione successiva, tra cui ${path}`,
 			passedOver: (path, count) =>
 				count === 1
-					? `1 documento non è stato letto, perché non rientra nel tuo piano: ${path}`
-					: `${count} documenti non sono stati letti, perché non rientrano nel tuo piano, il primo è ${path}`,
+					? `${path} non è stata letta: supera i crediti del piano`
+					: `${count} pagine non sono state lette: superano i crediti del piano, tra cui ${path}`,
 			crowdedPages: (path, count) =>
 				count === 1
 					? `${path} nomina molte voci: sono state controllate solo le più citate`
@@ -2021,8 +2024,8 @@ export const it: Messages = {
 					: `${count} pagine non sono state controllate per la trama, tra cui ${path}: leggile prima di rivelarle`,
 			uncarried: (path, count) =>
 				count === 1
-					? `alcuni passaggi di ${path} non sono stati trovati su nessuna scheda`
-					: `alcuni passaggi di ${count} pagine non sono stati trovati su nessuna scheda, tra cui ${path}`,
+					? `alcune frasi di ${path} non sono in nessuna proposta`
+					: `alcune frasi di ${count} pagine non sono in nessuna proposta, tra cui ${path}`,
 			pagesLeft: (path, count, others) => {
 				const pages =
 					count === 1
@@ -2036,12 +2039,12 @@ export const it: Messages = {
 			},
 			unlisted: (path, count) =>
 				count === 1
-					? `i passaggi di ${path} non sono stati confrontati con le schede: leggi la pagina per intero`
-					: `i passaggi di ${count} pagine non sono stati confrontati con le schede, tra cui ${path}: leggile per intero`,
+					? `le frasi di ${path} non sono state confrontate con le proposte: leggi la pagina`
+					: `le frasi di ${count} pagine non sono state confrontate con le proposte, tra cui ${path}: leggile`,
 			generationOff: (documents, proposals) =>
-				`La generazione è stata disattivata, quindi non è stato letto altro: ${documents} ${documents === 1 ? 'documento concluso' : 'documenti conclusi'}, ${proposals} ${proposals === 1 ? 'proposta generata' : 'proposte generate'}`,
+				`La generazione è stata disattivata: ${documents} ${documents === 1 ? 'pagina letta' : 'pagine lette'}, ${proposals} ${proposals === 1 ? 'proposta' : 'proposte'}`,
 			offenderReason: {
-				step_ceiling: 'limite di passi del documento raggiunto',
+				step_ceiling: 'la pagina è troppo lunga per una sola lettura',
 				cancelled_before_step: 'annullato prima che questo passo iniziasse',
 				cancelled_mid_step: 'annullato a metà di un passo',
 				tool_calls_unparseable: 'la risposta del modello era illeggibile, probabilmente troncata',
@@ -2051,20 +2054,16 @@ export const it: Messages = {
 				never_started: 'mai avviato',
 				model_call_failed: (errorName) => `la chiamata al modello è fallita: ${errorName}`,
 				loop_guard: (toolName, count) =>
-					`ciclo ripetuto: ${toolName}, ${count} ${count === 1 ? 'volta' : 'volte'} con gli stessi dati. Il documento si è fermato lì`,
+					`ciclo ripetuto: ${toolName}, ${count} ${count === 1 ? 'volta' : 'volte'} con gli stessi dati`,
 				other: (text) => text
 			},
 			offender: (path, reasonText) => `${path}: ${reasonText}`,
 			offenderWithOthers: (base, othersCount) =>
-				`${base} (e altri ${othersCount} ${othersCount === 1 ? 'documento che non è finito correttamente' : 'documenti che non sono finiti correttamente'})`,
+				`${base} (e altre ${othersCount} ${othersCount === 1 ? 'pagina non finita' : 'pagine non finite'})`,
 			lossy: (path, count) =>
 				`${path} ha perso ${count} ${count === 1 ? 'modifica' : 'modifiche'}, probabilmente per una risposta troncata`,
 			lossyWithOthers: (base, othersCount) =>
-				`${base} (e altri ${othersCount} ${othersCount === 1 ? 'documento che ne ha perse alcune' : 'documenti che ne hanno perse alcune'})`,
-			skippedImages: (path, format, count) =>
-				count === 1
-					? `1 immagine non è stata salvata perché Canonry non conserva quel formato: ${path} (${format})`
-					: `${count} immagini non sono state salvate perché Canonry non conserva quei formati: ${path} (${format}) e ${count - 1} ${count - 1 === 1 ? 'altra' : 'altre'}`
+				`${base} (e altre ${othersCount} ${othersCount === 1 ? 'pagina' : 'pagine'})`
 		},
 
 		start: {
@@ -2100,9 +2099,7 @@ export const it: Messages = {
 		},
 
 		upload: {
-			heading: 'Importa il tuo mondo',
-			description:
-				'Carica un export di Obsidian, Kanka, World Anvil o OneNote, oppure un PDF o DOCX. Confermi prima che parta.',
+			heading: 'Importa i tuoi appunti',
 			noLiveModelNotice:
 				'Qui non è configurato un modello live: partono solo gli export Obsidian, Kanka e di testo.',
 			turnOn: 'Riattiva la generazione',
@@ -2139,36 +2136,31 @@ export const it: Messages = {
 				left: (count) => (count === 1 ? '1 pagina resta fuori.' : `${count} pagine restano fuori.`),
 				unread: (count) =>
 					count === 1
-						? 'La generazione è disattivata: questa importazione tiene le pagine di regole e non legge l’altro documento.'
-						: `La generazione è disattivata: questa importazione tiene le pagine di regole e non legge gli altri ${count} documenti.`
+						? 'La generazione è disattivata: tiene le pagine di regole e non legge l’altra pagina.'
+						: `La generazione è disattivata: tiene le pagine di regole e non legge le altre ${count} pagine.`
 			},
 			uploadButton: 'Carica',
 			uploading: 'Caricamento…',
 			confirm: {
-				otherFormat: 'Altro formato',
+				otherFormat: 'File di testo',
 				uploadedSummary: (fileName, kilobytes) => `${fileName} caricato, ${kilobytes} KB`,
-				detected: (label) => `Rilevato: ${label}`,
-				notDetected: (label) => `Formato non rilevato con sicurezza: ${label}`,
-				detail: (d) => {
-					switch (d.kind) {
-						case 'obsidian':
-							return `${d.notes} ${d.notes === 1 ? 'nota trovata' : 'note trovate'}, con cartella .obsidian`;
-						case 'obsidian-unsure':
-							return `${d.markdownFiles} file Markdown, ma senza cartella .obsidian`;
-						case 'kanka':
-							return `${d.entries} ${d.entries === 1 ? 'voce' : 'voci'} di un export Kanka`;
-						case 'world-anvil':
-							return 'cartelle json/ e html/ trovate, corrispondono a un Full World Export';
-						case 'onenote':
-							return `${d.pages} ${d.pages === 1 ? 'pagina esportata' : 'pagine esportate'}, con cartella _files/ associata`;
-						case 'pdf':
-							return 'un file PDF';
-						case 'docx':
-							return 'un file DOCX';
-						case 'generic':
-							return `${d.files} file, schema di export non riconosciuto`;
-					}
+				recognised: (kind, pages, pictures) => {
+					const what = {
+						markdown: 'Una cartella di appunti Markdown',
+						kanka: 'Un export di Kanka',
+						'world-anvil': 'Un export di World Anvil',
+						onenote: 'Appunti di OneNote',
+						pdf: 'Un PDF',
+						docx: 'Un documento Word',
+						text: 'File di testo'
+					}[kind];
+					const count = [
+						`${pages} ${pages === 1 ? 'pagina' : 'pagine'}`,
+						...(pictures > 0 ? [`${pictures} ${pictures === 1 ? 'immagine' : 'immagini'}`] : [])
+					].join(', ');
+					return `${what}: ${count}`;
 				},
+				wrong: 'Non è giusto?',
 				notice: (n) => {
 					switch (n) {
 						case 'printed-notebook':
@@ -2191,11 +2183,10 @@ export const it: Messages = {
 							);
 					}
 				},
-				playbookLabel: 'Playbook da eseguire'
+				playbookLabel: 'Leggi come'
 			},
 			estimate: {
-				sizeLabel: 'Dimensione',
-				documentCount: (count) => `${count} document${count === 1 ? 'o' : 'i'}`,
+				documentCount: (count) => `${count} ${count === 1 ? 'pagina' : 'pagine'}`,
 				timeLabel: 'Tempo',
 				estimatedMinutes: (minutes) => `circa ${minutes} minut${minutes === 1 ? 'o' : 'i'}`,
 				costLabel: 'Costo',
@@ -2214,8 +2205,8 @@ export const it: Messages = {
 				pageRule: 'Una pagina vale fino a 10.000 caratteri; una scansionata ne conta 2.500.',
 				unchangedDocuments: (count) =>
 					count === 1
-						? '1 documento non è cambiato dall’ultima importazione e non viene riletto.'
-						: `${count} documenti non sono cambiati dall’ultima importazione e non vengono riletti.`,
+						? '1 pagina è uguale all’ultima importazione e non viene riletta.'
+						: `${count} pagine sono uguali all’ultima importazione e non vengono rilette.`,
 				start: 'Avvia l’importazione',
 				startFor: (credits) => `Avvia l’importazione, ${credits}`,
 				startFree: 'Avvia l’importazione, senza crediti',
@@ -2244,7 +2235,7 @@ export const it: Messages = {
 					`L’importazione ${playbookLabel} richiede un modello live, qui non configurato. Obsidian, Kanka e testo non ne hanno bisogno.`,
 				generationOff: (label) =>
 					`La generazione è spenta in questo mondo, e per leggere ${label} serve un modello.`,
-				noDocumentsFound: 'Nel file non ci sono documenti leggibili.',
+				noDocumentsFound: 'Nel file non c’è niente da leggere.',
 				unreadableFormat: (format, path) => {
 					const cosa = {
 						mhtml:
@@ -2260,7 +2251,7 @@ export const it: Messages = {
 				},
 				refused: {
 					jobsQuota: 'Hai raggiunto il limite di importazioni.',
-					documentsQuota: 'Troppi documenti per il tuo piano.',
+					documentsQuota: 'Troppe pagine per il tuo piano.',
 					insufficientCredits: 'Crediti insufficienti per questa importazione.'
 				}
 			},
@@ -2269,26 +2260,30 @@ export const it: Messages = {
 				canRead: (pages, total) =>
 					`Ora ${pages === 1 ? 'si può leggere 1 pagina' : `si possono leggere ${pages} pagine`} su ${total}.`,
 				waits: (pages, documents) =>
-					`In attesa finché non continui l’importazione: ${pages} pagin${pages === 1 ? 'a' : 'e'}, in ${documents} document${documents === 1 ? 'o' : 'i'}.`,
+					`In attesa finché non continui: ${documents} ${documents === 1 ? 'pagina' : 'pagine'}, ${pages} da pagare.`,
 				passed: (names, count, more) =>
 					count === 1
-						? `${names} richiede più crediti di quanti il piano ne dia in un mese, quindi non viene letto.`
-						: `${count} documenti richiedono ciascuno più crediti di quanti il piano ne dia in un mese, quindi non vengono letti: ${names}${more > 0 ? ` e altri ${more}` : ''}.`,
+						? `${names} richiede più crediti di quanti il piano ne dia in un mese, quindi non viene letta.`
+						: `${count} pagine richiedono ciascuna più crediti di quanti il piano ne dia in un mese, quindi non vengono lette: ${names}${more > 0 ? ` e altre ${more}` : ''}.`,
 				rest: (credits) => `Leggere quello che aspetta costa ${credits} in più.`,
-				none: 'I crediti non coprono nemmeno il primo documento.',
+				none: 'I crediti non coprono nemmeno la prima pagina.',
 				restarts: (date) => `I crediti inclusi si rinnovano il ${date}.`,
 				read: (pages, credits) => `Leggi ${pages} pagin${pages === 1 ? 'a' : 'e'}, ${credits}`,
 				readFree: (pages) => `Leggi ${pages} pagin${pages === 1 ? 'a' : 'e'}, senza crediti`
 			},
 			sizeLimit: (maxMegabytes) => `Fino a ${maxMegabytes} MB.`,
+			skipped: {
+				heading: (count) =>
+					count === 1 ? '1 file non si importa' : `${count} file non si importano`,
+				why: { empty: 'vuoto', unreadable: 'non si può leggere' }
+			},
 			dropzone: {
-				heading: 'Trascina qui il tuo export',
+				heading: 'Trascina qui i tuoi appunti',
 				hint: 'oppure fai clic per scegliere un file',
-				formats:
-					'Obsidian, Kanka, World Anvil, OneNote, PDF, DOCX, oppure una cartella di file Markdown o di testo semplice.'
+				formats: 'Markdown o Obsidian in .zip, Kanka, World Anvil, OneNote, PDF, Word.'
 			},
 			preview: {
-				useFormat: 'Usa invece questo formato',
+				useFormat: 'Cambia formato',
 				cancel: 'Annulla'
 			}
 		},
@@ -2298,7 +2293,7 @@ export const it: Messages = {
 			headingQueued: 'In attesa di partire',
 			waiting: 'In attesa: gira una tua importazione alla volta. Puoi lasciare la pagina.',
 			headingTerminal: {
-				finished: 'Importazione completata',
+				finished: 'Importazione finita',
 				stoppedAtCeiling: 'Importazione in pausa al limite di crediti',
 				waiting: 'Importazione in pausa: ci sono pagine in attesa',
 				switchedOff: 'Importazione in pausa: la generazione è spenta',
@@ -2324,9 +2319,9 @@ export const it: Messages = {
 			},
 			reload: 'Ricarica',
 			processed: (done, total) =>
-				`${done} di ${total} document${total === 1 ? 'o letto' : 'i letti'}`,
-			reading: 'Lettura dei tuoi appunti. Puoi lasciare la pagina.',
-			progressLabel: 'Documenti letti',
+				`${done} di ${total} ${total === 1 ? 'pagina letta' : 'pagine lette'}`,
+			reading: 'Puoi lasciare la pagina.',
+			progressLabel: 'Pagine lette',
 			cancel: 'Annulla l’importazione',
 			cancelAsk: 'Fermare adesso? Le proposte restano, ma l’importazione non si può riprendere.',
 			cancelConfirm: 'Ferma l’importazione',
@@ -2338,7 +2333,44 @@ export const it: Messages = {
 			resuming: 'Riprendo…',
 			startAgain: 'Ricomincia l’importazione',
 			startAgainHint: 'Ricominciando, il file viene riletto dall’inizio.',
-			reviewNow: (count) => `Rivedi ${count} ora`,
+			reviewNow: (count) => `Decidi ${count}`,
+			tally: {
+				entries: (kind, label, count) => {
+					const words = {
+						character: ['personaggio', 'personaggi'],
+						place: ['luogo', 'luoghi'],
+						faction: ['fazione', 'fazioni'],
+						item: ['oggetto', 'oggetti'],
+						event: ['evento', 'eventi'],
+						session: ['sessione', 'sessioni']
+					}[kind];
+					return words ? `${count} ${words[count === 1 ? 0 : 1]}` : `${count} ${label}`;
+				},
+				updates: (count) => `${count} ${count === 1 ? 'modifica' : 'modifiche'}`,
+				links: (count) => `${count} ${count === 1 ? 'legame' : 'legami'}`,
+				tieTypes: (count) => `${count} ${count === 1 ? 'tipo' : 'tipi'} di legame`,
+				pictures: (count) => `${count} ${count === 1 ? 'immagine' : 'immagini'}`
+			},
+			found: 'Trovati',
+			nothingIn: 'Niente entra nel mondo finché non lo accetti.',
+			notKept: 'Non importato',
+			pictureWhy: {
+				format: 'formato non supportato: usa PNG, JPEG o WebP',
+				too_large: 'troppo grande',
+				damaged: 'il file è danneggiato',
+				missing: 'una pagina la mostra, ma il file non è nel caricamento',
+				web: 'una pagina la mostra da un indirizzo web: salvala nella cartella',
+				no_entry: 'dalla sua pagina non è nata nessuna voce',
+				unclear: 'la pagina ha più voci e non si capisce di quale sia',
+				entry_exists: 'la voce esiste già: aggiungila dalla voce',
+				unshown: 'nessuna pagina la mostra',
+				not_read: 'la sua pagina non è stata letta',
+				rules_page: 'è in una pagina di regole, che non tiene immagini',
+				in_pdf: 'le immagini dentro un PDF non si importano: aggiungile dalle voci'
+			},
+			embeddedPicture: 'immagine scritta nella pagina',
+			keptPictures: 'Dove vanno le immagini',
+			pictureOn: (entry) => `con ${entry}`,
 			goToUniverse: (universeName) => `Vai ${withArticle('a', universeName)}`,
 			rules: {
 				heading: 'Pagine di regole',
@@ -2351,20 +2383,16 @@ export const it: Messages = {
 				left: (count) => (count === 1 ? '1 lasciata fuori' : `${count} lasciate fuori`),
 				unread: (count) =>
 					count === 1
-						? '1 documento non è stato letto, perché la generazione è disattivata.'
-						: `${count} documenti non sono stati letti, perché la generazione è disattivata.`
+						? '1 pagina non è stata letta: la generazione è disattivata.'
+						: `${count} pagine non sono state lette: la generazione è disattivata.`
 			},
 			uncarried: {
-				heading: 'Passaggi non trovati sulle schede',
-				explanation:
-					'Nessuna scheda riporta questi passaggi, almeno non con queste parole. Leggili e annota ciò che serve. Potrebbero mancarne altri.',
-				count: (count) => (count === 1 ? '1 passaggio' : `${count} passaggi`),
-				more: (count) =>
-					count === 1
-						? 'Un altro di questa pagina non è mostrato.'
-						: `Altri ${count} di questa pagina non sono mostrati.`,
+				heading: 'Frasi rimaste fuori',
+				explanation: 'Non sono in nessuna proposta: copiale se ti servono.',
+				count: (count) => (count === 1 ? '1 frase' : `${count} frasi`),
+				more: (count) => (count === 1 ? 'E un’altra.' : `E altre ${count}.`),
 				gmOnly: 'Nascosto ai giocatori',
-				entries: 'Voci abbinate a questa pagina:'
+				entries: 'Voci di questa pagina:'
 			},
 			errors: {
 				generationOff:
@@ -2381,23 +2409,13 @@ export const it: Messages = {
 			}
 		},
 
-		liveFeed: {
-			empty: 'Ancora nessuna proposta.',
-			badge: {
-				create: 'nuovo',
-				update: 'modifica',
-				relation: 'legame',
-				draft_entity: 'bozza',
-				flag: 'segnalazione',
-				relation_type_reuse: 'riusa tipo',
-				relation_type_widen: 'amplia tipo',
-				relation_type_new: 'nuovo tipo',
-				value_claim: 'fatto'
-			},
-			untitledProposal: 'Proposta senza titolo',
-			accepted: 'accettata',
-			from: (path, page) => `da ${path}${page ? `, pagina ${page}` : ''}`,
-			outcome: { rejected: 'rifiutata', superseded: 'sostituita' }
+		sign: {
+			running: (read, total) => `Importazione ${read}/${total}`,
+			waiting: 'Importazione in coda',
+			finished: (pending) =>
+				pending === 0 ? 'Importazione finita' : `Importazione finita: ${pending} da decidere`,
+			stopped: 'Importazione ferma',
+			open: 'Apri l’importazione'
 		},
 		existing: {
 			fileInputLabel: 'File di esportazione',

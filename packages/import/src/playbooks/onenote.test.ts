@@ -11,8 +11,7 @@ import { findSpan, runScriptedDocument, toolCallStep } from './test-support.js';
  * documents its own output: `notebook/section/page.htm`, a subpage living in a folder
  * named after its parent page, and a sibling `<page>_files/` folder for embedded
  * attachments. `stacks-sketch.png` and `archive-map.png` are real PNGs (generated with
- * Pillow, not stub bytes) so `image_store` reads real image bytes off disk, exactly as
- * `obsidian.test.ts`/`kanka.test.ts` do for their own fixture images.
+ * Pillow, not stub bytes), as in `obsidian.test.ts`.
  *
  * `Flooded Stacks.htm` is a subpage of `The Sunken Archive.htm` (it lives in
  * `The Sunken Archive/`, a folder named after its parent, not `The Sunken
@@ -32,7 +31,6 @@ describe('onenote playbook (issue #45, SPEC.md §6.6, §6.10)', () => {
 		const playbook = await loadBuiltinPlaybook('onenote');
 		expect(playbook.id).toBe('onenote');
 		expect(playbook.tools).toContain('source_list');
-		expect(playbook.tools).toContain('image_store');
 		expect(playbook.tools).toContain('relation_propose');
 		expect(playbook.tools).not.toContain('page_image'); // an exported page is never a scanned page
 		// The prompt tells the model that every OneNote export, `.mht` and binary alike,
@@ -75,9 +73,7 @@ describe('onenote playbook (issue #45, SPEC.md §6.6, §6.10)', () => {
 			steps: [
 				// 1. read the bound page
 				toolCallStep([{ id: 't1', name: 'source_read', input: { path: FLOODED_STACKS_PATH } }]),
-				// 2. store the embedded sketch before referencing it
-				toolCallStep([{ id: 't2', name: 'image_store', input: { path: STACKS_IMAGE_PATH } }]),
-				// 3. propose the page's own entity, image attached
+				// 3. propose the page's own entity
 				toolCallStep([
 					{
 						id: 't3',
@@ -90,8 +86,7 @@ describe('onenote playbook (issue #45, SPEC.md §6.6, §6.10)', () => {
 							summary:
 								'The lower archive floods every spring tide; the lowest shelves stay permanently underwater.',
 							sourceRef: { documentId: 'doc-1' },
-							evidenceSpan: stacksEntitySpan,
-							images: ['asset-1']
+							evidenceSpan: stacksEntitySpan
 						}
 					}
 				]),
@@ -114,8 +109,7 @@ describe('onenote playbook (issue #45, SPEC.md §6.6, §6.10)', () => {
 							aliases: [],
 							summary: 'A flooded lower level of the old library, accessible only at low tide.',
 							sourceRef: { documentId: 'doc-1' },
-							evidenceSpan: archiveSpan,
-							images: []
+							evidenceSpan: archiveSpan
 						}
 					}
 				]),
@@ -148,8 +142,7 @@ describe('onenote playbook (issue #45, SPEC.md §6.6, §6.10)', () => {
 							aliases: [],
 							summary: 'Keeper of the eastern gate. Answers only to the Council.',
 							sourceRef: { documentId: 'doc-1' },
-							evidenceSpan: wardenSpan,
-							images: []
+							evidenceSpan: wardenSpan
 						}
 					}
 				]),
@@ -197,7 +190,7 @@ describe('onenote playbook (issue #45, SPEC.md §6.6, §6.10)', () => {
 		expect(stacksProposal).toMatchObject({
 			proposal: {
 				kind: 'entity',
-				payload: { type: 'place', name: 'Flooded Stacks', images: ['asset-1'] }
+				payload: { type: 'place', name: 'Flooded Stacks' }
 			}
 		});
 

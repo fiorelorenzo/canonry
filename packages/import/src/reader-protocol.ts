@@ -7,7 +7,16 @@ import type { SourceId } from './sources.js';
 
 export type ReaderRequest =
 	| { op: 'open'; bytes: Uint8Array; fileName: string }
-	| { op: 'list' | 'read' | 'readBinary' | 'sniffEntry' | 'printedOverManySections'; path: string }
+	| {
+			op:
+				| 'list'
+				| 'read'
+				| 'readBinary'
+				| 'sniffEntry'
+				| 'printedOverManySections'
+				| 'picturesInside';
+			path: string;
+	  }
 	| { op: 'renderPage'; path: string; page: number }
 	| { op: 'documentsFor'; playbookId: string };
 

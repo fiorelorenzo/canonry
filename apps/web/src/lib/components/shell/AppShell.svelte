@@ -44,9 +44,10 @@
 	import {
 		forgetCounts,
 		loremasterSignals,
-		watchSavePlan
+		watchCounts
 	} from '#lib/components/loremaster/signals.svelte.ts';
 	import { matchesShortcut, SHORTCUTS } from '#lib/keys.ts';
+	import { importUnderWay, type ImportSign } from '#lib/components/import/sign.ts';
 	import { isPublicReaderPath } from '#lib/publicSurface.ts';
 	import CommandPalette from '../palette/CommandPalette.svelte';
 	import LoremasterPane from '../copilot/LoremasterPane.svelte';
@@ -78,6 +79,8 @@
 		askCredits?: number;
 		navCounts?: { entries: number; proposals: number };
 		loremaster?: { aiEnabled: boolean; savePlanRunning: boolean };
+		/** LOR-2259: the world's import, under `/w/[universe]`. */
+		importSign?: ImportSign | null;
 		/** Issue #379, decision R4: present only under `/w/[universe]` - `?? []` reads
 		 * the same as an empty universe layout, and Sidebar/PhoneNav both already treat
 		 * an empty list as "nothing to warn about". */
@@ -98,15 +101,37 @@
 	const pending = $derived(pageSignals(data, loremasterSignals.counts).pending);
 	const badge = $derived(navPending(page.route.id, pending ?? 0, data.navCounts?.proposals ?? 0));
 
-	// What was read between page loads is older than freshly loaded data, and a save's plan is
-	// watched until it ends. Both are deriveds so that a navigation alone re-runs nothing.
+	// What was read between page loads is older than freshly loaded data, and a save's plan and an
+	// import are watched until they end. All deriveds so that a navigation alone re-runs nothing.
 	const universeSlug = $derived(data.universeSlug);
 	const loadedLoremaster = $derived(data.loremaster);
+	const loadedImport = $derived(data.importSign);
 	$effect(() => {
 		forgetCounts();
-		if (!universeSlug || !loadedLoremaster?.savePlanRunning) return;
-		return watchSavePlan(universeSlug);
+		if (!universeSlug) return;
+		if (!loadedLoremaster?.savePlanRunning && !importUnderWay(loadedImport)) return;
+		return watchCounts(universeSlug);
 	});
+
+	// The import's own page says it all: no sign there, and once seen ended it is not said again,
+	// though the layout's data is older than that.
+	const freshSign = $derived(
+		loremasterSignals.counts?.universeSlug === data.universeSlug
+			? loremasterSignals.counts?.importSign
+			: data.importSign
+	);
+	const onImportPage = $derived(page.route.id === '/w/[universe]/import/[job]');
+	let seenImport = $state<string | null>(null);
+	$effect(() => {
+		if (onImportPage && page.params.job) seenImport = page.params.job;
+	});
+	const importSign = $derived(
+		!freshSign || onImportPage
+			? null
+			: !importUnderWay(freshSign) && freshSign.jobId === seenImport
+				? null
+				: freshSign
+	);
 
 	// The root layout does not reload on a client navigation, so a choice made here is kept
 	// here as well as in the cookie the next full load reads.
@@ -209,6 +234,7 @@
 			locale={data.locale}
 			user={data.user}
 			quota={data.shellQuota}
+			{importSign}
 		/>
 		<div class="relative flex min-w-0 flex-1 flex-col">
 			<PhoneNav
@@ -221,6 +247,7 @@
 				locale={data.locale}
 				user={data.user}
 				quota={data.shellQuota}
+				{importSign}
 			/>
 			<!-- Issue #438, decision T11, and issue #488 which finished it: the reserve
 			     used to be `padding-bottom` on this scroll container, which only lengthens

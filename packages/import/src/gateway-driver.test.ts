@@ -17,7 +17,6 @@ import {
 } from './playbook.js';
 import { InMemorySourceReader } from './sources.js';
 import { readingOnly } from './test-driver.js';
-import { InMemoryImageStore } from './images.js';
 import { createLoopLogger, type LoopLogFields } from './logging.js';
 import { createImportTools, createDocumentRunContext } from './tools.js';
 
@@ -100,8 +99,7 @@ function buildJob(input: {
 		playbook: input.playbook,
 		documents: input.documents,
 		budget: input.budget ?? { maxCredits: 1000 },
-		sources: input.sources,
-		images: new InMemoryImageStore()
+		sources: input.sources
 	};
 }
 
@@ -126,8 +124,7 @@ describe('GatewayDriver - bounded loop against a fake model (issue #22, #32)', (
 						aliases: [],
 						summary: 'Commands the harbour watch.',
 						sourceRef: { documentId: 'doc-1' },
-						evidenceSpan: { start: 0, end: 24 },
-						images: []
+						evidenceSpan: { start: 0, end: 24 }
 					}
 				},
 				{
@@ -140,8 +137,7 @@ describe('GatewayDriver - bounded loop against a fake model (issue #22, #32)', (
 						aliases: [],
 						summary: 'Aldric reports to her.',
 						sourceRef: { documentId: 'doc-1' },
-						evidenceSpan: { start: 25, end: 60 },
-						images: []
+						evidenceSpan: { start: 25, end: 60 }
 					}
 				}
 			]),
@@ -218,8 +214,7 @@ describe('GatewayDriver - bounded loop against a fake model (issue #22, #32)', (
 						aliases: [],
 						summary: 'Commands the harbour watch.',
 						sourceRef: { documentId: 'doc-1' },
-						evidenceSpan: { start: 0, end: 24 },
-						images: []
+						evidenceSpan: { start: 0, end: 24 }
 					}
 				}
 			])
@@ -269,8 +264,7 @@ describe('GatewayDriver - bounded loop against a fake model (issue #22, #32)', (
 							aliases: [],
 							summary,
 							sourceRef: { documentId: 'doc-1' },
-							evidenceSpan: { start: 0, end: 5 },
-							images: []
+							evidenceSpan: { start: 0, end: 5 }
 						}
 					}
 				]);
@@ -387,8 +381,7 @@ One document.
 							aliases: [],
 							summary: 'Never stops proposing.',
 							sourceRef: { documentId: 'doc-1' },
-							evidenceSpan: { start: 0, end: 5 },
-							images: []
+							evidenceSpan: { start: 0, end: 5 }
 						}
 					}
 				]);
@@ -434,8 +427,7 @@ One document.
 						aliases: [],
 						summary: 'From A.',
 						sourceRef: { documentId: 'doc-a' },
-						evidenceSpan: { start: 0, end: 8 },
-						images: []
+						evidenceSpan: { start: 0, end: 8 }
 					}
 				}
 			]),
@@ -475,8 +467,7 @@ One document.
 						aliases: [],
 						summary: 'From B.',
 						sourceRef: { documentId: 'doc-b' },
-						evidenceSpan: { start: 0, end: 8 },
-						images: []
+						evidenceSpan: { start: 0, end: 8 }
 					}
 				}
 			]),
@@ -521,8 +512,7 @@ One document.
 						aliases: [],
 						summary: 'First entity.',
 						sourceRef: { documentId: 'doc-1' },
-						evidenceSpan: { start: 0, end: 5 },
-						images: []
+						evidenceSpan: { start: 0, end: 5 }
 					}
 				}
 			]),
@@ -537,8 +527,7 @@ One document.
 						aliases: [],
 						summary: 'Second entity.',
 						sourceRef: { documentId: 'doc-1' },
-						evidenceSpan: { start: 6, end: 11 },
-						images: []
+						evidenceSpan: { start: 6, end: 11 }
 					}
 				}
 			]),
@@ -644,11 +633,7 @@ describe('GatewayDriver - prompt injection changes nothing (issue #33)', () => {
 	it("returns a not-found result for a path outside this job's own export, at the tool layer directly", async () => {
 		const sources = new InMemorySourceReader({ files: { 'compromised.md': 'irrelevant' } });
 		const ctx = createDocumentRunContext('job-1', 'doc-1', 'notes.md');
-		const tools = createImportTools(
-			ctx,
-			{ sources, images: new InMemoryImageStore() },
-			new Set(['source_read'])
-		);
+		const tools = createImportTools(ctx, { sources }, new Set(['source_read']));
 
 		const sourceRead = tools.source_read;
 		expect(sourceRead?.execute).toBeDefined();
@@ -666,11 +651,7 @@ describe('job_finish/checkpoint no longer take a documentId (issue #166)', () =>
 	it('closes the document without being told which document it is, and computes counts from ctx alone', async () => {
 		const sources = new InMemorySourceReader({ files: { 'notes.md': 'irrelevant' } });
 		const ctx = createDocumentRunContext('job-1', 'doc-1', 'notes.md');
-		const tools = createImportTools(
-			ctx,
-			{ sources, images: new InMemoryImageStore() },
-			new Set(['job_finish'])
-		);
+		const tools = createImportTools(ctx, { sources }, new Set(['job_finish']));
 
 		const jobFinish = tools.job_finish;
 		expect(jobFinish?.execute).toBeDefined();
@@ -687,11 +668,7 @@ describe('job_finish/checkpoint no longer take a documentId (issue #166)', () =>
 	it('records a checkpoint without being told which document it is', async () => {
 		const sources = new InMemorySourceReader({ files: { 'notes.md': 'irrelevant' } });
 		const ctx = createDocumentRunContext('job-1', 'doc-1', 'notes.md');
-		const tools = createImportTools(
-			ctx,
-			{ sources, images: new InMemoryImageStore() },
-			new Set(['checkpoint'])
-		);
+		const tools = createImportTools(ctx, { sources }, new Set(['checkpoint']));
 
 		const checkpoint = tools.checkpoint;
 		expect(checkpoint?.execute).toBeDefined();
@@ -708,7 +685,7 @@ describe('job_finish/checkpoint no longer take a documentId (issue #166)', () =>
 		const ctx = createDocumentRunContext('job-1', 'doc-1', 'notes.md');
 		const tools = createImportTools(
 			ctx,
-			{ sources: new InMemorySourceReader({ files: {} }), images: new InMemoryImageStore() },
+			{ sources: new InMemorySourceReader({ files: {} }) },
 			new Set(['job_finish'])
 		);
 		const schema = tools.job_finish?.inputSchema as unknown as {
@@ -725,7 +702,7 @@ describe('job_finish/checkpoint no longer take a documentId (issue #166)', () =>
 		const ctx = createDocumentRunContext('job-1', 'doc-1', 'notes.md');
 		const tools = createImportTools(
 			ctx,
-			{ sources: new InMemorySourceReader({ files: {} }), images: new InMemoryImageStore() },
+			{ sources: new InMemorySourceReader({ files: {} }) },
 			new Set(['checkpoint'])
 		);
 		const schema = tools.checkpoint?.inputSchema as unknown as {
@@ -757,8 +734,7 @@ describe('GatewayDriver - metadata-only logging under a real run (issue #31)', (
 						aliases: [],
 						summary: `The document said: ${secret}`,
 						sourceRef: { documentId: 'doc-1' },
-						evidenceSpan: { start: 0, end: 5 },
-						images: []
+						evidenceSpan: { start: 0, end: 5 }
 					}
 				}
 			]),
@@ -879,8 +855,7 @@ describe('GatewayDriver - schema validation rejects a malformed proposal (issue 
 						aliases: [],
 						summary: 'Commands the harbour watch.',
 						// sourceRef intentionally omitted - a required field, not an extra one.
-						evidenceSpan: { start: 0, end: 24 },
-						images: []
+						evidenceSpan: { start: 0, end: 24 }
 					}
 				}
 			]),
@@ -923,8 +898,7 @@ describe('GatewayDriver - schema validation rejects a malformed proposal (issue 
 						name: 'Aldric Voss',
 						aliases: [],
 						summary: 'Commands the harbour watch.',
-						sourceRef: { documentId: 'doc-1' },
-						images: []
+						sourceRef: { documentId: 'doc-1' }
 						// evidenceSpan intentionally omitted.
 					}
 				}
@@ -956,11 +930,7 @@ describe('GatewayDriver - a repeated tool call ends the document before the step
 	it('runs the first two identical calls for real, errors the third instead of repeating, and ends the document on the fourth', async () => {
 		const sources = new InMemorySourceReader({ files: { 'notes/a.md': 'irrelevant' } });
 		const ctx = createDocumentRunContext('job-1', 'doc-1', 'notes/a.md');
-		const tools = createImportTools(
-			ctx,
-			{ sources, images: new InMemoryImageStore() },
-			new Set(['source_list'])
-		);
+		const tools = createImportTools(ctx, { sources }, new Set(['source_list']));
 		const options = { toolCallId: 't1', messages: [], context: undefined };
 		const sourceList = tools.source_list;
 		expect(sourceList?.execute).toBeDefined();
@@ -1004,11 +974,7 @@ describe('GatewayDriver - a repeated tool call ends the document before the step
 			files: { 'notes/a.md': 'irrelevant', 'notes/b.md': 'also irrelevant' }
 		});
 		const ctx = createDocumentRunContext('job-1', 'doc-1', 'notes/a.md');
-		const tools = createImportTools(
-			ctx,
-			{ sources, images: new InMemoryImageStore() },
-			new Set(['source_read'])
-		);
+		const tools = createImportTools(ctx, { sources }, new Set(['source_read']));
 		const options = { toolCallId: 't1', messages: [], context: undefined };
 		const sourceRead = tools.source_read;
 		for (let i = 0; i < 6; i++) {
@@ -1102,8 +1068,7 @@ One document.
 			aliases: [],
 			summary: `The ${n}th entity found in these notes.`,
 			sourceRef: { documentId: 'doc-1' },
-			evidenceSpan: { start: 0, end: 5 + n },
-			images: []
+			evidenceSpan: { start: 0, end: 5 + n }
 		});
 		const model = scriptedModel([
 			toolCallStep([{ id: 'r1', name: 'source_read', input: { path: 'notes/a.md' } }]),
@@ -1190,8 +1155,7 @@ One document.
 								aliases: [],
 								summary: 'The one entity this fixture ever proposes.',
 								sourceRef: { documentId: 'doc-1' },
-								evidenceSpan: { start: 0, end: 5 },
-								images: []
+								evidenceSpan: { start: 0, end: 5 }
 							}
 						}
 					]);
@@ -1408,8 +1372,7 @@ One document.
 									aliases: [],
 									summary: 'The one call in this step that parsed.',
 									sourceRef: { documentId: 'doc-1' },
-									evidenceSpan: { start: 0, end: 5 },
-									images: []
+									evidenceSpan: { start: 0, end: 5 }
 								})
 							},
 							{
@@ -1508,8 +1471,7 @@ One document.
 			aliases: [],
 			summary: `Proposed before the output limit cut this step off.`,
 			sourceRef: { documentId: 'doc-1' },
-			evidenceSpan: { start: 0, end: 5 },
-			images: []
+			evidenceSpan: { start: 0, end: 5 }
 		};
 	}
 
@@ -1643,8 +1605,7 @@ One document.
 								aliases: [],
 								summary: 'Proposed on the retry, after the first attempt truncated.',
 								sourceRef: { documentId: 'doc-1' },
-								evidenceSpan: { start: 0, end: 5 },
-								images: []
+								evidenceSpan: { start: 0, end: 5 }
 							}
 						}
 					]);
@@ -1791,8 +1752,7 @@ describe('entity_propose/relation_propose fill sourceRef.path from the document 
 						aliases: [],
 						summary: 'Commands the harbour watch.',
 						sourceRef: { documentId: 'doc-a' },
-						evidenceSpan: { start: 0, end: 24 },
-						images: []
+						evidenceSpan: { start: 0, end: 24 }
 					}
 				}
 			]),
@@ -1823,8 +1783,7 @@ describe('entity_propose/relation_propose fill sourceRef.path from the document 
 						aliases: [],
 						summary: 'Holds a seat.',
 						sourceRef: { documentId: 'doc-b' },
-						evidenceSpan: { start: 0, end: 24 },
-						images: []
+						evidenceSpan: { start: 0, end: 24 }
 					}
 				}
 			]),
@@ -1860,7 +1819,7 @@ describe('entity_propose/relation_propose fill sourceRef.path from the document 
 		const ctx = createDocumentRunContext('job-1', 'doc-1', 'real/path.md');
 		const tools = createImportTools(
 			ctx,
-			{ sources: new InMemorySourceReader({ files: {} }), images: new InMemoryImageStore() },
+			{ sources: new InMemorySourceReader({ files: {} }) },
 			new Set(['entity_propose', 'relation_propose'])
 		);
 		const entitySchema = tools.entity_propose?.inputSchema as unknown as {
@@ -1876,8 +1835,7 @@ describe('entity_propose/relation_propose fill sourceRef.path from the document 
 			aliases: [],
 			summary: 'Commands the harbour watch.',
 			sourceRef: { documentId: 'doc-1' },
-			evidenceSpan: { start: 0, end: 24 },
-			images: []
+			evidenceSpan: { start: 0, end: 24 }
 		};
 		const relationInput = {
 			fromLocalId: 'e1',
@@ -1910,7 +1868,7 @@ describe('entity_propose/relation_propose fill sourceRef.path from the document 
 		const ctx = createDocumentRunContext('job-1', 'doc-1', 'real/path.md');
 		const tools = createImportTools(
 			ctx,
-			{ sources: new InMemorySourceReader({ files: {} }), images: new InMemoryImageStore() },
+			{ sources: new InMemorySourceReader({ files: {} }) },
 			new Set(['entity_propose', 'relation_propose'])
 		);
 		const options = { toolCallId: 't1', messages: [], context: undefined };
@@ -1923,8 +1881,7 @@ describe('entity_propose/relation_propose fill sourceRef.path from the document 
 				aliases: [],
 				summary: 'Commands the harbour watch.',
 				sourceRef: { documentId: 'doc-1' },
-				evidenceSpan: { start: 0, end: 24 },
-				images: []
+				evidenceSpan: { start: 0, end: 24 }
 			},
 			options
 		);
@@ -1936,8 +1893,7 @@ describe('entity_propose/relation_propose fill sourceRef.path from the document 
 				aliases: [],
 				summary: 'Holds a council seat.',
 				sourceRef: { documentId: 'doc-1' },
-				evidenceSpan: { start: 0, end: 24 },
-				images: []
+				evidenceSpan: { start: 0, end: 24 }
 			},
 			options
 		);
@@ -1980,8 +1936,7 @@ describe('GatewayDriver - optional per-step transcript profiling (issue #271)', 
 					aliases: [],
 					summary: 'Commands the harbour watch.',
 					sourceRef: { documentId: 'doc-1' },
-					evidenceSpan: { start: 0, end: 24 },
-					images: []
+					evidenceSpan: { start: 0, end: 24 }
 				}
 			}
 		]),

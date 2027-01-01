@@ -37,7 +37,7 @@ import {
 } from '@canonry/import';
 import { zipSync } from 'fflate';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { load } from '../../routes/onboarding/import/[job]/+page.server.ts';
+import { load } from '../../routes/w/[universe]/import/[job]/+page.server.ts';
 import { previewAgain, previewUpload, startImport, type ImportPreview } from './import-flow.ts';
 import { runningImports } from './onboarding.ts';
 import { createOwnDatabase } from '../../test-own-database.ts';
@@ -242,6 +242,8 @@ async function imported(who: Account, shown: ImportPreview, generation = true) {
 	const job = await getImportJob(db, jobId);
 	const data = await load({
 		params: { job: jobId },
+		cookies: { set: () => {} },
+		url: new URL('http://localhost'),
 		locals: { user: { id: who.userId }, locale: 'en' }
 	} as unknown as Parameters<typeof load>[0]);
 	return {
@@ -310,6 +312,8 @@ describe('the screen that quotes an import with rules pages', () => {
 		await deleteRulesPage(db, who.universeId, stored!.id);
 		const later = (await load({
 			params: { job: done.jobId },
+			cookies: { set: () => {} },
+			url: new URL('http://localhost'),
 			locals: { user: { id: who.userId }, locale: 'en' }
 		} as unknown as Parameters<typeof load>[0])) as Exclude<Awaited<ReturnType<typeof load>>, void>;
 		expect(later.job.rulesPages.kept).toEqual([{ title: 'Harbour market' }]);

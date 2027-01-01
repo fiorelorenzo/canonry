@@ -69,8 +69,7 @@ function scripted(pages: Page[], everySentence = false) {
 				aliases: entry.aliases ?? [],
 				summary: entry.summary,
 				sourceRef: { documentId: `doc-${at + 1}` },
-				evidenceSpan: { start: 0, end: 20 },
-				images: []
+				evidenceSpan: { start: 0, end: 20 }
 			}
 		})),
 		...(page.ties ?? []).map((tie) => ({

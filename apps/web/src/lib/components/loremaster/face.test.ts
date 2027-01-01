@@ -75,7 +75,9 @@ describe('pageSignals', () => {
 	};
 
 	it('takes the counts read since the page loaded over the loaded ones', () => {
-		expect(pageSignals(data, { universeSlug: 'a', savePlanRunning: false, pending: 5 })).toEqual({
+		expect(
+			pageSignals(data, { universeSlug: 'a', savePlanRunning: false, pending: 5, importSign: null })
+		).toEqual({
 			aiOff: false,
 			savePlan: false,
 			pending: 5
@@ -84,7 +86,9 @@ describe('pageSignals', () => {
 	});
 
 	it('takes no counts read for another universe', () => {
-		expect(pageSignals(data, { universeSlug: 'b', savePlanRunning: false, pending: 5 })).toEqual({
+		expect(
+			pageSignals(data, { universeSlug: 'b', savePlanRunning: false, pending: 5, importSign: null })
+		).toEqual({
 			aiOff: false,
 			savePlan: true,
 			pending: 1

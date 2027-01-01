@@ -1,7 +1,7 @@
 /**
- * The loop's half of the tool surface (issue #22, SPEC.md §6.3): the eight tools are defined in
+ * The loop's half of the tool surface (issue #22, SPEC.md §6.3): the seven tools are defined in
  * `@canonry/tools` under `import:job` (LOR-1244), and what each call does is here, against the
- * injected `SourceReader` and `ImageStore` halves (issues #25, #40) and a per-document
+ * injected `SourceReader` (issue #25) and a per-document
  * `DocumentRunContext` that `GatewayDriver` drains after every step. Two structural defenses live
  * here and in the definitions rather than in a text filter (issue #33 relies on both):
  *
@@ -36,7 +36,6 @@ import {
 import { toAiSdkTools } from '@canonry/tools/ai-sdk';
 import type { Locale } from '@canonry/lang';
 import type { SourceReader } from './sources.js';
-import { UnsupportedImageFormatError, type ImageStore } from './images.js';
 import { isWhollyHidden, splitHidden, type HiddenPassage } from './hidden.js';
 import { normalizeForMatching } from './matching.js';
 import { findWords, mayBePicture, pdfPages, type PdfPageSpan } from './pdf.js';
@@ -166,7 +165,6 @@ export function createDocumentRunContext(
 
 export interface CreateImportToolsDeps {
 	sources: SourceReader;
-	images: ImageStore;
 	/** The job's universe's kinds. Absent means the shipped six. */
 	entityKinds?: readonly ImportEntityKind[];
 	/** The ties the job's universe already names. */
@@ -398,33 +396,6 @@ function documentHost(ctx: DocumentRunContext, deps: CreateImportToolsDeps): Imp
 				if (own && (!ctx.textPages.has(input.page) || captioned)) ctx.rendered.push(input.page);
 				return { ok: true, ...rendered };
 			} catch (cause) {
-				return failed(cause);
-			}
-		}),
-		image_store: guarded('image_store', async (input) => {
-			try {
-				const asset = await deps.sources.readBinary(input.path);
-				const stored = await deps.images.store({
-					sourcePath: input.path,
-					mimeType: asset.mimeType,
-					base64: asset.base64
-				});
-				return { ok: true, assetId: stored.assetId };
-			} catch (cause) {
-				// A refused format is a reportable outcome, not a failure the model should
-				// retry: it will get the same answer for the same bytes. The event is what
-				// makes it reach the GM (#623); the model is told plainly so it moves on and
-				// leaves the image out of the entity's `images` rather than looping on it.
-				if (cause instanceof UnsupportedImageFormatError) {
-					ctx.pending.push({
-						type: 'image_skipped',
-						jobId: ctx.jobId,
-						documentId: ctx.documentId,
-						step: ctx.step,
-						path: cause.sourcePath,
-						format: cause.format
-					});
-				}
 				return failed(cause);
 			}
 		}),
@@ -694,7 +665,6 @@ function proposeEntity(
 		sourceRef: { documentId: input.sourceRef.documentId, path: ctx.sourcePath },
 		evidenceSpan: input.evidenceSpan,
 		...(input.pdf ? { pdf: input.pdf } : {}),
-		images: input.images,
 		language: ctx.documentLanguage
 	};
 	if (!ctx.readingHidden) {
@@ -744,8 +714,7 @@ function addToEntry(
 			...withoutNumberedSiblings(before.name, [input.name, ...input.aliases]).filter(
 				(alias) => !known.has(normalizeForMatching(alias))
 			)
-		],
-		images: [...new Set([...before.images, ...input.images])]
+		]
 	};
 	ctx.proposed.set(before.localId, payload);
 	// A tie sent beside this call names the entry by the id sent here, unless that id is another

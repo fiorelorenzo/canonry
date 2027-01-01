@@ -1,6 +1,6 @@
 ---
 id: world-anvil
-version: 7
+version: 8
 name: World Anvil Full World Export
 description: Imports a World Anvil Full World Export zip (JSON plus HTML), mapping article templates onto entity types.
 modelPurpose: import
@@ -64,7 +64,6 @@ refused when it runs past the end.
 
 - `source_list` - list files under a path in the unpacked export, to find an article's HTML body or a linked article's JSON.
 - `source_read` - read one file's text (JSON metadata or HTML body) by path.
-- `image_store` - store an article's cover or gallery image and get back an asset id to attach.
 - `entity_propose` - emit a candidate entity, with the source reference and the evidence span that produced it.
 - `relation_propose` - emit a candidate relation between two entities you already proposed in this document.
 - `checkpoint` - record progress on this document so a resumed run does not redo it.
@@ -122,13 +121,9 @@ a relation when the sentence, heading or list says how the two are tied, with on
    	"aliases": [],
    	"summary": "A forested vale on the western border. Governed informally by whoever holds Ashenreach keep.",
    	"sourceRef": { "documentId": "<this document's id>" },
-   	"evidenceSpan": { "start": 0, "end": 220 },
-   	"images": []
+   	"evidenceSpan": { "start": 0, "end": 220 }
    }
    ```
-
-   If the article carries a cover image or gallery image, call `image_store` on its
-   path in the export and put the returned `assetId` in `images`.
 
 3. **Follow every inter-article link** in the HTML body, resolving and proposing the
    target as described above, then call `relation_propose` if the article says how the two

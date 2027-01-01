@@ -5,10 +5,15 @@
  * would fail the run rather than pass unnoticed.
  */
 import { randomUUID } from 'node:crypto';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { strToU8, zipSync } from 'fflate';
 import { eq, getBalance, type Db } from '@canonry/db';
 import {
 	authoredOrigin,
 	importJob,
+	mediaAsset,
 	modelCall,
 	PARSED_IMPORT_MODEL_ID,
 	proposalPlan,
@@ -17,9 +22,10 @@ import {
 } from '@canonry/db/schema';
 import { afterAll, assert, beforeAll, describe, expect, it, vi } from 'vitest';
 import { previewAgain, previewUpload, startImport } from './import-flow.ts';
+import { importJobUploadReport } from '@canonry/import';
 import { parseOutcomeNote } from '@canonry/import/outcome-note';
 import { stripSecretsForPlayers } from '@canonry/lang';
-import { load } from '../../routes/onboarding/import/[job]/+page.server.ts';
+import { load } from '../../routes/w/[universe]/import/[job]/+page.server.ts';
 import { proposalsForImportJob } from './onboarding.ts';
 import type * as RuntimeEnv from './runtime-env.ts';
 import { createOwnDatabase } from '../../test-own-database.ts';
@@ -132,7 +138,11 @@ describe('an import into a world with generation off', () => {
 		expect(calls.every((call) => call.provider === 'deterministic-fake')).toBe(true);
 	}, 30_000);
 
-	async function readWithParser(fileName: string, content: string, playbookId?: string) {
+	async function readWithParser(
+		fileName: string,
+		content: string | Uint8Array<ArrayBuffer>,
+		playbookId?: string
+	) {
 		const uploaded = await previewUpload(form({ file: new File([content], fileName) }), importer());
 		if (!uploaded.ok) throw new Error(uploaded.error);
 		const started = await startImport(
@@ -178,6 +188,8 @@ describe('an import into a world with generation off', () => {
 		const [job] = await db.select().from(importJob).where(eq(importJob.universeId, universeId));
 		const page = await load({
 			params: { job: job!.id },
+			cookies: { set: () => {} },
+			url: new URL('http://localhost'),
 			locals: { user: { id: userId }, locale: 'en' }
 		} as unknown as Parameters<typeof load>[0]);
 		expect(page).toMatchObject({ byParser: true });
@@ -242,9 +254,38 @@ describe('an import into a world with generation off', () => {
 		expect(body).toContain('he is Vex');
 		expect(body).toContain('plot: Vex dies');
 		expect(body).not.toContain('portrait');
+		// The picture is the job's to keep or name, and this upload has no file for it.
+		const [planned] = await db.select().from(proposalPlan).where(eq(proposalPlan.id, planId!));
+		const [done] = await db.select().from(importJob).where(eq(importJob.id, planned!.importJobId!));
+		expect(importJobUploadReport(done!.checkpoint).dropped).toEqual([
+			{ path: 'portrait.png', why: 'missing' }
+		]);
 		expect(await jobOf(planId!)).toMatchObject({
-			embeds: { path: 'portrait.png', count: 1 }
+			kind: 'finished'
 		});
+	}, 30_000);
+
+	it('stores the pictures a note shows, and puts them on its card (LOR-2259)', async () => {
+		const mediaRoot = await mkdtemp(path.join(tmpdir(), 'canonry-import-media-'));
+		vi.stubEnv('MEDIA_ROOT', mediaRoot);
+		// A PNG as far as the store reads one: its signature and a 2x2 header.
+		const png = new Uint8Array([
+			0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0,
+			2, 0, 0, 0, 2
+		]);
+		const proposals = await readWithParser(
+			'notes.zip',
+			zipSync({ 'Mab.md': strToU8('# Mab\n\n![[mab.png]]\n\nSells eels.\n'), 'mab.png': png }),
+			'generic'
+		);
+
+		const stored = await db.select().from(mediaAsset).where(eq(mediaAsset.universeId, universeId));
+		expect(stored).toMatchObject([{ entityId: null, mimeType: 'image/png' }]);
+		expect(proposals).toMatchObject([
+			{ patch: { name: 'Mab', pictures: [{ assetId: stored[0]!.id, path: 'mab.png' }] } }
+		]);
+		vi.unstubAllEnvs();
+		await rm(mediaRoot, { recursive: true, force: true });
 	}, 30_000);
 
 	it('refuses a note the editor could not save, and says which', async () => {

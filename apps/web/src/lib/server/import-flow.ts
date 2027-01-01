@@ -21,6 +21,8 @@ import {
 	coverImport,
 	createImportJobWithinQuota,
 	documentsForPlaybook,
+	uploadInventory,
+	type SkippedFile,
 	openUploadReader,
 	type SourceReader,
 	type UploadReader,
@@ -33,7 +35,7 @@ import {
 } from '@canonry/import';
 import {
 	messages,
-	type DetectedDetail,
+	type RecognisedKind,
 	type DetectedNotice,
 	type Locale
 } from '#lib/i18n/index.ts';
@@ -71,8 +73,11 @@ export interface ImportPreview {
 	fileName: string;
 	fileBytes: number;
 	playbookId: KnownPlaybookId;
-	confident: boolean;
-	detail: DetectedDetail | null;
+	/** What the upload is, and how many pictures it holds (LOR-2259). */
+	recognised: RecognisedKind;
+	pictureCount: number;
+	/** The files that are neither pages nor pictures, each with why. */
+	skipped: SkippedFile[];
 	notices: DetectedNotice[];
 	documentCount: number;
 	estimatedMinutes: number;
@@ -168,8 +173,6 @@ async function preview(input: {
 	fileName: string;
 	fileBytes: number;
 	playbookId: KnownPlaybookId;
-	confident: boolean;
-	detail: DetectedDetail | null;
 	notices: DetectedNotice[];
 	reader: SourceReader;
 	userId: string;
@@ -183,6 +186,7 @@ async function preview(input: {
 	unread: Pick<ImportCover, 'waiting' | 'passed'>;
 }> {
 	const documents = await documentsForPlaybook(input.playbookId, input.reader);
+	const inventory = await uploadInventory(input.reader, input.playbookId, documents);
 	const path = importPath(input.playbookId, input.generation);
 	const byRules = path === 'rules';
 	// LOR-2091: rules pages need no model, so with generation off a format only a model reads is
@@ -250,8 +254,9 @@ async function preview(input: {
 		fileName: input.fileName,
 		fileBytes: input.fileBytes,
 		playbookId: input.playbookId,
-		confident: input.confident,
-		detail: input.detail,
+		recognised: recognisedAs(input.playbookId, documents),
+		pictureCount: inventory.pictures.length,
+		skipped: inventory.skipped,
 		notices: input.notices,
 		documentCount: documents.length,
 		estimatedMinutes: byRules || toRead.length === 0 ? 1 : estimatedMinutes,
@@ -268,6 +273,18 @@ async function preview(input: {
 		blocked
 	};
 	return { shown, documentPages, unread: cover ?? { waiting: [], passed: [] } };
+}
+
+/** What the screen calls the upload. A vault and a folder of Markdown are one thing to it. */
+function recognisedAs(
+	playbookId: KnownPlaybookId,
+	documents: readonly { sourcePath: string }[]
+): RecognisedKind {
+	if (playbookId === 'obsidian') return 'markdown';
+	if (playbookId !== 'generic') return playbookId;
+	return documents.every((document) => /\.(md|markdown)$/i.test(document.sourcePath))
+		? 'markdown'
+		: 'text';
 }
 
 const isRulesChoice = (value: unknown): value is RulesChoice =>
@@ -381,8 +398,6 @@ async function previewUploaded(
 		fileName,
 		fileBytes: bytes.byteLength,
 		playbookId: detected.playbookId,
-		confident: detected.confident,
-		detail: detected.detail,
 		notices: detected.notices,
 		reader,
 		userId,
@@ -454,8 +469,6 @@ async function showAgain(
 		try {
 			const { shown } = await preview({
 				...stored,
-				confident: true,
-				detail: null,
 				notices: [],
 				reader: upload.reader,
 				userId,
@@ -526,8 +539,6 @@ async function admitStored(
 	const { tempId, playbookId } = stored;
 	const { shown, documentPages, unread } = await preview({
 		...stored,
-		confident: true,
-		detail: null,
 		notices: [],
 		reader,
 		userId: input.userId,

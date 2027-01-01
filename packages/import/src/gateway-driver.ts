@@ -57,7 +57,6 @@ import { CallGate, isRateLimit } from './call-gate.js';
 import type { LoadedPlaybook, ImportModelPurpose } from './playbook.js';
 import type { SourceReader } from './sources.js';
 import { UploadReaderError } from './reader-process.js';
-import type { ImageStore } from './images.js';
 import {
 	createDocumentRunContext,
 	createImportTools,
@@ -533,7 +532,6 @@ interface RunDocumentParams {
 	sources: SourceReader;
 	/** `ImportJob.withheld`. */
 	withheld?: ReadonlySet<string> | undefined;
-	images: ImageStore;
 	entityKinds?: readonly ImportEntityKind[];
 	predicates?: readonly ImportPredicate[];
 	/** `CreateImportToolsDeps.minted`, one per job. */
@@ -815,7 +813,6 @@ async function* runDocument(params: RunDocumentParams): AsyncGenerator<JobEvent>
 		ctx,
 		{
 			sources: params.sources,
-			images: params.images,
 			...(params.entityKinds !== undefined ? { entityKinds: params.entityKinds } : {}),
 			// The world's before the job's own: a long list is cut at its end.
 			...(params.predicates !== undefined
@@ -1407,7 +1404,6 @@ export class GatewayDriver implements ImportDriver {
 					document,
 					sources,
 					withheld: job.withheld,
-					images: job.images,
 					...(job.entityKinds !== undefined ? { entityKinds: job.entityKinds } : {}),
 					...(job.predicates !== undefined ? { predicates: job.predicates } : {}),
 					minted,

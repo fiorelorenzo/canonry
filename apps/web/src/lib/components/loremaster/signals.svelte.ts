@@ -1,8 +1,9 @@
 /**
  * What the surfaces share about the Loremaster: how many model calls a page is waiting on,
  * the accept that just landed, and the counts re-read while the page's own load data is behind
- * (a save's plan running, a decision taken without a reload).
+ * (a save's plan running, an import under way, a decision taken without a reload).
  */
+import { importUnderWay, type ImportSign } from '#lib/components/import/sign.ts';
 import { ACCEPT_MS } from './face.ts';
 
 export interface LoremasterCounts {
@@ -10,6 +11,7 @@ export interface LoremasterCounts {
 	universeSlug: string;
 	savePlanRunning: boolean;
 	pending: number;
+	importSign: ImportSign | null;
 }
 
 export const loremasterSignals = $state<{
@@ -32,9 +34,9 @@ export function forgetCounts(): void {
 	loremasterSignals.counts = null;
 }
 
-/** Whether a save's plan is still running; `gone` when there is nothing left to ask (signed
- * out, or no longer a member) and `failed` for what may pass, which leaves the last known
- * counts in place. */
+/** Whether a save's plan or an import is still running; `gone` when there is nothing left to
+ * ask (signed out, or no longer a member) and `failed` for what may pass, which leaves the last
+ * known counts in place. */
 export async function refreshLoremaster(
 	universeSlug: string
 ): Promise<'running' | 'done' | 'gone' | 'failed'> {
@@ -51,12 +53,13 @@ export async function refreshLoremaster(
 		kept = request;
 		loremasterSignals.counts = { universeSlug, ...read };
 	}
-	return (loremasterSignals.counts ?? read).savePlanRunning ? 'running' : 'done';
+	const latest = loremasterSignals.counts ?? read;
+	return latest.savePlanRunning || importUnderWay(latest.importSign) ? 'running' : 'done';
 }
 
-/** Reads the counts again until the save's plan is done, one request at a time and none while
- * the tab is hidden. Returns what stops it. */
-export function watchSavePlan(universeSlug: string): () => void {
+/** Reads the counts again until the save's plan and the import are done, one request at a time
+ * and none while the tab is hidden. Returns what stops it. */
+export function watchCounts(universeSlug: string): () => void {
 	let stopped = false;
 	let timer: ReturnType<typeof setTimeout>;
 	const ask = async () => {

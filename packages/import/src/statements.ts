@@ -4,7 +4,7 @@
  */
 import { generateText, Output, type LanguageModel } from 'ai';
 import { z } from 'zod';
-import { sentenceKey, sentenceSpans } from '@canonry/lang';
+import { functionWords, isNegation, LOCALES, sentenceKey, sentenceSpans } from '@canonry/lang';
 import { htmlToText } from './kanka.js';
 import { normalizeForMatching } from './matching.js';
 import { blankPageMarkers } from './pdf.js';
@@ -114,8 +114,52 @@ export const wordsOf = (text: string) =>
 		.replace(/[^\p{L}\p{N}]+/gu, ' ')
 		.trim();
 
+/** Words that deny what a sentence says: the negations, and those that do it without one. */
+const DENIALS: ReadonlySet<string> = new Set(
+	'mai nessun nessuno nessuna niente nulla neanche nemmeno neppure senza nobody nothing none without'.split(
+		' '
+	)
+);
+const denies = (word: string) => isNegation(word) || DENIALS.has(word);
+
+/** The words of both languages that carry no fact of their own; a denial does. */
+const FUNCTION_WORDS: ReadonlySet<string> = new Set(
+	LOCALES.flatMap(functionWords)
+		.filter((word) => !denies(word))
+		.flatMap((word) => wordsOf(word).split(' '))
+);
+
+/** The words of a sentence that say something, the entry's own names left aside. */
+const factWords = (text: string, names: ReadonlySet<string>) =>
+	wordsOf(text.replace(/\bcannot\b/gi, 'can not').replace(/n['’]t\b/gi, ' not'))
+		.split(' ')
+		.filter((word) => !FUNCTION_WORDS.has(word) && !names.has(word));
+
+/** How many other fact words may stand between two of a retold sentence. Further apart, the one
+ * sentence holds them about different things. */
+const TOLD_GAP = 2;
+
+/** Whether `said` tells `words`: it denies as much and no more, and holds them in this order,
+ * close to one another. */
+function toldIn(words: readonly string[], said: readonly string[]): boolean {
+	if (words.filter(denies).length !== said.filter(denies).length) return false;
+	// Where in `said` the words so far can end.
+	let ends = said.flatMap((word, at) => (word === words[0] ? [at] : []));
+	for (let next = 1; next < words.length && ends.length > 0; next += 1) {
+		ends = said.flatMap((word, at) =>
+			word === words[next] && ends.some((end) => end < at && at - end <= TOLD_GAP + 1) ? [at] : []
+		);
+	}
+	return ends.length > 0;
+}
+
+/** Fewer words than this say too little to be told apart from a sentence that happens to hold
+ * them. */
+const TOLD_WORDS = 3;
+
 /** The places, in `sentences`, of those that could tell something of an entry: they say more than
- * its names, and none of its texts says them in so many words. */
+ * its names, and none of its texts says them in so many words, nor in one sentence with the same
+ * words in the same order, as a note retold with a pronoun for the name does (LOR-2259). */
 export function unsaidSentences(
 	sentences: PageSentence[],
 	entry: { name: string; aliases: string[] },
@@ -123,14 +167,16 @@ export function unsaidSentences(
 ): number[] {
 	const said = ` ${wordsOf(known)} `;
 	const names = new Set(wordsOf([entry.name, ...entry.aliases].join(' ')).split(' '));
-	return sentences.flatMap(({ text }, at) =>
-		!said.includes(` ${wordsOf(text)} `) &&
-		wordsOf(text)
+	const told = sentenceSpans(known).map((span) => factWords(span.text, names));
+	return sentences.flatMap(({ text }, at) => {
+		if (said.includes(` ${wordsOf(text)} `)) return [];
+		const says = wordsOf(text)
 			.split(' ')
-			.some((word) => word.length > 2 && !names.has(word))
-			? [at]
-			: []
-	);
+			.some((word) => word.length > 2 && !names.has(word));
+		if (!says) return [];
+		const words = factWords(text, names);
+		return words.length >= TOLD_WORDS && told.some((one) => toldIn(words, one)) ? [] : [at];
+	});
 }
 
 export interface StatementsRequest {

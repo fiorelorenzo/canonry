@@ -7,7 +7,7 @@
  *
  * Every text-ish file (Markdown, JSON, HTML, plain text) becomes a `source_read` entry
  * keyed by its path relative to the fixture root, exactly as the real unpacked export
- * would present it. Everything else (images) becomes a `readBinary`/`image_store` entry.
+ * would present it. Everything else (images) becomes a `readBinary` entry.
  * This mirrors what a real `SourceReader` over an unzipped export would return; PDF and
  * DOCX fixtures do not go through this loader; their extracted text has to come from a
  * real reader that does not exist yet (issue #39), so their tests supply pre-extracted

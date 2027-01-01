@@ -41,6 +41,7 @@ import {
 	keepPlot
 } from '@canonry/lang';
 import type { Db } from '../client.js';
+import { addCardPictures, takenPictures } from './card-pictures.js';
 import { entity } from '../schema/entity.js';
 import { entityKind } from '../schema/entity-kind.js';
 import { entityKindIndexForUniverse, entityKindIsUnder } from './entity-kinds.js';
@@ -2557,8 +2558,9 @@ export async function missingEntitySourceRefsForJob(
 	db: Db,
 	importJobId: string
 ): Promise<MissingEntitySourceRefRow[]> {
+	// One row an entry: one read from several files is one thing gone, and a list keys on it.
 	const rows = await db
-		.select({
+		.selectDistinctOn([entity.name, entity.id], {
 			entitySourceRefId: entitySourceRef.id,
 			entityId: entity.id,
 			name: entity.name,
@@ -2576,7 +2578,7 @@ export async function missingEntitySourceRefsForJob(
 				eq(entitySourceRef.missingInSource, true)
 			)
 		)
-		.orderBy(entity.name);
+		.orderBy(entity.name, entity.id);
 	return rows;
 }
 
@@ -2742,6 +2744,7 @@ export async function acceptSameAs(
 				...plotChoices(card.patch)
 			});
 		}
+		await addCardPictures(tx, option.id, takenPictures(card.patch, input.leftPictures));
 		// Ties waiting on this card, in their own columns or inside a predicate question.
 		await tx
 			.update(proposal)
@@ -2814,7 +2817,8 @@ export async function acceptImportProposal(
 		...(input.onlyYou === undefined ? {} : { onlyYou: input.onlyYou }),
 		...(input.seenVersion === undefined ? {} : { seenVersion: input.seenVersion }),
 		...(input.onto === undefined ? {} : { onto: input.onto }),
-		...(input.widen === undefined ? {} : { widen: input.widen })
+		...(input.widen === undefined ? {} : { widen: input.widen }),
+		...(input.leftPictures === undefined ? {} : { leftPictures: input.leftPictures })
 	});
 	if (!accepted.appliedRevisionId) return accepted;
 
