@@ -11,13 +11,18 @@
 	 */
 	import { resolve } from '$app/paths';
 	import type { Snippet } from 'svelte';
+	import ChevronLeftIcon from '@lucide/svelte/icons/chevron-left';
 	import EntryProse from '#lib/components/entry/EntryProse.svelte';
 	import EntryCover from '#lib/components/media/EntryCover.svelte';
 	import GapNotice from '#lib/components/players/GapNotice.svelte';
+	import PictureViewer from '#lib/components/players/PictureViewer.svelte';
 	import PublicFactsList from '#lib/components/players/PublicFactsList.svelte';
 	import PublicImages from '#lib/components/players/PublicImages.svelte';
 	import PublicRelationsList from '#lib/components/players/PublicRelationsList.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
+	import { InlineLink } from '#lib/components/ui/link/index.ts';
+	import { KindSymbol } from '#lib/components/ui/kind-symbol/index.ts';
+	import { sectionOf } from '#lib/players/sections.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import type { PublicEntryPage } from '#lib/server/players.ts';
 
@@ -28,7 +33,7 @@
 		mediaUrl,
 		heading
 	}: {
-		universe: { slug: string; name: string };
+		universe: { slug: string };
 		view: PublicEntryPage;
 		locale: Locale;
 		/** Where a picture is served from, when it is not the players' own route: the GM's preview
@@ -61,21 +66,43 @@
 			? view.entity.images.filter((image) => image.id !== coverImageId)
 			: []
 	);
+	let section = $derived(sectionOf(view.kind.coverKind));
+	// Every picture of the entry in the order the page shows them, for the full screen.
+	let pictures = $derived(
+		[...(coverImageId ? [coverImageId] : []), ...galleryImages.map((image) => image.id)].map(urlOf)
+	);
+	let viewer: PictureViewer | undefined = $state();
+
+	/** A picture set inside the text opens like the others. */
+	function openFromText(event: MouseEvent) {
+		if (event.target instanceof HTMLImageElement) {
+			viewer?.open(event.target.getAttribute('src') ?? '');
+		}
+	}
 </script>
 
-<p class="mb-5 text-meta text-muted">
-	<a class="hover:underline" href={resolve(`p/${universe.slug}`)}>{universe.name}</a>
-
-	<span aria-hidden="true">/</span>
-	{view.kind.typeLabel} <span aria-hidden="true">/</span>
-	<span class="text-ink-2">{view.entity.name}</span>
+<p class="mb-3">
+	<a
+		class="-ml-1 inline-flex min-h-11 items-center gap-1 text-meta text-muted hover:underline"
+		href={resolve(`p/${universe.slug}${section ? `/browse/${section}` : ''}`)}
+	>
+		<ChevronLeftIcon aria-hidden="true" class="size-4" />
+		{section ? t.players.nav[section] : t.players.nav.diary}
+	</a>
 </p>
 
-{@render heading?.()}
-
 {#if coverUrl}
-	<EntryCover src={coverUrl} alt={view.entity.name} entityType={view.kind.coverKind} />
+	<button
+		type="button"
+		class="block w-full cursor-zoom-in"
+		aria-label={t.players.picture.open(view.entity.name)}
+		onclick={() => viewer?.open(coverUrl)}
+	>
+		<EntryCover src={coverUrl} alt={view.entity.name} entityType={view.kind.coverKind} />
+	</button>
 {/if}
+
+{@render heading?.()}
 
 <p class="mb-8 flex flex-wrap items-center gap-2 text-body text-muted">
 	<Badge>{view.kind.typeLabel}</Badge>
@@ -85,20 +112,15 @@
 				? ` \u00b7 ${view.entity.revealedInSession}`
 				: ''}
 		</span>
-	{:else}
-		<span>{t.players.notDiscovered}</span>
 	{/if}
 </p>
 
 {#if view.entity.status === 'gap'}
-	<GapNotice
-		name={view.entity.name}
-		type={view.kind.typeLabel}
-		diary={resolve(`p/${universe.slug}`)}
-		{locale}
-	/>
+	<GapNotice diary={resolve(`p/${universe.slug}`)} {locale} />
 {:else}
-	<article lang={view.entity.language ?? undefined}>
+	<!-- A press on a picture in the text; the gallery below offers the same by keyboard. -->
+	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+	<article lang={view.entity.language ?? undefined} onclick={openFromText}>
 		<EntryProse
 			body={view.entity.body}
 			universeSlug={universe.slug}
@@ -113,6 +135,30 @@
 			entry={{ name: view.entity.name, kind: view.kind.coverKind }}
 			{locale}
 		/>
-		<PublicImages images={galleryImages} mediaUrl={urlOf} entityName={view.entity.name} {locale} />
 	</article>
+	<PublicImages
+		images={galleryImages}
+		mediaUrl={urlOf}
+		entityName={view.entity.name}
+		{locale}
+		onopen={(src) => viewer?.open(src)}
+	/>
 {/if}
+
+{#if view.sessions.length > 0}
+	<section class="mt-10">
+		<h2 class="mb-3 font-display text-head text-ink">{t.players.sessionsHeading}</h2>
+		<ul class="grid gap-1.5">
+			{#each view.sessions as session (session.slug)}
+				<li class="flex min-h-11 items-center gap-3 rounded-lg bg-panel px-4 py-2 text-body">
+					<KindSymbol kind="session" size="sm" />
+					<InlineLink href={resolve(`p/${universe.slug}#s-${session.slug}`)}>
+						{session.name}
+					</InlineLink>
+				</li>
+			{/each}
+		</ul>
+	</section>
+{/if}
+
+<PictureViewer bind:this={viewer} {pictures} name={view.entity.name} {locale} />

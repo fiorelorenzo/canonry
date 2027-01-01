@@ -5,6 +5,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { closeDb, createDb, eq, revealEntityLive, type Db } from '@canonry/db';
+import { playerAddress } from '@canonry/lang';
 import {
 	entity,
 	proposal,
@@ -25,6 +26,7 @@ describe('the entry page players view (LOR-1581)', () => {
 	let world: { id: string; name: string; slug: string };
 	let ownerId: string;
 	let slug: string;
+	let address: string;
 
 	beforeAll(async () => {
 		db = createDb(testDatabaseUrl(), { max: 2 });
@@ -52,6 +54,7 @@ describe('the entry page players view (LOR-1581)', () => {
 			'Aldric keeps the watch.\n\n:::secret\nAldric sold the gate key.\n:::'
 		);
 		slug = aldric.slug;
+		address = playerAddress('Aldric', aldric.id);
 		await revealEntityLive(db, {
 			universeId: world.id,
 			entityId: aldric.id,
@@ -87,7 +90,7 @@ describe('the entry page players view (LOR-1581)', () => {
 			review: { drafted: unknown[] };
 		};
 		const players = await loadPlayersPage({
-			params: { universe: world.slug, slug },
+			params: { universe: world.slug, slug: address },
 			parent: async () => ({ universe: world, locale: 'en' })
 		} as unknown as Parameters<typeof loadPlayersPage>[0]);
 

@@ -1,6 +1,7 @@
 // LOR-1601, SPEC.md §10: what a GM can reveal of one entry, sentence by sentence, link by link,
 // picture by picture and name by name, what they chose, and how much of each revealed entry is
 // left to tell.
+import { createHash } from 'node:crypto';
 import {
 	keptHeadings,
 	keptSentences,
@@ -400,7 +401,8 @@ export function newText(
 
 /** What a tap at the table offers of an entry: the sentences in words players lack, those that
  * may give the plot away apart, and the pictures and other names they lack. Of an entry they
- * know whole it offers nothing: a tap never publishes an edit (B160). */
+ * know whole it offers nothing: a tap never publishes an edit (B160). `asked` names exactly
+ * what could go, so a press can be held to the question the GM was shown. */
 export async function tapOffer(db: Db, universeId: string, entityId: string) {
 	const offer = await revealOffer(db, universeId, entityId);
 	if (!offer) return undefined;
@@ -409,20 +411,27 @@ export async function tapOffer(db: Db, universeId: string, entityId: string) {
 	const sentences = new Map(
 		(more ? newSentences(offer) : []).map((part) => [part.key, pointsAt(part.text, marks ?? [])])
 	);
-	return {
-		offer,
+	const goes = {
 		headings: more ? newHeadings(offer) : [],
 		sentences: [...sentences].flatMap(([key, marked]) => (marked ? [] : [key])),
 		marked: [...sentences].flatMap(([key, marked]) => (marked ? [key] : [])),
 		pictures: more
 			? offer.pictures.filter((picture) => !picture.known).map((picture) => picture.id)
-			: [],
-		names: more ? offer.otherNames.filter((alias) => !alias.seen).length : 0
+			: []
+	};
+	return {
+		offer,
+		...goes,
+		names: more ? offer.otherNames.filter((alias) => !alias.seen).length : 0,
+		asked: createHash('sha256')
+			.update(JSON.stringify([offer.revealed === 'none', goes]))
+			.digest('base64url')
 	};
 }
 
 /** A tap at the table: every sentence and title players lack, its pictures and what may give the
- * plot away only when the GM ticked them, and no name they never had. */
+ * plot away only when the GM ticked them, and no name they never had. `'changed'`, with nothing
+ * written, when what could go is no longer what the GM was asked about (`asked`). */
 export async function revealTapped(
 	db: Db,
 	input: {
@@ -432,11 +441,12 @@ export async function revealTapped(
 		confirmedBy: string;
 		pictures: boolean;
 		marked: boolean;
+		asked: string;
 	}
 ): Promise<RevealChosenOutcome> {
-	const { pictures, marked, ...target } = input;
+	const { pictures, marked, asked, ...target } = input;
 	const tap = await tapOffer(db, input.universeId, input.entityId);
-	if (!tap) return 'changed';
+	if (tap?.asked !== asked) return 'changed';
 	return revealChosen(db, { ...target, ...tapChoice(tap, { pictures, marked }) });
 }
 

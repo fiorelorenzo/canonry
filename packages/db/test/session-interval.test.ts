@@ -49,6 +49,8 @@ import {
 	testDb,
 	unique
 } from './helpers.js';
+import { addressOf } from './player-address.js';
+import { playerAddress } from '@canonry/lang';
 
 describe('claim intervals and session ordinals', () => {
 	let db: Db;
@@ -631,12 +633,12 @@ describe('claim intervals and session ordinals', () => {
 		it('shows a claim at the session it ends at and not at the next', async () => {
 			const w = await revealedWorld();
 			const relations = async () => {
-				const page = await publicEntityBySlug(db, w.u.id, w.aldric.slug, 'en');
+				const page = await publicEntityBySlug(db, w.u.id, addressOf(w.aldric), 'en');
 				if (page?.status !== 'full') throw new Error('aldric is revealed');
 				return page.relations.map((r) => r.other.slug);
 			};
 			// Nothing but session 1 is revealed: the claim ends at 5, so it is current.
-			expect(await relations()).toEqual([w.watch.slug]);
+			expect(await relations()).toEqual([playerAddress(w.watch.name, w.watch.id)]);
 			// The table reveals something in session 5: still current, the end is inclusive.
 			await revealEntityLive(db, {
 				universeId: w.u.id,
@@ -644,7 +646,7 @@ describe('claim intervals and session ordinals', () => {
 				sessionEntityId: w.session5.id
 			});
 			expect(await latestRevealedSession(db, w.u.id)).toBe(5);
-			expect(await relations()).toEqual([w.watch.slug]);
+			expect(await relations()).toEqual([playerAddress(w.watch.name, w.watch.id)]);
 			// Session 6 is played and something is revealed in it: the claim is not shown at all.
 			await revealEntityLive(db, {
 				universeId: w.u.id,
@@ -697,7 +699,7 @@ describe('claim intervals and session ordinals', () => {
 				sessionEntityId: w.sessions[0]!.id
 			});
 			const read = async () => {
-				const page = await publicEntityBySlug(db, w.u.id, w.aldric.slug, 'en');
+				const page = await publicEntityBySlug(db, w.u.id, addressOf(w.aldric), 'en');
 				if (page?.status !== 'full') throw new Error('aldric is revealed');
 				return { relations: page.relations.length, facts: page.facts.length };
 			};
@@ -729,7 +731,7 @@ describe('claim intervals and session ordinals', () => {
 			}
 			await revealClaimLive(db, { universeId: w.u.id, claimId: ended.id });
 			expect(await latestRevealedSession(db, w.u.id)).toBeNull();
-			const page = await publicEntityBySlug(db, w.u.id, w.aldric.slug, 'en');
+			const page = await publicEntityBySlug(db, w.u.id, addressOf(w.aldric), 'en');
 			if (page?.status !== 'full') throw new Error('aldric is revealed');
 			expect(page.relations).toHaveLength(1);
 		});

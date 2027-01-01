@@ -278,7 +278,7 @@ export async function fireMarkAsRevealed(
 	ctx: QuickActionContext,
 	entityId: string,
 	confirmedBy: string,
-	ticked: { pictures?: boolean; marked?: boolean } = {}
+	ticked: { pictures: boolean; marked: boolean; asked: string }
 ): Promise<RevealChosenOutcome> {
 	if (!ctx.sessionEntityId) {
 		throw new NoSessionDeclaredError(messages(ctx.locale).table.server.noSessionDeclared);
@@ -288,7 +288,6 @@ export async function fireMarkAsRevealed(
 		entityId,
 		sessionEntityId: ctx.sessionEntityId,
 		confirmedBy,
-		pictures: ticked.pictures === true,
-		marked: ticked.marked === true
+		...ticked
 	});
 }

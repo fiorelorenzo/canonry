@@ -5,7 +5,7 @@
  * nothing the model never read; and with generation off "NPC here" calls no model
  * (guardrail 4).
  */
-import { closeDb, createDb, entriesRevealedInPart, eq, revealChosen, type Db } from '@canonry/db';
+import { closeDb, createDb, eq, type Db } from '@canonry/db';
 import {
 	entity,
 	revealedEntry,
@@ -20,6 +20,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { subscribeTableStream } from '#lib/server/table-stream.ts';
 import { testDatabaseUrl } from '../../../../../test-database-url.js';
+import { revealedAmong } from '../_server/pin-cards.js';
 import { fireNpcHere } from '../_server/quick-actions.js';
 import { GET, POST } from './+server.js';
 
@@ -108,19 +109,20 @@ describe('POST .../table/actions', () => {
 		} as Parameters<typeof POST>[0];
 	}
 
-	/** What the card names for a tap of this entry, asked as the desk asks it. */
-	async function shown(entityId: string): Promise<string> {
-		const asked = await GET({
-			url: new URL(`http://localhost/w/x/table/actions?entity=${entityId}`),
-			params: { universe: slug },
-			locals: { user: { id: userId }, locale: 'en' }
-		} as Parameters<typeof GET>[0]).catch(() => null);
-		return asked ? ((await asked.json()) as { fingerprint: string }).fingerprint : '';
+	/** The question the screen asks before a tap: the counts and what the press must send back. */
+	async function question(entityId: string) {
+		const response = await GET({
+			...event({}),
+			url: new URL(`http://localhost/w/x/table/actions?entity=${entityId}`)
+		} as unknown as Parameters<typeof GET>[0]);
+		return (await response.json()) as { asked: string; sentences: number };
 	}
 
-	async function reveal(entityId?: string, placeEntityId: string | undefined = ids.Harbor) {
-		const fingerprint = await shown(entityId ?? ids.Harbor!);
-		return POST(event({ kind: 'reveal', placeEntityId, entityId, fingerprint }));
+	/** Asks, then presses. */
+	async function reveal(entityId?: string, as = userId) {
+		const { asked } = await question(entityId ?? ids.Harbor!);
+		const body = { kind: 'reveal', placeEntityId: ids.Harbor, entityId, asked };
+		return POST(event(body, as));
 	}
 
 	async function editor() {
@@ -158,13 +160,7 @@ describe('POST .../table/actions', () => {
 	});
 
 	it('lets an editor act', async () => {
-		const action = {
-			kind: 'reveal',
-			placeEntityId: ids.Harbor,
-			entityId: ids.Pell,
-			fingerprint: await shown(ids.Pell!)
-		};
-		expect((await POST(event(action, await editor()))).status).toBe(200);
+		expect((await reveal(ids.Pell, await editor())).status).toBe(200);
 		await db.delete(revelation).where(eq(revelation.universeId, universeIds[0]!));
 	});
 
@@ -190,62 +186,59 @@ describe('POST .../table/actions', () => {
 		expect(await revealed()).toEqual([ids.Harbor, ids.Pell].sort());
 	});
 
-	it('says when players know an entry in an older version, which a tap does not change', async () => {
-		const told = () =>
-			new Promise<{ older: boolean }>((resolve) => {
-				const { unsubscribe } = subscribeTableStream(universeIds[0]!, null, (streamed) => {
-					if (streamed.type !== 'reveal') return;
-					unsubscribe();
-					resolve(streamed.data as { older: boolean });
-				});
-			});
-		let streamed = told();
-		await reveal(ids.Pell);
-		expect((await streamed).older).toBe(false);
+	it('says nothing was revealed when a tap gives nothing, an older version included', async () => {
+		const streamed: string[] = [];
+		const { unsubscribe } = subscribeTableStream(universeIds[0]!, null, (message) =>
+			streamed.push(message.type)
+		);
+		await expect(reveal(ids.Pell)).rejects.toMatchObject({ status: 409 });
 
 		await db
 			.update(entity)
 			.set({ body: 'Pell now owes the harbour.' })
 			.where(eq(entity.id, ids.Pell!));
-		streamed = told();
-		await reveal(ids.Pell);
-		expect((await streamed).older).toBe(true);
+		await expect(reveal(ids.Pell)).rejects.toMatchObject({
+			status: 409,
+			body: { message: expect.stringContaining('older version') }
+		});
+		unsubscribe();
+		expect(streamed).not.toContain('reveal');
 		await db.update(entity).set({ body: '' }).where(eq(entity.id, ids.Pell!));
 	});
 
-	it('asks before a tap gives the rest of an entry the players know in part (LOR-1601)', async () => {
+	it('stops saying the players know an entry once it is for the GM only', async () => {
+		expect(await revealedAmong(db, [ids.Pell!])).toEqual(new Set([ids.Pell]));
+		await db.update(entity).set({ visibility: 'gm_only' }).where(eq(entity.id, ids.Pell!));
+		expect(await revealedAmong(db, [ids.Pell!])).toEqual(new Set());
+	});
+
+	it('refuses a press whose question no longer holds, and says what would go now', async () => {
 		await newEntity('Nell', 'character');
-		await db.update(entity).set({ body: 'Nell rows. Nell lies.' }).where(eq(entity.id, ids.Nell!));
-		await revealChosen(db, {
-			universeId: universeIds[0]!,
-			entityId: ids.Nell!,
-			sessionEntityId: ids.Night!,
-			sentences: ['nell rows.'],
-			headings: [],
-			claimIds: []
-		});
-		const read = async () =>
+		const write = (body: string) => db.update(entity).set({ body }).where(eq(entity.id, ids.Nell!));
+		await write('Nell rows.');
+		const { asked } = await question(ids.Nell!);
+		// Written by somebody else while the question stood on the screen.
+		await write('Nell rows. Nell lies.');
+		const press = (sent?: string) =>
+			POST(event({ kind: 'reveal', placeEntityId: ids.Harbor, entityId: ids.Nell, asked: sent }));
+		const told = async () =>
 			(
 				await db
 					.select({ body: revealedEntry.body })
 					.from(revealedEntry)
 					.where(eq(revealedEntry.entityId, ids.Nell!))
-			)[0]!.body;
+			)[0]?.body;
 
-		await expect(reveal(ids.Nell)).rejects.toMatchObject({ status: 409 });
-		expect(await entriesRevealedInPart(db, [ids.Nell!])).toEqual(new Set([ids.Nell]));
-		expect(await read()).toBe('Nell rows.');
+		for (const sent of [asked, undefined]) {
+			await expect(press(sent)).rejects.toMatchObject({
+				status: 409,
+				body: { message: expect.stringContaining('2 sentences') }
+			});
+		}
+		expect(await told()).toBeUndefined();
 
-		const agreed = {
-			kind: 'reveal',
-			placeEntityId: ids.Harbor,
-			entityId: ids.Nell,
-			confirmed: true,
-			fingerprint: await shown(ids.Nell!)
-		};
-		expect((await POST(event(agreed))).status).toBe(200);
-		expect(await read()).toBe('Nell rows. Nell lies.');
-		expect(await entriesRevealedInPart(db, [ids.Nell!])).toEqual(new Set());
+		expect((await press((await question(ids.Nell!)).asked)).status).toBe(200);
+		expect(await told()).toBe('Nell rows. Nell lies.');
 	});
 
 	it('saves an empty NPC without calling a model when generation is off', async () => {

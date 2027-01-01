@@ -69,7 +69,7 @@
 		onreveal: (
 			entry: IndexedEntry,
 			sentence: string | null,
-			ticked: { pictures: boolean; marked: boolean; fingerprint: string }
+			ticked: { pictures: boolean; marked: boolean; asked: string }
 		) => Promise<string | null>;
 		/** The world is still being read: what is found so far is not all of it. */
 		partial: boolean;

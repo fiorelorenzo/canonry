@@ -853,18 +853,48 @@ export const it: Messages = {
 		wikiLabel: 'Wiki dei giocatori',
 		backToDiary: 'Torna al diario',
 		notInWiki: 'Questa pagina non è nella wiki.',
-		notDiscovered: 'Non ancora scoperto',
 		revealed: 'Rivelato',
 		indexTitle: 'Il diario di campagna',
 		emptyState: 'Ancora nessuna sessione.',
 		learnedHeading: 'Cosa ha scoperto il gruppo',
 		learnedEmpty: 'Nessuna scoperta in questa sessione.',
-		gapNoticeBefore: 'Hai sentito il nome. Al tavolo nessuno sa abbastanza su',
-		gapNoticeAfter: (type) => `per riempire questa pagina (${type}).`,
+		nameOnly: 'Conoscete solo il nome',
 		factsHeading: 'Cosa si sa',
 		relationsHeading: 'Legami noti',
 		media: {
 			heading: 'Immagini'
+		},
+		nav: {
+			label: 'Parti della wiki',
+			diary: 'Diario',
+			people: 'Persone',
+			places: 'Luoghi',
+			other: 'Altro',
+			search: 'Cerca'
+		},
+		groups: {
+			character: 'Persone',
+			faction: 'Fazioni',
+			place: 'Luoghi',
+			item: 'Oggetti',
+			event: 'Eventi'
+		},
+		listEmpty: {
+			people: 'Non conoscete ancora nessuno.',
+			places: 'Non conoscete ancora nessun luogo.',
+			other: 'Non conoscete ancora oggetti né eventi.'
+		},
+		known: 'Sapete già',
+		isNew: 'nuovo',
+		searchPlaceholder: 'Un nome che ricordate',
+		noResults: 'Nessun risultato.',
+		sessionsHeading: 'Nelle sessioni',
+		mapLabel: 'Mappa dei luoghi che conoscete',
+		picture: {
+			open: (name) => `Apri l’immagine di ${name}`,
+			close: 'Chiudi',
+			previous: 'Immagine precedente',
+			next: 'Immagine successiva'
 		}
 	},
 
@@ -3199,8 +3229,11 @@ export const it: Messages = {
 			unknownActionKind: (kind) => `tipo di azione rapida sconosciuto "${kind}"`,
 			noSessionDeclared: 'dichiara prima una sessione',
 			placeKept: 'questo luogo è solo tuo: rendilo rivelabile dalla sua pagina',
-			knownInPart: (name) =>
-				`I giocatori conoscono solo una parte ${withArticle('di', name)}. Tocca di nuovo Rivela per il resto.`,
+			askedChanged: (name, things) =>
+				things
+					? `${name} è cambiata dopo la domanda, quindi non è partito nulla. Ora darebbe ${things}.`
+					: `${name} è cambiata dopo la domanda, quindi non è partito nulla.`,
+			nothingToGive: (name) => `Non c’è nulla di nuovo ${withArticle('di', name)} da dare.`,
 			noteEmpty: 'la nota è vuota',
 			noteLabel: (when) => `Nota al tavolo, ${when}`,
 			sessionName: (n) => `Sessione ${n}`,
@@ -4333,15 +4366,19 @@ export const it: Messages = {
 		},
 		players: {
 			heading: 'Giocatori',
-			notesHeading: 'Note dal tavolo che i giocatori leggono',
+			notesHeading: 'Vecchie note dal tavolo da controllare',
+			notesRead: 'I giocatori possono leggerla.',
+			notesEdited: 'Modificata dopo averla presa: una parte potrebbe essere ancora in chiaro.',
 			olderHeading: 'Voci cambiate dopo la rivelazione',
 			wikiLinkLabel: 'La wiki dei giocatori',
 			openWikiLink: 'Apri la wiki dei giocatori',
 			// Issue #791: nome accessibile della pillola dell'indirizzo, dato che l'etichetta
 			// visibile è il testo dell'indirizzo stesso.
 			copyAddressLabel: (address) => `Copia l'indirizzo della wiki, ${address}`,
-			addressCopiedLabel: 'Copiato',
-			invitationsNotice: 'Condividi l’indirizzo della wiki con i giocatori.',
+			addressCopiedLabel: 'Indirizzo copiato',
+			whoCanRead: 'Chiunque abbia l’indirizzo può leggerla.',
+			firstSeenHeading: 'La prima cosa che vedono',
+			firstSeenEmpty: 'Un diario ancora vuoto.',
 			revealedHeading: 'Rivelato',
 			openInWiki: (entityName) => `Apri ${entityName} nella wiki dei giocatori`,
 			revealedEmpty: 'Ancora niente di rivelato.',

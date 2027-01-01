@@ -134,23 +134,22 @@ describe('the desk', () => {
 
 	it('reveals with the words it offered, logs it and takes it back', async () => {
 		const asked = await offer(event(`/table/actions?entity=${ids.aldric}`));
-		expect(await asked.json()).toMatchObject({ text: ['A captain.', 'He tore the page.'] });
+		expect(await asked.json()).toMatchObject({ sentences: 2 });
 
 		const press = randomUUID();
 		const one = await offer(
 			event(`/table/actions?entity=${ids.aldric}&sentence=He%20tore%20the%20page.`)
 		);
-		const { fingerprint } = (await one.json()) as { fingerprint: string };
+		const { asked: held } = (await one.json()) as { asked: string };
 		await actions(
 			event('/table/actions', {
 				kind: 'reveal',
-				fingerprint,
+				asked: held,
 				entityId: ids.aldric,
 				sentence: 'He tore the page.',
 				placeEntityId: ids.rat,
 				actionId: press,
 				evening,
-				confirmed: true
 			})
 		);
 		const told = (await read()).entries.find((one) => one.id === ids.aldric)!;
@@ -202,8 +201,8 @@ describe('the desk', () => {
 	};
 
 	it('publishes nothing once the words differ from those on the card', async () => {
-		const asked = await offer(event(`/table/actions?entity=${ids.aldric}`));
-		const { fingerprint } = (await asked.json()) as { fingerprint: string };
+		const card = await offer(event(`/table/actions?entity=${ids.aldric}`));
+		const { asked } = (await card.json()) as { asked: string };
 		await open();
 		await db
 			.update(entity)
@@ -216,8 +215,7 @@ describe('the desk', () => {
 					kind: 'reveal',
 					entityId: ids.aldric,
 					placeEntityId: ids.rat,
-					confirmed: true,
-					fingerprint
+					asked
 				})
 			)
 		).catch((error: unknown) => error);

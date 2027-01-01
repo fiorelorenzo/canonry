@@ -430,7 +430,7 @@
 	async function reveal(
 		entry: IndexedEntry,
 		sentence: string | null,
-		ticked: { pictures: boolean; marked: boolean; fingerprint: string }
+		ticked: { pictures: boolean; marked: boolean; asked: string }
 	): Promise<string | null> {
 		await desk.sync();
 		const result = await tableWrite(`/w/${desk.slug}/table/actions`, {
@@ -440,7 +440,6 @@
 			placeEntityId: desk.evening.placeId,
 			actionId: crypto.randomUUID(),
 			evening: desk.eveningId,
-			confirmed: true,
 			...ticked
 		});
 		if (!result.ok) return result.offline ? t.reveal.offline : (result.message ?? m.reveal.failed);

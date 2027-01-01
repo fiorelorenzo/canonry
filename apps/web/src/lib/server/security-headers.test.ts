@@ -34,3 +34,16 @@ describe('withSecurityHeaders', () => {
 		expect(cached('text/html', true, 'private, max-age=60')).toBe('private, max-age=60');
 	});
 });
+
+describe('the players wiki and search engines (LOR-2273)', () => {
+	it('asks them to keep every page of it out, and no other page', () => {
+		const robots = (path: string, status = 200) =>
+			withSecurityHeaders(new Response('', { status }), false, path).headers.get('x-robots-tag');
+		for (const path of ['/p/valdoria', '/p/valdoria/aldric', '/p/valdoria/media/x']) {
+			expect(robots(path)).toBe('noindex, nofollow');
+		}
+		expect(robots('/p/valdoria/nothing', 404)).toBe('noindex, nofollow');
+		expect(robots('/privacy')).toBeNull();
+		expect(robots('/pricing')).toBeNull();
+	});
+});

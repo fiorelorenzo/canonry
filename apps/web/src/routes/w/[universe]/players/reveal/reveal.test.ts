@@ -13,6 +13,7 @@ import {
 	revealedDrift,
 	type RevealOffer
 } from '@canonry/db';
+import { playerAddress } from '@canonry/lang';
 import {
 	claim,
 	entity,
@@ -205,7 +206,7 @@ describe('/w/[universe]/players/reveal/[slug] (LOR-1601)', { timeout: 30_000 }, 
 			);
 		const players = async () => {
 			const result = (await playersPage({
-				params: { universe: slug, slug: aldric.slug },
+				params: { universe: slug, slug: playerAddress('Aldric', aldric.id) },
 				parent: async () => ({ universe: { id: u!.id, slug, name: 'Reveal' }, locale: 'en' })
 			} as unknown as Parameters<typeof playersPage>[0])) as Record<string, unknown>;
 			return result;

@@ -844,18 +844,48 @@ export const en: Messages = {
 		wikiLabel: "Players' wiki",
 		backToDiary: 'Back to the diary',
 		notInWiki: 'This page is not in the wiki.',
-		notDiscovered: 'Not yet discovered',
 		revealed: 'Revealed',
 		indexTitle: 'The campaign diary',
 		emptyState: 'No session yet.',
 		learnedHeading: 'What the party learned',
 		learnedEmpty: 'Nothing logged from this session.',
-		gapNoticeBefore: 'You have heard the name. Nobody at the table knows enough about',
-		gapNoticeAfter: (type) => `yet to fill this ${type} page.`,
+		nameOnly: 'You only know the name',
 		factsHeading: "What's known",
 		relationsHeading: 'Known links',
 		media: {
 			heading: 'Images'
+		},
+		nav: {
+			label: 'Parts of the wiki',
+			diary: 'Diary',
+			people: 'People',
+			places: 'Places',
+			other: 'Other',
+			search: 'Search'
+		},
+		groups: {
+			character: 'People',
+			faction: 'Factions',
+			place: 'Places',
+			item: 'Items',
+			event: 'Events'
+		},
+		listEmpty: {
+			people: 'You know nobody yet.',
+			places: 'You know no places yet.',
+			other: 'You know no items or events yet.'
+		},
+		known: 'Already known',
+		isNew: 'new',
+		searchPlaceholder: 'A name you remember',
+		noResults: 'Nothing found.',
+		sessionsHeading: 'In the sessions',
+		mapLabel: 'Map of the places you know',
+		picture: {
+			open: (name) => `Open the picture of ${name}`,
+			close: 'Close',
+			previous: 'Previous picture',
+			next: 'Next picture'
 		}
 	},
 
@@ -3114,8 +3144,11 @@ export const en: Messages = {
 			unknownActionKind: (kind) => `unknown quick action kind "${kind}"`,
 			noSessionDeclared: 'declare a session first',
 			placeKept: 'this place is only yours: make it revealable from its page',
-			knownInPart: (name) =>
-				`The players know only part of ${name}. Tap reveal again to give them the rest.`,
+			askedChanged: (name, things) =>
+				things
+					? `${name} changed after you were asked, so nothing went. It would now give ${things}.`
+					: `${name} changed after you were asked, so nothing went.`,
+			nothingToGive: (name) => `Nothing new of ${name} to give them.`,
 			noteEmpty: 'the note is empty',
 			noteLabel: (when) => `Table note, ${when}`,
 			sessionName: (n) => `Session ${n}`,
@@ -4228,15 +4261,19 @@ export const en: Messages = {
 		},
 		players: {
 			heading: 'Players',
-			notesHeading: 'Table notes players can read',
+			notesHeading: 'Old table notes to check',
+			notesRead: 'Players can read it.',
+			notesEdited: 'Edited since it was taken: part of it may still be in the open.',
 			olderHeading: 'Entries changed since the reveal',
 			wikiLinkLabel: "The players' wiki",
 			openWikiLink: "Open the players' wiki",
 			// Issue #791: the address pill's own accessible name, since the visible label is
 			// the address text itself and a screen reader needs the verb spelled out.
 			copyAddressLabel: (address) => `Copy the wiki address, ${address}`,
-			addressCopiedLabel: 'Copied',
-			invitationsNotice: 'Share the wiki address with your players.',
+			addressCopiedLabel: 'Address copied',
+			whoCanRead: 'Anyone with the address can read it.',
+			firstSeenHeading: 'What they see first',
+			firstSeenEmpty: 'A diary with nothing in it yet.',
 			revealedHeading: 'Revealed',
 			openInWiki: (entityName) => `Open ${entityName} in the players' wiki`,
 			revealedEmpty: 'Nothing revealed yet.',

@@ -907,14 +907,13 @@ export interface Messages {
 		backToDiary: string;
 		/** An address of the wiki with nothing at it. */
 		notInWiki: string;
-		notDiscovered: string;
 		revealed: string;
 		indexTitle: string;
 		emptyState: string;
 		learnedHeading: string;
 		learnedEmpty: string;
-		gapNoticeBefore: string;
-		gapNoticeAfter: (entityType: string) => string;
+		/** An entry the players have heard of and not discovered, in a list and on its page. */
+		nameOnly: string;
 		factsHeading: string;
 		relationsHeading: string;
 		/** Issue #254: the published-image gallery on a revealed entity's page - only
@@ -923,6 +922,33 @@ export interface Messages {
 		 * this component carries no visibility logic of its own. */
 		media: {
 			heading: string;
+		};
+		/** LOR-2273: the parts of the wiki, as its tabs and the headings of its lists say them. */
+		nav: {
+			label: string;
+			diary: string;
+			people: string;
+			places: string;
+			other: string;
+			search: string;
+		};
+		/** A heading over one kind inside a list that holds more than one. */
+		groups: Record<'character' | 'faction' | 'place' | 'item' | 'event', string>;
+		listEmpty: Record<'people' | 'places' | 'other', string>;
+		/** Over what was revealed in no session, on the front page. */
+		known: string;
+		/** Beside what was revealed since the reader's last visit. */
+		isNew: string;
+		searchPlaceholder: string;
+		noResults: string;
+		/** The sessions in which an entry came up. */
+		sessionsHeading: string;
+		mapLabel: string;
+		picture: {
+			open: (name: string) => string;
+			close: string;
+			previous: string;
+			next: string;
 		};
 	};
 
@@ -3130,7 +3156,9 @@ export interface Messages {
 			unknownActionKind: (kind: string) => string;
 			noSessionDeclared: string;
 			placeKept: string;
-			knownInPart: (name: string) => string;
+			/** A press at the table whose question no longer holds: what would go now, if anything. */
+			askedChanged: (name: string, things: string) => string;
+			nothingToGive: (name: string) => string;
 			noteEmpty: string;
 			/** The line a note taken at the table opens with, in the entry. */
 			noteLabel: (when: string) => string;
@@ -4280,22 +4308,26 @@ export interface Messages {
 		};
 		/** Issue R11 (round thirteen, DECISIONS.md): the GM's side of `players.*` above -
 		 * what the party has learned and when (a `revelation` row, kept by session), and
-		 * what is still behind the screen. No invitation exists anywhere in the product
-		 * yet, so `invitationsNotice` says that plainly instead of the page growing a
-		 * button that writes nothing. */
+		 * what is still behind the screen. No invitation exists in the product: the address is
+		 * the way in, and `whoCanRead` says who it lets in (LOR-2273). */
 		players: {
 			heading: string;
 			/** LOR-1583: heading of the entries whose players read an older version. */
 			olderHeading: string;
 			/** LOR-2272: table notes written in the open, which players have read. */
 			notesHeading: string;
+			notesRead: string;
+			notesEdited: string;
 			wikiLinkLabel: string;
 			openWikiLink: string;
 			/** Issue #791: the address pill's accessible name, since the pill's visible
 			 * label is the address text itself. */
 			copyAddressLabel: (address: string) => string;
 			addressCopiedLabel: string;
-			invitationsNotice: string;
+			whoCanRead: string;
+			/** What a player finds on opening the address: the newest session of the diary. */
+			firstSeenHeading: string;
+			firstSeenEmpty: string;
 			revealedHeading: string;
 			/** Issue #492: aria-label for the small icon-link a revealed row offers next to an
 			 * entry name when that specific entity's own status is `'full'` on `/p/**` - "open

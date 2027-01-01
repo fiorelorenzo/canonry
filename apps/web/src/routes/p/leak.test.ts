@@ -45,6 +45,7 @@ import {
 	revealChosen,
 	revealOffer
 } from '@canonry/db';
+import { playerAddress } from '@canonry/lang';
 import {
 	entity,
 	mediaAsset,
@@ -295,14 +296,19 @@ describe('players wiki: leak test (#85)', () => {
 					body: 'Nobody has found this yet.'
 				}
 			])
-			.returning({ id: entity.id, slug: entity.slug });
+			.returning({ id: entity.id, name: entity.name });
 		if (!session || !revealed || !gmOnly || !undiscovered)
 			throw new Error('fixture entity insert failed');
-		revealedEntity = revealed;
-		gmOnlyEntity = gmOnly;
-		undiscoveredEntity = undiscovered;
-		sessionEntity = session;
-		unrevealedSessionEntity = unrevealedSession;
+		// The address a player's link has for each (LOR-2273).
+		const addressed = (row: { id: string; name: string }) => ({
+			id: row.id,
+			slug: playerAddress(row.name, row.id)
+		});
+		revealedEntity = addressed(revealed);
+		gmOnlyEntity = addressed(gmOnly);
+		undiscoveredEntity = addressed(undiscovered);
+		sessionEntity = addressed(session);
+		unrevealedSessionEntity = addressed(unrevealedSession);
 
 		// Facts on the revealed entity. One confirmed and safely outside every fence (must
 		// appear), one never revealed (must never appear), and three confirmed ones whose
@@ -907,7 +913,7 @@ describe('players wiki: leak test (#85)', () => {
 		assertNoLeak(payload);
 		expect(payload).toEqual({
 			name: UNDISCOVERED_NAME,
-			typeLabel: 'faction',
+			typeLabel: 'Faction',
 			coverKind: 'faction',
 			status: 'gap',
 			excerpt: ''
@@ -996,24 +1002,26 @@ describe('players wiki: leak test (#85)', () => {
 				kind: { typeLabel: string; coverKind: string };
 			};
 
-		const gap = await loadPage(hidden.slug);
+		const gap = await loadPage(playerAddress(hidden.name, hidden.id));
 		expect(gap.entity).toEqual({ status: 'gap', name: 'Vorn Undiscovered', type: 'character' });
-		expect(gap.kind).toEqual({ typeLabel: 'character', coverKind: 'character' });
+		expect(gap.kind).toEqual({ typeLabel: 'Character', coverKind: 'character' });
 		const gapText = JSON.stringify(gap);
 		expect(gapText).not.toContain(SECRET_KIND_LABEL);
 		expect(gapText).not.toContain('lich_lord');
 
-		const gapPreview = await (await requestPreview(hidden.slug)).text();
+		const gapPreview = await (await requestPreview(playerAddress(hidden.name, hidden.id))).text();
 		expect(gapPreview).not.toContain(SECRET_KIND_LABEL);
 		expect(gapPreview).not.toContain('lich_lord');
-		expect(JSON.parse(gapPreview)).toMatchObject({ status: 'gap', typeLabel: 'character' });
+		expect(JSON.parse(gapPreview)).toMatchObject({ status: 'gap', typeLabel: 'Character' });
 
 		// Revealed, the entry may show its own kind, in the reader's language, and renders as the
 		// shipped kind it sits under.
-		const full = await loadPage(shown.slug);
+		const full = await loadPage(playerAddress(shown.name, shown.id));
 		expect(full.entity).toMatchObject({ status: 'full', type: 'lich_lord_of_the_black_vault' });
 		expect(full.kind).toEqual({ typeLabel: SECRET_KIND_LABEL, coverKind: 'character' });
-		const fullPreview = (await (await requestPreview(shown.slug)).json()) as {
+		const fullPreview = (await (
+			await requestPreview(playerAddress(shown.name, shown.id))
+		).json()) as {
 			typeLabel: string;
 			coverKind: string;
 		};
@@ -1021,7 +1029,11 @@ describe('players wiki: leak test (#85)', () => {
 
 		// Renaming the kind is an edit like any other (LOR-1583): players read the old word.
 		await renameEntityKind(db, universeRow.id, lich.id, 'Thrall of the Black Vault');
-		expect((await loadPage(shown.slug)).kind.typeLabel).toBe(SECRET_KIND_LABEL);
-		expect(await (await requestPreview(shown.slug)).text()).not.toContain('Thrall');
+		expect((await loadPage(playerAddress(shown.name, shown.id))).kind.typeLabel).toBe(
+			SECRET_KIND_LABEL
+		);
+		expect(await (await requestPreview(playerAddress(shown.name, shown.id))).text()).not.toContain(
+			'Thrall'
+		);
 	});
 });

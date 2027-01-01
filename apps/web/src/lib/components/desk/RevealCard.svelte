@@ -32,7 +32,7 @@
 		onconfirm: (ticked: {
 			pictures: boolean;
 			marked: boolean;
-			fingerprint: string;
+			asked: string;
 		}) => Promise<string | null>;
 		oncancel: () => void;
 	} = $props();
@@ -47,11 +47,9 @@
 		marked: number;
 		pictures: number;
 		names: number;
-		text: string[];
-		markedText: string[];
-		/** Their page as it would be, and the name of exactly that. */
+		/** Their page as it would be, and the name of what could go. */
 		page: PublicEntryPage | null;
-		fingerprint: string | null;
+		asked: string;
 	};
 	let offer = $state<Offer | null>(null);
 	let pictures = $state(false);
@@ -91,14 +89,16 @@
 	const held = $derived(
 		offer ? words.things({ pictures: pictures ? 0 : offer.pictures, names: offer.names }) : ''
 	);
-	const ready = $derived(!!offer?.fingerprint && !reading && !offline && !busy);
+	const ready = $derived(
+		!!offer && !reading && !offline && !busy && !(sentence && !offer.sentences)
+	);
 	const universe = $derived({ slug, name: (page.data.universeName as string) ?? '' });
 
 	async function confirm() {
 		if (!ready) return;
 		busy = true;
 		failed = null;
-		const refused = await onconfirm({ pictures, marked, fingerprint: offer!.fingerprint! });
+		const refused = await onconfirm({ pictures, marked, asked: offer!.asked });
 		busy = false;
 		// The words may have changed: the card shows them as they are now.
 		if (refused) {

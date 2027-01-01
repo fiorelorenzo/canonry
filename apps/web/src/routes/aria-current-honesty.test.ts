@@ -84,6 +84,10 @@ const URL_COMPARED: { file: string; reason: string }[] = [
 		reason: 'LOR-1607: page.url.pathname compared against the anchor own href.'
 	})),
 	{
+		file: 'lib/components/players/WikiNav.svelte',
+		reason: 'LOR-2273: page only on page.url.pathname === href; on an entry its list says true.'
+	},
+	{
 		file: 'lib/components/shell/PhoneNav.svelte',
 		reason:
 			'the bottom bar and the More sheet put page only on page.url.pathname === href; a page ' +
@@ -197,6 +201,7 @@ describe('aria-current says only what is true (#724)', () => {
 			'lib/components/docs/DocsHeader.svelte',
 			'lib/components/entries/EntryFilters.svelte',
 			'lib/components/entries/EntryTable.svelte',
+			'lib/components/players/WikiNav.svelte',
 			'lib/components/proposals/DecisionQueue.svelte',
 			'lib/components/proposals/InlineProposalReview.svelte',
 			'lib/components/proposals/TypeFilterChips.svelte',

@@ -23,6 +23,7 @@ import {
 	setMediaAssetGmOnly,
 	type Db
 } from '@canonry/db';
+import { playerAddress } from '@canonry/lang';
 import { entity, mediaAsset, universe, user } from '@canonry/db/schema';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { renderMarkdown } from '#lib/markdown.ts';
@@ -221,7 +222,12 @@ describe('loadPublicEntity language detection (#127)', () => {
 			.returning({ id: entity.id });
 		if (!row) throw new Error('entity insert did not return a row');
 		await revealEntityLive(db, { universeId, entityId: row.id, sessionEntityId });
-		const result = await loadPublicEntity(db, universeId, universeSlug, slug);
+		const result = await loadPublicEntity(
+			db,
+			universeId,
+			universeSlug,
+			playerAddress('Test Entry', row.id)
+		);
 		if (!result) throw new Error('loadPublicEntity returned nothing for a revealed entity');
 		return result;
 	}
@@ -264,16 +270,24 @@ describe('loadPublicEntity language detection (#127)', () => {
 
 	it('carries no language field at all for an undiscovered (gap) entity', async () => {
 		const slug = unique('undiscovered');
-		await db.insert(entity).values({
-			universeId,
-			kindId: SHIPPED_ENTITY_KIND_ID.place,
-			name: 'Undiscovered Place',
-			slug,
-			body: ENGLISH_BODY
-		});
+		const [hidden] = await db
+			.insert(entity)
+			.values({
+				universeId,
+				kindId: SHIPPED_ENTITY_KIND_ID.place,
+				name: 'Undiscovered Place',
+				slug,
+				body: ENGLISH_BODY
+			})
+			.returning({ id: entity.id });
 		// The players have read its name, so it has a gap (LOR-1975).
 		await revealedEntity('The road runs to [[Undiscovered Place]].');
-		const result = await loadPublicEntity(db, universeId, universeSlug, slug);
+		const result = await loadPublicEntity(
+			db,
+			universeId,
+			universeSlug,
+			playerAddress('Undiscovered Place', hidden!.id)
+		);
 		if (!result) throw new Error('loadPublicEntity returned nothing for a gap entity');
 		expect(result.entity.status).toBe('gap');
 		expect('language' in result.entity).toBe(false);
@@ -378,7 +392,12 @@ describe('loadPublicEntity body image resolution (#254)', () => {
 		// Held back after the reveal: it leaves the page at once.
 		await setMediaAssetGmOnly(db, universeId, heldBack.id, true);
 
-		const result = await loadPublicEntity(db, universeId, universeSlug, entrySlug);
+		const result = await loadPublicEntity(
+			db,
+			universeId,
+			universeSlug,
+			playerAddress('Body Image Entry', row.id)
+		);
 		if (!result || result.entity.status !== 'full') throw new Error('expected a full entity');
 
 		expect(result.entity.body).toContain(`/p/${universeSlug}/media/${visible.id}`);
