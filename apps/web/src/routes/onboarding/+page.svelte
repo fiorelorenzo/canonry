@@ -4,6 +4,7 @@
 	 * entry as written; the name field and the entry's kind are suggested from it and stay the
 	 * GM's to change. Both work without scripting and with generation off.
 	 */
+	import { tabTitle } from '#lib/tab-title.ts';
 	import * as Select from '#lib/components/ui/select/index.ts';
 	import NativeFallback from '#lib/components/ui/native-fallback/native-fallback.svelte';
 	import { onMount, untrack } from 'svelte';
@@ -72,7 +73,7 @@
 </script>
 
 <svelte:head>
-	<title>{t.headTitle}</title>
+	<title>{tabTitle(t.headTitle)}</title>
 </svelte:head>
 
 <Page width="working" bare title={data.world ? t.headingFor(data.world.name) : t.heading}>

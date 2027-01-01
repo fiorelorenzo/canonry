@@ -11,6 +11,7 @@
 	 *
 	 * The route mounts this once per entry, so nothing here has to be reset between entries.
 	 */
+	import { tabTitle } from '#lib/tab-title.ts';
 	import { onMount, tick, untrack } from 'svelte';
 	import LockIcon from '@lucide/svelte/icons/lock';
 	import EyeIcon from '@lucide/svelte/icons/eye';
@@ -387,7 +388,7 @@
 	);
 </script>
 
-<svelte:head><title>{data.entity.name} &middot; {data.universe.name}</title></svelte:head>
+<svelte:head><title>{tabTitle(data.entity.name, data.universe.name)}</title></svelte:head>
 
 <!-- LOR-1581: the "Players view" is what `/p` shows of this entry and nothing else, under the
      name the players know it by. No proposal, marking or GM control is drawn there; only the

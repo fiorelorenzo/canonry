@@ -25,7 +25,7 @@
 		bind:this={ref}
 		data-slot={dataSlot}
 		class={cn(
-			'h-11 w-full min-w-0 rounded-md border-[1.5px] border-edge bg-field px-3.5 py-1 text-body transition-colors file:inline-flex file:h-8 file:border-0 file:bg-transparent file:text-body file:font-semibold file:text-ink placeholder:text-muted hover:border-ink-2 focus-visible:border-focus focus-visible:outline-offset-0 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-45 aria-invalid:border-danger',
+			'h-11 w-full min-w-0 rounded-md border-[1.5px] border-edge bg-field px-3.5 py-1 text-body transition-colors file:inline-flex file:h-8 file:border-0 file:bg-transparent file:text-body file:font-semibold file:text-ink placeholder:text-muted hover:border-ink-2 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-45 aria-invalid:border-danger',
 			className
 		)}
 		type="file"
@@ -38,7 +38,7 @@
 		bind:this={ref}
 		data-slot={dataSlot}
 		class={cn(
-			'h-11 w-full min-w-0 rounded-md border-[1.5px] border-edge bg-field px-3.5 py-1 text-body transition-colors file:inline-flex file:h-8 file:border-0 file:bg-transparent file:text-body file:font-semibold file:text-ink placeholder:text-muted hover:border-ink-2 focus-visible:border-focus focus-visible:outline-offset-0 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-45 aria-invalid:border-danger',
+			'h-11 w-full min-w-0 rounded-md border-[1.5px] border-edge bg-field px-3.5 py-1 text-body transition-colors file:inline-flex file:h-8 file:border-0 file:bg-transparent file:text-body file:font-semibold file:text-ink placeholder:text-muted hover:border-ink-2 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-45 aria-invalid:border-danger',
 			className
 		)}
 		{type}

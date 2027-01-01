@@ -3,6 +3,7 @@
 	 * `/auth/account-deleted` (#154): the landing page after the emailed confirmation link
 	 * deletes the account. No form and no session check: the account it would check is gone.
 	 */
+	import { tabTitle } from '#lib/tab-title.ts';
 	import { resolve } from '$app/paths';
 	import AuthShell from '#lib/components/auth/AuthShell.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
@@ -15,7 +16,7 @@
 </script>
 
 <svelte:head>
-	<title>{t.title}: Canonry</title>
+	<title>{tabTitle(t.title)}</title>
 </svelte:head>
 
 <AuthShell locale={data.locale} title={t.title} subtitle={t.body} side="none">

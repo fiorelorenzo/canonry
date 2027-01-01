@@ -15,6 +15,7 @@
 	 * No `use:enhance`: the answer is a redirect to the client's own address, and a full
 	 * navigation is what every kind of callback address works with. See `+page.server.ts`.
 	 */
+	import { tabTitle } from '#lib/tab-title.ts';
 	import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
 	import ClockAlertIcon from '@lucide/svelte/icons/clock-alert';
 	import XIcon from '@lucide/svelte/icons/x';
@@ -39,7 +40,7 @@
 </script>
 
 <svelte:head>
-	<title>{t.title}: Canonry</title>
+	<title>{tabTitle(t.title)}</title>
 </svelte:head>
 
 {#snippet staleMark()}

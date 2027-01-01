@@ -13,6 +13,7 @@
 	 * second trigger for it. The empty state is I8's `cold` for the same reason - there is
 	 * nothing an operator can do to make a catch-up happen, so nothing invites them to try.
 	 */
+	import { tabTitle } from '#lib/tab-title.ts';
 	import AdminTabs from '#lib/components/admin/AdminTabs.svelte';
 	import { dateFormat, messages } from '#lib/i18n/index.ts';
 	import ClockIcon from '@lucide/svelte/icons/clock';
@@ -47,7 +48,7 @@
 </script>
 
 <svelte:head>
-	<title>{t.indexing.browserTitle}</title>
+	<title>{tabTitle(t.indexing.browserTitle, 'Admin')}</title>
 </svelte:head>
 
 <Page width="wide" title={t.indexing.title}>

@@ -12,6 +12,7 @@
 	 *
 	 * Locale-aware like the rest of #120's surfaces (`data.locale`, no own load needed - this
 	 * route has no `+page.server.ts`, so `PageData` is exactly the root layout's data). */
+	import { tabTitle } from '#lib/tab-title.ts';
 	import DocPage from '#lib/components/docs/DocPage.svelte';
 	import { messages } from '#lib/i18n/index.ts';
 	import type { PageData } from './$types';
@@ -22,7 +23,7 @@
 </script>
 
 <svelte:head>
-	<title>{t.title}: Canonry</title>
+	<title>{tabTitle(t.title)}</title>
 </svelte:head>
 
 <DocPage title={t.title}>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tabTitle } from '#lib/tab-title.ts';
 	import { PRICES_IT } from './prices-it.ts';
 	import AdminTabs from '#lib/components/admin/AdminTabs.svelte';
 	import { enhance } from '$app/forms';
@@ -42,7 +43,7 @@
 </script>
 
 <svelte:head>
-	<title>{t.pricing.browserTitle}</title>
+	<title>{tabTitle(t.pricing.browserTitle, 'Admin')}</title>
 </svelte:head>
 
 <Page width="wide" title={t.pricing.title}>

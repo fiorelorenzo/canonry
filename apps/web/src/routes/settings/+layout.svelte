@@ -6,6 +6,7 @@
 	 * No `<main>` for a signed-in reader, whose shell draws it; a signed-out visitor, whom no
 	 * pane redirects, gets one from here (#491), so there is always exactly one.
 	 */
+	import { tabTitle } from '#lib/tab-title.ts';
 	import type { Snippet } from 'svelte';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
@@ -95,7 +96,7 @@
 	const current = $derived(sections.find((section) => section.route === page.route.id));
 </script>
 
-<svelte:head><title>{current?.label ?? t.heading}: Canonry</title></svelte:head>
+<svelte:head><title>{tabTitle(current?.label ?? t.heading)}</title></svelte:head>
 
 <svelte:element
 	this={data.user ? 'div' : 'main'}

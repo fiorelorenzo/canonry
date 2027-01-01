@@ -101,7 +101,7 @@
 				 casts one, and a settings
 				 card on hover is not that. -->
 				<label
-					class="flex cursor-pointer flex-col overflow-hidden rounded-lg bg-panel text-left transition-all hover:-translate-y-0.5 has-checked:bg-selected has-focus-visible:ring-3 has-focus-visible:ring-ring/50 has-checked:forced-colors:outline-2"
+					class="flex cursor-pointer flex-col overflow-hidden rounded-lg bg-panel text-left transition-all hover:-translate-y-0.5 has-checked:bg-selected has-focus-visible:outline-2 has-focus-visible:outline-focus has-checked:forced-colors:outline-2"
 				>
 					<input
 						type="radio"

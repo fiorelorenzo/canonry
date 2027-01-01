@@ -4,6 +4,7 @@
 	 * entries use, without what belongs to canon. An edit carries the version it was opened at,
 	 * and a page changed since is not written over until the GM says so.
 	 */
+	import { tabTitle } from '#lib/tab-title.ts';
 	import { enhance } from '$app/forms';
 	import { beforeNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -75,7 +76,7 @@
 <svelte:window onkeydown={onKeydown} />
 
 <svelte:head>
-	<title>{heading} &middot; {universeName}</title>
+	<title>{tabTitle(heading, universeName)}</title>
 </svelte:head>
 
 <Page width="working" title={heading}>
@@ -156,7 +157,7 @@
 		<input type="hidden" name="version" value={opened.version} />
 		<!-- svelte-ignore a11y_autofocus -->
 		<input
-			class="min-h-16 w-full rounded-lg border-[1.5px] border-edge bg-field px-4 font-display text-head text-ink placeholder:text-muted hover:border-ink-2 focus-visible:border-focus focus-visible:outline-offset-0"
+			class="min-h-16 w-full rounded-lg border-[1.5px] border-edge bg-field px-4 font-display text-head text-ink placeholder:text-muted hover:border-ink-2"
 			name="title"
 			aria-label={t.titleLabel}
 			placeholder={t.titlePlaceholder}

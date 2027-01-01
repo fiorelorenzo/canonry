@@ -72,7 +72,7 @@ export const en: Messages = {
 			accountNav: {
 				universes: 'Worlds',
 				account: 'Account',
-				docs: 'Docs'
+				docs: 'Guides'
 			},
 			setupWarning: (count) => (count === 1 ? '1 setting to finish' : `${count} settings to finish`)
 		},
@@ -110,7 +110,6 @@ export const en: Messages = {
 		// `md`. "Entries"/"Proposals" are read from `universe.nav` at the call site,
 		// not repeated here.
 		phoneNav: {
-			openNavLabel: 'Navigation and account',
 			openNavDescription: 'Other pages, worlds and account.',
 			closeNavLabel: 'Close',
 			paletteTriggerLabel: 'Open the command palette',
@@ -130,7 +129,27 @@ export const en: Messages = {
 			appearance: 'Appearance',
 			modelKeys: 'Model keys',
 			planAndCredits: 'Plan and credits',
-			export: 'Export'
+			export: 'Export',
+			shortcuts: 'Keyboard shortcuts'
+		},
+		shortcuts: {
+			title: 'Keyboard shortcuts',
+			close: 'Close',
+			anywhere: 'Anywhere',
+			writing: 'While writing',
+			entries: 'Entries',
+			decide: 'To decide',
+			palette: 'Search or create',
+			ask: 'Ask the Loremaster',
+			rail: 'Open or close the sidebar',
+			help: 'Show this list',
+			save: 'Save',
+			newEntry: 'Write an entry',
+			move: 'Next, previous',
+			open: 'Open the entry',
+			accept: 'Accept',
+			reject: 'Reject',
+			undo: 'Undo'
 		},
 		palette: {
 			dialogTitle: 'Command palette',
@@ -732,7 +751,7 @@ export const en: Messages = {
 		},
 		footer: {
 			whatCanonryIs: 'What Canonry is',
-			docs: 'Docs',
+			docs: 'Guides',
 			privacy: 'Privacy',
 			terms: 'Terms',
 			company:
@@ -1931,7 +1950,7 @@ export const en: Messages = {
 		},
 
 		start: {
-			headTitle: 'Start a world · Canonry',
+			headTitle: 'Start a world',
 			heading: 'Start with your world',
 			headingFor: (worldName) => `First words for ${worldName}`,
 			intro: 'Write one sentence, or import your notes.',
@@ -1962,7 +1981,6 @@ export const en: Messages = {
 		},
 
 		upload: {
-			headTitle: (universeName) => `Import into ${universeName} · Canonry`,
 			heading: 'Import your world',
 			description:
 				'Upload an export from Obsidian, Kanka, World Anvil or OneNote, or a PDF or DOCX. You confirm before anything runs.',
@@ -2152,7 +2170,6 @@ export const en: Messages = {
 		},
 
 		job: {
-			headTitle: (heading, universeName) => `${heading} · ${universeName} · Canonry`,
 			headingRunning: 'Importing',
 			headingQueued: 'Waiting to start',
 			waiting: 'Waiting: one of your imports runs at a time. You can leave this page.',
@@ -2597,7 +2614,6 @@ export const en: Messages = {
 		}
 	},
 	map: {
-		headTitle: (universeName) => `Map, ${universeName}`,
 		title: 'Map',
 		style: { written: 'Written', proposed: 'Proposed', derived: 'Worked out by a rule' },
 		legend: { written: 'Written', proposed: 'Proposed', derived: 'By a rule', read: 'Read' },
@@ -2692,7 +2708,6 @@ export const en: Messages = {
 
 	rules: {
 		title: 'Rules',
-		headTitle: (world) => `Rules \u00b7 ${world}`,
 		description: 'Players do not see them.',
 		newPage: 'New page',
 		searchPlaceholder: 'Search the rules',
@@ -2766,7 +2781,9 @@ export const en: Messages = {
 			derivedFrom: (baseUniverseName) => `derived from ${baseUniverseName}`,
 			entryCount: (count) => (count === 1 ? '1 entry' : `${count} entries`),
 			allUniverses: 'All worlds',
-			newUniverse: 'New world'
+			newUniverse: 'New world',
+			searchLabel: 'Search worlds',
+			noMatch: 'No world by this name.'
 		},
 
 		index: {
@@ -2836,7 +2853,6 @@ export const en: Messages = {
 				bringIn: 'Import'
 			},
 			entries: {
-				headTitle: (universeName) => `Entries: ${universeName}`,
 				title: 'Entries',
 				total: (count) => {
 					const fmt = numberFormat('en', { maximumFractionDigits: 0, useGrouping: 'always' });
@@ -2898,7 +2914,6 @@ export const en: Messages = {
 				}
 			},
 			newEntry: {
-				headTitle: (universeName) => `New entry: ${universeName}`,
 				nameLabel: 'Name of the entry',
 				namePlaceholder: 'What is it called?',
 				textLabel: 'Text of the entry',
@@ -3001,7 +3016,6 @@ export const en: Messages = {
 			openDecide: 'Open in Decide',
 			proposalLoading: 'Laying out what it proposes…',
 			proposalFailed: 'The proposal could not be shown here.',
-			headTitle: (universeName) => `Ask: ${universeName}`,
 			crumb: (universeName) => `Ask · ${universeName}`,
 			placeholder: 'Ask about this world…',
 			placeholderFollowUp: 'Ask a follow-up…',
@@ -3062,7 +3076,6 @@ export const en: Messages = {
 				historyLink: 'Conversations'
 			},
 			kept: {
-				headTitle: (universeName) => `Conversations: ${universeName}`,
 				crumb: (universeName) => `Conversations · ${universeName}`,
 				heading: 'Conversations',
 				note: 'Saved until you delete them. Nothing enters an entry until you accept it, and players never see them.',
@@ -3083,7 +3096,6 @@ export const en: Messages = {
 				deleteNotFound: 'That conversation is already gone.'
 			},
 			history: {
-				headTitle: (universeName) => `Loremaster: ${universeName}`,
 				note: 'Saved until you delete them. Nothing enters an entry until you accept it, and players never see them.',
 				noteLabel: 'How your questions are handled',
 				searchPlaceholder: 'Search what you asked…',
@@ -3117,7 +3129,6 @@ export const en: Messages = {
 		},
 
 		settings: {
-			headTitle: (section, universeName) => `${section}: ${universeName}`,
 			heading: 'Settings',
 			subtitle: (universeName) => `For ${universeName}`,
 			sections: {
@@ -3628,7 +3639,6 @@ export const en: Messages = {
 			}
 		},
 		players: {
-			headTitle: (universeName) => `Players · ${universeName}`,
 			heading: 'Players',
 			olderHeading: 'Older versions on the players’ wiki',
 			wikiLinkLabel: "The players' wiki",
@@ -3676,7 +3686,7 @@ export const en: Messages = {
 		saving: 'Saving…',
 
 		models: {
-			browserTitle: 'Models, Canonry admin',
+			browserTitle: 'Models',
 			textHeading: 'Text models',
 			textIntro1:
 				'The active model per purpose lives in <code class="text-meta">model_config</code>, not in code, and every flow - the Loremaster\'s four modes, propagation, warm generation, indexing, embedding - reads it through <code class="text-meta">resolveModel</code>. A change here takes effect on the very next call, no deploy, no restart. Provider is constrained to what <code class="text-meta">createLanguageModel</code> can actually build; a provider outside that list is not offered.',
@@ -3744,7 +3754,7 @@ export const en: Messages = {
 		},
 
 		metrics: {
-			browserTitle: 'Metrics, Canonry admin',
+			browserTitle: 'Metrics',
 			heading: 'Metrics',
 			intro:
 				'The two numbers that decide whether the copilot works, plus the three that say whether the rest of the product does. Staff only, and deliberately not shown to the GM - a GM optimising their own accept rate is a strange incentive on both sides of the relationship.',
@@ -3819,7 +3829,7 @@ export const en: Messages = {
 		},
 
 		pricing: {
-			browserTitle: 'Operation pricing, Canonry admin',
+			browserTitle: 'Operation pricing',
 			title: 'Operation pricing',
 			intro1:
 				'The credit price of every chargeable operation lives here, not in code, and a change here takes effect immediately, not after a cache expiry. A price of <b class="text-ink">zero</b> means the operation is free to the user: that is the whole mechanism behind reading staying free, not a special case bolted on elsewhere.',
@@ -3850,7 +3860,7 @@ export const en: Messages = {
 		},
 
 		indexing: {
-			browserTitle: 'Indexing catch-ups, Canonry admin',
+			browserTitle: 'Indexing catch-ups',
 			title: 'Indexing catch-ups',
 			intro1:
 				'A world whose entries have no point in its own collection is owed a catch-up: the worker enumerates what is missing and schedules an index-only job for each entry. Three things ask for one - entries saved while <code class="text-meta">model_config</code> had no active <b class="text-ink">embedding</b> row, a swap of that row, and a catch-up that gave up and is being offered another go.',
@@ -3921,7 +3931,7 @@ export const en: Messages = {
 	docs: {
 		header: { label: 'Guides', guides: 'Guides', privacy: 'Privacy', signIn: 'Sign in' },
 		hub: {
-			browserTitle: 'Docs',
+			browserTitle: 'Guides',
 			title: 'Guides',
 			importTitle: 'Import your notes',
 			importText: 'What to export from each tool.',
@@ -3935,7 +3945,7 @@ export const en: Messages = {
 		},
 		importIndex: {
 			title: 'Import guides',
-			eyebrow: 'Docs',
+			eyebrow: 'Guides',
 			intro:
 				'Canonry recognises what you upload and asks you to confirm. Here is what to export from each tool and what gets read.',
 			sourcesHeading: 'Sources'

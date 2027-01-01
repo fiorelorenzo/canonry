@@ -1,6 +1,7 @@
 <script lang="ts">
 	/** LOR-1273, RD14: the map of links of one world, for its members. LOR-2234: the map is
 	 * the whole page, so its title is for a screen reader and the label on its toolbar. */
+	import { tabTitle } from '#lib/tab-title.ts';
 	import { messages } from '#lib/i18n/index.ts';
 	import MapView from '#lib/components/map/MapView.svelte';
 	import type { PageProps } from './$types';
@@ -20,7 +21,7 @@
 </script>
 
 <svelte:head>
-	<title>{t.headTitle(data.current.name)}</title>
+	<title>{tabTitle(messages(data.locale).universe.nav.map, data.current.name)}</title>
 </svelte:head>
 
 <div class="h-full">

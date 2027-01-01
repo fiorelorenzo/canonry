@@ -1,6 +1,7 @@
 <script lang="ts">
 	/** Deleting this entry (LOR-1319): what goes, what the entries that mention it will be asked,
 	 * a copy first, and one button. */
+	import { tabTitle } from '#lib/tab-title.ts';
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import { Button } from '#lib/components/ui/button/index.ts';
@@ -28,7 +29,7 @@
 </script>
 
 <svelte:head>
-	<title>{t.title(data.entry.name)} &middot; {data.current.name}</title>
+	<title>{tabTitle(t.title(data.entry.name), data.current.name)}</title>
 </svelte:head>
 
 <Page width="reading" title={t.title(data.entry.name)}>

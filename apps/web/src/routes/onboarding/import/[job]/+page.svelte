@@ -6,6 +6,7 @@
 	 * from a credit ceiling with the price on the button, start again after a stop, and the
 	 * queue whenever something waits there.
 	 */
+	import { tabTitle } from '#lib/tab-title.ts';
 	import { untrack } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { refreshAll } from '$app/navigation';
@@ -123,7 +124,7 @@
 </script>
 
 <svelte:head>
-	<title>{t.job.headTitle(heading, data.universe.name)}</title>
+	<title>{tabTitle(heading, data.universe.name)}</title>
 </svelte:head>
 
 <Page width="working" eyebrow={data.universe.name} title={heading}>

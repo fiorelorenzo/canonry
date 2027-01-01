@@ -4,6 +4,7 @@
 	 * table; the sessions in order, each with what changed in it (RD14, the diary of changes
 	 * lives here); and beside them the acts and scenes of one work.
 	 */
+	import { tabTitle } from '#lib/tab-title.ts';
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import DicesIcon from '@lucide/svelte/icons/dices';
@@ -49,7 +50,7 @@
 	}
 </script>
 
-<svelte:head><title>{t.title} &middot; {data.current.name} &middot; Canonry</title></svelte:head>
+<svelte:head><title>{tabTitle(t.title, data.current.name)}</title></svelte:head>
 
 <Page width="wide" title={t.title}>
 	<!-- The sessions come first in the page and on a phone; from `xl` the works sit at their

@@ -30,6 +30,7 @@
 	 * says so with a small badge - reordering an alphabetical-looking list with no visible
 	 * reason would read as broken, not curated.
 	 */
+	import { tabTitle } from '#lib/tab-title.ts';
 	import { resolve } from '$app/paths';
 	import { dateFormat, messages } from '#lib/i18n/index.ts';
 	import { getKindCatalogue } from '#lib/kinds-context.ts';
@@ -69,7 +70,7 @@
 </script>
 
 <svelte:head>
-	<title>{t.headTitle(data.universe.name)}</title>
+	<title>{tabTitle(t.heading, data.universe.name)}</title>
 </svelte:head>
 
 <Page width="wide" title={t.heading}>

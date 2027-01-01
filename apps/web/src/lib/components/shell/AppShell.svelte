@@ -9,14 +9,15 @@
 	 * store, no context, no prop drilling.
 	 *
 	 * Three renders, not two:
-	 * - Signed out: pass-through, zero chrome. The door page (`routes/+page.svelte`)
-	 *   and the auth pages (#139) each build their own frame; nothing here to double
-	 *   up with.
+	 * - Signed out, and every page under `/auth/` whoever reads it (#139, LOR-1246): pass-through,
+	 *   zero chrome. The door page and the auth pages each build their own frame, so nothing here
+	 *   doubles up with it, and a GM following a reset link sees one page and not two.
 	 * - Signed in, `current` present: universe mode, RD7's places.
 	 * - Signed in, `current` absent: account mode, the account's own places.
 	 *
 	 * The rail opens and closes (`rail.ts`, `mod+.`); its width is published as
-	 * `--rail-width` so the Loremaster's dock centres on the page beside it.
+	 * `--rail-width` so the Loremaster's dock centres on the page beside it. `?` opens the list
+	 * of shortcuts (`ShortcutHelp.svelte`).
 	 *
 	 * The public reader surfaces - the players' wiki (`routes/p/**`, decision E7) and,
 	 * since issue #158, a profile (`routes/u/**`) - are a fourth case that is not a
@@ -26,14 +27,9 @@
 	 * on those subtrees. `isPublicReaderPath` is shared with `hooks.server.ts`, which
 	 * makes the same distinction about language for the same reason.
 	 *
-	 * LOR-1246 adds one signed-in page that wears the auth title page instead of the
-	 * shell: `/auth/consent`, where an MCP client's authorization request lands. It is a
-	 * step of a sign-in, reached from another application's window, and the sidebar and the
-	 * dock around it would offer the GM a dozen ways to leave a decision half made. It
-	 * stays on the account's own language (it is not a public surface), so it is a
-	 * separate switch from `isPublicReader`.
 	 */
 	import { onMount, type Snippet } from 'svelte';
+	import { MediaQuery } from 'svelte/reactivity';
 	import { beforeNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import LeaveTableGuard from '#lib/components/table/LeaveTableGuard.svelte';
@@ -57,8 +53,10 @@
 	import PhoneNav from './PhoneNav.svelte';
 	import { transitionPages } from './page-transition.ts';
 	import RouteLoader from './RouteLoader.svelte';
+	import ShortcutHelp from './ShortcutHelp.svelte';
+	import { isHelpKey, shortcutHelp } from './shortcut-help.svelte.ts';
 	import Sidebar from './Sidebar.svelte';
-	import { isRailOpen, railCookie, type RailChoice } from './rail.ts';
+	import { RAIL_WIDE, isRailOpen, railCookie, railFor, type RailChoice } from './rail.ts';
 	import { shellLayoutState } from './shell-layout-state.svelte';
 	import type { ShellQuota, UniverseSetupItem, UniverseSummary } from './types';
 
@@ -92,7 +90,7 @@
 	const data = $derived(page.data as ShellPageData);
 
 	const isPublicReader = $derived(isPublicReaderPath(page.route.id ?? ''));
-	const isConsent = $derived(page.route.id === '/auth/consent');
+	const isAuth = $derived(page.route.id?.startsWith('/auth/') ?? false);
 
 	// One count of what waits, for the rail, the phone's bar and the Loremaster's face.
 	const pending = $derived(pageSignals(data, loremasterSignals.counts).pending);
@@ -111,7 +109,12 @@
 	// The root layout does not reload on a client navigation, so a choice made here is kept
 	// here as well as in the cookie the next full load reads.
 	let chosenHere = $state<RailChoice | null>(null);
-	const railOpen = $derived(isRailOpen(chosenHere ?? data.railChoice, page.route.id));
+	// The table keeps its bottom corner for its own actions, so the Loremaster stays off it
+	// (decision O3), and it starts with the rail closed (B201).
+	const isTableMode = $derived(page.route.id?.startsWith('/w/[universe]/table') ?? false);
+	const railChoice = $derived(railFor(chosenHere ?? data.railChoice, isTableMode));
+	const wide = new MediaQuery(RAIL_WIDE, true);
+	const railOpen = $derived(isRailOpen(railChoice, wide.current));
 
 	function toggleRail() {
 		chosenHere = railOpen ? 'closed' : 'open';
@@ -129,16 +132,18 @@
 	const railShortcut = SHORTCUTS.find((shortcut) => shortcut.id === 'rail')!;
 
 	function onWindowKeydown(event: KeyboardEvent) {
-		// No rail, no chord: the public pages and the consent step keep the browser's.
-		if (!data.user || isPublicReader || isConsent) return;
+		// No shell, no chords: the public pages and the auth pages keep the browser's.
+		if (!data.user || isPublicReader || isAuth) return;
+		if (isHelpKey(event)) {
+			event.preventDefault();
+			shortcutHelp.open = true;
+			return;
+		}
 		if (!matchesShortcut(event, railShortcut)) return;
 		event.preventDefault();
 		toggleRail();
 	}
 
-	// The table keeps its bottom corner for its own actions, so the Loremaster stays off it
-	// (decision O3).
-	const isTableMode = $derived(page.route.id?.startsWith('/w/[universe]/table') ?? false);
 	// A question handed to the Loremaster is for the page it was asked on: one nobody took
 	// must not be sent, and paid for, by the next page that has a Loremaster.
 	beforeNavigate(() => {
@@ -173,7 +178,7 @@
 		measured = true;
 	});
 	const assumedReserve = $derived.by(() => {
-		if (!data.current) return 'mb-0';
+		if (!data.current) return 'mb-16 md:mb-0';
 		if (!hasPane || bleeds) return 'mb-16 md:mb-0';
 		return isWriting ? 'mb-16 md:mb-23' : 'mb-37 md:mb-23';
 	});
@@ -181,12 +186,13 @@
 
 <svelte:window onkeydown={onWindowKeydown} />
 
-{#if isPublicReader || isConsent || !data.user}
+{#if isPublicReader || isAuth || !data.user}
 	{@render children()}
 {:else}
 	<div class="flex h-screen bg-paper">
 		<Sidebar
 			open={railOpen}
+			choice={railChoice}
 			onToggle={toggleRail}
 			mode={data.current ? 'universe' : 'account'}
 			universeSlug={data.universeSlug ?? null}
@@ -299,7 +305,10 @@
 		</div>
 		<!-- LOR-1604: the Loremaster beside every page of a world, a column of this row. -->
 		{#if data.current && data.universeSlug && hasPane}
-			<div class="contents" style:--rail-width={railOpen ? '14.5rem' : '4.75rem'}>
+			<div
+				class="contents [--rail-width:14.5rem] rail-closed:[--rail-width:4.75rem]"
+				data-rail={railChoice ?? 'auto'}
+			>
 				<!-- What was typed for one world is not left in another's bar. -->
 				{#key data.universeSlug}
 					<LoremasterPane
@@ -319,6 +328,7 @@
 	{#if isTableMode && data.universeSlug}
 		<LeaveTableGuard universeSlug={data.universeSlug} locale={data.locale} />
 	{/if}
+	<ShortcutHelp locale={data.locale} />
 	<CommandPalette
 		mode={data.current ? 'universe' : 'account'}
 		universeSlug={data.universeSlug ?? null}

@@ -4,6 +4,7 @@
 	 * session out the moment this page mounts, then leaves by a full load. `onMount` runs once,
 	 * client-side, which is the only place `authClient.signOut()` can run.
 	 */
+	import { tabTitle } from '#lib/tab-title.ts';
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import AuthShell from '#lib/components/auth/AuthShell.svelte';
@@ -27,7 +28,7 @@
 </script>
 
 <svelte:head>
-	<title>{t.title}: Canonry</title>
+	<title>{tabTitle(t.title)}</title>
 </svelte:head>
 
 <AuthShell {locale} title={failed ? t.title : t.heading} side="none" switcher={false}>

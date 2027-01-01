@@ -9,6 +9,7 @@
 	 * depend on the query surviving the POST, and on the action URL, so a refused POST without
 	 * JavaScript re-renders this form rather than the expired-link state.
 	 */
+	import { tabTitle } from '#lib/tab-title.ts';
 	import CheckIcon from '@lucide/svelte/icons/check';
 	import UnlinkIcon from '@lucide/svelte/icons/link-2-off';
 	import { enhance } from '$app/forms';
@@ -64,7 +65,7 @@
 </script>
 
 <svelte:head>
-	<title>{t.title}: Canonry</title>
+	<title>{tabTitle(t.title)}</title>
 </svelte:head>
 
 {#snippet stateMark()}

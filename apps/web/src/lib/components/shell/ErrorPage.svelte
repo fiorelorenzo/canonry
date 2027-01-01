@@ -40,6 +40,7 @@
 	 * necessarily this reader's language, and not this page's job to parrot. The
 	 * catalogue (`errorPage`, `#lib/i18n/index.ts`) is the only copy this page ever shows.
 	 */
+	import { tabTitle } from '#lib/tab-title.ts';
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
@@ -74,7 +75,7 @@
 </script>
 
 <svelte:head>
-	<title>{isNotFound ? t.notFoundHeading : t.serverErrorHeading}: Canonry</title>
+	<title>{tabTitle(isNotFound ? t.notFoundHeading : t.serverErrorHeading)}</title>
 </svelte:head>
 
 <!-- Round eighteen: `PageBand`'s paper bleeds its own gutter back out (`-mx-4

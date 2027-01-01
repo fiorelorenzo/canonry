@@ -86,15 +86,14 @@ const URL_COMPARED: { file: string; reason: string }[] = [
 	{
 		file: 'lib/components/shell/PhoneNav.svelte',
 		reason:
-			'the bottom bar and the More sheet both compute active = page.url.pathname === href ' +
-			'against the anchor own href, so what is marked current is the route being displayed.'
+			'the bottom bar and the More sheet put page only on page.url.pathname === href; a page ' +
+			'inside a place, and More when the place is in its sheet, say true (LOR-2266).'
 	},
 	{
 		file: 'lib/components/shell/Sidebar.svelte',
 		reason:
-			'#732: every item of the rail computes active = page.url.pathname === href against ' +
-			'the anchor own href. An exact match, so on a descendant route (an entry under ' +
-			'Entries) nothing is marked, which is what the paint already does.'
+			'#732: page only on page.url.pathname === href against the anchor own href; on a ' +
+			'page inside a place (an entry under Entries) the place says true (LOR-2266).'
 	},
 	{
 		file: 'lib/components/settings/SettingsRail.svelte',
@@ -209,7 +208,7 @@ describe('aria-current says only what is true (#724)', () => {
 			'routes/docs/import/[source]/+page.svelte',
 			'routes/w/[universe]/campaign/+page.svelte'
 		]);
-		expect(ALL_USES.length).toBe(20);
+		expect(ALL_USES.length).toBe(21);
 	});
 
 	it('reads a value out of every shape the attribute is written in', () => {

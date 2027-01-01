@@ -10,6 +10,7 @@
 	 * shell pick up `locals.user`. `novalidate`, so what is wrong is said by the server beside
 	 * the field, in the same words with and without JavaScript.
 	 */
+	import { tabTitle } from '#lib/tab-title.ts';
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import AcceptTerms from '#lib/components/auth/AcceptTerms.svelte';
@@ -51,7 +52,7 @@
 </script>
 
 <svelte:head>
-	<title>{t.title}: Canonry</title>
+	<title>{tabTitle(t.title)}</title>
 </svelte:head>
 
 <AuthShell locale={data.locale} title={t.title} failed={!!failure}>

@@ -22,15 +22,22 @@
 	 * account mode, with no universe selected: its trigger reads "All universes" and its
 	 * panel offers that list too. A new universe is offered from both (LOR-1607).
 	 *
+	 * The world being read stands first, the list scrolls under a search once there are
+	 * more than `SEARCH_FROM`, and "new" and "all" are pinned under it (LOR-2266).
+	 *
 	 * RD7: the trigger carries the mark, the world's name and how many entries it has; on
-	 * the closed rail (`compact`) it is the mark alone, named by a tooltip, and the panel
-	 * opens beside the rail.
+	 * the closed rail it is the world's initial (the mark with no world), named by a
+	 * tooltip, and the panel opens beside the rail. The closed look is `rail-closed:`.
+	 * In the phone's sheet (`inline`) the panel takes the sheet's room instead of opening
+	 * a box inside it.
 	 */
 	import CheckIcon from '@lucide/svelte/icons/check';
 	import ChevronsUpDownIcon from '@lucide/svelte/icons/chevrons-up-down';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import XIcon from '@lucide/svelte/icons/x';
+	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { Input } from '#lib/components/ui/input/index.ts';
 	import Mark from '#lib/components/brand/Mark.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
@@ -44,18 +51,54 @@
 		current,
 		universes,
 		locale,
-		compact = false
+		compact = false,
+		inline = false,
+		open = $bindable(false)
 	}: {
 		current: UniverseSummary | null;
 		universes: UniverseSummary[];
 		locale: Locale;
+		/** The rail is closed, so the trigger is named by a tooltip. */
 		compact?: boolean;
+		inline?: boolean;
+		open?: boolean;
 	} = $props();
+
+	/** More worlds than this and a search stands over the list. */
+	const SEARCH_FROM = 6;
 
 	const t = $derived(messages(locale).universe.switcher);
 	const name = $derived(current ? current.name : t.allUniverses);
 
-	let open = $state(false);
+	let query = $state('');
+	let searchEl: HTMLInputElement | null = $state(null);
+	const ordered = $derived(
+		current ? [current, ...universes.filter((universe) => universe.id !== current.id)] : universes
+	);
+	const shown = $derived(
+		query.trim()
+			? ordered.filter((universe) =>
+					universe.name.toLocaleLowerCase(locale).includes(query.trim().toLocaleLowerCase(locale))
+				)
+			: ordered
+	);
+	// The list opens at its top with the search empty, and a desktop types into it at once.
+	$effect(() => {
+		if (!open) {
+			query = '';
+			return;
+		}
+		if (!inline) searchEl?.focus();
+	});
+
+	function openFirst(event: KeyboardEvent): void {
+		const first = shown[0];
+		if (event.key !== 'Enter' || !first) return;
+		event.preventDefault();
+		close();
+		void goto(resolve(`w/${first.slug}`));
+	}
+
 	let triggerEl: HTMLButtonElement | undefined = $state();
 	let panelEl: HTMLDivElement | undefined = $state();
 
@@ -82,64 +125,91 @@
 
 <svelte:window onkeydown={onWindowKeydown} onpointerdown={onWindowPointerdown} />
 
-<div class="relative">
-	<RailTip label={name} disabled={!compact || open}>
-		{#snippet control(props)}
-			<button
-				{...props}
-				bind:this={triggerEl}
-				type="button"
-				class={cn(
-					'flex min-h-11 w-full items-center gap-3 rounded-md py-1.5 text-left hover:bg-frame',
-					compact ? 'justify-center' : 'px-2'
-				)}
-				aria-haspopup="true"
-				aria-expanded={open}
-				aria-controls={panelId}
-				onclick={() => (open = !open)}
+{#snippet trigger(props: Record<string, unknown>)}
+	<button
+		{...props}
+		bind:this={triggerEl}
+		type="button"
+		class="flex min-h-11 w-full items-center gap-3 rounded-md px-2 py-1.5 text-left hover:bg-frame rail-closed:justify-center rail-closed:px-0"
+		aria-haspopup="true"
+		aria-expanded={open}
+		aria-controls={panelId}
+		onclick={() => (open = !open)}
+	>
+		<span class={current ? 'rail-closed:hidden' : ''}><Mark size={32} /></span>
+		{#if current}
+			<span
+				class="hidden size-9 shrink-0 place-items-center rounded-md bg-selected font-serif text-title font-bold text-ink rail-closed:grid"
+				aria-hidden="true"
 			>
-				<Mark size={32} />
-				<span class={compact ? 'sr-only' : 'min-w-0 flex-1'}>
-					<span class="block truncate font-serif text-body font-semibold text-ink" title={name}>
-						{name}
-					</span>
-					{#if current}
-						<span class="block truncate text-meta text-muted">
-							{t.entryCount(current.entityCount)}{#if current.kind === 'derived'}
-								&middot; {t.derivedBadge}{/if}
-						</span>
-					{/if}
+				{Array.from(current.name)[0]?.toLocaleUpperCase(locale)}
+			</span>
+		{/if}
+		<span class="min-w-0 flex-1 rail-closed:sr-only">
+			<span class="block truncate font-serif text-body font-semibold text-ink" title={name}>
+				{name}
+			</span>
+			{#if current}
+				<span class="block truncate text-meta text-muted">
+					{[t.entryCount(current.entityCount), current.kind === 'derived' ? t.derivedBadge : null]
+						.filter(Boolean)
+						.join(' · ')}
 				</span>
-				{#if !compact}
-					<ChevronsUpDownIcon class="size-4 flex-none text-ink-2" aria-hidden="true" />
-				{/if}
-			</button>
-		{/snippet}
-	</RailTip>
+			{/if}
+		</span>
+		<ChevronsUpDownIcon class="size-4 flex-none text-ink-2 rail-closed:hidden" aria-hidden="true" />
+	</button>
+{/snippet}
+
+<div class="relative">
+	<!-- The tooltip names the closed rail's initial; an open rail reads the name itself. -->
+	{#if compact}
+		<RailTip label={name} disabled={open}>
+			{#snippet control(props)}{@render trigger(props)}{/snippet}
+		</RailTip>
+	{:else}
+		{@render trigger({})}
+	{/if}
 
 	{#if open}
 		<div
 			bind:this={panelEl}
 			id={panelId}
 			class={cn(
-				'absolute z-30 max-h-96 overflow-y-auto rounded-lg bg-popover p-2 float-edge',
-				compact ? 'top-0 left-full ml-3 w-72' : 'right-0 left-0 mt-1'
+				'flex flex-col rounded-lg bg-popover p-2',
+				inline
+					? 'mt-1 max-h-[55dvh]'
+					: 'absolute left-0 z-30 mt-1 max-h-[min(36rem,75dvh)] w-72 float-edge rail-closed:top-0 rail-closed:left-full rail-closed:mt-0 rail-closed:ml-3'
 			)}
 		>
-			<div class="flex items-center justify-between gap-2 py-0.5 pr-0.5 pl-2">
-				<p class="text-title font-semibold text-ink">{t.heading}</p>
-				<button
-					type="button"
-					class="grid size-8 place-items-center rounded-md text-ink hover:bg-panel-2"
-					aria-label={t.closeLabel}
-					onclick={close}
-				>
-					<XIcon class="size-4" aria-hidden="true" />
-				</button>
-			</div>
-			<nav aria-label={t.switchAriaLabel}>
-				<ul class="mt-1 flex flex-col gap-0.5">
-					{#each universes as universe (universe.id)}
+			{#if !inline}
+				<div class="flex items-center justify-between gap-2 py-0.5 pr-0.5 pl-2">
+					<p class="text-title font-semibold text-ink">{t.heading}</p>
+					<button
+						type="button"
+						class="grid size-8 place-items-center rounded-md text-ink hover:bg-panel-2"
+						aria-label={t.closeLabel}
+						onclick={close}
+					>
+						<XIcon class="size-4" aria-hidden="true" />
+					</button>
+				</div>
+			{/if}
+			{#if universes.length > SEARCH_FROM}
+				<Input
+					bind:ref={searchEl}
+					bind:value={query}
+					type="search"
+					class="mt-1 shrink-0"
+					aria-label={t.searchLabel}
+					placeholder={t.searchLabel}
+					autocomplete="off"
+					onkeydown={openFirst}
+				/>
+			{/if}
+			<nav class="flex min-h-0 flex-col" aria-label={t.switchAriaLabel}>
+				<ul class="flex min-h-0 flex-col gap-0.5 overflow-y-auto p-1">
+					{#each shown as universe (universe.id)}
 						<li>
 							<!-- #720, A1: the current row and the hover paint the same property, so they are
 							     exclusive branches of one ternary: the row that says "you are here" keeps
@@ -160,21 +230,21 @@
 								{/if}
 							</a>
 						</li>
+					{:else}
+						<li class="px-2 py-2 text-body text-ink-2">{t.noMatch}</li>
 					{/each}
 				</ul>
-				<div class="mt-3 grid gap-1">
+				<div class="mt-3 grid shrink-0 gap-1">
 					<Button href={resolve('onboarding')} variant="secondary" onclick={close}>
 						<PlusIcon aria-hidden="true" />{t.newUniverse}
 					</Button>
-					{#if !current}
-						<a
-							href={resolve('/')}
-							class="rounded-md px-2 py-2 text-body font-medium text-ink hover:bg-panel-2"
-							onclick={close}
-						>
-							{t.allUniverses}
-						</a>
-					{/if}
+					<a
+						href={resolve('/')}
+						class="rounded-md px-2 py-2 text-body font-medium text-ink hover:bg-panel-2"
+						onclick={close}
+					>
+						{t.allUniverses}
+					</a>
 				</div>
 			</nav>
 		</div>

@@ -145,7 +145,7 @@
 					name="title"
 					bind:value={title}
 					required
-					class="min-h-11 w-full border-0 border-b border-line-2 bg-transparent px-0 py-1 font-display text-head text-ink outline-none focus:border-focus"
+					class="min-h-11 w-full border-0 border-b border-line-2 bg-transparent px-0 py-1 font-display text-head text-ink"
 				/>
 			</label>
 			<MarkdownEditor bind:value={body} targets={data.mentionTargets} locale={data.locale} />

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('$app/navigation', () => ({ onNavigate: () => {} }));
 
-const { navDirection } = await import('./page-transition.ts');
+const { navDirection, startsAtTop } = await import('./page-transition.ts');
 
 describe('navDirection', () => {
 	it('reads the rail from top to bottom', () => {
@@ -22,5 +22,22 @@ describe('navDirection', () => {
 
 	it('reads the browser going back as back, whatever the pages', () => {
 		expect(navDirection('/w/a', '/w/a/entries', -1)).toBe('back');
+	});
+});
+
+describe('startsAtTop', () => {
+	const at = (path: string) => ({ url: new URL(`http://canonry.invalid${path}`) });
+	const go = (type: string, from: string, to: string) =>
+		startsAtTop({ type, from: at(from), to: at(to) });
+
+	it('opens a page reached going forward at its top', () => {
+		expect(go('link', '/w/a/entries', '/w/a/e/aldric')).toBe(true);
+		expect(go('goto', '/w/a/e/aldric', '/w/a/proposals')).toBe(true);
+	});
+
+	it('leaves the scroll to Back, to a filter and to a hash', () => {
+		expect(go('popstate', '/w/a/e/aldric', '/w/a/entries')).toBe(false);
+		expect(go('link', '/w/a/entries', '/w/a/entries?type=place')).toBe(false);
+		expect(go('link', '/privacy', '/privacy#retention')).toBe(false);
 	});
 });

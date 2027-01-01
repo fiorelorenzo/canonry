@@ -28,12 +28,15 @@
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import { enhance } from '$app/forms';
+	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
+	import ChevronUpIcon from '@lucide/svelte/icons/chevron-up';
 	import { LOCALE_NAMES, LOCALES, messages, type Locale } from '#lib/i18n/index.ts';
 	import { TERMS_URL } from '#lib/terms.ts';
 	import type { ThemePreference } from '#lib/theme.ts';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
 	import { cn } from '#lib/utils/cn.js';
 	import RailTip from './RailTip.svelte';
+	import { shortcutHelp } from './shortcut-help.svelte.ts';
 	import { signOut } from './sign-out.ts';
 	import type { ShellQuota } from './types';
 
@@ -53,7 +56,7 @@
 		locale: Locale;
 		quota: ShellQuota | null;
 		universeSlug: string | null;
-		/** The closed rail: the initials alone, named by a tooltip. */
+		/** The rail is closed: the initials alone, named by a tooltip (`rail-closed:`). */
 		compact?: boolean;
 	} = $props();
 
@@ -135,10 +138,7 @@
 		{#snippet control(props)}
 			<DropdownMenu.Trigger
 				{...props}
-				class={cn(
-					'flex min-h-11 w-full items-center gap-3 rounded-md py-1.5 text-left text-body hover:bg-frame',
-					compact ? 'justify-center' : 'px-3'
-				)}
+				class="flex min-h-11 w-full items-center gap-3 rounded-md px-3 py-1.5 text-left text-body hover:bg-frame pointer-coarse:min-h-11 rail-closed:justify-center rail-closed:px-0 [@media(max-height:50rem)]:min-h-9"
 			>
 				<span
 					aria-hidden="true"
@@ -146,12 +146,11 @@
 				>
 					{initials}
 				</span>
-				<span class={compact ? 'sr-only' : 'min-w-0 flex-1 truncate font-medium text-ink'}>
+				<span class="min-w-0 flex-1 truncate font-medium text-ink rail-closed:sr-only">
 					{user.name}
 				</span>
-				{#if !compact}
-					<span aria-hidden="true" class="shrink-0 text-ink-2">{menuOpen ? '▴' : '▾'}</span>
-				{/if}
+				{@const Chevron = menuOpen ? ChevronUpIcon : ChevronDownIcon}
+				<Chevron class="size-4 shrink-0 text-ink-2 rail-closed:hidden" aria-hidden="true" />
 			</DropdownMenu.Trigger>
 		{/snippet}
 	</RailTip>
@@ -240,6 +239,9 @@
 
 		<DropdownMenu.Separator />
 
+		<DropdownMenu.Item onSelect={() => (shortcutHelp.open = true)}>
+			{t.accountMenu.shortcuts}
+		</DropdownMenu.Item>
 		<DropdownMenu.Item>
 			{#snippet child({ props })}
 				<a href={resolve('docs')} {...props}>{messages(locale).auth.footer.docs}</a>

@@ -1,5 +1,6 @@
 <script lang="ts">
 	/** LOR-1605: the versions of an entry, the changes between two of them, and bringing one back. */
+	import { tabTitle } from '#lib/tab-title.ts';
 	import * as Select from '#lib/components/ui/select/index.ts';
 	import NativeFallback from '#lib/components/ui/native-fallback/native-fallback.svelte';
 	import { enhance } from '$app/forms';
@@ -45,7 +46,7 @@
 </script>
 
 <svelte:head>
-	<title>{t.title(data.entry.name)} &middot; {data.universe.name} &middot; Canonry</title>
+	<title>{tabTitle(t.title(data.entry.name), data.universe.name)}</title>
 </svelte:head>
 
 <Page width="working" eyebrow={data.universe.name} title={t.title(data.entry.name)}>

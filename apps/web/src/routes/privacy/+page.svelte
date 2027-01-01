@@ -15,6 +15,7 @@
 	 * so what it shows has to be written down in this document's own words. The
 	 * localized short version of the same statement sits beside the control that takes a
 	 * handle (`settings.account.profileDescription`), which is F3 = C's pattern. */
+	import { tabTitle } from '#lib/tab-title.ts';
 	import { resolve } from '$app/paths';
 	import DocPage from '#lib/components/docs/DocPage.svelte';
 	import PrivacyIt from '#lib/components/docs/PrivacyIt.svelte';
@@ -26,7 +27,7 @@
 </script>
 
 <svelte:head>
-	<title>{t.title}: Canonry</title>
+	<title>{tabTitle(t.title)}</title>
 </svelte:head>
 
 <DocPage title={t.title}>

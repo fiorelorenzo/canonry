@@ -3,6 +3,7 @@
 	 * whatever you drop and asks you to confirm, it never makes you pick a source
 	 * first. These guides exist so the file you hand it is the right one to begin
 	 * with, listed in the same order SPEC.md §6.6's table does. */
+	import { tabTitle } from '#lib/tab-title.ts';
 	import { resolve } from '$app/paths';
 	import DocLinks from '#lib/components/docs/DocLinks.svelte';
 	import DocPage from '#lib/components/docs/DocPage.svelte';
@@ -15,7 +16,7 @@
 </script>
 
 <svelte:head>
-	<title>{t.title}: Canonry</title>
+	<title>{tabTitle(t.title)}</title>
 </svelte:head>
 
 <DocPage title={t.title} eyebrow={t.eyebrow} plain>

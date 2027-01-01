@@ -1,5 +1,6 @@
 <script lang="ts">
 	/** `/p/<universe>/<entry>`, the players' page of one entry, set for reading. */
+	import { tabTitle } from '#lib/tab-title.ts';
 	import PublicEntryView from '#lib/components/players/PublicEntryView.svelte';
 	import { KindSymbol } from '#lib/components/ui/kind-symbol/index.ts';
 	import { Page } from '#lib/components/ui/page/index.ts';
@@ -8,7 +9,7 @@
 	let { data }: { data: PageData } = $props();
 </script>
 
-<svelte:head><title>{data.entity.name} &middot; {data.universe.name}</title></svelte:head>
+<svelte:head><title>{tabTitle(data.entity.name, data.universe.name)}</title></svelte:head>
 
 <Page width="reading" quiet bare title={data.entity.name}>
 	<PublicEntryView universe={data.universe} view={data} locale={data.locale}>

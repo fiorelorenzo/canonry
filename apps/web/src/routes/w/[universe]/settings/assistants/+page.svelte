@@ -145,7 +145,7 @@
 					<!-- Two steps without a script: the summary only opens the question. -->
 					<details class="mt-2">
 						<summary
-							class="w-fit cursor-pointer list-none rounded-md bg-control px-4 py-2 text-meta font-semibold text-danger focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none [&::-webkit-details-marker]:hidden"
+							class="w-fit cursor-pointer list-none rounded-md bg-control px-4 py-2 text-meta font-semibold text-danger [&::-webkit-details-marker]:hidden"
 							aria-label={t.revokeNamed(name)}
 						>
 							{t.revoke}

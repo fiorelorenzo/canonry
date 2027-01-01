@@ -11,7 +11,7 @@
 	import { shellLayoutState } from '#lib/components/shell/shell-layout-state.svelte.ts';
 	import { applyThemePreferenceToDocument, themeFor } from '#lib/theme.ts';
 	import type { Snippet } from 'svelte';
-	import type { LayoutData } from './$types';
+	import type { LayoutData, Snapshot } from './$types';
 
 	let { children, data }: { children: Snippet; data: LayoutData } = $props();
 
@@ -22,6 +22,12 @@
 	// including the shell's palette, which sits above any universe route's own layout.
 	const kinds = $derived(new KindCatalogue(kindViewsFromPageData(page.data), data.locale));
 	setKindCatalogue(() => kinds);
+
+	// The shell's `main` scrolls, not the window, so Back's position is kept here.
+	export const snapshot: Snapshot<number> = {
+		capture: () => document.getElementById('main')?.scrollTop ?? 0,
+		restore: (top) => document.getElementById('main')?.scrollTo(0, top)
+	};
 
 	// Keeps `<html lang>` correct after a client-side locale change (the settings
 	// language page and the auth pages' compact switcher both submit through

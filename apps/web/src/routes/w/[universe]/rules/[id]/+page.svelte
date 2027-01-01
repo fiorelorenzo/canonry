@@ -2,6 +2,7 @@
 	/**
 	 * One rules page (LOR-2092): its title, where it came from and its text. Deleting asks first.
 	 */
+	import { tabTitle } from '#lib/tab-title.ts';
 	import { enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -25,7 +26,7 @@
 </script>
 
 <svelte:head>
-	<title>{data.page.title} &middot; {data.current.name}</title>
+	<title>{tabTitle(data.page.title, data.current.name)}</title>
 </svelte:head>
 
 <Page width="working" title={data.page.title} description={`${data.page.from}. ${t.notForPlayers}`}>
