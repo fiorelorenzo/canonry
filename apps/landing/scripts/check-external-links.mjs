@@ -19,15 +19,15 @@
  */
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { appUrls } from '../src/lib/app-urls.ts';
 
 const SRC = path.join(import.meta.dirname, '..', 'src');
-/** `src/lib/app.ts` exists precisely because every cross-origin URL this site links lives
- * there, so that is where they are read from. Plus any absolute `href` typed straight into a
+/** `src/lib/app-urls.ts` exists precisely because every cross-origin URL this site links lives
+ * there, so that is where they come from, on production's origin whatever the environment says. Plus any absolute `href` typed straight into a
  * component, which is the other way one can reach a page. Deliberately not a scan of all of
  * `src`: a URL inside a comment or a test expectation is not a link this site shows, and
  * treating one as a link is how a check like this starts failing for the wrong reason. */
-const APP_URLS = path.join(SRC, 'lib', 'app.ts');
-const URL_PATTERN = /https:\/\/(?:app\.)?canonry\.io[^\s"'`<>)]*/g;
+const APP_URLS = path.join(SRC, 'lib', 'app-urls.ts');
 const HREF_PATTERN = /href="(https:\/\/[^"]+)"/g;
 const ATTEMPTS = 3;
 const TIMEOUT_MS = 15_000;
@@ -51,9 +51,7 @@ async function collect() {
 		byUrl.set(url, where);
 	};
 
-	for (const match of (await readFile(APP_URLS, 'utf8')).matchAll(URL_PATTERN)) {
-		add(match[0], APP_URLS);
-	}
+	for (const url of Object.values(appUrls(undefined))) add(url, APP_URLS);
 	for (const file of await svelteFiles(SRC)) {
 		for (const match of (await readFile(file, 'utf8')).matchAll(HREF_PATTERN)) {
 			if (match[1].startsWith('mailto:')) continue;

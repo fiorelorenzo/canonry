@@ -23,7 +23,7 @@
  */
 import type { Locale } from '#lib/i18n.ts';
 import { CONSENT_COPY } from '../consent.ts';
-import { APP_SIGN_UP_URL } from '../app.ts';
+import { appUrls } from '../app-urls.ts';
 
 export interface LaunchEmailInput {
 	/** The row's own `confirm_token`, which is the newsletter opt-in link's secret. It has
@@ -50,12 +50,15 @@ const PRICING_PATH: Record<Locale, string> = { en: '/pricing', it: '/it/pricing'
 
 const COPY: Record<
 	Locale,
-	{ subject: string; paragraphs: (links: { optIn: string; pricing: string }) => string[] }
+	{
+		subject: string;
+		paragraphs: (links: { optIn: string; pricing: string; signUp: string }) => string[];
+	}
 > = {
 	en: {
 		subject: 'Canonry is live',
-		paragraphs: ({ optIn, pricing }) => [
-			`You asked to be told when Canonry launched. It has. app.canonry.io is open, and a free account is enough to start a world: ${APP_SIGN_UP_URL}`,
+		paragraphs: ({ optIn, pricing, signUp }) => [
+			`You asked to be told when Canonry launched. It has. app.canonry.io is open, and a free account is enough to start a world: ${signUp}`,
 			`That is what this email is for, so the rest of it is short. Canonry is a wiki for your world with a copilot that drafts entries and flags what does not add up, and never writes anything into your canon until you accept it yourself. Reading is free: search, entries and relations cost nothing. Generation is charged in credits against a monthly ceiling: 100 on the free plan, a fixed number rather than a soft limit, and the first 200 pages you import cost none. ${pricing} has every price.`,
 			`About your address. You gave it to be told about the launch and nothing wider, so unless you tell us otherwise this is the last email you get from us. It is on no other list.`,
 			`If you would like to hear from us occasionally, one click is all it takes:`,
@@ -67,8 +70,8 @@ const COPY: Record<
 	},
 	it: {
 		subject: 'Canonry è online',
-		paragraphs: ({ optIn, pricing }) => [
-			`Avevi chiesto di essere avvisato quando Canonry fosse uscito. È uscito. app.canonry.io è aperto, e per iniziare un mondo basta un account gratuito: ${APP_SIGN_UP_URL}`,
+		paragraphs: ({ optIn, pricing, signUp }) => [
+			`Avevi chiesto di essere avvisato quando Canonry fosse uscito. È uscito. app.canonry.io è aperto, e per iniziare un mondo basta un account gratuito: ${signUp}`,
 			`Questa email serve a dirti questo, quindi il resto è breve. Canonry è una wiki per il tuo mondo con un copilota che prepara le bozze e segnala quello che non torna, e non scrive mai niente nel tuo canone finché non lo accetti tu. Leggere è gratis: ricerca, voci e relazioni non costano nulla. La generazione si paga in crediti, con un tetto mensile: 100 nel piano gratuito, un numero fisso e non un limite morbido, e le prime 200 pagine che importi non ne costano. Su ${pricing} ci sono tutti i prezzi.`,
 			`Sul tuo indirizzo. L'hai dato per essere avvisato del lancio e per niente di più, quindi questa è l'ultima email che ricevi da noi, a meno che tu non ci dica il contrario. Non è in nessun'altra lista.`,
 			`Se ti va di sentirci di tanto in tanto, basta un clic:`,
@@ -84,7 +87,9 @@ export function renderLaunchEmail(input: LaunchEmailInput): RenderedEmail {
 	const optIn = `${input.origin}${OPT_IN_PATH[input.locale]}/${input.token}`;
 	const pricing = `${input.origin}${PRICING_PATH[input.locale]}`;
 	const copy = COPY[input.locale];
-	const paragraphs = copy.paragraphs({ optIn, pricing });
+	// A script's environment, not SvelteKit's: this mail is only ever rendered by node.
+	const { signUp } = appUrls(process.env.PUBLIC_APP_ORIGIN);
+	const paragraphs = copy.paragraphs({ optIn, pricing, signUp });
 
 	return {
 		subject: copy.subject,
