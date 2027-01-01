@@ -55,11 +55,12 @@
 			method="POST"
 			action="?/createEntityKind"
 			class="flex flex-col gap-4"
-			use:enhance={() => {
+			use:enhance={({ formData }) => {
+				const label = String(formData.get('label') ?? '').trim();
 				return async ({ result, update }) => {
 					await update({ reset: result.type === 'success' });
 					if (result.type === 'success') {
-						toast(t.add.done);
+						toast(t.add.done(label));
 						open = false;
 					}
 				};

@@ -218,7 +218,7 @@
 				<details bind:open={advanced}>
 					<summary class="cursor-pointer py-1 text-body font-medium text-ink">{p.advanced}</summary>
 					<div class="mt-3 flex flex-col gap-4">
-						<fieldset class="flex flex-col gap-2">
+						<fieldset class="flex min-w-0 flex-col gap-2">
 							<legend class="text-body font-medium text-ink">{p.objectHeading}</legend>
 							<div class="flex flex-wrap gap-4">
 								<label class="flex items-center gap-1.5 text-body text-ink-2">
@@ -283,7 +283,7 @@
 							</Select.Root>
 						</div>
 
-						<fieldset class="flex flex-col gap-2" aria-describedby="predicate-domain-hint">
+						<fieldset class="flex min-w-0 flex-col gap-2" aria-describedby="predicate-domain-hint">
 							<legend class="text-body font-medium text-ink">{p.domainHeading}</legend>
 							<p id="predicate-domain-hint" class="text-meta text-muted">{p.domainHint}</p>
 							<div class="flex flex-wrap gap-3">
@@ -304,7 +304,7 @@
 						</fieldset>
 
 						<fieldset
-							class="flex flex-col gap-2"
+							class="flex min-w-0 flex-col gap-2"
 							aria-describedby="predicate-range-hint"
 							disabled={literal}
 						>
@@ -338,7 +338,7 @@
 							</ul>
 						{/if}
 
-						<fieldset class="flex flex-col gap-2">
+						<fieldset class="flex min-w-0 flex-col gap-2">
 							<legend class="text-body font-medium text-ink">{p.traitsHeading}</legend>
 							{#each PREDICATE_FLAGS as flag (flag)}
 								{@const disabled = literal && (flag === 'symmetric' || flag === 'transitive')}
@@ -365,14 +365,14 @@
 							{/each}
 						</fieldset>
 
-						<div class="flex flex-col gap-1.5">
+						<div class="flex min-w-0 flex-col gap-1.5">
 							<label class="text-body font-medium text-ink" for="predicate-inverse">
 								{p.inverseField}
 							</label>
 							<Select.Root type="single" name="inverseOfTypeId" bind:value={inverseChoice}>
 								<Select.Trigger
 									id="predicate-inverse"
-									class="w-full"
+									class="w-full min-w-0 [&>span]:min-w-0 [&>span]:truncate"
 									disabled={literal || flags.symmetric}
 								>
 									{#if inverseTarget}

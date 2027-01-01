@@ -54,21 +54,11 @@
 <!-- F3 = C's contextual sentence, in its B home (`docs/design/DECISIONS.md`: "C for
      the sentence itself... every one-liner links to B, the settings panel"). Says plainly
      what turning a key on changes and what it does not (SPEC.md §15, decision F3). -->
-<div class="rounded-surface bg-panel p-5 text-body text-ink-2">
-	<p class="mt-0">
-		{t.infoPara1Before}<strong class="text-ink">{t.infoPara1Bold}</strong>{t.infoPara1After}
-	</p>
-	<p class="mt-3 mb-0">
-		<strong class="text-ink">{t.infoPara2Bold}</strong>{data.ownTextKeys
-			? t.infoPara2After
-			: t.infoPara2Off}
-	</p>
-	<p class="mt-2 mb-0">
-		<strong class="text-ink">{t.infoPara3Bold}</strong>{data.ownTextKeys
-			? t.infoPara3After
-			: t.infoPara3Off}
-		<InlineLink href={resolve('privacy')}>{t.infoPara3Link}</InlineLink>.
-	</p>
+<div class="flex flex-col gap-2 rounded-surface bg-panel p-5 text-body text-ink-2">
+	{#each t.infoLines(data.ownTextKeys) as line (line)}
+		<p class="max-w-measure">{line}</p>
+	{/each}
+	<p><InlineLink href={resolve('privacy')}>{t.infoLink}</InlineLink></p>
 </div>
 
 {#if !data.signedIn}

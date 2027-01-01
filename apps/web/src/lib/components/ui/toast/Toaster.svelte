@@ -1,6 +1,8 @@
 <script lang="ts">
-	/** Draws the one toast at the top, clear of the Loremaster's bar and the phone's. */
+	/** Draws the one toast at the foot, above whatever is fixed there: the phone's bar or the
+	 * field's pill. */
 	import { page } from '$app/state';
+	import { shellLayoutState } from '#lib/components/shell/shell-layout-state.svelte.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import Toast from './toast.svelte';
 	import { toasts } from './toasts.svelte.ts';
@@ -26,7 +28,8 @@
 {#if toasts.current}
 	{@const shown = toasts.current}
 	<div
-		class="pointer-events-none fixed inset-x-4 top-4 z-50 flex justify-center"
+		class="pointer-events-none fixed inset-x-4 z-50 flex justify-center"
+		style:bottom="{Math.max(shellLayoutState.phoneNavHeight, shellLayoutState.dockHeight) + 12}px"
 		data-toaster
 		onfocusin={() => (held = true)}
 		onfocusout={() => (held = false)}

@@ -73,13 +73,14 @@
 			<p class="text-meta break-words text-ink-2">{t.claim(view.client.host)}</p>
 		</div>
 
-		<form method="post" action="?/decide" class="grid gap-4">
+		<!-- The request stays in the address: a refused choice loads this page again from it. -->
+		<form method="post" action="?/decide&{data.oauthQuery}" class="grid gap-3">
 			<input type="hidden" name="oauth_query" value={data.oauthQuery} />
 
 			<fieldset>
 				<legend class="mb-1 text-body font-semibold text-ink">{t.scopesLegend}</legend>
 				{#each view.request.scopes as scope (scope)}
-					<label class="mb-1.5 flex cursor-pointer items-start gap-3 rounded-lg bg-panel px-4 py-3">
+					<label class="mb-1 flex cursor-pointer items-start gap-3 rounded-lg bg-panel px-4 py-2">
 						<input
 							type="checkbox"
 							name="scope"
@@ -104,7 +105,7 @@
 				<legend class="mb-1 text-body font-semibold text-ink">{t.universesLegend}</legend>
 				{#each view.universes as universe (universe.id)}
 					<label
-						class="mb-1.5 flex items-start gap-3 rounded-lg bg-panel px-4 py-3"
+						class="mb-1 flex items-start gap-3 rounded-lg bg-panel px-4 py-2"
 						class:cursor-pointer={universe.assistantsAllowed}
 					>
 						<input
@@ -156,13 +157,13 @@
 				{@render fieldError(form.error)}
 			{/if}
 
-			<!-- Allow is first in the markup, so Enter presses it, and drawn on the right. -->
-			<div class="flex flex-row-reverse gap-2.5">
+			<!-- Kept in sight while the list above is read. Allow is first in the markup, so Enter presses it, and drawn on the right. -->
+			<div class="sticky bottom-0 flex flex-row-reverse gap-2.5 bg-paper py-2">
 				<Button
 					type="submit"
 					name="decision"
 					value="allow"
-					class="h-13 flex-1 rounded-lg text-title"
+					class="h-12 flex-1 rounded-lg text-title"
 				>
 					{t.allow}
 				</Button>
@@ -171,7 +172,7 @@
 					name="decision"
 					value="deny"
 					variant="secondary"
-					class="h-13 flex-1 rounded-lg text-title"
+					class="h-12 flex-1 rounded-lg text-title"
 				>
 					{t.deny}
 				</Button>

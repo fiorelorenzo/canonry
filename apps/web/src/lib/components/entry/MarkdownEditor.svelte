@@ -701,7 +701,12 @@
 	});
 </script>
 
-<div class={['md-editor relative', room ? 'md-room' : 'rounded-lg bg-panel-2 p-2']}>
+<div
+	class={[
+		'md-editor relative has-[.cm-content:focus-visible]:outline-2 has-[.cm-content:focus-visible]:outline-offset-2 has-[.cm-content:focus-visible]:outline-focus',
+		room ? 'md-room rounded-md' : 'rounded-lg bg-panel-2 p-2'
+	]}
+>
 	<!-- Over the text while it scrolls, and under the room's top bar. -->
 	<div bind:this={toolbar} class={['sticky top-0 z-10 py-1', room ? 'bg-panel' : 'bg-panel-2']}>
 		<div class="relative overflow-x-auto bg-inherit py-0.5">

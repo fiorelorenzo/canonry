@@ -1,7 +1,7 @@
 <script lang="ts">
 	/**
 	 * Who outside Canonry may act on this world (LOR-1250): the switch, the address to give an
-	 * assistant, who is connected with revoke in two steps, and what any of them can do.
+	 * assistant, who is connected, each revoked after a confirm, and what any of them can do.
 	 */
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
@@ -12,6 +12,7 @@
 	import XIcon from '@lucide/svelte/icons/x';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
+	import { ConfirmDialog } from '#lib/components/ui/confirm-dialog/index.ts';
 	import { InlineLink } from '#lib/components/ui/link/index.ts';
 	import { Notice } from '#lib/components/ui/notice/index.ts';
 	import { Save, SaveState } from '#lib/components/ui/save-state/index.ts';
@@ -29,6 +30,8 @@
 
 	let switchForm = $state<HTMLFormElement>();
 	const allowing = new Save();
+	let revoking = $state<{ userId: string; clientId: string; name: string }>();
+	let confirming = $state(false);
 	let copied = $state(false);
 	let copyResetTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -144,42 +147,44 @@
 							{/each}
 						</ul>
 					</div>
-					<!-- Two steps without a script: the summary only opens the question. -->
-					<details class="mt-2">
-						<summary
-							class="w-fit cursor-pointer list-none rounded-md bg-control px-4 py-2 text-meta font-semibold text-danger [&::-webkit-details-marker]:hidden"
-							aria-label={t.revokeNamed(name)}
-						>
-							{t.revoke}
-						</summary>
-						<form
-							method="POST"
-							action="?/revoke"
-							class="mt-2 rounded-md bg-danger-bg px-3 py-2.5"
-							use:enhance
-						>
-							<input type="hidden" name="userId" value={assistant.userId} />
-							<input type="hidden" name="clientId" value={assistant.clientId} />
-							<p class="max-w-measure text-body text-ink">
-								{t.revokeConfirm(name, data.current.name)}
-							</p>
-							<div class="mt-2 flex flex-wrap gap-2">
-								<Button type="submit" variant="destructive" size="sm">{t.revokeYes(name)}</Button>
-								<Button
-									type="button"
-									variant="secondary"
-									size="sm"
-									onclick={({ currentTarget }: MouseEvent) => {
-										if (currentTarget instanceof Element) {
-											currentTarget.closest('details')?.removeAttribute('open');
-										}
-									}}
-								>
-									{t.keep}
+					<Button
+						type="button"
+						variant="destructive"
+						size="sm"
+						class="mt-3 noscript:hidden"
+						aria-label={t.revokeNamed(name)}
+						onclick={() => {
+							revoking = { userId: assistant.userId, clientId: assistant.clientId, name };
+							confirming = true;
+						}}
+					>
+						{t.revoke}
+					</Button>
+					<!-- Without a script the dialog cannot open: the summary asks the question. -->
+					<noscript>
+						<details class="mt-2">
+							<summary
+								class="w-fit cursor-pointer list-none rounded-md bg-control px-4 py-2 text-meta font-semibold text-danger [&::-webkit-details-marker]:hidden"
+								aria-label={t.revokeNamed(name)}
+							>
+								{t.revoke}
+							</summary>
+							<form
+								method="POST"
+								action="?/revoke"
+								class="mt-2 rounded-md bg-danger-bg px-3 py-2.5"
+							>
+								<input type="hidden" name="userId" value={assistant.userId} />
+								<input type="hidden" name="clientId" value={assistant.clientId} />
+								<p class="max-w-measure text-body text-ink">
+									{t.revokeConfirm(name, data.current.name)}
+								</p>
+								<Button type="submit" variant="destructive" size="sm" class="mt-2">
+									{t.revoke}
 								</Button>
-							</div>
-						</form>
-					</details>
+							</form>
+						</details>
+					</noscript>
 				</li>
 			{/each}
 		</ul>
@@ -188,6 +193,17 @@
 		{t.records(data.limits.calls, data.limits.proposals)}
 	</p>
 </section>
+
+{#if revoking}
+	<ConfirmDialog
+		bind:open={confirming}
+		title={t.revokeTitle(revoking.name)}
+		body={t.revokeConfirm(revoking.name, data.current.name)}
+		confirmLabel={t.revoke}
+		action="?/revoke"
+		fields={{ userId: revoking.userId, clientId: revoking.clientId }}
+	/>
+{/if}
 
 <section class="mt-8 grid gap-3 sm:grid-cols-2">
 	<div class="rounded-surface bg-panel p-5">

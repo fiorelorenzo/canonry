@@ -25,6 +25,7 @@
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
 	import type { RelationTypeCatalogueRow } from '@canonry/db';
+	import { SHIPPED_ENTITY_KIND_KEYS } from '@canonry/db/schema';
 	import type { Locale, Messages } from '#lib/i18n/index.ts';
 	import { getKindCatalogue } from '#lib/kinds-context.ts';
 	import { characteristicsOfRow } from '#lib/predicates.ts';
@@ -72,12 +73,20 @@
 		const from = row.allowedFrom.map((type) => kinds().label(type, t.entityTypeLabel)).join(', ');
 		const cardinality =
 			row.cardinality === 'many_to_many' ? null : t.cardinalityLabel(row.cardinality);
+		const anyEntry = SHIPPED_ENTITY_KIND_KEYS.every((key) => row.allowedFrom.includes(key));
 		// LOR-1231: a literal predicate holds a value, so it has no inverse and no range to
 		// describe; its sentence says what it holds and for whom.
 		if (row.objectKind === 'literal' && row.valueType) {
-			return t.predicate.literalSummary(t.predicate.valueType[row.valueType], from, cardinality);
+			return t.predicate.literalSummary(
+				t.predicate.valueType[row.valueType],
+				anyEntry ? t.anyEntry : from,
+				cardinality
+			);
 		}
 		const inverseLabel = relationTypeDisplayInverseLabel(row, relationTypeLabel, locale);
+		if (anyEntry && SHIPPED_ENTITY_KIND_KEYS.every((key) => row.allowedTo.includes(key))) {
+			return t.anySummary(inverseLabel, cardinality);
+		}
 		const to = row.allowedTo.map((type) => kinds().label(type, t.entityTypeLabel)).join(', ');
 		return t.summary(inverseLabel, from, to, cardinality);
 	}

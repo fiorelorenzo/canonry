@@ -38,6 +38,8 @@
 	let editTarget = $state<KindRowView | null>(null);
 	let deleteTarget = $state<KindRowView | null>(null);
 	let confirming = $state(false);
+	/** Said after the deletion, when the catalogue no longer knows the kind's name. */
+	let deleteName = $state('');
 
 	const addForm = $derived(form?.action === 'add' ? form : undefined);
 	const editForm = $derived(form?.action === 'edit' ? form : undefined);
@@ -163,19 +165,19 @@
 		onDelete={(row) => {
 			editTarget = null;
 			deleteTarget = row;
+			deleteName = nameOf(row.key);
 			confirming = true;
 		}}
 	/>
 {/if}
 {#if deleteTarget}
-	{@const name = nameOf(deleteTarget.key)}
 	<ConfirmDialog
 		bind:open={confirming}
-		title={t.remove.confirmTitle(name)}
+		title={t.remove.confirmTitle(deleteName)}
 		body={t.remove.description}
 		confirmLabel={t.remove.submit}
 		action="?/deleteEntityKind"
 		fields={{ kindId: deleteTarget.id }}
-		onDone={() => toast(t.remove.done(name))}
+		onDone={() => toast(t.remove.done(deleteName))}
 	/>
 {/if}

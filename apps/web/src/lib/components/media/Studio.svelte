@@ -786,6 +786,9 @@
 						{t.draw}
 						{@render price()}
 					</Button>
+					{#if !data.style}
+						<p class="text-center text-meta text-ink-2">{t.needsStyle}</p>
+					{/if}
 				{/if}
 				<input
 					bind:this={uploadInput}

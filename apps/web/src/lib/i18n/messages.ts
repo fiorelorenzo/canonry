@@ -343,12 +343,9 @@ export interface Messages {
 		/** The list of sections of a settings page, the world's or the account's (RD13). */
 		subNavAriaLabel: string;
 		heading: string;
-		subtitle: (email: string) => string;
 		sections: {
 			profile: string;
 			delete: string;
-			docs: string;
-			privacy: string;
 		};
 
 		appearance: {
@@ -552,17 +549,8 @@ export interface Messages {
 		 * splits around `<code>`. */
 		keys: {
 			title: string;
-			infoPara1Before: string;
-			infoPara1Bold: string;
-			infoPara1After: string;
-			infoPara2Bold: string;
-			infoPara2After: string;
-			/** LOR-1695: the same two while this deployment does not use text keys. */
-			infoPara2Off: string;
-			infoPara3Bold: string;
-			infoPara3After: string;
-			infoPara3Off: string;
-			infoPara3Link: string;
+			infoLines: (ownTextKeys: boolean) => string[];
+			infoLink: string;
 			signInLink: string;
 			signInPrompt: string;
 			activeBadge: string;
@@ -688,7 +676,6 @@ export interface Messages {
 			profileDescription: string;
 			/** What is true before a handle exists, which is the state every account starts in
 			 * and most stay in: no page, nothing reachable. */
-			profileNone: string;
 			handleLabel: string;
 			handleHint: string;
 			handleSave: string;
@@ -1592,6 +1579,7 @@ export interface Messages {
 				styleNone: string;
 				styleOwn: string;
 				styleChoose: string;
+				needsStyle: string;
 				draw: string;
 				retouch: string;
 				mark: string;
@@ -3530,10 +3518,9 @@ export interface Messages {
 				noCall: string;
 				scopes: Record<'canon:read' | 'canon:propose' | 'session:submit', string>;
 				revoke: string;
+				revokeTitle: (client: string) => string;
 				revokeNamed: (client: string) => string;
 				revokeConfirm: (client: string, universeName: string) => string;
-				revokeYes: (client: string) => string;
-				keep: string;
 				records: (calls: number, proposals: number) => string;
 				canHeading: string;
 				can: readonly string[];
@@ -3551,7 +3538,6 @@ export interface Messages {
 				contents: (entries: number, media: number) => string;
 				typeLabel: string;
 				homebrew: string;
-				homebrewHint: string;
 				derived: (base: string | null) => string;
 				derivedHint: string;
 				entryLanguageLabel: string;
@@ -3604,7 +3590,7 @@ export interface Messages {
 			unsetMark: string;
 			aiToggle: {
 				heading: string;
-				description: (universeName: string) => string;
+				description: string;
 				stopWriting: string;
 				resumeWriting: string;
 				offNotice: (universeName: string) => string;
@@ -3618,7 +3604,7 @@ export interface Messages {
 			 * than reading like a neutral state. */
 			propagationCap: {
 				heading: string;
-				description: (universeName: string, ownTextKeys: boolean) => string;
+				description: (ownTextKeys: boolean) => string;
 				capLabel: string;
 				noLimitLabel: string;
 				save: string;
@@ -3753,7 +3739,7 @@ export interface Messages {
 				conflictError: string;
 				shippedKeyError: string;
 				unknownParentError: string;
-				done: string;
+				done: (name: string) => string;
 			};
 			edit: {
 				trigger: string;
@@ -3818,6 +3804,9 @@ export interface Messages {
 			 * cardinality word. `from`/`to` arrive already joined by `entityTypeLabel` below -
 			 * this stays a plain sentence template, not a second place that knows what an
 			 * entity type is called. */
+			anyEntry: string;
+			/** A type that connects any entry to any other, said without listing the kinds. */
+			anySummary: (inverseLabel: string, cardinality: string | null) => string;
 			summary: (
 				inverseLabel: string,
 				from: string,

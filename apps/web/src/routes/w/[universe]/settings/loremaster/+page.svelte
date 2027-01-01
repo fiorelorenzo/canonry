@@ -218,7 +218,7 @@
 			<div>
 				<h3 id="writing-switch" class="font-display text-title text-ink">{t.aiToggle.heading}</h3>
 				<p id="writing-state" class="mt-1 max-w-measure text-body text-ink-2">
-					{t.aiToggle.description(data.current.name)}
+					{t.aiToggle.description}
 				</p>
 			</div>
 			<form
@@ -269,7 +269,7 @@
 	<div class="rounded-surface bg-panel p-5 md:p-6">
 		<h3 class="font-display text-title text-ink">{t.propagationCap.heading}</h3>
 		<p class="mt-1 max-w-measure text-body text-ink-2">
-			{t.propagationCap.description(data.current.name, data.ownTextKeys)}
+			{t.propagationCap.description(data.ownTextKeys)}
 			<Cost
 				credits={data.draftPrice}
 				what={messages(data.locale).credits.paid.draft}

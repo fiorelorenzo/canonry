@@ -77,7 +77,7 @@
 <div
 	role="radiogroup"
 	aria-label={t.heading}
-	class={['grid gap-3', narrow ? 'grid-cols-3' : 'grid-cols-2 md:grid-cols-4']}
+	class={['grid gap-3', narrow ? 'grid-cols-2' : 'grid-cols-2 md:grid-cols-4']}
 >
 	{#each styles as style (style.id)}
 		<label class={card}>

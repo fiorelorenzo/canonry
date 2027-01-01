@@ -9,7 +9,7 @@
 	import type { LiveMap } from '@canonry/map';
 	import LoremasterFace from '#lib/components/loremaster/LoremasterFace.svelte';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
-	import { DOOR_ENTRIES, DOOR_LINKS } from './door-world.ts';
+	import { DOOR_LINKS, doorEntries } from './door-world.ts';
 
 	let {
 		locale,
@@ -46,7 +46,7 @@
 			try {
 				const { createMiniMap } = await import('@canonry/map');
 				if (gone || map) return;
-				map = createMiniMap(canvas, DOOR_ENTRIES, DOOR_LINKS, { ground: 'frame' });
+				map = createMiniMap(canvas, doorEntries(locale), DOOR_LINKS, { ground: 'frame' });
 				// Once it has arrived, one entry changes and the wave runs to what it touches.
 				wave = window.setTimeout(() => map?.wave(0, { hops: 1 }), 1400);
 			} catch {

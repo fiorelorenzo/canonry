@@ -294,6 +294,13 @@ describe('the no-JavaScript POST really signs somebody up (issue #262)', () => {
 		expect(stale).toEqual({ expired: true });
 	});
 
+	it('says a dead reset link is dead before anything is typed', async () => {
+		const url = new URL('http://localhost/auth/reset-password?token=not-a-token');
+		expect(await resetPasswordLoad({ url } as Parameters<typeof resetPasswordLoad>[0])).toEqual({
+			linkExpired: true
+		});
+	});
+
 	it('leaves a reset for an address that says it is done, with the used token gone', async () => {
 		const context = await auth().$context;
 		const account = await context.internalAdapter.findUserByEmail(email);

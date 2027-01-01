@@ -21,7 +21,7 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 	const universe = await universeForExport(database, params.universe);
 	if (!universe) error(404, `no world called "${params.universe}"`);
 
-	return new Response(streamUniverseExportZip(database, universe), {
+	return new Response(streamUniverseExportZip(database, universe, new Date(), locals.locale), {
 		headers: {
 			'content-type': 'application/zip',
 			'content-disposition': `attachment; filename="${exportZipFilename(universe.slug)}"`

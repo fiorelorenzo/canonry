@@ -278,18 +278,8 @@
 			     clipped page. `p-4`/`md:p-8` go back to being exactly the page's own gutter,
 			     unchanged by whether the dock is mounted, since the box no longer needs to
 			     borrow the gutter's calc to also carry the dock. -->
-			<!-- #474: `tabindex="0"` - this region scrolls its own content
-			     (`overflow-y-auto`) independently of the document, and axe's
-			     `scrollable-region-focusable` rule is right that a reader with no pointer
-			     needs a way to reach it: without a tabindex an overflowing `<main>` can
-			     never take focus, so arrow/Page Up/Down never has a target. Most routes'
-			     content fits the viewport and never overflows, so this adds a tab stop
-			     that does nothing on those; only a route long enough to actually scroll
-			     (`/admin/metrics`, `/privacy`) makes it do anything. svelte's own linter
-			     flags a nonnegative tabindex on a "noninteractive" element, but a landmark
-			     that can overflow is exactly axe's documented exception - the two rules
-			     disagree here on purpose, not by oversight. -->
-			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+			<!-- `tabindex="-1"`: the skip link can put focus here, and Tab does not stop on the
+			     page itself, whose own controls scroll it (#474). -->
 			<!-- Round eighteen: no top padding here, on purpose. V1's header band is
 			     `position: sticky; top: 0`, and sticky offsets resolve against the
 			     scrollport's *padding* box, so a `pt-8` on this element parked the band 32px
@@ -323,7 +313,7 @@
 			     contains those descendants the way the scrollport already visually does. -->
 			<main
 				id="main"
-				tabindex="0"
+				tabindex="-1"
 				class={[
 					'relative min-w-0 flex-1 overflow-y-auto',
 					assumedReserve,

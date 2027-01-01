@@ -117,7 +117,8 @@
 			error={errors.password}
 		>
 			{#snippet hint()}
-				<PasswordRule locale={data.locale} value={password} />
+				<!-- A refused password says the rule itself, once. -->
+				{#if !errors.password}<PasswordRule locale={data.locale} value={password} />{/if}
 			{/snippet}
 		</AuthField>
 

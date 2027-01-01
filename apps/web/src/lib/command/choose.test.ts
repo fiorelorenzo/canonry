@@ -97,6 +97,7 @@ describe('what Enter does with what was typed', () => {
 		const off = { ask: false, off: true };
 		expect(enter('chi comanda il porto', off)).toBe('off');
 		expect(enter('the port has no guards', off)).toBe('off');
+		expect(enter('Lia Marsh?', off)).toBe('off');
 		// A name is still a name, and what is there still opens.
 		expect(enter('Lia Marsh', off)).toBe('create');
 		expect(enter('Come Home Inn', off)).toBe('create');

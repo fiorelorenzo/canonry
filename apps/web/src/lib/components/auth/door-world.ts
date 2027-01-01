@@ -1,8 +1,9 @@
 /**
  * The small world beside the account forms: a corner of the sample world. Drawn, never read
- * from anybody's own. The names are canon proper nouns and stay as they are in every language.
+ * from anybody's own.
  */
 import type { EngineLink, EngineNode } from '@canonry/map';
+import type { Locale } from '#lib/i18n/index.ts';
 
 export const DOOR_ENTRIES: Pick<EngineNode, 'id' | 'name' | 'kind'>[] = [
 	{ id: 'aldric', name: 'Aldric Vane', kind: 'character' },
@@ -16,6 +17,21 @@ export const DOOR_ENTRIES: Pick<EngineNode, 'id' | 'name' | 'kind'>[] = [
 	{ id: 'winter', name: 'Sable Winter', kind: 'event' },
 	{ id: 'debts', name: 'Ledger of debts', kind: 'item' }
 ];
+
+/** The sample's names as an Italian game master would write them; people keep their own. */
+const ITALIAN: Record<string, string> = {
+	rat: 'Il Ratto Dorato',
+	sennah: 'Madre Sennah',
+	watch: 'La Guardia di Valdoria',
+	ledger: 'Il Registro di Cenere',
+	winter: 'Inverno Nero',
+	debts: 'Registro dei debiti'
+};
+
+export const doorEntries = (locale: Locale): typeof DOOR_ENTRIES =>
+	locale === 'it'
+		? DOOR_ENTRIES.map((entry) => ({ ...entry, name: ITALIAN[entry.id] ?? entry.name }))
+		: DOOR_ENTRIES;
 
 const PAIRS: [string, string][] = [
 	['aldric', 'watch'],

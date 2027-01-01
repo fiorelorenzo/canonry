@@ -65,7 +65,10 @@
 
 	<main
 		id="main"
-		class={[COLUMN, 'row-start-3 grid content-center gap-5 py-5 lg:col-start-1 lg:row-start-2']}
+		class={[
+			COLUMN,
+			'row-start-3 grid content-start gap-5 py-5 lg:col-start-1 lg:row-start-2 lg:pt-14'
+		]}
 	>
 		{#if mark}
 			{@render mark()}

@@ -44,7 +44,8 @@
 </script>
 
 {#if empty}
-	<span class="text-meta text-muted">{t.noTraits}</span>
+	<!-- Nothing to draw: a screen reader still hears that there is none. -->
+	<span class="sr-only">{t.noTraits}</span>
 {:else}
 	<ul class="flex flex-wrap gap-1" aria-label={label}>
 		{#if value.objectKind === 'literal' && value.valueType}
