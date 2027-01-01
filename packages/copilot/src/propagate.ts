@@ -122,6 +122,8 @@ export interface PlanPropagationInput {
 	 * `entity.language` and drives rule three instead (`generatePlanDiffs`). */
 	locale: Locale;
 	requestId?: string;
+	/** The saved revision, which the account's movements group a save by. */
+	saveId?: string | undefined;
 }
 
 export interface PlanPropagationResult {
@@ -207,6 +209,7 @@ export async function planPropagation(
 		db: input.db,
 		userId: input.userId,
 		universeId: input.universeId,
+		saveId: input.saveId,
 		editedEntityName: input.editedEntityName,
 		editedEntityAliases: entityById.get(input.editedEntityId)?.aliases ?? [],
 		diff,

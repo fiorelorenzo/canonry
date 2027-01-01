@@ -3,6 +3,7 @@
  * type-only, so it never pulls that server module into the client bundle. */
 export type { UniverseSetupItem } from '#lib/server/universe-setup.ts';
 
+import type { Renewal } from '@canonry/db';
 import type { UniverseKind } from '@canonry/db/schema';
 
 /**
@@ -34,9 +35,15 @@ export interface UniverseSummary {
 export interface ShellQuota {
 	/** All that can still be spent: the period's included credits and any bought. */
 	remaining: number;
+	/** Of it, the credits bought: they never expire. */
+	bought: number;
 	includedRemaining: number;
 	includedTotal: number;
 	warmRemaining: number;
 	warmTotal: number;
-	periodEnd: Date | null;
+	/** What becomes of the included credits. */
+	renewal: Renewal;
+	/** Of `remaining`, what other work has set aside, and whether an import is among it. */
+	held: number;
+	heldImport: boolean;
 }

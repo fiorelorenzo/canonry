@@ -376,7 +376,7 @@ export interface Messages {
 			signInPrompt: string;
 			signInLink: string;
 			/** LOR-2014: what is prepared ahead of play, its switch and this month's spend. */
-			used: (count: number) => string;
+			remaining: (count: number) => string;
 			costs: {
 				heading: string;
 				answer: string;
@@ -392,6 +392,10 @@ export interface Messages {
 			};
 			movements: {
 				heading: string;
+				/** One line for a save, whatever its checks cost. */
+				saveOf: (name: string) => string;
+				importing: string;
+				importingFree: (pages: number) => string;
 				none: string;
 				spend: string;
 				refund: string;
@@ -419,7 +423,11 @@ export interface Messages {
 			freeRenews: string;
 			purchased: string;
 			/** LOR-1323: the imported documents an account is not charged for, once. */
-			freeImports: { heading: string; note: (total: number) => string };
+			freeImports: {
+				heading: string;
+				note: (total: number) => string;
+				remaining: (count: number) => string;
+			};
 			/** No payment provider is configured: a paid plan cannot be bought. */
 			notOnSale: string;
 			/** SPEC.md §17's own example: Italian wants a decimal comma and this is where a
@@ -1066,10 +1074,27 @@ export interface Messages {
 		upToShort: string;
 		upTo: (value: number) => string;
 		left: (value: number) => string;
-		renews: (date: string) => string;
+		/** Beside the number, where there is room for the word. */
+		unit: (value: number) => string;
+		/** The two kinds apart: only the included ones renew. */
+		included: (value: number, date: string) => string;
+		/** A cancelled plan: the included credits last until it ends. */
+		includedEnds: (value: number, date: string) => string;
+		includedUnpaid: (value: number) => string;
+		includedEnded: (value: number) => string;
+		includedOnly: (value: number) => string;
+		/** After the balance: how much of it other work has set aside. */
+		heldForImport: string;
+		heldForWork: string;
+		bought: (value: number) => string;
+		/** The card of a press the balance could not pay for. */
+		costs: string;
+		have: string;
+		back: (date: string) => string;
+		ends: (date: string) => string;
+		unpaid: string;
+		ended: string;
 		notEnough: string;
-		/** The line a finger gets, before the button to the plans. */
-		short: string;
 		seePlans: string;
 		prepSpent: string;
 		/** What is paid and when, under the number in the popover. */
@@ -1226,6 +1251,9 @@ export interface Messages {
 			stillReading: string;
 			cannotDraft: string;
 			outOfCredits: string;
+			/** A save whose check the balance could not pay for. */
+			unchecked: string;
+			partlyChecked: string;
 			cannotDrop: string;
 			/** What the × and the "No" did, beside their Undo. */
 			droppedFromList: (name: string) => string;
@@ -2402,7 +2430,6 @@ export interface Messages {
 				passed: (names: string, count: number, more: number) => string;
 				rest: string;
 				none: string;
-				restarts: (date: string) => string;
 				read: (pages: number) => string;
 			};
 			sizeLimit: (maxMegabytes: number) => string;
@@ -3300,7 +3327,6 @@ export interface Messages {
 			/** The period's credits are used up: its own state, with a way forward. */
 			noCredits: {
 				title: string;
-				body: (date: string | null) => string;
 				plans: string;
 				search: string;
 			};

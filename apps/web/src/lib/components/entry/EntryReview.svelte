@@ -6,6 +6,7 @@
 	 * carries the price. Then one decision at a time (`InlineProposalReview`), with what other
 	 * entries' changes propose for this one. There is no control that decides two at once.
 	 */
+	import OutOfCredits from '#lib/components/credits/OutOfCredits.svelte';
 	import Cost from '#lib/components/credits/Cost.svelte';
 	import { tick, untrack } from 'svelte';
 	import { resolve } from '$app/paths';
@@ -37,6 +38,7 @@
 		entitySlug,
 		aiEnabled,
 		saved,
+		checkPrice,
 		locale,
 		onThisEntryChanged,
 		phase = $bindable('idle')
@@ -47,6 +49,8 @@
 		aiEnabled: boolean;
 		/** The GM's last save on this page, or null before one. */
 		saved: SavedMark | null;
+		/** The most a save's check can cost, 0 when it costs nothing. */
+		checkPrice: number;
 		locale: Locale;
 		/** A decision changed this entry's own text. */
 		onThisEntryChanged: () => void;
@@ -139,7 +143,11 @@
 		}
 	}
 
-	let failed = $derived(saved !== null && job?.state === 'failed');
+	// A check the account could not pay for says so, whether or not the rest of the save ran.
+	let unpaid = $derived(saved !== null && job?.outOfCredits === true);
+	let failed = $derived(saved !== null && job?.state === 'failed' && !unpaid);
+	/** The last draft was refused for the balance. */
+	let shortDraft = $state(false);
 
 	function onDecided(action: 'accept' | 'reject' | 'undo', candidate: DiffCandidateView): void {
 		if (action !== 'reject' && candidate.targetSlug === entitySlug) onThisEntryChanged();
@@ -156,7 +164,7 @@
 	});
 </script>
 
-{#if waiting || review.undrafted.length > 0 || dropped.length > 0 || decisionsShown || review.awaitingElsewhere.count > 0 || unchanged > 0 || failed}
+{#if waiting || review.undrafted.length > 0 || dropped.length > 0 || decisionsShown || review.awaitingElsewhere.count > 0 || unchanged > 0 || failed || unpaid}
 	<!-- A held Enter presses nothing twice (guardrail 1). -->
 	<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 	<section
@@ -189,7 +197,9 @@
 						onUndo={() => void restore(taken)}
 					/>
 				{/each}
-				{#if failure && review.undrafted.length === 0}
+				{#if failure && shortDraft && review.undrafted.length === 0}
+					<OutOfCredits title={failure} />
+				{:else if failure && review.undrafted.length === 0}
 					<Notice tone="danger" role="alert">{failure}</Notice>
 				{/if}
 			</div>
@@ -210,10 +220,12 @@
 						use:enhance={() => {
 							drafting = true;
 							failure = null;
+							shortDraft = false;
 							unchanged = 0;
 							return async ({ result, update }) => {
 								if (result.type === 'failure') {
 									failure = String(result.data?.draftError ?? '');
+									shortDraft = result.status === 402;
 								}
 								if (result.type === 'success') unchanged = Number(result.data?.unchanged ?? 0);
 								// A refusal part-way (credits ran out) leaves the drafts made before it,
@@ -252,7 +264,9 @@
 					</form>
 				{/if}
 
-				{#if failure}
+				{#if failure && shortDraft}
+					<OutOfCredits title={failure} cost={review.undrafted.length * review.price} />
+				{:else if failure}
 					<Notice tone="danger">{failure}</Notice>
 				{/if}
 
@@ -350,6 +364,13 @@
 			</p>
 		{/if}
 
+		{#if unpaid}
+			<OutOfCredits
+				title={job?.partlyChecked ? t.entry.review.partlyChecked : t.entry.review.unchecked}
+				cost={checkPrice || undefined}
+				upTo
+			/>
+		{/if}
 		{#if failed}
 			<Notice tone="warn">{t.entry.review.failed}</Notice>
 		{/if}

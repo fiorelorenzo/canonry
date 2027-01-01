@@ -63,6 +63,8 @@ export interface WritePlanRationaleInput {
 	 * the language of the edited entry or its candidates. */
 	locale: Locale;
 	requestId?: string;
+	/** The saved revision, which the account's movements group a save by. */
+	saveId?: string | undefined;
 }
 
 function buildSchema(entityIds: string[]) {
@@ -166,6 +168,9 @@ export async function writePlanRationale(input: WritePlanRationaleInput): Promis
 				universeId: input.universeId,
 				agent: 'propagate',
 				operation: 'propagate.plan',
+				subject: input.editedEntityName,
+				// `requestId` below, when given, is the retry key too; this only groups.
+				...(input.saveId ? { requestId: input.saveId } : {}),
 				...(input.requestId !== undefined
 					? { requestId: input.requestId, idempotencyKey: input.requestId }
 					: {})
