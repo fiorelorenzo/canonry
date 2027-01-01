@@ -7,8 +7,7 @@
 	 * conversation is there when it opens again; only "New" starts another (R5).
 	 *
 	 * AppShell mounts it on every page a member is signed in to but the Ask pages, which have
-	 * this field with more room. `pill` is off where the page's own buttons stand at the foot:
-	 * there it opens from its keys, or from the search button the shell draws instead.
+	 * this field with more room.
 	 */
 	import { tick, untrack } from 'svelte';
 	import { afterNavigate, goto } from '$app/navigation';
@@ -16,20 +15,16 @@
 	import { page } from '$app/state';
 	import InfoIcon from '@lucide/svelte/icons/info';
 	import CloseIcon from '@lucide/svelte/icons/x';
-	import SearchIcon from '@lucide/svelte/icons/search';
-	import LoremasterFace from '#lib/components/loremaster/LoremasterFace.svelte';
 	import CommandList from './CommandList.svelte';
+	import FieldPill from './FieldPill.svelte';
+	import { fieldSignals } from './signals.ts';
 	import { Field, type Line } from '#lib/command/field.svelte.ts';
 	import { runsAfterWait } from '#lib/command/keys.ts';
+	import { switchTheme } from '#lib/command/set-theme.ts';
+	import type { TableTheme, ThemePreference } from '#lib/theme.ts';
 	import { appCommands } from '#lib/command/world-commands.ts';
 	import type { UniverseSummary } from '#lib/components/shell/types.ts';
-	import {
-		askSignals,
-		presenceOf,
-		type LoremasterSignals
-	} from '#lib/components/loremaster/face.ts';
-	import { pageSignals } from '#lib/components/loremaster/page-signals.ts';
-	import { loremasterSignals } from '#lib/components/loremaster/signals.svelte.ts';
+	import { presenceOf } from '#lib/components/loremaster/face.ts';
 	import {
 		measureDockElement,
 		shellLayoutState
@@ -38,7 +33,7 @@
 	import * as Popover from '#lib/components/ui/popover/index.ts';
 	import type { AskContext, AskDetailLevel } from '#lib/ask/stream.ts';
 	import { getKindCatalogue } from '#lib/kinds-context.ts';
-	import { formatShortcut, matchesShortcut, SHORTCUTS } from '#lib/keys.ts';
+	import { matchesShortcut, SHORTCUTS } from '#lib/keys.ts';
 	import { watchKeyboard } from '#lib/utils/keyboard-inset.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import AskField from '#lib/components/copilot/AskField.svelte';
@@ -59,9 +54,7 @@
 		aiEnabled,
 		askCredits,
 		periodEnd,
-		onTable = false,
-		pillOnPhone = true,
-		pill = true
+		onTable = false
 	}: {
 		/** `null` on the account's pages, where it finds worlds and commands. */
 		universeSlug: string | null;
@@ -73,10 +66,6 @@
 		periodEnd: Date | null;
 		/** On the table screen, which has its own Loremaster (O3): it only finds and goes. */
 		onTable?: boolean;
-		/** `false` on a page to write on: a phone keeps its height for the writing. */
-		pillOnPhone?: boolean;
-		/** `false` where the page's own buttons stand at the foot. */
-		pill?: boolean;
 	} = $props();
 
 	const t = $derived(messages(locale).shell.quickAsk);
@@ -84,7 +73,6 @@
 	const kinds = getKindCatalogue();
 	const words = $derived(messages(locale).shell.command);
 	const shortcuts = SHORTCUTS.filter((shortcut) => ['palette', 'ask'].includes(shortcut.id));
-	const paletteShortcut = SHORTCUTS.find((shortcut) => shortcut.id === 'palette')!;
 	const uid = $props.id();
 	const listId = `${uid}-lines`;
 
@@ -103,6 +91,21 @@
 	// The server's render has no `navigator`, and is online.
 	let online = $state(globalThis.navigator?.onLine !== false);
 
+	function setTheme(theme: 'dark' | 'light') {
+		const { themePreference, tableTheme } = page.data as {
+			themePreference: ThemePreference;
+			tableTheme: TableTheme;
+		};
+		const words = messages(locale).shell.command;
+		switchTheme({
+			theme,
+			onTable: onTable,
+			app: themePreference,
+			table: tableTheme,
+			said: words.themeSet(words.theme[theme])
+		});
+	}
+
 	const found = new Field(() => ({
 		text: quickAskState.draft,
 		universeSlug,
@@ -110,11 +113,12 @@
 		locale,
 		onTable,
 		canAsk: lore && aiEnabled && online,
+		off: lore && !aiEnabled,
 		shown: open,
 		commands,
 		browse: quickAskState.turns.length === 0
 	}));
-	const commands = $derived(appCommands(universeSlug, locale));
+	const commands = $derived(appCommands(universeSlug, locale, setTheme));
 	const typed = $derived(quickAskState.draft.trim() !== '');
 	const listed = $derived(open && found.lines.length > 0);
 	const selectedAt = $derived(found.lines.findIndex((line) => line.key === found.selected?.key));
@@ -150,13 +154,7 @@
 		keepFailedMessage: askT.keep.failed
 	});
 
-	const signals = $derived<LoremasterSignals>({
-		...pageSignals(page.data, loremasterSignals.counts),
-		work: loremasterSignals.running > 0 ? 'drafting' : null,
-		...askSignals(quickAskState.turns.at(-1)),
-		accepted: loremasterSignals.accepted,
-		listening: quickAskState.draft.trim().length > 0
-	});
+	const signals = $derived(fieldSignals(page.data));
 	const presence = $derived(presenceOf(signals, messages(locale).loremaster));
 
 	const suggestions = $derived(
@@ -170,22 +168,6 @@
 		if (!aiEnabled) return { text: askT.aiOff, href: resolve(`w/${universeSlug}/settings`) };
 		return null;
 	});
-	/** What the closed pill says: its own words, or shortly why he cannot be asked, or what he
-	 * is doing or waiting for. The whole sentence is still told to a screen reader. */
-	const pillWords = $derived.by(() => {
-		if (!lore) return words.pillSearch;
-		if (!online) return words.states.offline;
-		if (!aiEnabled) return words.states.aiOff;
-		const { face } = presence;
-		if (face === 'waiting') return words.states.waiting(signals.pending ?? 0);
-		if (face === 'reading') {
-			return signals.work ? words.states.reading : words.states.readingSave;
-		}
-		return face === 'searching' || face === 'thinking' || face === 'drafting' || face === 'sorry'
-			? words.states[face]
-			: words.pill;
-	});
-
 	const sendable = $derived(
 		found.selected !== null ? !(found.selected.kind === 'ask' && isAsking()) : typed && !found.ready
 	);
@@ -406,8 +388,8 @@
 		'fixed inset-x-2 bottom-[calc(var(--phone-nav,4rem)+0.5rem)] z-30 md:right-auto md:bottom-[calc(0.75rem+env(safe-area-inset-bottom))] md:left-[calc(50%+var(--rail-width,0px)/2)] md:-translate-x-1/2',
 		'ease-arrive motion-safe:md:transition-[width] motion-safe:md:duration-spring',
 		open ? 'md:w-[min(45rem,100%-var(--rail-width,0px)-2rem)]' : 'md:w-60',
-		!open && !pill && 'hidden',
-		!open && !pillOnPhone && 'max-md:hidden'
+		// A phone opens it from the top bar: nothing floats over its pages.
+		!open && 'max-md:hidden'
 	]}
 	style:--phone-nav={shellLayoutState.phoneNavHeight
 		? `${shellLayoutState.phoneNavHeight}px`
@@ -419,35 +401,7 @@
 		class={['bg-panel ring-paper', open ? 'rounded-surface ring-8' : 'rounded-full ring-4']}
 	>
 		{#if !open}
-			<button
-				bind:this={send}
-				type="button"
-				class="flex h-11 w-full items-center gap-2 rounded-full pr-3 pl-1.5 text-left text-meta font-semibold text-ink hover:bg-panel-2 md:h-12"
-				aria-keyshortcuts="Control+K Meta+K"
-				data-pill
-				onclick={openAndType}
-			>
-				{#if lore}
-					<LoremasterFace
-						face={presence.face}
-						sentence={presence.sentence}
-						sentenceId="{uid}-pill-state"
-						size={36}
-						figureClass="size-9!"
-						class="pointer-events-none shrink-0 [&>span:last-child]:sr-only"
-					/>
-				{:else}
-					<SearchIcon class="mx-2 size-5 shrink-0 text-muted" aria-hidden="true" />
-				{/if}
-				<span class="min-w-0 flex-1 whitespace-nowrap" data-bar-note={note ? '' : undefined}>
-					{pillWords}
-				</span>
-				<kbd
-					class="shrink-0 rounded-xs bg-control px-1.5 font-mono text-meta font-normal text-ink-2 max-md:hidden"
-				>
-					{formatShortcut(paletteShortcut)}
-				</kbd>
-			</button>
+			<FieldPill {locale} {lore} variant="foot" bind:element={send} onclick={openAndType} />
 		{:else}
 			<div class="flex items-center gap-0.5 px-3 pt-2.5 text-ink-2">
 				{#if lore && aiEnabled}
@@ -577,14 +531,7 @@
 
 <!-- The closed pill's room, which the page keeps whether the field is closed or open. -->
 <div
-	hidden={!pill}
-	class={[
-		'pointer-events-none invisible fixed bottom-[calc(var(--phone-nav,4rem)+0.5rem)] left-0 h-12 w-px md:bottom-3 md:h-13',
-		!pillOnPhone && 'max-md:hidden'
-	]}
-	style:--phone-nav={shellLayoutState.phoneNavHeight
-		? `${shellLayoutState.phoneNavHeight}px`
-		: undefined}
+	class="pointer-events-none invisible fixed bottom-3 left-0 h-13 w-px max-md:hidden"
 	aria-hidden="true"
 	use:measureDockElement={(h) => (shellLayoutState.dockHeight = h)}
 ></div>

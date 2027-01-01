@@ -15,12 +15,11 @@
 	import MenuIcon from '@lucide/svelte/icons/menu';
 	import MessagesSquareIcon from '@lucide/svelte/icons/messages-square';
 	import PlusIcon from '@lucide/svelte/icons/plus';
-	import SearchIcon from '@lucide/svelte/icons/search';
 	import UserIcon from '@lucide/svelte/icons/user';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import Mark from '#lib/components/brand/Mark.svelte';
-	import { openField } from '#lib/components/copilot/quick-ask-state.svelte.ts';
+	import FieldPill from '#lib/components/command/FieldPill.svelte';
 	import * as Sheet from '#lib/components/ui/sheet/index.ts';
 	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
@@ -54,7 +53,7 @@
 		user,
 		quota,
 		importSign,
-		searchButton
+		fieldButton
 	}: {
 		mode: 'universe' | 'account';
 		universeSlug: string | null;
@@ -67,8 +66,8 @@
 		quota: ShellQuota | null;
 		/** The world's import, when there is something to say of it (LOR-2259). */
 		importSign: ImportSign | null;
-		/** Where the page's foot has no room for the field's pill, it is opened from here. */
-		searchButton: boolean;
+		/** This page has the one field closed, and this bar is where a phone has it. */
+		fieldButton: boolean;
 	} = $props();
 
 	const t = $derived(messages(locale).shell.phoneNav);
@@ -170,23 +169,17 @@
 	</li>
 {/snippet}
 
-<header class="flex items-center gap-2 px-3 pt-2 md:hidden">
+<!-- With an import's sign too, the world's name keeps its room and the two go under it. -->
+<header class="flex flex-wrap items-center justify-end gap-2 px-3 pt-2 md:hidden">
 	<Mark size={28} />
-	<span class="min-w-0 flex-1 truncate font-serif text-title font-semibold text-ink">
+	<span class="min-w-40 flex-1 truncate font-serif text-title font-semibold text-ink">
 		{current?.name ?? 'Canonry'}
 	</span>
 	{#if importSign && universeSlug}
 		<ImportSignLink sign={importSign} {universeSlug} {locale} variant="bar" />
 	{/if}
-	{#if searchButton}
-		<button
-			type="button"
-			onclick={openField}
-			class="flex size-11 shrink-0 items-center justify-center rounded-full bg-panel text-ink transition-transform active:scale-[0.94]"
-			aria-label={t.paletteTriggerLabel}
-		>
-			<SearchIcon class="size-5" aria-hidden="true" />
-		</button>
+	{#if fieldButton}
+		<FieldPill {locale} lore={inUniverse && section !== 'table'} variant="bar" />
 	{/if}
 </header>
 

@@ -11,6 +11,7 @@ import type { UniverseSummary } from '#lib/components/shell/types.ts';
 import { messages, type Locale } from '#lib/i18n/index.ts';
 import { tableEntryPath, tableRulesPath } from '#lib/table-view.ts';
 import { choose, type ChoiceKind, type Chosen } from './choose.ts';
+import { arrange } from './arrange.ts';
 import { browsed } from './browse.ts';
 import { listStep } from './keys.ts';
 import { CLOSE, strength } from './match.ts';
@@ -19,7 +20,8 @@ import type { PlaceCommand } from './world-commands.ts';
 
 export interface Line {
 	key: string;
-	kind: ChoiceKind | 'rules';
+	/** `text`: an entry or a rules page found by what it says. */
+	kind: ChoiceKind | 'text';
 	/** What Enter does there, in words. */
 	words: string;
 	/** `null` for what goes nowhere: asking, or a command that only does something. */
@@ -30,7 +32,14 @@ export interface Line {
 	/** Another name the entry goes by, when that is what was typed. */
 	alias?: string;
 	onlyYou?: boolean;
+	/** The sentence that says the words, on a line found in the text. */
+	sentence?: string;
 }
+
+/** What the text of the world says of the words, as the server answers. */
+type Found = { sentence: string } & (
+	{ slug: string; name: string; kind: string } | { id: string; title: string }
+);
 
 export interface FieldInput {
 	text: string;
@@ -41,6 +50,8 @@ export interface FieldInput {
 	onTable: boolean;
 	/** A question can be sent: a world, the Loremaster writing, online. */
 	canAsk: boolean;
+	/** The world's writing is off, where he would otherwise be asked. */
+	off: boolean;
 	/** The list is on screen, so the world's names are wanted. */
 	shown: boolean;
 	/** What can be run here: the app's places, or a dashboard's own actions. */
@@ -52,14 +63,17 @@ export interface FieldInput {
 /** One per tab, as long as it lives. */
 const memory: Memory = new Map();
 
-const RULES_SEARCH_PAUSE = 150;
+const TEXT_SEARCH_PAUSE = 150;
+/** Shorter than this, a word is in nearly every text. */
+const TEXT_FROM = 3;
 /** Names that take longer than this are given up on: the field goes on without them. */
 const NAMES_WAIT = 4000;
 
 export class Field {
 	#input: () => FieldInput;
 	#names = $state.raw<{ world: string; entries: EntryLink[] } | null>(null);
-	#rules = $state.raw<{ text: string; pages: { id: string; title: string }[] } | null>(null);
+	#found = $state.raw<{ text: string; hits: Found[] } | null>(null);
+	#searching: Promise<void> = Promise.resolve();
 	/** The line the GM moved to, for the words as they are now. */
 	#moved = $state.raw<string | null>(null);
 	#reading: Promise<void> = Promise.resolve();
@@ -84,14 +98,19 @@ export class Field {
 		});
 
 		$effect(() => {
-			const { shown, universeSlug, text } = this.#input();
+			const { shown, universeSlug, text, onTable } = this.#input();
 			const words = text.trim();
-			if (!shown || !universeSlug || words.length < 2) return;
+			if (!shown || !universeSlug || words.length < TEXT_FROM) return;
+			let done = () => {};
+			this.#searching = new Promise((resolve) => (done = resolve));
 			const timer = setTimeout(
-				() => void this.#searchRules(universeSlug, words),
-				RULES_SEARCH_PAUSE
+				() => void this.#search(universeSlug, words, onTable).then(done),
+				TEXT_SEARCH_PAUSE
 			);
-			return () => clearTimeout(timer);
+			return () => {
+				clearTimeout(timer);
+				done();
+			};
 		});
 	}
 
@@ -107,17 +126,25 @@ export class Field {
 		else if (this.#names?.world !== world) this.#names = { world, entries: [] };
 	}
 
-	async #searchRules(world: string, text: string) {
-		const response = await fetch(`/w/${world}/palette-search?q=${encodeURIComponent(text)}`).catch(
-			() => null
-		);
-		if (!response?.ok) return;
-		const { rules } = (await response.json()) as { rules: { id: string; title: string }[] };
-		this.#rules = { text, pages: rules };
+	/** At the table only the rules pages' titles: a sentence could be one the players must not
+	 * read on that screen. */
+	async #search(world: string, text: string, onTable: boolean) {
+		const response = await fetch(
+			`/w/${world}/palette-search?${onTable ? '' : 'text&'}q=${encodeURIComponent(text)}`,
+			{ signal: AbortSignal.timeout(NAMES_WAIT) }
+		).catch(() => null);
+		const body = response?.ok
+			? ((await response.json().catch(() => null)) as {
+					found?: Found[];
+					rules?: { id: string; title: string }[];
+				} | null)
+			: null;
+		const hits = body?.found ?? body?.rules?.map((page) => ({ ...page, sentence: '' })) ?? [];
+		this.#found = { text, hits };
 	}
 
-	#chosen = $derived.by((): Chosen & { lines: Line[] } => {
-		const { text, universeSlug, universes, locale, onTable, canAsk, commands, browse } =
+	#chosen = $derived.by((): Chosen & { lines: Line[]; line: Line | null; searched: boolean } => {
+		const { text, universeSlug, universes, locale, onTable, canAsk, off, commands, browse } =
 			this.#input();
 		const t = messages(locale).shell.command;
 		const words = text.trim();
@@ -135,6 +162,7 @@ export class Field {
 			commands,
 			create: universeSlug !== null,
 			ask: canAsk,
+			off,
 			memory
 		});
 
@@ -168,7 +196,7 @@ export class Field {
 			return {
 				key: `command:${id}`,
 				kind: 'command',
-				words: command.group === 'go' ? t.go(command.label) : command.label,
+				words: command.group === 'go' ? t.open(command.label) : command.label,
 				href: command.href ?? null,
 				run: command.run,
 				icon: command.icon
@@ -190,6 +218,13 @@ export class Field {
 					};
 				case 'ask':
 					return { key: 'ask', kind: 'ask', words: t.ask, href: null };
+				case 'off':
+					return {
+						key: 'off',
+						kind: 'off',
+						words: `${t.off.title}. ${t.off.action}`,
+						href: resolve(`w/${universeSlug!}/settings`)
+					};
 			}
 		});
 
@@ -210,38 +245,71 @@ export class Field {
 			}
 		}
 
-		// Rules pages are found by their words and arrive late: they come last, so that no line
-		// moves under the pointer and Enter never goes to one of them by itself.
-		const pages = universeSlug && this.#rules?.text === words ? this.#rules.pages : [];
-		lines.push(
-			...pages.map((page): Line => ({
-				key: `rules:${page.id}`,
-				kind: 'rules',
-				words: t.open(page.title),
-				href: resolve(
-					onTable ? tableRulesPath(universeSlug!, page.id) : `w/${universeSlug}/rules/${page.id}`
-				),
-				onlyYou: onTable
-			}))
-		);
+		const searched = !universeSlug || words.length < TEXT_FROM || this.#found?.text === words;
+		const hits = universeSlug && this.#found?.text === words ? this.#found.hits : [];
+		const found = hits.flatMap((hit): Line[] => {
+			if ('slug' in hit) {
+				// Named already, by its name.
+				if (lines.some((line) => line.key === `open:${hit.slug}`)) return [];
+				return [
+					{
+						key: `text:${hit.slug}`,
+						kind: 'text',
+						words: t.open(hit.name),
+						href: resolve(`w/${universeSlug!}/e/${hit.slug}`),
+						entryKind: hit.kind,
+						sentence: hit.sentence
+					}
+				];
+			}
+			return [
+				{
+					key: `text:${hit.id}`,
+					kind: 'text',
+					words: t.open(hit.title),
+					href: resolve(
+						onTable ? tableRulesPath(universeSlug!, hit.id) : `w/${universeSlug}/rules/${hit.id}`
+					),
+					sentence: hit.sentence,
+					onlyYou: onTable
+				}
+			];
+		});
 
-		return { ...chosen, lines };
+		const row = chosen.rows[chosen.selected];
+		const key =
+			row && (row.kind === 'open' || row.kind === 'command') ? `${row.kind}:${row.id}` : row?.kind;
+		const arranged = arrange({
+			lines,
+			selected: lines.find((line) => line.key === key) ?? null,
+			found,
+			searched
+		});
+		return { ...chosen, lines: arranged.lines, line: arranged.selected, searched };
 	});
 
-	/** The names of this world are read, or given up on: what is typed can be told apart. */
-	get ready(): boolean {
+	/** The names are read, or given up on. */
+	get #named(): boolean {
 		const { universeSlug } = this.#input();
 		return !universeSlug || this.#names?.world === universeSlug;
 	}
 
+	/** What Enter would do is known: the names are read, and where it would create, the text has
+	 * answered too. */
+	get ready(): boolean {
+		const { rows, selected, searched } = this.#chosen;
+		return this.#named && (searched || rows[selected]?.kind !== 'create');
+	}
+
 	/** Resolves once they are. */
-	settled(): Promise<void> {
-		return this.#reading;
+	async settled(): Promise<void> {
+		await this.#reading;
+		await this.#searching;
 	}
 
 	/** None before the names are read, so no line changes under the GM's hand. */
 	get lines(): Line[] {
-		return this.ready ? this.#chosen.lines : [];
+		return this.#named ? this.#chosen.lines : [];
 	}
 
 	/** The line Enter does; none with nothing typed until the GM moves to one. */
@@ -251,11 +319,7 @@ export class Field {
 			const moved = lines.find((line) => line.key === this.#moved);
 			if (moved) return moved;
 		}
-		const { rows, selected } = this.#chosen;
-		const row = rows[selected];
-		if (!row) return null;
-		const key = row.kind === 'open' || row.kind === 'command' ? `${row.kind}:${row.id}` : row.kind;
-		return lines.find((line) => line.key === key) ?? null;
+		return this.#named ? this.#chosen.line : null;
 	}
 
 	select(line: Line) {
@@ -289,6 +353,8 @@ export class Field {
 		const { shape, rows, suggested } = this.#chosen;
 		this.#moved = null;
 		const meant = rows[suggested];
-		if (meant && line.kind !== 'rules') remember(memory, shape, line.kind, meant.kind);
+		if (meant && meant.kind !== 'off' && line.kind !== 'text' && line.kind !== 'off') {
+			remember(memory, shape, line.kind, meant.kind);
+		}
 	}
 }

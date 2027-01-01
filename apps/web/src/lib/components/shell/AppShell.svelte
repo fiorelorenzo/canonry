@@ -174,11 +174,6 @@
 
 	// The Ask pages have the one field themselves, with the conversation around it.
 	const hasField = $derived(!page.route.id?.startsWith('/w/[universe]/ask'));
-	// A page to write on keeps a phone's height for the writing: the closed pill leaves it.
-	const isWriting = $derived(/\/(new|edit)$/.test(page.route.id ?? ''));
-	// LOR-2258, O3: the queue's buttons and the table's dock stand at the foot, so no pill does.
-	const pill = $derived(hasField && !isTableMode && page.route.id !== '/w/[universe]/proposals');
-
 	/** LOR-2234: the map is the page. It runs to every edge of `main`, under the Loremaster's
 	 * launcher, and keeps its own controls clear of it. */
 	const bleeds = $derived(page.route.id === '/w/[universe]/map');
@@ -198,8 +193,7 @@
 		measured = true;
 	});
 	const assumedReserve = $derived.by(() => {
-		if (!pill || bleeds) return 'mb-16 md:mb-0';
-		return isWriting ? 'mb-16 md:mb-16' : 'mb-30 md:mb-16';
+		return !hasField || bleeds ? 'mb-16 md:mb-0' : 'mb-16';
 	});
 </script>
 
@@ -227,7 +221,6 @@
 			user={data.user}
 			quota={data.shellQuota}
 			{importSign}
-			searchButton={!pill && hasField}
 		/>
 		<div class="relative flex min-w-0 flex-1 flex-col">
 			<PhoneNav
@@ -241,7 +234,7 @@
 				user={data.user}
 				quota={data.shellQuota}
 				{importSign}
-				searchButton={hasField && (!pill || isWriting)}
+				fieldButton={hasField && data.universes.length > 0}
 			/>
 			<!-- Issue #438, decision T11, and issue #488 which finished it: the reserve
 			     used to be `padding-bottom` on this scroll container, which only lengthens
@@ -332,7 +325,7 @@
 		<!-- LOR-2256: the one field, at the foot of every page a member is signed in to. -->
 		{#if hasField}
 			<div
-				class="contents [--rail-width:14.5rem] rail-closed:[--rail-width:4.75rem]"
+				class="contents [--rail-width:14.5rem] rail-closed:[--rail-width:6.5rem]"
 				data-rail={railChoice ?? 'auto'}
 			>
 				<!-- What was typed for one world is not left in another's field. -->
@@ -346,8 +339,6 @@
 						askCredits={data.askCredits ?? 0}
 						periodEnd={data.shellQuota?.periodEnd ?? null}
 						onTable={isTableMode}
-						pillOnPhone={!isWriting}
-						{pill}
 					/>
 				{/key}
 			</div>

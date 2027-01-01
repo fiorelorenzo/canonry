@@ -4,6 +4,7 @@
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import type { UniverseSummary } from './types';
 
+	import { monogram } from './monogram.ts';
 	let {
 		universe,
 		locale,
@@ -24,7 +25,7 @@
 		large ? 'size-16 rounded-lg text-head' : 'size-10 rounded-md'
 	]}
 >
-	{Array.from(universe.name)[0]?.toLocaleUpperCase(locale)}
+	{monogram(universe.name, locale)}
 </span>
 <span class="min-w-0 flex-1">
 	<span

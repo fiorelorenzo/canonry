@@ -43,6 +43,7 @@
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import { isDismissKey } from '#lib/keys.ts';
 	import { cn } from '#lib/utils/cn.ts';
+	import { monogram } from './monogram.ts';
 	import RailTip from './RailTip.svelte';
 	import WorldRow from './WorldRow.svelte';
 	import type { UniverseSummary } from './types';
@@ -142,7 +143,7 @@
 				class="hidden size-9 shrink-0 place-items-center rounded-md bg-selected font-serif text-title font-bold text-ink rail-closed:grid"
 				aria-hidden="true"
 			>
-				{Array.from(current.name)[0]?.toLocaleUpperCase(locale)}
+				{monogram(current.name, locale)}
 			</span>
 		{/if}
 		<span class="min-w-0 flex-1 rail-closed:sr-only">

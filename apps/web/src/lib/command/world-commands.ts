@@ -71,34 +71,18 @@ const ALSO: Record<string, readonly string[]> = {
 		'import from world anvil',
 		'import from kanka'
 	],
-	'new-entry': [
-		'nuova voce',
-		'aggiungi voce',
-		'nuovo personaggio',
-		'nuovo luogo',
-		'new entry',
-		'add entry',
-		'new character',
-		'new place'
-	],
+	'new-entry': ['nuova voce', 'aggiungi voce', 'new entry', 'add entry'],
+	'new-character': ['nuovo personaggio', 'new character'],
+	'new-place': ['nuovo luogo', 'new place'],
+	'new-faction': ['nuova fazione', 'new faction'],
+	'new-item': ['nuovo oggetto', 'new item'],
+	'new-event': ['nuovo evento', 'new event'],
+	'theme-dark': ['tema scuro', 'modalità scura', 'scuro', 'dark', 'dark mode', 'dark theme'],
+	'theme-light': ['tema chiaro', 'modalità chiara', 'chiaro', 'light', 'light mode', 'light theme'],
 	'new-session': ['nuova sessione', 'new session'],
 	'new-universe': ['nuovo mondo', 'new world'],
 	'settings-account': ['account', 'profilo', 'mio account', 'profile', 'my account'],
-	'settings-appearance': [
-		'tema',
-		'aspetto',
-		'scuro',
-		'chiaro',
-		'tema scuro',
-		'tema chiaro',
-		'modalità scura',
-		'modalità chiara',
-		'theme',
-		'dark',
-		'light',
-		'dark mode',
-		'light mode'
-	],
+	'settings-appearance': ['tema', 'aspetto', 'theme'],
 	'settings-language': ['lingua', 'language'],
 	'settings-keys': ['chiavi', 'chiavi api', 'keys', 'api keys'],
 	'settings-billing': [
@@ -130,6 +114,9 @@ const ALSO: Record<string, readonly string[]> = {
 	]
 };
 
+/** The kinds of entry with a command of their own. */
+const KINDS = ['character', 'place', 'faction', 'item', 'event'] as const;
+
 /** What the field offers in a world with nothing typed. */
 const BROWSED = new Set(['new-entry', 'new-session', 'nav-map', 'nav-import']);
 
@@ -152,7 +139,12 @@ const ACCOUNT_PANES = [
 	['settings-export', 'settings/export', DownloadIcon]
 ] as const;
 
-export function appCommands(universeSlug: string | null, locale: Locale): PlaceCommand[] {
+export function appCommands(
+	universeSlug: string | null,
+	locale: Locale,
+	/** Switches the theme where the GM stands. */
+	setTheme: (theme: 'dark' | 'light') => void = () => {}
+): PlaceCommand[] {
 	const t = messages(locale);
 	const command = (
 		id: string,
@@ -188,6 +180,15 @@ export function appCommands(universeSlug: string | null, locale: Locale): PlaceC
 			);
 		}
 		commands.push(
+			...KINDS.map((kind) =>
+				command(
+					`new-${kind}`,
+					t.shell.command.newKind[kind],
+					`${resolve(`w/${universeSlug}/entries/new`)}?kind=${kind}`,
+					'act',
+					PlusIcon
+				)
+			),
 			command(
 				'new-entry',
 				t.universe.index.newEntryAction,
@@ -219,6 +220,17 @@ export function appCommands(universeSlug: string | null, locale: Locale): PlaceC
 		}
 	}
 
+	for (const theme of ['dark', 'light'] as const) {
+		const id = `theme-${theme}`;
+		commands.push({
+			id,
+			label: t.shell.command.theme[theme],
+			run: () => setTheme(theme),
+			group: 'act',
+			icon: SunMoonIcon,
+			keywords: alsoNames(id)
+		});
+	}
 	commands.push(
 		command(
 			'new-universe',
