@@ -330,14 +330,16 @@ async function peopleOf(conn: Db, universeId: string, placeId: string | null, lo
 export async function ensureStart(
 	conn: Db,
 	filing: Filing,
-	context: SessionContextRow
+	context: Pick<SessionContextRow, 'id' | 'sessionEntityId' | 'placeEntityId'> & {
+		startedAt: Date | string;
+	}
 ): Promise<void> {
 	const actions = await eveningActions(conn, filing.universeId, context.id);
 	if (actions.some((one) => one.kind === 'start')) return;
 	await appendAction(conn, filing.universeId, {
 		id: context.id,
 		evening: context.id,
-		at: context.startedAt.toISOString(),
+		at: new Date(context.startedAt).toISOString(),
 		kind: 'start',
 		sessionId: context.sessionEntityId,
 		placeId: context.placeEntityId,

@@ -741,7 +741,7 @@
 </div>
 
 <Sheet.Root bind:open={logOpen}>
-	<Sheet.Content side="right" class="w-full max-w-md overflow-y-auto">
+	<Sheet.Content side="right" class="w-full max-w-md overflow-y-auto" closeLabel={t.peek.close}>
 		<Sheet.Header>
 			<Sheet.Title>{t.header.tonight}</Sheet.Title>
 		</Sheet.Header>

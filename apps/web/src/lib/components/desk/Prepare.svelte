@@ -294,7 +294,12 @@
 </div>
 
 <Sheet.Root bind:open={() => peek !== null, (value) => (peek = value ? peek : null)}>
-	<Sheet.Content side="right" class="w-full max-w-lg overflow-y-auto" showCloseButton={false}>
+	<Sheet.Content
+		side="right"
+		class="w-full max-w-lg overflow-y-auto"
+		showCloseButton={false}
+		closeLabel={m.desk.peek.close}
+	>
 		<Sheet.Title class="sr-only">{t.bring}</Sheet.Title>
 		{#if peek}
 			<Peek
