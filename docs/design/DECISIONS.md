@@ -4143,3 +4143,19 @@ decision of Lorenzo's until he says so; moving a row means editing it and saying
 | B1124 | How is a running import seen elsewhere? (not yet confirmed) | **A sign in the rail and the phone's top bar, pages read of the total, and once it ends what waits to be decided, until pressed.** It reads the counts the shell already reads while a save's plan runs.                                                                                                                | One channel for what changes between page loads.     |
 | B1125 | What does the progress show? (not yet confirmed, over D2)   | **Counts in plain words, not the feed of proposals.** The queue can be opened while it runs.                                                                                                                                                                                                                            | The import's page decides nothing and lists no card. |
 | B1126 | Who handles pictures? (not yet confirmed)                   | **Code, never a model.** The one a page shows goes to the entry its file is named after, else the entry the page is named after, else the only one; it is attached by that card's accept and let go by its undo. The card shows each one with its tick, on until the GM takes it off, and says which becomes the cover. | A picture that is not kept is named with why.        |
+
+## After a save, and a quiet writing room (LOR-2260, 2027-01-01)
+
+Lorenzo asked that nothing stand beside the text while writing, and that the warning about an entry
+that is over survive (1 January 2027). How was decided by the agent that built it. Not a decision
+of Lorenzo's until he says so; moving a row means editing it and saying so on the card.
+
+| ID    | Question                                                     | Answer                                                                                                                                                  |
+| ----- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| B1127 | Where does what a save asks stand? (not yet confirmed)       | **Under the text, in up to three rows: new names, entries touched, what does not add up.** The same things wait in the queue.                           |
+| B1128 | What does writing show about a name? (not yet confirmed)     | **An underline on the words: one for a name with no entry, one for an entry that is over.** A press opens the one choice, or the sentence it rests on.  |
+| B1129 | What of the pause's margin goes? (over B404, B407 and B408)  | **The margin, the model's preview of what a save would read and `LIVE_CHIPS`.** What was read is seen and corrected on the page after saving.           |
+| B1130 | What does a name written before its entry do? (not yet confirmed) | **The map draws a line for it, as "Citata in" lists it.** No text is rewritten.                                                                     |
+| B1131 | Where is "that is fine" to an ended entry kept? (not yet confirmed)  | **On the server (`ended_answer`), per entry and status, with an undo.** What is left for `Da decidere` stays in the browser, and the page keeps one line that brings it back. |
+| B1132 | Which capitalised words are no name? (not yet confirmed)            | **A common noun a longer name holds ("la Casa" beside "La Casa dei Mercanti") and what belongs to somebody ("the Quarter's debt").** Alone, the noun may be a name.          |
+

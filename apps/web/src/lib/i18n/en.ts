@@ -155,6 +155,7 @@ export const en: Messages = {
 			open: 'Open the entry',
 			accept: 'Accept',
 			reject: 'Reject',
+			name: 'Open the underlined name',
 			undo: 'Undo'
 		},
 		command: {
@@ -1061,8 +1062,9 @@ export const en: Messages = {
 			players: 'Players',
 			seeAsPlayers: 'See it as they do',
 			whatWasRead: 'What was read',
-			toDecide: (count) => `${count} to decide`,
-			citedIn: 'Mentioned in'
+			citedIn: 'Mentioned in',
+			namedBy: 'mentioned by',
+			names: 'mentions'
 		},
 
 		identity: {
@@ -1121,13 +1123,18 @@ export const en: Messages = {
 			reading: 'Reading what the change touches',
 			touches: (count) =>
 				count === 1 ? 'Your change touches 1 entry' : `Your change touches ${count} entries`,
-			hint: 'Remove the ones that do not matter.',
 			draft: (count) => `Draft ${count === 1 ? 'the change' : `${count} changes`}`,
 			drafting: 'Drafting the changes',
 			drop: (name) => `Drop ${name}`,
 			sentenceChanged: (entryName) => `from ${entryName}, the sentence you changed`,
 			sentenceMentions: (entryName) => `from ${entryName}, where it is mentioned`,
-			nothing: 'This change touches no other entry.',
+			nothing: 'Nothing to decide for this change.',
+			namesTitle: 'Names without an entry',
+			createNamed: (name, kind) => `Create the entry ${name} (${kind})`,
+			refuse: (name) => `${name} is not an entry`,
+			leave: 'Leave in To decide',
+			closed: (count) => (count === 1 ? '1 closed warning' : `${count} closed warnings`),
+			left: (count) => `${count} in To decide`,
 			failed: 'Could not find what this change touches.',
 			stillReading: 'This is taking a while. Reload the page later.',
 			cannotDraft: 'The writing model is unavailable. Nothing was charged.',
@@ -1539,14 +1546,10 @@ export const en: Messages = {
 		},
 
 		pause: {
-			heading: 'About what you just wrote',
-			newName: (name) => `${name}: a new entry?`,
 			kind: 'Kind',
 			ended: (name, status, session) => `${name}: ${status}, since session ${session}.`,
 			quoted: 'Where the canon says so',
 			unquoted: 'No sentence recorded.',
-			wouldRead: 'Saving would read this',
-			announce: (names) => `Beside the text: ${names}`,
 			failed: 'That did not work. Try again.'
 		},
 		editor: {

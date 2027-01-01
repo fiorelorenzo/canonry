@@ -121,6 +121,9 @@ export interface SaveJob {
 	revisionId: string | null;
 	revisionAt: number | null;
 	state: 'running' | 'done' | 'failed';
+	/** While running: how many of the reading, the plan and the audit have answered, so a page
+	 * shows each as it is ready. Absent before the first. */
+	ready?: number;
 }
 
 /** LOR-1594: what became of the latest save of one entry. `failed` covers a job that gave up, a
@@ -137,7 +140,8 @@ export async function latestSaveJob(
 			revisionAt: revision.createdAt,
 			status: canonSaveJob.status,
 			propagation: sql<string | null>`${canonSaveJob.propagationOutcome} ->> 'status'`,
-			stale: sql<boolean>`${canonSaveJob.updatedAt} <= now() - interval '10 minutes'`
+			stale: sql<boolean>`${canonSaveJob.updatedAt} <= now() - interval '10 minutes'`,
+			ready: sql<number>`num_nonnulls(${canonSaveJob.readingOutcome}, ${canonSaveJob.propagationOutcome}, ${canonSaveJob.auditOutcome})`
 		})
 		.from(canonSaveJob)
 		.leftJoin(revision, eq(revision.id, canonSaveJob.triggerRevisionId))
@@ -159,7 +163,12 @@ export async function latestSaveJob(
 			: row.status === 'failed' || row.stale
 				? 'failed'
 				: 'running';
-	return { revisionId: row.revisionId, revisionAt: row.revisionAt?.getTime() ?? null, state };
+	return {
+		revisionId: row.revisionId,
+		revisionAt: row.revisionAt?.getTime() ?? null,
+		state,
+		...(state === 'running' && row.ready > 0 ? { ready: row.ready } : {})
+	};
 }
 
 /** Inserts a new pending job, or - if one is still pending for this (universe, entity) -

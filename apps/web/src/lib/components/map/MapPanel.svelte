@@ -19,7 +19,7 @@
 	import { claimHoldsAt } from '@canonry/db/schema';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import type { LineStyle, MapData, MapLink } from '@canonry/map';
-	import type { LinkDetail } from '#lib/map/link-detail.ts';
+	import { MENTION_KEY, type LinkDetail } from '#lib/map/link-detail.ts';
 	import LineMark from './LineMark.svelte';
 
 	let {
@@ -172,7 +172,8 @@
 							</p>
 							<p class="flex flex-wrap items-center gap-x-2 text-meta text-muted">
 								<LineMark style={link.style} byModel={link.byModel} />
-								<span>{t.style[link.style]}</span>
+								<!-- A name in a text is deduced by no rule: its sentence says what it is. -->
+								{#if link.key !== MENTION_KEY}<span>{t.style[link.style]}</span>{/if}
 								{#if link.sourceKind === 'reading'}<span>· {t.read}</span>{/if}
 								{#if when(link)}<span>· {when(link)}</span>{/if}
 							</p>
@@ -197,7 +198,7 @@
 									caveat={link.evidence.caveat}
 									{locale}
 								/>
-							{:else if !link.sentence && !link.chain}
+							{:else if !link.sentence && !link.chain && link.key !== MENTION_KEY}
 								<p class="text-meta text-muted">
 									{link.sourceKind === 'gm' ? t.asserted : t.noSentence}
 								</p>
@@ -266,6 +267,9 @@
 									<p class="min-w-0 flex-1 text-ink-2">
 										{#if link.a === selected}
 											{word(link)}
+											{@render entryName(other)}
+										{:else if map.predicates[link.p]!.key === MENTION_KEY}
+											{messages(locale).entry.page.namedBy}
 											{@render entryName(other)}
 										{:else}
 											{@render entryName(other)}

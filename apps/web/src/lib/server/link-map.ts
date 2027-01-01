@@ -12,6 +12,9 @@ import {
 } from '@canonry/db';
 import { entity, entityKind } from '@canonry/db/schema';
 import { kindCatalogueFor } from '#lib/server/kinds.ts';
+import { namings } from '#lib/server/entry-mentions.ts';
+import { isLocale, messages } from '#lib/i18n/index.ts';
+import { MENTION_KEY } from '#lib/map/link-detail.ts';
 import {
 	layoutMap,
 	type DatedLink,
@@ -42,7 +45,7 @@ export async function linkMap(
 	universeId: string,
 	options: { center: string | null; whole: boolean; locale: string }
 ): Promise<MapData> {
-	const [rows, claims, proposed, sessions, kinds] = await Promise.all([
+	const [rows, claims, proposed, sessions, kinds, named] = await Promise.all([
 		db
 			.select({
 				id: entity.id,
@@ -59,7 +62,8 @@ export async function linkMap(
 		storedLinks(db, universeId),
 		proposedLinks(db, universeId),
 		sessionsForUniverse(db, universeId),
-		kindCatalogueFor(db, universeId, options.locale)
+		kindCatalogueFor(db, universeId, options.locale),
+		namings(db, universeId)
 	]);
 
 	// One edge for one link, however many claims say it: a sentence read twice, or read and
@@ -113,6 +117,23 @@ export async function linkMap(
 		return false;
 	});
 
+	// A name in a text is a line where nothing else joins the two (it agrees with "Citata in").
+	const joined = new Set(edges.flatMap((e) => [`${e.a} ${e.b}`, `${e.b} ${e.a}`]));
+	for (const { from, to } of named) {
+		if (joined.has(`${from} ${to}`)) continue;
+		joined.add(`${from} ${to}`).add(`${to} ${from}`);
+		edges.push({
+			a: from,
+			b: to,
+			predicateId: MENTION_KEY,
+			style: 'derived',
+			read: false,
+			byModel: false,
+			from: null,
+			to: null
+		});
+	}
+
 	const indexOf = new Map(rows.map((row, index) => [row.id, index]));
 	const pairs = edges.map((e) => [indexOf.get(e.a)!, indexOf.get(e.b)!] as const);
 	let center = rows.findIndex((row) => row.slug === options.center);
@@ -142,14 +163,21 @@ export async function linkMap(
 
 	const words = await predicateWords(
 		db,
-		edges.map((e) => e.predicateId),
+		edges.flatMap((e) => (e.predicateId === MENTION_KEY ? [] : [e.predicateId])),
 		options.locale
 	);
+	if (edges.some((e) => e.predicateId === MENTION_KEY)) {
+		const locale = isLocale(options.locale) ? options.locale : 'en';
+		const label = messages(locale).entry.page.names;
+		words.set(MENTION_KEY, { key: MENTION_KEY, label, inverseLabel: label, shipped: false });
+	}
 	const predicateAt = new Map([...words.keys()].map((id, index) => [id, index]));
 
 	// Over every link, sent or not: a part of the world dates an entry as the whole does.
 	const starts = new Map<number, number>();
-	for (const [index, { from }] of edges.entries()) {
+	for (const [index, { from, predicateId }] of edges.entries()) {
+		// A name says nothing of when.
+		if (predicateId === MENTION_KEY) continue;
 		for (const end of pairs[index]!) {
 			starts.set(end, Math.min(starts.get(end) ?? Infinity, from ?? 0));
 		}

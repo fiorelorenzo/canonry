@@ -44,16 +44,23 @@ import {
 	SessionOrdinalTakenError,
 	ProposalHasDiffError,
 	entriesNotReadYet,
+	entryOrigin,
+	endedEntries,
+	rejectedNames,
+	answerEnding,
+	answeredEndings,
+	endingKey,
 	type RelationView
 } from '@canonry/db';
 import { isLocale, messages, toLocale } from '#lib/i18n/index.ts';
 import { ownKeyMessage, priceShown, providerFor } from '#lib/server/own-key.ts';
 import { ALIAS_LANGUAGE_PATTERN, mentionKey, mentionNames, type EntityAlias } from '@canonry/lang';
 import { buildNameIndex } from '#lib/components/entry/live-links.ts';
-import { entriesCiting, plainNamesIn } from '#lib/server/entry-mentions.ts';
+import { entriesBySlug, entriesCiting, plainNamesIn } from '#lib/server/entry-mentions.ts';
 import { kindCatalogueFor, rootKindsBySlug } from '#lib/server/kinds.ts';
 import { newEntryName } from '../../entries/new/name.ts';
 import { pictureOffer } from '#lib/server/picture-offer.ts';
+import { asUuid } from '#lib/server/uuid.ts';
 import {
 	AiDisabledError,
 	completeEntry,
@@ -233,6 +240,31 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		...named.map((target) => target.slug),
 		...citedIn.map((entry) => entry.slug)
 	]);
+	// The map draws a name as a line too, so that it agrees with "Citata in".
+	const namedHere = await entriesBySlug(
+		conn,
+		world.id,
+		named.map((target) => target.slug).filter((slug) => slug !== current.slug)
+	);
+	// One that both names and is named says the entry names it.
+	const mentions = new Map(
+		[
+			...citedIn.map((entry) => ({ ...entry, cites: false })),
+			...namedHere.map((entry) => ({ ...entry, cites: true }))
+		].map(({ id, name, slug, type, cites }) => [id, { id, name, slug, type, cites }])
+	);
+	// Guardrail 3: an entry made from a name in a text says which sentence it came from.
+	const origin = await entryOrigin(conn, world.id, current.id);
+	// LOR-1317: what is over by the session this text is of, and the names that are no entries.
+	const [ended, notEntries, fine] = await Promise.all([
+		endedEntries(conn, {
+			universeId: world.id,
+			except: current.id,
+			session: current.sessionOrdinal
+		}),
+		rejectedNames(conn, world.id),
+		answeredEndings(conn, current.id)
+	]);
 	const mentionTargets = named.map((target) => ({ ...target, kind: kindOf.get(target.slug) }));
 
 	return {
@@ -248,6 +280,15 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		},
 		notReadYet,
 		citedIn: citedIn.map((entry) => ({ ...entry, root: kindOf.get(entry.slug)! })),
+		mentions: [...mentions.values()],
+		ended: ended.map((each) => ({
+			...each,
+			/** The GM said it is fine that this entry names it. */
+			fine: fine.has(endingKey(each.entityId, each.value)),
+			quote: each.quote === null ? null : stripMentionSyntax(each.quote)
+		})),
+		notEntries,
+		origin: origin && { ...origin, quote: stripMentionSyntax(origin.quote) },
 		// LOR-2263: what a link added by hand may say.
 		verbs,
 		entity: {
@@ -566,6 +607,27 @@ export const actions: Actions = {
 			}
 			throw err;
 		}
+	},
+
+	/** LOR-2260: "that is fine" to a warning that the text names an entry that is over, and its
+	 * way back. */
+	answerEnding: async ({ request, params, locals }) => {
+		const { conn, world, current, userId } = await loadEntry(locals, params.universe, params.slug);
+		const form = await request.formData();
+		const endedEntityId = asUuid(form.get('entityId'));
+		const value = form.get('value');
+		const refused = () =>
+			fail(400, { endingError: messages(locals.locale).proposals.errors.proposalNotFound });
+		if (!endedEntityId || typeof value !== 'string' || !value) return refused();
+		const answered = await answerEnding(conn, {
+			universeId: world.id,
+			entityId: current.id,
+			endedEntityId,
+			value,
+			userId,
+			fine: form.get('fine') !== 'false'
+		});
+		return answered ? { answeredEnding: true } : refused();
 	},
 
 	/** RD9: drafting starts only here, from the button that carries its price. */

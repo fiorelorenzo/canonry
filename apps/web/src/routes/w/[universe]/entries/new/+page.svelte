@@ -26,6 +26,7 @@
 	import { ProposalFrame } from '#lib/components/ui/proposal-frame/index.ts';
 	import { EvidenceQuote } from '#lib/components/ui/evidence-quote/index.ts';
 	import { KindSymbol } from '#lib/components/ui/kind-symbol/index.ts';
+	import RoomNamesMenu from '#lib/components/entry/RoomNamesMenu.svelte';
 	import MarkdownEditor from '#lib/components/entry/MarkdownEditor.svelte';
 	import WritingRoom from '#lib/components/entry/WritingRoom.svelte';
 	import {
@@ -79,6 +80,8 @@
 	let trouble = $state<'signedOut' | 'notSaved' | null>(null);
 	let formEl: HTMLFormElement | undefined = $state();
 	let editor = $state<ReturnType<typeof MarkdownEditor> | null>(null);
+	let linking = $state(true);
+	let ambiguous = $state(false);
 	let targets = $state.raw<KindedTarget[] | null>(null);
 
 	const typed = $derived(newEntryName(name));
@@ -301,6 +304,15 @@
 	onLeave={leave}
 	players={{ universeSlug: data.current.slug, body, targets: [] }}
 >
+	{#snippet menu()}
+		<RoomNamesMenu
+			locale={data.locale}
+			{linking}
+			{ambiguous}
+			onLinking={(on) => editor?.setLinking(on)}
+		/>
+	{/snippet}
+
 	<div class="space-y-3 pt-2 empty:hidden">
 		{#if trouble}
 			<p class="text-meta font-medium text-danger" role="alert">
@@ -426,6 +438,8 @@
 	<MarkdownEditor
 		bind:this={editor}
 		room
+		bind:linking
+		bind:ambiguous
 		bind:value={body}
 		targets={targets ?? data.mentionTargets}
 		namesLoading={targets === null}

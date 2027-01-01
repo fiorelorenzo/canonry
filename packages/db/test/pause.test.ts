@@ -7,7 +7,10 @@ import {
 	acceptProposal,
 	closeDb,
 	draftNamedEntry,
+	answerEnding,
+	answeredEndings,
 	endedEntries,
+	endingKey,
 	eq,
 	lockDerivation,
 	rejectProposal,
@@ -84,12 +87,20 @@ describe('who is over by the session being written', () => {
 		const ended = (session: number | null) =>
 			endedEntries(db, {
 				universeId: universe.id,
-				entityIds: [aldric.id, mira.id, tam.id],
+				except: universe.id,
 				session
 			});
 
 		expect(await ended(null)).toEqual([
-			{ entityId: aldric.id, name: 'Aldric', value: 'dead', since: 4, quote: null }
+			expect.objectContaining({
+				entityId: aldric.id,
+				slug: aldric.slug,
+				name: 'Aldric',
+				value: 'dead',
+				since: 4,
+				quote: null,
+				source: null
+			})
 		]);
 		expect(await ended(5)).toHaveLength(1);
 		// Written in the session it happened in, or before it, the entry is still going.
@@ -124,10 +135,20 @@ describe('who is over by the session being written', () => {
 		expect(
 			await endedEntries(db, {
 				universeId: universe.id,
-				entityIds: [aldric.id, bess.id],
+				except: universe.id,
 				session: null
 			})
-		).toEqual([{ entityId: aldric.id, name: 'Aldric', value: 'morto', since: 2, quote: body }]);
+		).toEqual([
+			{
+				entityId: aldric.id,
+				slug: aldric.slug,
+				name: 'Aldric',
+				value: 'morto',
+				since: 2,
+				quote: body,
+				source: { name: 'Aldric', slug: aldric.slug }
+			}
+		]);
 	});
 });
 
@@ -149,7 +170,7 @@ describe('one click on a new name', () => {
 		});
 	}
 
-	it('makes the entry with the sentence, as the GM’s own', async () => {
+	it('makes an empty entry that quotes the sentence, as the GM’s own', async () => {
 		const { universe, entry } = await world();
 		const gate = await entry('Gate');
 
@@ -161,7 +182,7 @@ describe('one click on a new name', () => {
 
 		const [made] = await db.select().from(entity).where(eq(entity.name, 'Borin Stonehand'));
 		expect(made).toMatchObject({
-			body: 'We met Borin Stonehand at the gate.',
+			body: '',
 			kindId: SHIPPED_ENTITY_KIND_ID.character
 		});
 		const [written] = await db.select().from(revision).where(eq(revision.entityId, made!.id));
@@ -206,7 +227,7 @@ describe('one click on a new name', () => {
 		expect(await confirm(universe.id, gate, 'borin')).toBe(asked!.id);
 		const [row] = await db.select().from(proposal).where(eq(proposal.id, asked!.id));
 		expect(row).toMatchObject({
-			patch: { type: 'character', name: 'borin', body: 'We met borin at the gate.' },
+			patch: { type: 'character', name: 'borin' },
 			evidence: [{ entityId: gate.id, entityName: 'Gate', quote: 'We met borin at the gate.' }],
 			rationale: 'Named in Gate.',
 			origin: 'gm',
@@ -217,7 +238,7 @@ describe('one click on a new name', () => {
 
 		await acceptProposal(db, { proposalId: asked!.id, decidedBy: universe.ownerUserId });
 		const [made] = await db.select().from(entity).where(eq(entity.name, 'borin'));
-		expect(made!.body).toBe('We met borin at the gate.');
+		expect(made!.body).toBe('');
 		const [written] = await db.select().from(revision).where(eq(revision.entityId, made!.id));
 		expect(written!.authorKind).toBe('human');
 	});
@@ -233,6 +254,33 @@ describe('one click on a new name', () => {
 			decidedBy: universe.ownerUserId
 		});
 
-		expect(await rejectedNames(db, universe.id, ['BORIN', 'Mira'])).toEqual(['BORIN']);
+		expect(await rejectedNames(db, universe.id)).toEqual(['borin']);
+	});
+});
+
+describe('an ending the GM said is fine', () => {
+	it('is remembered for that entry and that status, and can be taken back', async () => {
+		const { universe, entry } = await world();
+		const gate = await entry('Gate');
+		const aldric = await entry('Aldric');
+		const said = (fine: boolean, endedEntityId = aldric.id) =>
+			answerEnding(db, {
+				universeId: universe.id,
+				entityId: gate.id,
+				endedEntityId,
+				value: 'dead',
+				userId: universe.ownerUserId,
+				fine
+			});
+
+		await said(true);
+		await said(true);
+		expect(await answeredEndings(db, gate.id)).toEqual(new Set([endingKey(aldric.id, 'dead')]));
+		await said(false);
+		expect((await answeredEndings(db, gate.id)).size).toBe(0);
+		// An entry of another world is not one to answer about.
+		const other = await world();
+		const stranger = await other.entry('Stranger');
+		expect(await said(true, stranger.id)).toBe(false);
 	});
 });

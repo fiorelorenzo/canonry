@@ -88,6 +88,17 @@
 	text-underline-offset: 0.2em;
 }
 
+/* LOR-1317: an entry that is over, named in a text. Dashes in the warning's colour. */
+.name-ended {
+	text-decoration: underline dashed var(--color-warn) 2px;
+	text-underline-offset: 0.2em;
+	cursor: pointer;
+}
+
+.md-room .name-unknown {
+	cursor: pointer;
+}
+
 .name-ambiguous {
 	text-decoration: underline double var(--color-warn);
 	text-underline-offset: 0.2em;

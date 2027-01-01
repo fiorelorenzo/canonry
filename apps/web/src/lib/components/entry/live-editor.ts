@@ -59,7 +59,7 @@ import { editSpec, heldPlaces, hiddenGuard, lineMarker, mentionsOn } from './hid
 export { EditorState, EditorView };
 export { heldPlaces, holdPlace, pictureSpec } from './hidden-guard.ts';
 export { isolateHistory, redo, undo } from '@codemirror/commands';
-import { nameMarks, type NameIndex } from './live-links.ts';
+import { nameMarks, pressableNames, type NameIndex } from './live-links.ts';
 import { pastedMarkdown } from './paste.ts';
 
 export interface EditorContext {
@@ -69,6 +69,10 @@ export interface EditorContext {
 	names: NameIndex | null;
 	/** Every name and alias, as mentions compare them. */
 	mentions: ReadonlyMap<string, KindedTarget>;
+	/** Slugs of the entries that are over by the session this text is of. */
+	ended: ReadonlySet<string>;
+	/** Names the GM has said are no entries, lower case. */
+	refused: ReadonlySet<string>;
 	/** The sentences something does not add up in (LOR-1276). */
 	tint?: (text: string) => readonly { start: number; end: number }[];
 	words: EditorWords;
@@ -96,6 +100,20 @@ const HEADING = /^(#{1,6})[ \t]+/;
 const QUOTE = /^>[ \t]?/;
 const BULLET = /^([ \t]*)[-*+][ \t]+/;
 const NUMBER = /^[ \t]*\d+[.)][ \t]+/;
+
+/** The names of `doc` that open something when pressed. */
+export function pressedIn(
+	doc: string,
+	context: EditorContext,
+	marks = context.names ? nameMarks(doc, context.names) : []
+) {
+	if (context.plain || !context.names) return [];
+	return pressableNames(doc, context.names, marks, {
+		ended: context.ended,
+		refused: context.refused,
+		resolve: (name) => context.mentions.get(mentionKey(name))?.slug
+	});
+}
 
 interface Drawing {
 	all: DecorationSet;
@@ -248,7 +266,11 @@ function draw(state: EditorState): Drawing {
 	}
 
 	if (!context.plain && context.names) {
-		for (const name of nameMarks(doc, context.names)) {
+		const marks = nameMarks(doc, context.names);
+		for (const name of marks) {
+			if (name.kind !== 'unknown') mark(name.start, name.end, `name-${name.kind}`);
+		}
+		for (const name of pressedIn(doc, context, marks)) {
 			mark(name.start, name.end, `name-${name.kind}`);
 		}
 	}

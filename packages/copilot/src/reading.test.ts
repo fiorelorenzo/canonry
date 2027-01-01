@@ -424,7 +424,7 @@ describe('readEntry (LOR-1299)', () => {
 			kind: 'draft_entity',
 			outcome: 'pending',
 			planId: null,
-			patch: { type: 'character', name: 'Bryn Oswald', body: 'She appointed Bryn Oswald.' },
+			patch: { type: 'character', name: 'Bryn Oswald' },
 			evidence: [
 				{
 					kind: 'entry_quote',
@@ -1305,15 +1305,13 @@ describe('readEntry (LOR-1299)', () => {
 		expect((await w.claims()).map((c) => c.sentence)).toEqual([later]);
 	});
 
-	it('does not ask again for a name the GM turned down, and keeps a secret\u2019s fence on the draft', async () => {
+	it('does not ask again for a name the GM turned down, and keeps a secret\u2019s name from the players', async () => {
 		const w = await world(CAST);
 		const said = { names: [{ name: 'Brackwater', kind: 'place' }] };
 		await w.save('Iselde Wrenn', ':::secret\nShe was born in Brackwater.\n:::');
 		await w.read('Iselde Wrenn', scripted(said));
 		const [draft] = await w.proposals();
-		expect(draft!.patch).toMatchObject({
-			body: ':::secret\nShe was born in Brackwater.\n:::'
-		});
+		expect(draft!.patch).toMatchObject({ visibility: 'gm_only' });
 
 		await rejectProposal(db, {
 			universeId: draft!.universeId,
