@@ -6,6 +6,17 @@ const LONGEST = 140;
 /** What stays before the word in a sentence cut short. */
 const LEAD_IN = 50;
 
+const parts = (text: string) =>
+	fold(text)
+		.split(/[^\p{L}\p{N}]+/u)
+		.filter(Boolean);
+
+/** Every word typed is a word of the text, or the start of one. */
+export function saysFromAStart(text: string, query: string): boolean {
+	const words = parts(text);
+	return parts(query).every((typed) => words.some((word) => word.startsWith(typed)));
+}
+
 export function sentenceSaying(body: string, query: string): string {
 	const words = fold(query).split(' ').filter(Boolean);
 	let best = '';
@@ -13,9 +24,13 @@ export function sentenceSaying(body: string, query: string): string {
 	for (const sentence of splitIntoSentences(body)) {
 		const plain = plainQuote(sentence);
 		const folded = fold(plain);
-		const said = words.filter((word) => folded.includes(word)).length;
+		// A word begun counts over one standing inside another.
+		const said = words.reduce(
+			(sum, word) => sum + (saysFromAStart(plain, word) ? 2 : folded.includes(word) ? 1 : 0),
+			0
+		);
 		if (said > most) [best, most] = [plain, said];
-		if (most === words.length) break;
+		if (most === words.length * 2) break;
 	}
 	if (best.length <= LONGEST) return best;
 	const folded = fold(best);

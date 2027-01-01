@@ -39,7 +39,7 @@
 	} from './nav.ts';
 	import Balance from '#lib/components/credits/Balance.svelte';
 	import ImportSignLink from '#lib/components/import/ImportSign.svelte';
-	import type { ImportSign } from '#lib/components/import/sign.ts';
+	import { importUnderWay, type ImportSign } from '#lib/components/import/sign.ts';
 	import RailTip from './RailTip.svelte';
 	import ShellUserRow from './ShellUserRow.svelte';
 	import UniverseSwitcher from './UniverseSwitcher.svelte';
@@ -194,7 +194,7 @@
 		<div class="flex flex-col gap-2">
 			<UniverseSwitcher {current} {universes} {locale} compact={!open} />
 
-			{#if importSign && universeSlug}
+			{#if importSign && universeSlug && importUnderWay(importSign)}
 				<ImportSignLink
 					sign={importSign}
 					{universeSlug}

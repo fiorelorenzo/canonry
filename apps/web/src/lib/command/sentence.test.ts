@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sentenceSaying } from './sentence.ts';
+import { saysFromAStart, sentenceSaying } from './sentence.ts';
 
 const body =
 	'## The port\n\nThe [[Gilded Rat]] stands by the water. At night the **fog** takes the names. Nobody drinks there.';
@@ -19,5 +19,17 @@ describe('the sentence a text is found by', () => {
 		const cut = sentenceSaying(long, 'lantern');
 		expect(cut.length).toBeLessThan(150);
 		expect(cut).toContain('lantern');
+	});
+});
+
+describe('whether a text says the words from a word’s start', () => {
+	it('is so for a whole word or a word begun, accents or not', () => {
+		expect(saysFromAStart('La città di Tor', 'tor')).toBe(true);
+		expect(saysFromAStart('La città vecchia', 'citta vec')).toBe(true);
+		expect(saysFromAStart('l’isola', 'isola')).toBe(true);
+	});
+
+	it('is not so inside a word', () => {
+		expect(saysFromAStart('Una storia', 'tor')).toBe(false);
 	});
 });

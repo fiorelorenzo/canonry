@@ -2519,11 +2519,12 @@ export interface Messages {
 		};
 		/** LOR-2259: the sign of an import on every page of its world. */
 		sign: {
-			/** The sign where there is no room for its sentence. */
-			short: (count: number) => string;
+			/** Said once when an import finishes, with the way to what it left. */
+			ended: string;
+			decide: string;
+			see: string;
 			running: (read: number, total: number) => string;
 			waiting: string;
-			finished: (pending: number) => string;
 			stopped: string;
 			open: string;
 		};

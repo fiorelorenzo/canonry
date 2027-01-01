@@ -35,7 +35,7 @@
 	} from './nav.ts';
 	import Balance from '#lib/components/credits/Balance.svelte';
 	import ImportSignLink from '#lib/components/import/ImportSign.svelte';
-	import type { ImportSign } from '#lib/components/import/sign.ts';
+	import { importUnderWay, type ImportSign } from '#lib/components/import/sign.ts';
 	import { measureDockElement, shellLayoutState } from './shell-layout-state.svelte';
 	import { TERMS_URL } from '#lib/terms.ts';
 	import { signOut } from './sign-out.ts';
@@ -175,13 +175,15 @@
 	<span class="min-w-40 flex-1 truncate font-serif text-title font-semibold text-ink">
 		{current?.name ?? 'Canonry'}
 	</span>
-	{#if importSign && universeSlug}
-		<ImportSignLink sign={importSign} {universeSlug} {locale} variant="bar" />
-	{/if}
 	{#if fieldButton}
 		<FieldPill {locale} lore={inUniverse && section !== 'table'} variant="bar" />
 	{/if}
 </header>
+{#if importSign && universeSlug && importUnderWay(importSign)}
+	<div class="px-3 pt-1 md:hidden">
+		<ImportSignLink sign={importSign} {universeSlug} {locale} variant="line" />
+	</div>
+{/if}
 
 <!-- Issue #438, decision T11: publishes its own height so `AppShell.svelte`'s `main`
      reserves it. -->

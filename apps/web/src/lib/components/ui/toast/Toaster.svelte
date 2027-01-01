@@ -47,7 +47,17 @@
 								undo?.();
 							}
 						}
-					: undefined}
+					: shown.action
+						? {
+								label: shown.action.label,
+								onclick: () => {
+									const { run } = shown.action!;
+									toasts.current = null;
+									held = false;
+									run();
+								}
+							}
+						: undefined}
 			>
 				{shown.text}
 			</Toast>
