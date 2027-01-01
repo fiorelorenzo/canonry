@@ -4794,6 +4794,7 @@ export const it: Messages = {
 			copyLink: 'Copia il link',
 			copied: 'Link copiato',
 			aloud: 'Leggi ad alta voce',
+			speaker: 'Chi parla',
 			noPhone: 'Chi non ha il telefono',
 			name: 'Nome',
 			saidYes: 'Ha detto sì',

@@ -317,18 +317,6 @@
 				onStatus={(next) => (status = next)}
 				onGiveUp={giveUp}
 			/>
-			{#if way === 'call' && heard}
-				<label class="flex min-h-11 cursor-pointer items-start gap-3 rounded-surface bg-paper p-4">
-					<input
-						type="checkbox"
-						class="mt-1 size-5 shrink-0 accent-ink"
-						checked={confirmed === heard}
-						onchange={(event) => (confirmed = event.currentTarget.checked ? heard : '')}
-						data-heard
-					/>
-					<span class="min-w-0 break-words text-ink">{s.heardAll(heard)}</span>
-				</label>
-			{/if}
 		{/if}
 
 		{#if earlier && step === 'how'}
@@ -350,6 +338,18 @@
 
 		<!-- The press that starts stays in reach however long the list of answers grows. -->
 		<div class="sticky -bottom-7 -mb-7 flex flex-wrap items-center gap-3 bg-popover py-4">
+			{#if step === 'who' && way === 'call' && heard}
+				<label class="flex min-h-11 basis-full cursor-pointer items-start gap-3">
+					<input
+						type="checkbox"
+						class="mt-1 size-5 shrink-0 accent-ink"
+						checked={confirmed === heard}
+						onchange={(event) => (confirmed = event.currentTarget.checked ? heard : '')}
+						data-heard
+					/>
+					<span class="min-w-0 break-words text-ink">{s.heardAll(heard)}</span>
+				</label>
+			{/if}
 			<p
 				class="flex min-w-0 basis-full items-center gap-1.5 text-meta text-ink-2 sm:grow sm:basis-0"
 			>

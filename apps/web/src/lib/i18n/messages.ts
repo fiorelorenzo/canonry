@@ -4788,6 +4788,7 @@ export interface Messages {
 			copyLink: string;
 			copied: string;
 			aloud: string;
+			speaker: string;
 			noPhone: string;
 			name: string;
 			saidYes: string;

@@ -168,7 +168,7 @@
 			void add(true);
 		}}
 	>
-		<Label for="consent-name">{t.noPhone}</Label>
+		<Label for="consent-name">{how === 'gm_attests' ? t.speaker : t.noPhone}</Label>
 		<div class="flex flex-wrap gap-2">
 			<Input
 				id="consent-name"
