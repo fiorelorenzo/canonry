@@ -4,6 +4,7 @@
 	 * and beside it the one thing to do now: draw a new one, or say what to change. Mounted
 	 * once per entry.
 	 */
+	import OutOfCredits from '#lib/components/credits/OutOfCredits.svelte';
 	import BrushIcon from '@lucide/svelte/icons/brush';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import EyeOffIcon from '@lucide/svelte/icons/eye-off';
@@ -466,6 +467,14 @@
 			>
 				{#if job.state === 'drawing'}
 					<LoremasterFace face="drafting" sentence={t.drawing} size={56} announce />
+				{:else if job.error?.outOfCredits}
+					<OutOfCredits title={job.error.words} cost={data.picture.price}>
+						{#snippet actions()}
+							<Button variant="ghost" size="sm" onclick={() => jobs.delete(base)}>
+								{t.dismiss}
+							</Button>
+						{/snippet}
+					</OutOfCredits>
 				{:else if job.error}
 					<div role="alert">
 						<LoremasterFace face="sorry" sentence={job.error.words} size={56} />
@@ -474,14 +483,10 @@
 						<Button variant="ghost" size="sm" onclick={() => jobs.delete(base)}>
 							{t.dismiss}
 						</Button>
-						{#if job.error.outOfCredits}
-							<Button size="sm" href={resolve('settings/billing')}>{all.credits.seePlans}</Button>
-						{:else}
-							<Button size="sm" onclick={() => job?.request && ask(job.request)}>
-								{t.tryAgain}
-								{@render price()}
-							</Button>
-						{/if}
+						<Button size="sm" onclick={() => job?.request && ask(job.request)}>
+							{t.tryAgain}
+							{@render price()}
+						</Button>
 					</div>
 				{/if}
 			</div>

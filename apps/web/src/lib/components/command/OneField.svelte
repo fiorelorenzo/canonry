@@ -53,7 +53,6 @@
 		locale,
 		aiEnabled,
 		askCredits,
-		periodEnd,
 		onTable = false
 	}: {
 		/** `null` on the account's pages, where it finds worlds and commands. */
@@ -63,7 +62,6 @@
 		locale: Locale;
 		aiEnabled: boolean;
 		askCredits: number;
-		periodEnd: Date | null;
 		/** On the table screen, which has its own Loremaster (O3): it only finds and goes. */
 		onTable?: boolean;
 	} = $props();
@@ -466,7 +464,6 @@
 							{locale}
 							{aiEnabled}
 							{askCredits}
-							{periodEnd}
 							heading={pageEntity ? askT.onEntry : askT.onWorld}
 							{suggestions}
 							onAsk={sendQuestion}

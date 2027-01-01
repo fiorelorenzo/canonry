@@ -376,7 +376,7 @@
 						locale={data.locale}
 						aiEnabled={data.loremaster?.aiEnabled ?? true}
 						askCredits={data.askCredits ?? 0}
-						periodEnd={data.shellQuota?.periodEnd ?? null}
+						onTable={isTableMode}
 					/>
 				{/key}
 			</div>

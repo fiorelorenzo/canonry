@@ -209,12 +209,13 @@ export function consentBlock(rows: readonly ConsentRow[]): ConsentBlock {
 	return rows.some((row) => row.agreed) ? null : 'noAnswer';
 }
 
+/** By name: an answer given again keeps its place in the list. */
 export function consentsOf(db: Db, recordingId: string): Promise<ConsentRow[]> {
 	return db
 		.select()
 		.from(recordingConsent)
 		.where(eq(recordingConsent.recordingId, recordingId))
-		.orderBy(asc(recordingConsent.answeredAt));
+		.orderBy(sql`lower(${recordingConsent.name})`, recordingConsent.id);
 }
 
 export function requireConsent(rows: readonly ConsentRow[]): void {

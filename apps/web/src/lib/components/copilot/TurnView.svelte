@@ -4,7 +4,7 @@
 	 * bubble, the answer under it, what it proposes, then its sources, which wait until it is
 	 * finished, and what can be done with it. The bar and the Ask page draw the same one.
 	 */
-	import { resolve } from '$app/paths';
+	import OutOfCredits from '#lib/components/credits/OutOfCredits.svelte';
 	import RotateCcwIcon from '@lucide/svelte/icons/rotate-ccw';
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import { askSignals, presenceOf } from '#lib/components/loremaster/face.ts';
@@ -14,7 +14,7 @@
 	import { Notice } from '#lib/components/ui/notice/index.ts';
 	import { stepLevel, type AskDetailLevel } from '#lib/ask/stream.ts';
 	import { liveSource, type Turn, type TurnCards } from '#lib/ask/turns.ts';
-	import { dateFormat, messages, type Locale } from '#lib/i18n/index.ts';
+	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import AnswerText from './AnswerText.svelte';
 	import TurnProposals from './TurnProposals.svelte';
 	import TurnSources from './TurnSources.svelte';
@@ -28,7 +28,6 @@
 		locale,
 		aiEnabled,
 		askCredits,
-		periodEnd,
 		latest,
 		busy,
 		onAsk,
@@ -42,7 +41,6 @@
 		locale: Locale;
 		aiEnabled: boolean;
 		askCredits: number;
-		periodEnd: Date | null;
 		/** The conversation's last turn, the only one that can be gone on from. */
 		latest: boolean;
 		/** A turn is in flight, so nothing else can be asked. */
@@ -54,9 +52,6 @@
 	const t = $derived(messages(locale).universe.ask);
 	const presence = $derived(presenceOf(askSignals(turn), messages(locale).loremaster));
 	const sources = $derived(turn.record ?? turn.sources.map(liveSource));
-	const resumes = $derived(
-		periodEnd ? dateFormat(locale, { dateStyle: 'long', timeZone: 'UTC' }).format(periodEnd) : null
-	);
 	const waiting = $derived(turn.asking && turn.answer.length === 0);
 
 	/** Past eight seconds without a word, the wait is said to be long. */
@@ -130,15 +125,14 @@
 	{/if}
 
 	{#if turn.failure?.reason === 'credits'}
-		<div class="grid gap-2 rounded-lg bg-panel-2 p-4" data-failure="credits">
-			<p class="text-title font-semibold text-ink">{turn.failure.message}</p>
-			<p class="text-body text-ink-2">{t.noCredits.body(resumes)}</p>
-			<div class="flex flex-wrap gap-2">
-				<Button href={resolve('settings/billing')} size="sm">{t.noCredits.plans}</Button>
-				<Button type="button" variant="secondary" size="sm" onclick={openField}>
-					<SearchIcon aria-hidden="true" />{t.noCredits.search}
-				</Button>
-			</div>
+		<div data-failure="credits">
+			<OutOfCredits title={turn.failure.message} cost={askCredits}>
+				{#snippet actions()}
+					<Button type="button" variant="secondary" size="sm" onclick={openField}>
+						<SearchIcon aria-hidden="true" />{t.noCredits.search}
+					</Button>
+				{/snippet}
+			</OutOfCredits>
 		</div>
 	{:else if turn.failure}
 		<div class="grid gap-2 rounded-lg bg-panel-2 p-4" data-failure="failed">

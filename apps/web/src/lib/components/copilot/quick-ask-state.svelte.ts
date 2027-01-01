@@ -17,6 +17,23 @@ export const quickAskState = $state({
 	draft: ''
 });
 
+/** A question refused for credits outlives the page: the way to the plans may leave the app. */
+const unaskedKey = (userId: string, universeSlug: string) =>
+	`canonry:unasked:${userId}:${universeSlug}`;
+
+/** Puts a refused question back in the box, and keeps it while the tab lives. */
+export function keepUnasked(userId: string, universeSlug: string, question: string): void {
+	if (quickAskState.draft.trim() === '') quickAskState.draft = question;
+	globalThis.sessionStorage?.setItem(unaskedKey(userId, universeSlug), question);
+}
+
+/** The question was answered: it is no longer waiting anywhere. */
+export function forgetUnasked(userId: string, universeSlug: string, question: string): void {
+	if (globalThis.sessionStorage?.getItem(unaskedKey(userId, universeSlug)) !== question) return;
+	globalThis.sessionStorage?.removeItem(unaskedKey(userId, universeSlug));
+	if (quickAskState.draft === question) quickAskState.draft = '';
+}
+
 /** Opens the one field wherever the page has it, with the keyboard in it. */
 export function openField(): void {
 	quickAskState.requested += 1;
@@ -49,6 +66,11 @@ export function scopeConversation(userId: string | null, universeSlug: string | 
 	if (userId === null) scope = null;
 	else {
 		const kept = changed ? null : (scope?.universeSlug ?? null);
+		// A world just come into, on a fresh load too, gets back what it could not ask.
+		if (universeSlug !== null && universeSlug !== kept && quickAskState.draft === '') {
+			quickAskState.draft =
+				globalThis.sessionStorage?.getItem(unaskedKey(userId, universeSlug)) ?? '';
+		}
 		scope = { userId, universeSlug: universeSlug ?? kept };
 	}
 }

@@ -7,7 +7,7 @@ import { streamAsk, type AskContext, type AskDetailLevel } from '#lib/ask/stream
 import { buildHistory, newTurn, type Turn } from '#lib/ask/turns.ts';
 import { refreshCredits } from '#lib/components/credits/refresh.ts';
 import { refreshLoremaster } from '#lib/components/loremaster/signals.svelte.ts';
-import { quickAskState } from './quick-ask-state.svelte.ts';
+import { forgetUnasked, keepUnasked, quickAskState } from './quick-ask-state.svelte.ts';
 
 export interface Asker {
 	universeSlug: string;
@@ -82,6 +82,11 @@ export async function ask(
 		turn.failure = { reason: 'failed', message: asker.failedMessage };
 	} finally {
 		turn.asking = false;
+	}
+	const userId = (page.data?.user as { id: string } | null | undefined)?.id;
+	if (userId) {
+		if (turn.failure?.reason === 'credits') keepUnasked(userId, asker.universeSlug, q);
+		else if (!turn.failure) forgetUnasked(userId, asker.universeSlug, q);
 	}
 	// The stream is no form, so nothing else reads the balance again.
 	void refreshCredits();

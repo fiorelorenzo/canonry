@@ -265,7 +265,7 @@ export const en: Messages = {
 			title: 'Plan and credits',
 			signInPrompt: 'Sign in to see your plan and balance.',
 			signInLink: 'Sign in',
-			used: (count) => `${numberFormat('en').format(count)} used`,
+			remaining: (count) => `${numberFormat('en').format(count)} left`,
 			costs: {
 				heading: 'What things cost',
 				answer: 'An answer',
@@ -281,6 +281,10 @@ export const en: Messages = {
 			},
 			movements: {
 				heading: 'Latest movements',
+				saveOf: (name) => `Saving ${name}`,
+				importing: 'Imported pages',
+				importingFree: (pages) =>
+					pages === 1 ? 'Import: 1 free page' : `Import: ${pages} free pages`,
 				none: 'Nothing yet.',
 				spend: 'Used',
 				refund: 'Refund',
@@ -305,8 +309,9 @@ export const en: Messages = {
 			renews: (date) => `Renews ${date}`,
 			noRenewalDate: 'No renewal date on record yet.',
 			freeRenews: 'Included credits renew on the 1st of each month.',
-			purchased: 'Purchased (never expires)',
+			purchased: 'Bought, never expire',
 			freeImports: {
+				remaining: (count) => `${numberFormat('en').format(count)} left`,
 				heading: 'Free imported pages',
 				note: (total) =>
 					`Left of your first ${total} free pages. One page is 10,000 characters; a scanned page counts 2,500.`
@@ -1027,9 +1032,29 @@ export const en: Messages = {
 		upTo: (value) =>
 			`up to ${numberFormat('en', { maximumFractionDigits: 2 }).format(value)} credits`,
 		left: (value) => `${numberFormat('en', { useGrouping: 'always' }).format(value)} credits left`,
-		renews: (date) => `Renews on ${date}.`,
-		notEnough: 'Not enough credits. Press to see the plans.',
-		short: 'Not enough credits.',
+		unit: (value) => (pluralRules('en').select(value) === 'one' ? 'credit' : 'credits'),
+		included: (value, date) =>
+			`${numberFormat('en', { useGrouping: 'always' }).format(value)} included, renewing on ${date}`,
+		includedEnds: (value, date) =>
+			`${numberFormat('en', { useGrouping: 'always' }).format(value)} included, until ${date} when the plan ends`,
+		includedUnpaid: (value) =>
+			`${numberFormat('en', { useGrouping: 'always' }).format(value)} included, not renewing until the payment goes through`,
+		includedEnded: (value) =>
+			`${numberFormat('en', { useGrouping: 'always' }).format(value)} included, not renewing`,
+		includedOnly: (value) =>
+			`${numberFormat('en', { useGrouping: 'always' }).format(value)} included`,
+		heldForImport: 'set aside for the import under way',
+		heldForWork: 'set aside for work under way',
+		ends: (date) =>
+			`The plan ends on ${date}: included credits do not renew, and Free's take their place.`,
+		unpaid: 'Included credits do not renew until the payment goes through.',
+		ended: 'The plan has ended: included credits do not renew.',
+		bought: (value) =>
+			`${numberFormat('en', { useGrouping: 'always' }).format(value)} bought, never expiring`,
+		costs: 'It costs',
+		have: 'You have',
+		back: (date) => `Included credits come back on ${date}.`,
+		notEnough: 'Not enough credits.',
 		seePlans: 'See the plans',
 		prepSpent: 'Table prep is nearly spent.',
 		paid: {
@@ -1180,6 +1205,8 @@ export const en: Messages = {
 			failed: 'Could not find what this change touches.',
 			stillReading: 'This is taking a while. Reload the page later.',
 			cannotDraft: 'The writing model is unavailable. Nothing was charged.',
+			unchecked: 'Out of credits: the change was not checked.',
+			partlyChecked: 'Out of credits: the change was only checked in part.',
 			outOfCredits: 'Credits ran out. The drafted changes are below; the rest are still listed.',
 			noChange: (count) =>
 				count === 1 ? '1 entry needed no change.' : `${count} entries needed no change.`,
@@ -2359,7 +2386,7 @@ export const en: Messages = {
 				}
 			},
 			short: {
-				over: 'Reading all of it costs more than you have:',
+				over: 'Reading all of it costs more than you have.',
 				canRead: (pages, total) => `${pages} of the ${total} pages can be read now.`,
 				waits: (pages, documents) =>
 					`Waiting until you continue: ${documents} page${documents === 1 ? '' : 's'}, ${pages} to pay for.`,
@@ -2369,7 +2396,6 @@ export const en: Messages = {
 						: `${count} pages each need more credits than your plan gives in a month, so they are not read: ${names}${more > 0 ? ` and ${more} more` : ''}.`,
 				rest: 'Reading what waits takes',
 				none: 'Your credits do not cover the first page.',
-				restarts: (date) => `Included credits renew on ${date}.`,
 				read: (pages) => `Read ${pages} page${pages === 1 ? '' : 's'}`
 			},
 			sizeLimit: (maxMegabytes) => `Up to ${maxMegabytes} MB.`,
@@ -2427,7 +2453,7 @@ export const en: Messages = {
 			keepGoing: 'Keep going',
 			resume: 'Continue',
 			left: (pages) =>
-				`Still to be read: ${pages} page${pages === 1 ? '' : 's'}. You have less than they cost:`,
+				`Still to be read: ${pages} page${pages === 1 ? '' : 's'}. You have less than they cost.`,
 			resuming: 'Continuing…',
 			startAgain: 'Start the import again',
 			startAgainHint: 'Starting again reads the file from the beginning.',
@@ -3538,10 +3564,6 @@ export const en: Messages = {
 			answerReady: 'The answer is ready.',
 			noCredits: {
 				title: 'The credits for this period are used up',
-				body: (date) =>
-					date
-						? `The Loremaster writes again on ${date}. Reading and searching stay free.`
-						: 'Reading and searching stay free.',
 				plans: 'See the plans',
 				search: 'Search the canon'
 			},
