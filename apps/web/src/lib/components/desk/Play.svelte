@@ -575,7 +575,7 @@
 							class={[
 								'grid shrink-0 place-items-center rounded-lg bg-panel-2 text-muted',
 								roomy
-									? 'h-28 w-23 md:h-36 md:w-28 min-[67.5rem]:h-44 min-[67.5rem]:w-34 min-[86rem]:h-53 min-[86rem]:w-42'
+									? 'h-28 w-23 md:h-36 md:w-28 min-[86rem]:h-53 min-[86rem]:w-42'
 									: 'h-24 w-20'
 							]}
 						>

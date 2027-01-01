@@ -68,7 +68,7 @@
 			{safe}
 			symbol="lg"
 			class={roomy
-				? 'h-28 w-23 rounded-lg md:h-36 md:w-28 min-[67.5rem]:h-44 min-[67.5rem]:w-34 min-[86rem]:h-53 min-[86rem]:w-42'
+				? 'h-28 w-23 rounded-lg md:h-36 md:w-28 min-[86rem]:h-53 min-[86rem]:w-42'
 				: 'h-24 w-20 rounded-lg md:h-28 md:w-22'}
 		/>
 		<span
