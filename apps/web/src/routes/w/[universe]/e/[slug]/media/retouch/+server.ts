@@ -8,6 +8,7 @@ import { isRegion, retouchPicture } from '@canonry/media';
 import { messages } from '#lib/i18n/index.ts';
 import { imageProvider, mediaStorage } from '#lib/server/media.ts';
 import { overLimit } from '#lib/server/over-limit.ts';
+import { whileDrawing } from '#lib/server/drawing.ts';
 import { MAX_INSTRUCTION_CHARS } from '#lib/bounds.ts';
 import type { RequestHandler } from './$types';
 import { jsonFields, loadMediaContext } from '../_context.js';
@@ -26,17 +27,20 @@ export const POST: RequestHandler = async ({ request, params, locals }) => {
 	if (over) error(400, over);
 
 	try {
-		const result = await retouchPicture({
-			db: context.conn,
-			images: imageProvider(),
-			storage: mediaStorage(),
-			universeId: context.universe.id,
-			aiEnabled: context.universe.aiEnabled,
-			userId: context.userId,
-			assetId,
-			instruction,
-			...(region !== undefined ? { region } : {})
-		});
+		const result = await whileDrawing(context.entity.id, () =>
+			retouchPicture({
+				db: context.conn,
+				images: imageProvider(),
+				storage: mediaStorage(),
+				universeId: context.universe.id,
+				aiEnabled: context.universe.aiEnabled,
+				userId: context.userId,
+				assetId,
+				instruction,
+				draftFor: context.entity.id,
+				...(region !== undefined ? { region } : {})
+			})
+		);
 		return Response.json({
 			model: { provider: result.model.provider, modelId: result.model.modelId },
 			asset: pictureJson(result.asset)

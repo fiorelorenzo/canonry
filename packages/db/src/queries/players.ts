@@ -1389,6 +1389,16 @@ export interface EntityRevelationRow {
 	partial: boolean;
 }
 
+/** The pictures the players' copy of an entry holds, none before a reveal: one added since
+ * waits for the next (LOR-2265). */
+export async function revealedImageIds(db: Db, entityId: string): Promise<string[]> {
+	const [copy] = await db
+		.select({ imageIds: revealedEntry.imageIds })
+		.from(revealedEntry)
+		.where(eq(revealedEntry.entityId, entityId));
+	return copy?.imageIds ?? [];
+}
+
 /** Issue #530 (round eighteen, GM half): the one line the GM entry page needs - when this
  * specific entity's own 'entity' revelation was confirmed, and in which session, or
  * `undefined` if it never has been. Same shape as `publicEntityBySlug`'s own inline lookup

@@ -1420,25 +1420,11 @@ export const it: Messages = {
 
 		media: {
 			aiOffBanner: 'La generazione è spenta in questo mondo.',
-			empty: 'Nessuna immagine finora.',
-			explanation: 'Prima di generare confermi la spesa.',
 			generatedBadge: 'Generata',
-			generateButton: 'Genera immagine',
 			noStyle: {
-				notice: 'Questo mondo non ha uno stile immagine.',
-				link: 'Impostane uno nelle impostazioni'
+				notice: 'Questo mondo non ha uno stile immagine.'
 			},
-			candidatesSummary: (reusedFromCache) =>
-				reusedFromCache ? 'Riutilizzata, nessun addebito.' : 'Generata.',
-			insert: 'Inserisci',
-			inserting: 'Inserimento in corso\u2026',
-			discard: 'Scarta',
 			cancel: 'Annulla',
-			genericGenerationFailedWithStatus: (status) => `Generazione non riuscita (${status})`,
-			genericGenerationFailed: 'Generazione non riuscita',
-			genericInsertFailedWithStatus: (status) => `Inserimento non riuscito (${status})`,
-			genericInsertFailed: 'Inserimento non riuscito',
-			dialogTitle: (entityName) => `Genera immagine: ${entityName}`,
 			notConfigured: 'Nessun modello di immagini configurato.',
 			pictureRefused:
 				'Il modello delle immagini ha rifiutato la richiesta. Cambia le parole e riprova. Non hai speso crediti.',
@@ -1446,13 +1432,110 @@ export const it: Messages = {
 				'Il modello delle immagini non ha risposto in tempo. Riprova. Non hai speso crediti.',
 			pictureTooLarge: 'Questa immagine è troppo grande per il ritocco. Non hai speso crediti.',
 			pictureFailed: 'L’immagine non è riuscita. Riprova. Non hai speso crediti.',
-			privateHint: 'I giocatori non vedono niente finché non la inserisci.',
-			generateAction: 'Genera',
-			generating: 'Generazione in corso\u2026',
+			studio: {
+				title: (entityName) => `Immagini di ${entityName}`,
+				close: 'Torna alla voce',
+				newHeading: 'Una nuova immagine',
+				changeHeading: 'Cosa cambio?',
+				emptyHeading: 'Immagini',
+				look: 'Cosa si vede',
+				lookPlaceholder: 'Per esempio: una locandiera anziana al bancone',
+				style: 'Stile',
+				styleSame: 'Lo stesso per tutto il mondo',
+				styleNone: 'Nessuno stile',
+				styleOwn: 'Le parole di prima',
+				styleChoose: 'Scegli lo stile del mondo',
+				draw: 'Disegna',
+				retouch: 'Ritocca',
+				mark: 'Segnalo sull’immagine',
+				unmark: 'Togli il segno',
+				markHeading: 'Solo in un punto',
+				markArea: 'Segna il punto da cambiare',
+				markHint: 'Trascina sul punto da cambiare.',
+				markKeys: 'Frecce per spostare, Maiusc e frecce per ridimensionare, Canc per togliere.',
+				markBox: 'Punto segnato',
+				markCorner: 'Ridimensiona',
+				onlyMarked: 'Cambia solo il punto segnato.',
+				rest: 'Il resto non cambia.',
+				pickOne: 'Scegli un ritocco o scrivilo.',
+				words: 'O dillo a parole',
+				wordsPlaceholder: 'Per esempio: aggiungi una cicatrice',
+				removeMarked: 'Togli quello che ho segnato',
+				suggestions: {
+					character: [
+						'Di notte',
+						'Sguardo verso di noi',
+						'Espressione severa',
+						'Più anni',
+						'Sfondo pulito'
+					],
+					place: ['Di notte', 'Sotto la pioggia', 'Con la neve', 'Pieno di gente', 'Senza persone'],
+					item: [
+						'Sfondo pulito',
+						'Più consumato',
+						'A lume di candela',
+						'Più da vicino',
+						'Con un’incisione'
+					],
+					faction: ['Colori più scuri', 'Più consumato', 'Sfondo pulito', 'Forme più semplici'],
+					event: [
+						'Di notte',
+						'Sotto la pioggia',
+						'Più da lontano',
+						'Più da vicino',
+						'Luce più cupa'
+					],
+					session: [
+						'Di notte',
+						'Sotto la pioggia',
+						'Più da lontano',
+						'Più da vicino',
+						'Luce più cupa'
+					]
+				},
+				drawing: 'Il Loremaster sta disegnando. Puoi uscire, la trovi qui.',
+				ready: (entityName) => `L’immagine di ${entityName} è pronta.`,
+				lost: 'Non è arrivata risposta. Ricarica la pagina prima di riprovare.',
+				tryAgain: 'Riprova',
+				dismiss: 'Chiudi',
+				keep: 'Tieni',
+				backToBefore: 'Torna a prima',
+				another: 'Un altro tentativo',
+				compare: 'Confronta',
+				stopCompare: 'Chiudi il confronto',
+				before: 'Prima',
+				after: 'Dopo',
+				slider: 'Quanto si vede di prima e dopo',
+				tools: 'Azioni sull’immagine',
+				useCover: 'Usa come copertina',
+				isCover: 'È la copertina',
+				coverBadge: 'Copertina',
+				onlyYou: 'Solo per te',
+				delete: 'Elimina',
+				deleted: 'Immagine eliminata.',
+				deleteFailed: 'L’immagine non è stata eliminata.',
+				draftBadge: 'Bozza',
+				uploadedBadge: 'Caricata',
+				status: {
+					draft: 'Bozza: la vedi solo tu.',
+					hidden: 'La vedi solo tu.',
+					seen: 'I giocatori la vedono.',
+					later: 'I giocatori la vedranno quando sveli la voce.',
+					next: 'La vedranno alla prossima rivelazione.'
+				},
+				reveal: 'Rivela',
+				reused: 'Era già disegnata. Non hai speso crediti.',
+				versions: 'Versioni',
+				original: 'Originale',
+				empty: 'Nessuna immagine.',
+				dropHint: 'Puoi trascinare o incollare un file.',
+				dropHere: 'Lascia qui il file',
+				failed: (status) => `Non riuscito (${status}).`,
+				offline: 'Non riuscito. Controlla la connessione e riprova.'
+			},
 			upload: {
 				button: 'Carica immagine',
 				uploading: 'Caricamento in corso\u2026',
-				uploadedBadge: 'Caricata',
 				noFile: 'Scegli un file da caricare.',
 				tooLarge: (maxMegabytes) => `L\u2019immagine supera il limite di ${maxMegabytes} MB.`,
 				limit: (maxMegabytes) => `PNG, JPEG o WebP, fino a ${maxMegabytes} MB.`,
@@ -1475,6 +1558,9 @@ export const it: Messages = {
 				attachFailedWithStatus: (status) =>
 					`Collegamento dell\u2019immagine non riuscito (${status})`,
 				attachFailed: 'Collegamento dell\u2019immagine non riuscito',
+				generating: 'Generazione in corso\u2026',
+				discard: 'Scarta',
+				inserting: 'Inserimento in corso\u2026',
 				width: {
 					heading: 'Larghezza',
 					ariaLabel: 'Larghezza dell\u2019immagine nel testo',
@@ -1484,54 +1570,18 @@ export const it: Messages = {
 				}
 			},
 			retouch: {
-				trigger: 'Ritocca',
-				dialogTitle: (entityName) => `Ritocca: ${entityName}`,
-				hint: 'Parte da questa immagine e cambia solo ciò che chiedi.',
-				instructionLabel: 'Cosa cambia?',
-				instructionPlaceholder: "più vecchio, e senza l'elmo",
-				action: 'Ritocca',
-				retouching: 'Ritocco in corso\u2026',
 				invalid: 'Scegli un’immagine e scrivi cosa cambiare.'
 			},
-			// #382/#385, decisioni R7/R10: l'audience di un'immagine segue la sua voce, e
-			// collegarla è l'accettazione - questo blocco si riduce all'unica eccezione che un
-			// GM può ancora impostare, `gm_only`, più la frase sotto la griglia che spiega il
-			// comportamento predefinito.
 			publish: {
-				gmOnlyBadge: 'Solo GM',
-				label: 'Solo GM',
-				ariaLabel: 'Chi può vedere questa immagine',
-				explanation: 'I giocatori vedono le immagini quando riveli la voce, tranne quelle Solo GM.',
-				gmOnlyMustBeBoolean: 'gmOnly deve essere un booleano',
-				genericUpdateFailedWithStatus: (status) => `Aggiornamento non riuscito (${status})`,
-				genericUpdateFailed: 'Aggiornamento non riuscito'
+				gmOnlyMustBeBoolean: 'gmOnly deve essere un booleano'
 			},
-
 			cover: {
-				badge: 'Copertina',
-				useLabel: 'Usa come copertina',
-				removeLabel: 'Rimuovi da copertina',
-				saving: 'Salvataggio in corso\u2026',
-				explanation:
-					'La copertina sta accanto al nome. I giocatori la vedono con la voce, se non è Solo GM.',
 				mediaAssetIdMustBeStringOrNull: 'mediaAssetId deve essere una stringa oppure null',
-				mustBeAnImage: 'Solo un\u2019immagine può essere una copertina',
-				genericCoverFailedWithStatus: (status) =>
-					`Impostazione della copertina non riuscita (${status})`,
-				genericCoverFailed: 'Impostazione della copertina non riuscita'
+				mustBeAnImage: 'Solo un\u2019immagine può essere una copertina'
 			},
 			delete: {
-				label: 'Elimina',
-				confirmLabel: 'Conferma eliminazione',
-				deleting: 'Eliminazione in corso\u2026',
 				refusedCover: 'È la copertina. Rimuovila da copertina, poi eliminala.',
-				refusedInBody: 'È usata nel testo. Toglila dal testo, poi eliminala.',
-				genericDeleteFailedWithStatus: (status) => `Eliminazione non riuscita (${status})`,
-				genericDeleteFailed: 'Eliminazione non riuscita'
-			},
-			gallery: {
-				dialogTitle: (entityName) => `Immagini: ${entityName}`,
-				closeLabel: 'Chiudi'
+				refusedInBody: 'È usata nel testo. Toglila dal testo, poi eliminala.'
 			}
 		},
 
@@ -3476,7 +3526,7 @@ export const it: Messages = {
 				heading: 'Voci per salvataggio',
 				description: (universeName, ownTextKeys) =>
 					`Quante voci può proporre un salvataggio in ${universeName}. Ogni modifica preparata si paga${ownTextKeys ? ', salvo con la tua chiave' : ''}:`,
-				capLabel: 'Al massimo',
+				capLabel: 'Limite',
 				noLimitLabel: 'Nessun limite',
 				save: 'Salva',
 				capNotice: (cap) => {

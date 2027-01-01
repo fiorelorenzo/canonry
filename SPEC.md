@@ -921,6 +921,9 @@ Generation is part of the product, through the Vercel AI Gateway:
   after a refusal;
 - a **retouch** takes the picture, the GM's words and optionally a marked region, and gives
   a new version that keeps its parent; outside the region no pixel changes;
+- an entry's pictures have a page of their own: one shown large, its versions in a row, and
+  beside it a new picture or a retouch. A picture drawn there waits with its entry, seen by
+  the GM alone, until the GM keeps it;
 - every picture and every retouch costs the same, one picture at a time, and one that is
   refused, times out or fails is not charged.
 

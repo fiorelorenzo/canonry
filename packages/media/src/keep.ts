@@ -15,7 +15,7 @@ export async function keepPicture(
 	picture: GeneratedPicture,
 	row: Pick<
 		CreateMediaAssetInput,
-		'universeId' | 'prompt' | 'similarityKey' | 'parentId' | 'instruction' | 'gmOnly'
+		'universeId' | 'prompt' | 'similarityKey' | 'parentId' | 'instruction' | 'gmOnly' | 'draftOf'
 	>
 ): Promise<MediaAssetRow> {
 	const { provider, modelId } = picture.model;

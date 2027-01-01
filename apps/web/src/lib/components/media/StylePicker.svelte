@@ -14,6 +14,7 @@
 		selected,
 		previous = false,
 		disabled = false,
+		narrow = false,
 		onchoose,
 		locale
 	}: {
@@ -23,6 +24,8 @@
 		/** The world still draws in the words it had before the curated styles. */
 		previous?: boolean;
 		disabled?: boolean;
+		/** In a side panel: two to a row, and no further examples. */
+		narrow?: boolean;
 		onchoose: (id: string, radio: HTMLInputElement) => void;
 		locale: Locale;
 	} = $props();
@@ -71,7 +74,11 @@
 	</span>
 {/snippet}
 
-<div role="radiogroup" aria-label={t.heading} class="grid grid-cols-2 gap-3 md:grid-cols-4">
+<div
+	role="radiogroup"
+	aria-label={t.heading}
+	class={['grid gap-3', narrow ? 'grid-cols-3' : 'grid-cols-2 md:grid-cols-4']}
+>
 	{#each styles as style (style.id)}
 		<label class={card}>
 			{@render radio(style.id)}
@@ -103,7 +110,7 @@
 	</p>
 {/if}
 
-{#if shown}
+{#if shown && !narrow}
 	<figure class="mt-4" aria-labelledby={`${uid}-examples`}>
 		<figcaption id={`${uid}-examples`} class="text-meta text-ink-2">
 			{t.examples(shown.name)}

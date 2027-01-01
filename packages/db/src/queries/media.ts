@@ -3,7 +3,7 @@
 // that actually generates and caches images) is the one caller that turns these rows into
 // a resolved model, a built prompt or a stored file; this module only reads and writes
 // Postgres.
-import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import type { Db } from '../client.js';
 import type { ImageFeature } from '../schema/enums.js';
 import { imageModelConfig, imageStyle, imageStyleLabel, mediaAsset } from '../schema/media.js';
@@ -178,6 +178,24 @@ export async function mediaAssetsForEntity(db: Db, entityId: string): Promise<Me
 		.orderBy(asc(mediaAsset.createdAt));
 }
 
+/** Every picture the GM has of an entry, oldest first: the attached ones and those drawn for it
+ * and not yet kept (LOR-2265). */
+export async function picturesForEntry(db: Db, entityId: string): Promise<MediaAssetRow[]> {
+	return db
+		.select()
+		.from(mediaAsset)
+		.where(
+			and(
+				eq(mediaAsset.kind, 'image'),
+				or(
+					eq(mediaAsset.entityId, entityId),
+					and(isNull(mediaAsset.entityId), eq(mediaAsset.draftOf, entityId))
+				)
+			)
+		)
+		.orderBy(asc(mediaAsset.createdAt));
+}
+
 export interface CreateMediaAssetInput {
 	universeId: string;
 	entityId?: string | null;
@@ -193,6 +211,7 @@ export interface CreateMediaAssetInput {
 	credits?: number;
 	parentId?: string | null;
 	instruction?: string | null;
+	draftOf?: string | null;
 	/** Only ever to hold back what comes from a picture already held (a retouch of it). */
 	gmOnly?: boolean;
 }
@@ -220,6 +239,7 @@ export async function createMediaAsset(
 			credits: input.credits ?? 0,
 			parentId: input.parentId ?? null,
 			instruction: input.instruction ?? null,
+			draftOf: input.draftOf ?? null,
 			gmOnly: input.gmOnly ?? false
 		})
 		.returning();
