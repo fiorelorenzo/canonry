@@ -133,6 +133,10 @@ export interface RunAuditInput {
 	 * handful". */
 	pairCap?: number;
 	requestId?: string;
+	/** The edited entry, named on the account's movements. */
+	subject?: string | undefined;
+	/** The saved revision, which the account's movements group a save by. */
+	saveId?: string | undefined;
 }
 
 export interface RunAuditResult {
@@ -463,6 +467,10 @@ export interface JudgeStatementPairInput {
 	/** Passed straight through to `withQuota` so a retried run charges once. */
 	requestId?: string;
 	idempotencyKey?: string;
+	/** The edited entry, named on the account's movements. */
+	subject?: string | undefined;
+	/** The saved revision, which the account's movements group a save by. */
+	saveId?: string | undefined;
 }
 
 /**
@@ -484,6 +492,8 @@ export async function judgeStatementPair(
 			universeId: input.universeId,
 			agent: 'loremaster',
 			operation: 'audit.flag',
+			subject: input.subject,
+			...(input.saveId ? { requestId: input.saveId } : {}),
 			...(input.requestId !== undefined ? { requestId: input.requestId } : {}),
 			...(input.idempotencyKey !== undefined ? { idempotencyKey: input.idempotencyKey } : {})
 		},
@@ -585,6 +595,8 @@ export async function runAudit(input: RunAuditInput): Promise<RunAuditResult> {
 		const pair = pairs[i]!;
 		const judged = await judgeStatementPair({
 			db: input.db,
+			subject: input.subject,
+			saveId: input.saveId,
 			userId: input.userId,
 			universeId: input.universeId,
 			model: cheapModel,

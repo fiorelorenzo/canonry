@@ -11,6 +11,7 @@
 	 *
 	 * The route mounts this once per entry, so nothing here has to be reset between entries.
 	 */
+	import OutOfCredits from '#lib/components/credits/OutOfCredits.svelte';
 	import Cost from '#lib/components/credits/Cost.svelte';
 	import { tabTitle } from '#lib/tab-title.ts';
 	import { onMount, tick, untrack } from 'svelte';
@@ -848,6 +849,7 @@
 							{saved}
 							locale={data.locale}
 							onThisEntryChanged={() => void refreshAll()}
+							checkPrice={data.savePrice}
 						/>
 					{/key}
 					<div class="mt-4 empty:hidden">
@@ -971,16 +973,16 @@
 							<div class="rounded-surface bg-panel p-4">
 								<ModelRunning label={t.entry.complete.running} locale={data.locale} />
 							</div>
+						{:else if completeMessage?.outOfCredits}
+							<!-- The press may be a column away from its answer. -->
+							<div {@attach (card) => card.scrollIntoView({ block: 'center' })}>
+								<OutOfCredits title={completeMessage.words} cost={data.complete.price} />
+							</div>
 						{:else if completeMessage}
 							<p class="rounded-surface bg-panel p-4 text-meta text-muted">
 								{completeMessage.words}
 								{#if completeMessage.cost}
 									<Cost credits={completeMessage.cost} what={t.entry.complete.hint} gate={false} />
-								{/if}
-								{#if completeMessage.outOfCredits}
-									<InlineLink href={resolve('settings/billing')}>
-										{t.universe.ask.noCredits.plans}
-									</InlineLink>
 								{/if}
 							</p>
 						{/if}

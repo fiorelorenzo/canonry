@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ask } from './conversation.ts';
-import { quickAskState, startConversation } from './quick-ask-state.svelte.ts';
+import { quickAskState, scopeConversation, startConversation } from './quick-ask-state.svelte.ts';
 
-vi.mock('$app/state', () => ({ page: { url: new URL('http://localhost/w/valdoria') } }));
+vi.mock('$app/state', () => ({
+	page: { url: new URL('http://localhost/w/valdoria'), data: { user: { id: 'gm' } } }
+}));
 vi.mock('#lib/components/credits/refresh.ts', () => ({ refreshCredits: vi.fn() }));
 vi.mock('#lib/components/loremaster/signals.svelte.ts', () => ({
 	refreshLoremaster: vi.fn()
@@ -79,5 +81,33 @@ describe('asking, when the server keeps the answer (LOR-1985)', () => {
 		finish();
 		await answering;
 		expect(quickAskState.turns[0]!.keepError).toBe('Not kept.');
+	});
+});
+
+describe('a question refused for credits', () => {
+	afterEach(() => vi.unstubAllGlobals());
+
+	it('stays in the box, and comes back after the page was left for the plans', async () => {
+		vi.stubGlobal(
+			'fetch',
+			async () =>
+				new Response('event: error\ndata: {"message":"No credits.","reason":"credits"}\n\n')
+		);
+		const kept = new Map<string, string>();
+		vi.stubGlobal('sessionStorage', {
+			getItem: (key: string) => kept.get(key) ?? null,
+			setItem: (key: string, value: string) => kept.set(key, value),
+			removeItem: (key: string) => kept.delete(key)
+		});
+		startConversation();
+		scopeConversation('gm', 'valdoria');
+		await ask('Who keeps the pier?', asker);
+		expect(quickAskState.draft).toBe('Who keeps the pier?');
+
+		// A fresh load: nothing in memory, the account and no world yet.
+		scopeConversation(null, null);
+		quickAskState.draft = '';
+		scopeConversation('gm', 'valdoria');
+		expect(quickAskState.draft).toBe('Who keeps the pier?');
 	});
 });

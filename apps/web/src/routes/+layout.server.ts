@@ -49,6 +49,7 @@
 import { isTextKeyProvider, ownTextKeysEnabled } from '@canonry/ai';
 import {
 	entityCountsByUniverseIds,
+	heldWork,
 	listByoKeys,
 	railChoiceOf,
 	universesForUser
@@ -75,9 +76,10 @@ export const load: LayoutServerLoad = async ({ cookies, depends, locals, url }) 
 	let accountRail: RailChoice | null = null;
 	if (locals.user) {
 		const database = db();
-		const [rows, summary, keys, rail] = await Promise.all([
+		const [rows, summary, held, keys, rail] = await Promise.all([
 			universesForUser(database, locals.user.id),
 			billingSummaryFor(locals.user.id),
+			heldWork(database, locals.user.id),
 			listByoKeys(database, locals.user.id),
 			railChoiceOf(database, locals.user.id)
 		]);
@@ -106,11 +108,14 @@ export const load: LayoutServerLoad = async ({ cookies, depends, locals, url }) 
 		// period". The total is what the period started from.
 		shellQuota = {
 			remaining: summary.balance.totalCredits,
+			bought: summary.balance.purchasedCredits,
 			includedRemaining: summary.balance.subscriptionCredits,
 			includedTotal: summary.balance.subscriptionCeiling,
 			warmRemaining: summary.balance.warmBudgetRemaining,
 			warmTotal: summary.balance.warmBudgetCredits,
-			periodEnd: summary.balance.periodEnd
+			renewal: summary.balance.renewal,
+			held: held.credits,
+			heldImport: held.importing
 		};
 	}
 
