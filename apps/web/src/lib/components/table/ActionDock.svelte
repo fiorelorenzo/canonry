@@ -78,8 +78,8 @@
 		note: Snippet;
 		onWhoIsThis: () => void;
 		onNpcHere: () => void;
-		/** `confirmed` is the GM's yes to giving the rest of an entry known in part. */
-		onReveal: (confirmed: boolean, ticked: { pictures: boolean; marked: boolean }) => void;
+		/** The GM's yes, with what they ticked and what the question was about. */
+		onReveal: (ticked: { pictures: boolean; marked: boolean; asked: string }) => void;
 		/** `false` when it was refused, which keeps the typed name. */
 		onCreateLocation: (label: string) => Promise<boolean>;
 		onToggleNote: () => void;
@@ -136,7 +136,7 @@
 					{locale}
 					onConfirm={(ticked) => {
 						askingPlace = false;
-						onReveal(placePartial, ticked);
+						onReveal(ticked);
 					}}
 					onCancel={() => (askingPlace = false)}
 				/>

@@ -210,9 +210,9 @@
 		input: {
 			label?: string;
 			entityId?: string;
-			confirmed?: boolean;
 			pictures?: boolean;
 			marked?: boolean;
+			asked?: string;
 		} = {}
 	): Promise<boolean> {
 		if (!context?.placeEntityId) return false;
@@ -232,6 +232,8 @@
 			);
 			if (!done) {
 				if (kind === 'npc') npcPending = false;
+				// Nothing was revealed here, so an arrival of it from elsewhere is still news.
+				if (kind === 'reveal') revealedHere.delete(`reveal:${target}`);
 				return false;
 			}
 			if (kind === 'location')
@@ -422,7 +424,7 @@
 				onNpcHere={() => fireAction('npc')}
 				placePartial={context.placePartial}
 				placePlot={context.placePlot}
-				onReveal={(confirmed, ticked) => fireAction('reveal', { confirmed, ...ticked })}
+				onReveal={(ticked) => fireAction('reveal', ticked)}
 				onCreateLocation={(label) => fireAction('location', { label })}
 				onToggleNote={() => (showNoteForm ? (showNoteForm = false) : noteAbout(null))}
 			>
@@ -460,8 +462,7 @@
 							canReveal={context.sessionEntityId !== null}
 							sessionKept={context.sessionOnlyYou}
 							{revealing}
-							onReveal={(entityId, confirmed, ticked) =>
-								fireAction('reveal', { entityId, confirmed, ...ticked })}
+							onReveal={(entityId, ticked) => fireAction('reveal', { entityId, ...ticked })}
 							onNote={noteAbout}
 						/>
 					</section>

@@ -86,10 +86,8 @@ export const init: ServerInit = async () => {
 	if (building) return;
 	requireProductionOrigin(process.env);
 	// LOR-2272: the table notes written in the open before are hidden, once each, before a page is
-	// served. A database that does not answer yet is no reason not to start.
-	await hideOldTableNotes(db()).catch((error: unknown) => {
-		console.error('hiding old table notes:', error);
-	});
+	// served. A failure ends the process: its container starts it again, which retries.
+	await hideOldTableNotes(db());
 };
 
 /** The slice of a `RequestEvent` locale negotiation actually needs - narrow on purpose,

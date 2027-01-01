@@ -2919,8 +2919,11 @@ export const it: Messages = {
 			unknownActionKind: (kind) => `tipo di azione rapida sconosciuto "${kind}"`,
 			noSessionDeclared: 'dichiara prima una sessione',
 			placeKept: 'questo luogo è solo tuo: rendilo rivelabile dalla sua pagina',
-			knownInPart: (name) =>
-				`I giocatori conoscono solo una parte ${withArticle('di', name)}. Tocca di nuovo Rivela per il resto.`,
+			askedChanged: (name, things) =>
+				things
+					? `${name} è cambiata dopo la domanda, quindi non è partito nulla. Ora darebbe ${things}.`
+					: `${name} è cambiata dopo la domanda, quindi non è partito nulla.`,
+			nothingToGive: (name) => `Non c’è nulla di nuovo ${withArticle('di', name)} da dare.`,
 			noteEmpty: 'la nota è vuota',
 			noteLabel: (when) => `Nota al tavolo, ${when}`,
 			pickNoteTarget: 'scegli a quale voce si riferisce questa nota',
@@ -4049,7 +4052,9 @@ export const it: Messages = {
 		},
 		players: {
 			heading: 'Giocatori',
-			notesHeading: 'Note dal tavolo che i giocatori leggono',
+			notesHeading: 'Vecchie note dal tavolo da controllare',
+			notesRead: 'I giocatori possono leggerla.',
+			notesEdited: 'Modificata dopo averla presa: una parte potrebbe essere ancora in chiaro.',
 			olderHeading: 'Voci cambiate dopo la rivelazione',
 			wikiLinkLabel: 'La wiki dei giocatori',
 			openWikiLink: 'Apri la wiki dei giocatori',

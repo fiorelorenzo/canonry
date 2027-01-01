@@ -8,6 +8,7 @@ import {
 	createDb,
 	eq,
 	revealEntityLive,
+	tapOffer,
 	runningSessionContext,
 	type Db
 } from '@canonry/db';
@@ -68,13 +69,18 @@ describe('what arrived this evening', () => {
 			aiEnabled: false
 		} as Parameters<typeof fireNpcHere>[0]);
 
-	const reveal = (who: string) =>
+	const reveal = async (who: string) =>
 		fireMarkAsRevealed(
 			{ db, universeId, sessionEntityId: ids.session!, locale: 'en' } as Parameters<
 				typeof fireMarkAsRevealed
 			>[0],
 			ids[who]!,
-			userId
+			userId,
+			{
+				pictures: false,
+				marked: false,
+				asked: (await tapOffer(db, universeId, ids[who]!))!.asked
+			}
 		);
 
 	const arrived = async () => {

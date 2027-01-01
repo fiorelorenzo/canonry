@@ -489,99 +489,6 @@
 					<Notice tone="warn">{messages(locale).entry.older.fenced}</Notice>
 				{/if}
 
-				{#if listTitle || offer.otherNames.length > 0}
-					<section aria-labelledby="{viewId}-names">
-						<h2 id="{viewId}-names" class="font-display text-head text-ink">{t.names.heading}</h2>
-						<p class="mt-1 text-meta text-muted">{t.names.why}</p>
-						{#if listTitle}
-							{@render row(
-								offer.entity.name,
-								nameGoes || title,
-								() => {
-									done = null;
-									titleTickedByGm = !titleTickedByGm;
-								},
-								'title',
-								'on',
-								offer.formerName === null ? t.names.title : t.names.newTitle(offer.formerName),
-								false,
-								nameGoes,
-								offer.nameSeen ? undefined : t.names.unseen
-							)}
-						{/if}
-						{#each offer.otherNames as alias (alias.text)}
-							{#if alias.seen}
-								{@render theirs(alias.text, null, 'name', alias.text)}
-							{:else}
-								{@render row(
-									alias.text,
-									names.has(alias.text),
-									() => toggle(names, alias.text),
-									'name',
-									alias.text,
-									undefined,
-									false,
-									false,
-									t.names.unseen
-								)}
-							{/if}
-						{/each}
-					</section>
-				{/if}
-
-				{#if offer.pictures.length > 0}
-					<section aria-labelledby="{viewId}-pictures">
-						<h2 id="{viewId}-pictures" class="font-display text-head text-ink">
-							{t.pictures.heading}
-						</h2>
-						<ul class="mt-2 grid gap-2 2xl:grid-cols-2">
-							{#each offer.pictures as picture, index (picture.id)}
-								{@const label = t.pictures.label(index + 1)}
-								<li class="flex items-center rounded-lg bg-panel has-checked:bg-selected">
-									<svelte:element
-										this={picture.known ? 'div' : 'label'}
-										class={[
-											'flex min-w-0 flex-1 items-center gap-3 py-2 pr-2 pl-4',
-											picture.known && 'rounded-lg bg-selected'
-										]}
-									>
-										{#if !picture.known}
-											<input
-												type="checkbox"
-												class="size-5 shrink-0 accent-ink"
-												name="picture"
-												value={picture.id}
-												checked={pictures.has(picture.id)}
-												onchange={() => toggle(pictures, picture.id)}
-												onkeydown={(event) => {
-													if (event.key === 'Enter') event.preventDefault();
-												}}
-											/>
-										{/if}
-										<img
-											src="{mediaUrl(picture.id)}?size=thumb"
-											alt={label}
-											class="size-16 shrink-0 rounded-md object-cover"
-										/>
-										<span class="min-w-0 flex-1 text-body text-ink">
-											{label}
-											{#if picture.cover}
-												<span class="block text-meta text-ink-2">{t.pictures.cover}</span>
-											{/if}
-											{#if picture.known}
-												<span class="block text-meta text-ink-2">{t.known(null)}</span>
-											{/if}
-										</span>
-										{#if picture.known}
-											{@render hideButton('picture', picture.id, label)}
-										{/if}
-									</svelte:element>
-								</li>
-							{/each}
-						</ul>
-					</section>
-				{/if}
-
 				{#if offer.stale.length > 0}
 					<section aria-label={t.stale}>
 						<Notice tone="warn">{t.stale}</Notice>
@@ -640,6 +547,99 @@
 						<p class="mt-2 px-2 text-meta text-muted">{t.gmNotes(gmNotes)}</p>
 					{/if}
 				</section>
+
+				{#if offer.pictures.length > 0}
+					<section aria-labelledby="{viewId}-pictures">
+						<h2 id="{viewId}-pictures" class="font-display text-head text-ink">
+							{t.pictures.heading}
+						</h2>
+						<ul class="mt-2 grid gap-2 2xl:grid-cols-2">
+							{#each offer.pictures as picture, index (picture.id)}
+								{@const label = t.pictures.label(index + 1)}
+								<li class="flex items-center rounded-lg bg-panel has-checked:bg-selected">
+									<svelte:element
+										this={picture.known ? 'div' : 'label'}
+										class={[
+											'flex min-w-0 flex-1 items-center gap-3 py-2 pr-2 pl-4',
+											picture.known && 'rounded-lg bg-selected'
+										]}
+									>
+										{#if !picture.known}
+											<input
+												type="checkbox"
+												class="size-5 shrink-0 accent-ink"
+												name="picture"
+												value={picture.id}
+												checked={pictures.has(picture.id)}
+												onchange={() => toggle(pictures, picture.id)}
+												onkeydown={(event) => {
+													if (event.key === 'Enter') event.preventDefault();
+												}}
+											/>
+										{/if}
+										<img
+											src="{mediaUrl(picture.id)}?size=thumb"
+											alt={label}
+											class="size-16 shrink-0 rounded-md object-cover"
+										/>
+										<span class="min-w-0 flex-1 text-body text-ink">
+											{label}
+											{#if picture.cover}
+												<span class="block text-meta text-ink-2">{t.pictures.cover}</span>
+											{/if}
+											{#if picture.known}
+												<span class="block text-meta text-ink-2">{t.known(null)}</span>
+											{/if}
+										</span>
+										{#if picture.known}
+											{@render hideButton('picture', picture.id, label)}
+										{/if}
+									</svelte:element>
+								</li>
+							{/each}
+						</ul>
+					</section>
+				{/if}
+
+				{#if listTitle || offer.otherNames.length > 0}
+					<section aria-labelledby="{viewId}-names">
+						<h2 id="{viewId}-names" class="font-display text-head text-ink">{t.names.heading}</h2>
+						<p class="mt-1 text-meta text-muted">{t.names.why}</p>
+						{#if listTitle}
+							{@render row(
+								offer.entity.name,
+								nameGoes || title,
+								() => {
+									done = null;
+									titleTickedByGm = !titleTickedByGm;
+								},
+								'title',
+								'on',
+								offer.formerName === null ? t.names.title : t.names.newTitle(offer.formerName),
+								false,
+								nameGoes,
+								offer.nameSeen ? undefined : t.names.unseen
+							)}
+						{/if}
+						{#each offer.otherNames as alias (alias.text)}
+							{#if alias.seen}
+								{@render theirs(alias.text, null, 'name', alias.text)}
+							{:else}
+								{@render row(
+									alias.text,
+									names.has(alias.text),
+									() => toggle(names, alias.text),
+									'name',
+									alias.text,
+									undefined,
+									false,
+									false,
+									t.names.unseen
+								)}
+							{/if}
+						{/each}
+					</section>
+				{/if}
 
 				{#each [{ id: 'links', title: t.links, list: links }, { id: 'facts', title: t.facts, list: facts }] as group (group.id)}
 					{#if group.list.length > 0}

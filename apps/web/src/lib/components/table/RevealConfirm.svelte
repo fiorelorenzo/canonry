@@ -34,14 +34,21 @@
 		sessionKept: boolean;
 		plot: string[];
 		locale: Locale;
-		onConfirm: (ticked: { pictures: boolean; marked: boolean }) => void;
+		/** With `asked`, which holds the press to what was counted here. */
+		onConfirm: (ticked: { pictures: boolean; marked: boolean; asked: string }) => void;
 		onCancel: (event: MouseEvent) => void;
 	} = $props();
 
 	let t = $derived(messages(locale).table.who);
 	let words = $derived(messages(locale).reveal);
 
-	type Held = { sentences: number; marked: number; pictures: number; names: number };
+	type Held = {
+		sentences: number;
+		marked: number;
+		pictures: number;
+		names: number;
+		asked: string;
+	};
 	let counts = $state<Held | null>(null);
 	let failed = $state(false);
 	let pictures = $state(false);
@@ -133,7 +140,7 @@
 				type="button"
 				class="h-11"
 				disabled={!counts}
-				onclick={() => onConfirm({ pictures, marked })}
+				onclick={() => counts && onConfirm({ pictures, marked, asked: counts.asked })}
 			>
 				{gets ? words.revealThings(gets) + markedToo : words.revealName}
 			</Button>

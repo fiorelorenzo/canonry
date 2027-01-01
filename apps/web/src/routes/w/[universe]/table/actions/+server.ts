@@ -7,7 +7,6 @@
 import { error } from '@sveltejs/kit';
 import {
 	EntryHiddenError,
-	entriesRevealedInPart,
 	revealedDrift,
 	runningSessionContext,
 	tapOffer,
@@ -38,8 +37,8 @@ interface ActionBody {
 	placeEntityId?: string;
 	/** Who or what `reveal` publishes; the declared place when absent. */
 	entityId?: string;
-	/** The GM's yes to giving players the rest of an entry they know in part. */
-	confirmed?: boolean;
+	/** Names what the screen's question was about, so the press is held to it. */
+	asked?: string;
 	/** The GM ticked the entry's pictures. Without it none go. */
 	pictures?: boolean;
 	/** The GM ticked the sentences that may give the plot away. Without it none go. */
@@ -67,7 +66,8 @@ export const GET: RequestHandler = async (event) => {
 			sentences: tap!.sentences.length,
 			marked: tap!.marked.length,
 			pictures: tap!.pictures.length,
-			names: tap!.names
+			names: tap!.names,
+			asked: tap!.asked
 		},
 		{ headers: { 'cache-control': 'no-store' } }
 	);
@@ -202,12 +202,13 @@ export const POST: RequestHandler = async (event) => {
 		if (!target) error(404, t.entryNotFound);
 		// The players' wiki would drop it anyway; saying so beats a tap that does nothing.
 		if (target.visibility === 'gm_only') error(400, t.gmOnly(target.name));
-		// Somebody else revealed part of it since the screen was drawn: the question asked was another.
-		if (body.confirmed !== true && (await entriesRevealedInPart(conn, [target.id])).size > 0) {
-			error(409, t.knownInPart(target.name));
-		}
+		const ticked = {
+			pictures: body.pictures === true,
+			marked: body.marked === true,
+			asked: String(body.asked ?? '')
+		};
 		try {
-			const { snapshot } = await undoable(
+			const { result, snapshot } = await undoable(
 				conn,
 				{
 					universeId: access.universe.id,
@@ -215,17 +216,28 @@ export const POST: RequestHandler = async (event) => {
 					sessionEntityId: context.sessionEntityId
 				},
 				(tx: Db) =>
-					fireMarkAsRevealed({ ...actionContext, db: tx }, target.id, access.userId, {
-						pictures: body.pictures === true,
-						marked: body.marked === true
-					})
+					fireMarkAsRevealed({ ...actionContext, db: tx }, target.id, access.userId, ticked)
 			);
+			// Nothing was written: no device is told of a reveal that did not happen.
+			if (result === 'changed') {
+				const tap = await tapOffer(conn, access.universe.id, target.id);
+				const things = messages(event.locals.locale).reveal.things({
+					sentences: (tap?.sentences.length ?? 0) + (ticked.marked ? (tap?.marked.length ?? 0) : 0),
+					pictures: ticked.pictures ? (tap?.pictures.length ?? 0) : 0
+				});
+				error(409, t.askedChanged(target.name, things));
+			}
+			// Told before and edited since: a tap leaves players on the copy they had (RD11).
+			const older = (await revealedDrift(conn, access.universe.id, target.id)).length > 0;
+			if (result === 'nothing') {
+				const home = messages(event.locals.locale).table.home;
+				error(409, older ? home.revealedOlder(target.name) : t.nothingToGive(target.name));
+			}
 			publishTableEvent(access.universe.id, 'reveal', {
 				entityId: target.id,
 				name: target.name,
 				confirmedAt: new Date().toISOString(),
-				// Told before and edited since: a tap leaves players on the copy they had (RD11).
-				older: (await revealedDrift(conn, access.universe.id, target.id)).length > 0
+				older
 			});
 			return Response.json({ ok: true, undo: keepUndo(access.userId, snapshot) });
 		} catch (err) {

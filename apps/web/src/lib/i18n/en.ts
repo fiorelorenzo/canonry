@@ -2836,8 +2836,11 @@ export const en: Messages = {
 			unknownActionKind: (kind) => `unknown quick action kind "${kind}"`,
 			noSessionDeclared: 'declare a session first',
 			placeKept: 'this place is only yours: make it revealable from its page',
-			knownInPart: (name) =>
-				`The players know only part of ${name}. Tap reveal again to give them the rest.`,
+			askedChanged: (name, things) =>
+				things
+					? `${name} changed after you were asked, so nothing went. It would now give ${things}.`
+					: `${name} changed after you were asked, so nothing went.`,
+			nothingToGive: (name) => `Nothing new of ${name} to give them.`,
 			noteEmpty: 'the note is empty',
 			noteLabel: (when) => `Table note, ${when}`,
 			pickNoteTarget: 'pick which entry this note is about',
@@ -3946,7 +3949,9 @@ export const en: Messages = {
 		},
 		players: {
 			heading: 'Players',
-			notesHeading: 'Table notes players can read',
+			notesHeading: 'Old table notes to check',
+			notesRead: 'Players can read it.',
+			notesEdited: 'Edited since it was taken: part of it may still be in the open.',
 			olderHeading: 'Entries changed since the reveal',
 			wikiLinkLabel: "The players' wiki",
 			openWikiLink: "Open the players' wiki",

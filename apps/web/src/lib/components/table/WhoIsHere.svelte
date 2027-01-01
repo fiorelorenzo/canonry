@@ -43,11 +43,10 @@
 		sessionKept: boolean;
 		/** The entry whose reveal is in flight. */
 		revealing: string | null;
-		/** `confirmed` is the GM's yes to giving the rest of an entry known in part. */
+		/** The GM's yes, with what they ticked and what the question was about. */
 		onReveal: (
 			entityId: string,
-			confirmed: boolean,
-			ticked: { pictures: boolean; marked: boolean }
+			ticked: { pictures: boolean; marked: boolean; asked: string }
 		) => void;
 		onNote: (entityId: string) => void;
 	} = $props();
@@ -186,7 +185,7 @@
 								{locale}
 								onConfirm={(ticked) => {
 									asking = null;
-									onReveal(pin.entityId, pin.partial, ticked);
+									onReveal(pin.entityId, ticked);
 								}}
 								onCancel={close}
 							/>

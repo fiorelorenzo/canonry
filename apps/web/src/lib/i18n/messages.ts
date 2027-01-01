@@ -2876,7 +2876,9 @@ export interface Messages {
 			unknownActionKind: (kind: string) => string;
 			noSessionDeclared: string;
 			placeKept: string;
-			knownInPart: (name: string) => string;
+			/** A press at the table whose question no longer holds: what would go now, if anything. */
+			askedChanged: (name: string, things: string) => string;
+			nothingToGive: (name: string) => string;
 			noteEmpty: string;
 			/** The line a note taken at the table opens with, in the entry. */
 			noteLabel: (when: string) => string;
@@ -4030,6 +4032,8 @@ export interface Messages {
 			olderHeading: string;
 			/** LOR-2272: table notes written in the open, which players have read. */
 			notesHeading: string;
+			notesRead: string;
+			notesEdited: string;
 			wikiLinkLabel: string;
 			openWikiLink: string;
 			/** Issue #791: the address pill's accessible name, since the pill's visible

@@ -122,19 +122,27 @@
 			</section>
 		{/if}
 
-		<!-- LOR-2272: notes written in the open that players were given before it was noticed. -->
+		<!-- LOR-2272: old notes written in the open that only the GM can settle. -->
 		{#if data.openNotes.length > 0}
 			<section aria-labelledby="open-notes">
 				<h2 id="open-notes" class="mb-3 font-display text-head text-ink">{t.notesHeading}</h2>
 				<ul class="flex flex-col gap-3">
 					{#each data.openNotes as entry (entry.slug)}
 						<li class="flex items-center justify-between gap-3 rounded-surface bg-panel p-4">
-							<a
-								class="min-w-0 font-serif text-title font-semibold break-words text-ink underline-offset-4 hover:underline"
-								href={resolve(`w/${data.universe.slug}/e/${entry.slug}`)}
-							>
-								{entry.name}
-							</a>
+							<div class="min-w-0">
+								<a
+									class="font-serif text-title font-semibold break-words text-ink underline-offset-4 hover:underline"
+									href={resolve(`w/${data.universe.slug}/e/${entry.slug}`)}
+								>
+									{entry.name}
+								</a>
+								{#if entry.read}
+									<p class="text-meta text-ink-2">{t.notesRead}</p>
+								{/if}
+								{#if entry.edited}
+									<p class="text-meta text-ink-2">{t.notesEdited}</p>
+								{/if}
+							</div>
 							{@render choose(entry)}
 						</li>
 					{/each}
