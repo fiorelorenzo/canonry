@@ -36,12 +36,12 @@
 					? t.finished(sign.pending)
 					: t.stopped
 	);
-	// Where there is no room for words, the figure says it.
+	// Where there is no room for the sentence: what it is, and the figure.
 	const short = $derived(
 		sign.state === 'running'
 			? `${sign.read}/${sign.total}`
 			: sign.state === 'finished'
-				? String(sign.pending)
+				? t.short(sign.pending)
 				: ''
 	);
 	const percent = $derived(

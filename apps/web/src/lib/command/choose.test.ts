@@ -32,7 +32,13 @@ describe('what Enter does with what was typed', () => {
 	});
 
 	it('is what was meant most times over examples the rules never saw', () => {
-		const wrong = HELD_OUT.filter(([typed, expected]) => enter(typed) !== expected);
+		// Written when a kind of entry and a theme had no command of their own: the command that
+		// took their place counts as the one it came from.
+		const was = (got: string) =>
+			got
+				.replace(/^go:new-(character|place|faction|item|event)$/, 'go:new-entry')
+				.replace(/^go:theme-\w+$/, 'go:settings-appearance');
+		const wrong = HELD_OUT.filter(([typed, expected]) => was(enter(typed)) !== expected);
 		process.stdout.write(
 			`one field, held out: ${HELD_OUT.length - wrong.length}/${HELD_OUT.length}\n` +
 				wrong.map(([typed, expected]) => `  ${typed}: ${enter(typed)}, not ${expected}\n`).join('')
@@ -85,6 +91,18 @@ describe('what Enter does with what was typed', () => {
 		expect(listed('c')).toEqual(['open:corvin', 'open:casa', 'go:nav-campaign', 'create', 'ask']);
 		expect(enter('c')).toBe('open:corvin');
 		expect(enter('i')).toBe('open:iselde');
+	});
+
+	it('creates nothing for a sentence while the Loremaster is off, and says how to turn him on', () => {
+		const off = { ask: false, off: true };
+		expect(enter('chi comanda il porto', off)).toBe('off');
+		expect(enter('the port has no guards', off)).toBe('off');
+		// A name is still a name, and what is there still opens.
+		expect(enter('Lia Marsh', off)).toBe('create');
+		expect(enter('Come Home Inn', off)).toBe('create');
+		expect(enter('mara', off)).toBe('open:mara');
+		expect(enter('chi è Mara', off)).toBe('open:mara');
+		expect(enter('mappa', off)).toBe('go:nav-map');
 	});
 
 	it('does nothing with nothing typed', () => {
