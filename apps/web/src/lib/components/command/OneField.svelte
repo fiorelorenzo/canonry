@@ -23,7 +23,11 @@
 	import { runsAfterWait } from '#lib/command/keys.ts';
 	import { appCommands } from '#lib/command/world-commands.ts';
 	import type { UniverseSummary } from '#lib/components/shell/types.ts';
-	import { askSignals, presenceOf } from '#lib/components/loremaster/face.ts';
+	import {
+		askSignals,
+		presenceOf,
+		type LoremasterSignals
+	} from '#lib/components/loremaster/face.ts';
 	import { pageSignals } from '#lib/components/loremaster/page-signals.ts';
 	import { loremasterSignals } from '#lib/components/loremaster/signals.svelte.ts';
 	import {
@@ -146,18 +150,14 @@
 		keepFailedMessage: askT.keep.failed
 	});
 
-	const presence = $derived(
-		presenceOf(
-			{
-				...pageSignals(page.data, loremasterSignals.counts),
-				work: loremasterSignals.running > 0 ? 'drafting' : null,
-				...askSignals(quickAskState.turns.at(-1)),
-				accepted: loremasterSignals.accepted,
-				listening: quickAskState.draft.trim().length > 0
-			},
-			messages(locale).loremaster
-		)
-	);
+	const signals = $derived<LoremasterSignals>({
+		...pageSignals(page.data, loremasterSignals.counts),
+		work: loremasterSignals.running > 0 ? 'drafting' : null,
+		...askSignals(quickAskState.turns.at(-1)),
+		accepted: loremasterSignals.accepted,
+		listening: quickAskState.draft.trim().length > 0
+	});
+	const presence = $derived(presenceOf(signals, messages(locale).loremaster));
 
 	const suggestions = $derived(
 		quickAskSuggestions({ routeId: page.route.id, entity: pageEntity }, t.suggestions)
@@ -170,14 +170,21 @@
 		if (!aiEnabled) return { text: askT.aiOff, href: resolve(`w/${universeSlug}/settings`) };
 		return null;
 	});
-	/** What the closed pill says: its own words, or what he is doing or waiting for. */
-	const pillWords = $derived(
-		lore && aiEnabled && !['idle', 'listening', 'done', 'asleep'].includes(presence.face)
-			? presence.sentence
-			: lore && aiEnabled
-				? words.pill
-				: words.pillSearch
-	);
+	/** What the closed pill says: its own words, or shortly why he cannot be asked, or what he
+	 * is doing or waiting for. The whole sentence is still told to a screen reader. */
+	const pillWords = $derived.by(() => {
+		if (!lore) return words.pillSearch;
+		if (!online) return words.states.offline;
+		if (!aiEnabled) return words.states.aiOff;
+		const { face } = presence;
+		if (face === 'waiting') return words.states.waiting(signals.pending ?? 0);
+		if (face === 'reading') {
+			return signals.work ? words.states.reading : words.states.readingSave;
+		}
+		return face === 'searching' || face === 'thinking' || face === 'drafting' || face === 'sorry'
+			? words.states[face]
+			: words.pill;
+	});
 
 	const sendable = $derived(
 		found.selected !== null ? !(found.selected.kind === 'ask' && isAsking()) : typed && !found.ready
@@ -432,8 +439,8 @@
 				{:else}
 					<SearchIcon class="mx-2 size-5 shrink-0 text-muted" aria-hidden="true" />
 				{/if}
-				<span class="min-w-0 flex-1 truncate" data-bar-note={note ? '' : undefined}>
-					{note?.text ?? pillWords}
+				<span class="min-w-0 flex-1 whitespace-nowrap" data-bar-note={note ? '' : undefined}>
+					{pillWords}
 				</span>
 				<kbd
 					class="shrink-0 rounded-xs bg-control px-1.5 font-mono text-meta font-normal text-ink-2 max-md:hidden"

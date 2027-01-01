@@ -277,6 +277,18 @@ export interface Messages {
 			count: (n: number) => string;
 			akaHint: (alias: string) => string;
 			pill: string;
+			/** What the closed pill says of him, in the room of its own words: never cut. */
+			states: {
+				reading: string;
+				readingSave: string;
+				searching: string;
+				thinking: string;
+				drafting: string;
+				waiting: (count: number) => string;
+				sorry: string;
+				offline: string;
+				aiOff: string;
+			};
 			pillSearch: string;
 			open: (name: string) => string;
 			go: (place: string) => string;

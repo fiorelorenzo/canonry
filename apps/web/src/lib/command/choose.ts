@@ -124,10 +124,16 @@ export function choose(input: {
 	const text = input.text.trim();
 	if (!text) return { rows: [], suggested: -1, selected: -1, shape: '' };
 
+	// One letter says how a name begins and nothing more: no other names, no other words.
+	const letter = text.length === 1;
 	const named = (words: string) =>
 		ranked(
 			input.entries,
-			(entry) => bestStrength(words, [entry.name, ...entry.aliases]),
+			(entry) => {
+				if (!letter) return bestStrength(words, [entry.name, ...entry.aliases]);
+				const found = strength(words, entry.name);
+				return found !== null && found <= STARTS ? found : null;
+			},
 			(entry) => entry.name.length
 		);
 	/** Words of the entries' names, which are never taken for a command mistyped. */
@@ -140,6 +146,10 @@ export function choose(input: {
 		ranked(
 			input.commands,
 			(command) => {
+				if (letter) {
+					const begun = strength(words, command.label);
+					return begun !== null && begun <= STARTS ? begun : null;
+				}
 				const labels = [command.label, ...command.keywords];
 				const found = bestStrength(said(words), labels.map(said));
 				// No middle of a word: a command is called by its start, or mistyped whole.

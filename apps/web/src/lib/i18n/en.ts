@@ -161,6 +161,17 @@ export const en: Messages = {
 			count: (n) => (n === 1 ? '1 line' : `${n} lines`),
 			akaHint: (alias) => `aka ${alias}`,
 			pill: 'Search or ask',
+			states: {
+				reading: 'Reading',
+				readingSave: 'Checking',
+				searching: 'Searching',
+				thinking: 'Thinking',
+				drafting: 'Writing',
+				waiting: (count) => `${count} to decide`,
+				sorry: 'Request failed',
+				offline: 'Offline',
+				aiOff: 'Writing is off'
+			},
 			pillSearch: 'Search or create',
 			open: (name) => `Open ${name}`,
 			go: (place) => `Go to ${place}`,

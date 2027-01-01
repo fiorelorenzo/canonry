@@ -158,6 +158,8 @@
 
 	/** Enter before the names are read waits for them, then runs what costs nothing. */
 	let waiting = 0;
+	// An Enter still waiting dies with the page.
+	$effect(() => () => void (waiting += 1));
 	async function submit() {
 		const press = ++waiting;
 		if (!found.ready) {
