@@ -358,6 +358,9 @@
 				{@render words(word!.text)}
 			{:else if recorder.discarding.length}
 				{@render words(t.discarding)}
+			{:else if recorder.stuck === 'network' && recorder.waiting > 0}
+				<!-- Ended with no network: the tab is best left open until this goes. -->
+				{@render words(t.offline(minutesOf(recorder.waiting)))}
 			{:else if recap && recorder.available}
 				<a
 					class="flex min-h-11 min-w-0 items-center rounded-full bg-panel px-4 text-meta font-semibold text-ink hover:bg-control focus-visible:outline-2 focus-visible:outline-focus"
