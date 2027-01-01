@@ -233,12 +233,9 @@ export const en: Messages = {
 	settings: {
 		subNavAriaLabel: 'Settings sections',
 		heading: 'Account',
-		subtitle: (email) => `${email}, all worlds`,
 		sections: {
 			profile: 'Profile and sign-in',
-			delete: 'Delete account',
-			docs: 'Guides',
-			privacy: 'Privacy'
+			delete: 'Delete account'
 		},
 
 		appearance: {
@@ -278,7 +275,7 @@ export const en: Messages = {
 				upTo: (credits) => `up to ${credits}`
 			},
 			movements: {
-				heading: 'Latest movements',
+				heading: 'Recent activity',
 				saveOf: (name) => `Saving ${name}`,
 				importing: 'Imported pages',
 				importingFree: (pages) =>
@@ -440,7 +437,7 @@ export const en: Messages = {
 		export: {
 			title: 'Export',
 			contents:
-				'A zip with one text (Markdown) file per entry, the rules pages in a rules folder, and links and facts in links.md. Entries only you see are included, marked as such.',
+				'A zip with one file per entry, rules in rules, links and facts in links.md. Your private entries are included.',
 			missing:
 				'Not included: images and sounds, what the players have seen, earlier versions, and what is waiting for you to decide.',
 			emptyState: 'No worlds yet.',
@@ -449,20 +446,18 @@ export const en: Messages = {
 
 		keys: {
 			title: 'API keys',
-			infoPara1Before: 'Save your own key for a provider below. ',
-			infoPara1Bold: 'Keys are off until you add one',
-			infoPara1After: '.',
-			infoPara2Bold: 'What changes:',
-			infoPara2After:
-				" calls to that provider (writing, reading, sound) use your key and draw no included quota or table prep, under that provider's rate limits. Pictures always cost credits. A key for a provider we do not use stays unused. Search and indexing stay on our keys and stay free. A text key is tested with a small call when you save it. A failed call on your key is not charged. A refused text key, or one we had to replace with ours, is not used until you replace or test it; three such calls in a day pause your text keys.",
-			infoPara2Off:
-				' sound on your ElevenLabs key draws no included quota or table prep. Text calls and pictures still use our keys and draw on your quota, even with a key on.',
-			infoPara3Bold: 'What does not:',
-			infoPara3After:
-				" your key does not change the model; text calls still pass through our gateway, which receives your key with each request (sound goes straight to the provider; pictures always go out on our account and cost credits); players see the same things. The provider handles your requests under your account's terms.",
-			infoPara3Off:
-				' search, indexing and text calls. A saved key is encrypted, only its last four characters are shown, and you can delete it.',
-			infoPara3Link: 'Full policy',
+			infoLines: (ownTextKeys) =>
+				ownTextKeys
+					? [
+							"With your key, that provider's writing, reading and sound cost no credits and follow its limits. Pictures always cost credits.",
+							"Text passes through our gateway, which receives the key with each request; the provider handles it under your account's terms. If the key is refused, the call fails and costs nothing; it is not used until you replace or test it. Turn it off to use credits.",
+							'The key is encrypted: you see its last four characters and can delete it.'
+						]
+					: [
+							'With your ElevenLabs key, sounds cost no credits. Text and pictures still do.',
+							'The key is encrypted: you see its last four characters and can delete it.'
+						],
+			infoLink: 'Full policy',
 			signInLink: 'Sign in',
 			signInPrompt: 'to configure a key.',
 			activeBadge: 'Active',
@@ -554,7 +549,7 @@ export const en: Messages = {
 			nameSaveFailedFallback: 'Could not save the name. Try again.',
 			nameRequired: 'Enter a name.',
 			emailLabel: 'Email',
-			emailNote: 'Email cannot be changed here yet.',
+			emailNote: 'Your email cannot be changed.',
 			passwordHeading: 'Password',
 			currentPasswordLabel: 'Current password',
 			newPasswordLabel: 'New password',
@@ -567,15 +562,17 @@ export const en: Messages = {
 			signOutEverywhereButton: 'Sign out everywhere',
 			signOutEverywhereInProgress: 'Signing out everywhere…',
 			signOutEverywhereFailedFallback: 'Could not sign out everywhere. Try again.',
-			deleteIntro:
-				'Once you follow the emailed link, the account is deleted and cannot be recovered.',
+			deleteIntro: 'The confirmation link deletes the account for good.',
 			deleteImpact: (impact) => {
-				const universes = impact.universes === 1 ? '1 world' : `${impact.universes} worlds`;
-				const entities = impact.entities === 1 ? '1 entry' : `${impact.entities} entries`;
-				const revisions = impact.revisions === 1 ? '1 revision' : `${impact.revisions} revisions`;
-				const proposals = impact.proposals === 1 ? '1 proposal' : `${impact.proposals} proposals`;
-				const images = impact.images === 1 ? '1 image' : `${impact.images} images`;
-				return `Deleting this account also deletes ${universes}, ${entities}, ${revisions}, ${proposals} and ${images}.`;
+				const parts = [
+					[impact.universes, 'world', 'worlds'],
+					[impact.entities, 'entry', 'entries'],
+					[impact.images, 'image', 'images']
+				] as const;
+				const said = parts.flatMap(([n, one, many]) => (n ? [`${n} ${n === 1 ? one : many}`] : []));
+				return said.length === 0
+					? ''
+					: `Deleting this account also deletes ${new Intl.ListFormat('en').format(said)}.`;
 			},
 			deleteCredits: (credits) =>
 				`You also lose ${numberFormat('en').format(credits)} bought credits.`,
@@ -595,31 +592,28 @@ export const en: Messages = {
 				"Someone else's world is built on one of yours, so nothing was deleted. Write to privacy@canonry.io.",
 			deleteRequested: 'Check your email: the link deletes the account and expires in 24 hours.',
 			profileHeading: 'Public profile',
-			profileDescription:
-				'A handle gives you a public page at /u/ with your name, your handle and your published worlds. Not your email, unpublished worlds, or anything players cannot read.',
-			profileNone: 'No handle: you have no public page.',
-			handleLabel: 'Handle',
-			handleHint:
-				'2 to 30 letters, digits or single hyphens. Capitals do not make a handle different.',
-			handleSave: 'Save handle',
+			profileDescription: 'Your public page shows your name, username and published worlds.',
+			handleLabel: 'Username',
+			handleHint: '2 to 30 letters, digits or single hyphens.',
+			handleSave: 'Save username',
 			handleUrlLabel: 'Your profile',
 			handleChangeNote: 'Changing it moves the page. The old address stops working.',
-			handleRemove: 'Remove handle',
-			handleRemoved: 'Handle removed. The page is gone and the address is free.',
+			handleRemove: 'Remove username',
+			handleRemoved: 'Username removed. The page is gone and the address is free.',
 			handleError: (reason) => {
 				switch (reason) {
 					case 'empty':
-						return 'Enter a handle.';
+						return 'Enter a username.';
 					case 'too-short':
-						return 'A handle is at least two characters.';
+						return 'A username is at least two characters.';
 					case 'too-long':
-						return 'A handle is at most thirty characters.';
+						return 'A username is at most thirty characters.';
 					case 'format':
 						return 'Use only letters, digits and single hyphens between them.';
 					case 'reserved':
 						return 'That word is reserved. Pick another.';
 					case 'taken':
-						return 'That handle is taken.';
+						return 'That username is taken.';
 				}
 			},
 			profilePrivacyPrompt: 'Details on the privacy page:',
@@ -662,7 +656,7 @@ export const en: Messages = {
 			passwordLabel: 'Password',
 			emailTaken: 'There is already an account with this email.',
 			signUpFailed: 'Could not create an account. Try again.',
-			submit: 'Create your world',
+			submit: 'Create account',
 			accountTitle: 'Create your account',
 			accountSubmit: 'Create your account',
 			submitting: 'Creating account…',
@@ -1492,6 +1486,7 @@ export const en: Messages = {
 				styleNone: 'No style',
 				styleOwn: 'Your earlier words',
 				styleChoose: 'Choose the world’s style',
+				needsStyle: 'Choose a style to draw.',
 				draw: 'Draw',
 				retouch: 'Retouch',
 				mark: 'Mark it on the picture',
@@ -2843,7 +2838,7 @@ export const en: Messages = {
 
 	works: {
 		types: {
-			oneshot: 'Oneshot',
+			oneshot: 'One-shot',
 			module: 'Module',
 			campaign: 'Campaign',
 			story: 'Story',
@@ -3022,7 +3017,7 @@ export const en: Messages = {
 		newTitle: 'New rules page',
 		editTitle: 'Edit the page',
 		titleLabel: 'Title',
-		titlePlaceholder: 'Price list, house rules, a table',
+		titlePlaceholder: 'Title',
 		textLabel: 'Page text',
 		save: 'Save',
 		saving: 'Saving\u2026',
@@ -3454,11 +3449,10 @@ export const en: Messages = {
 					'session:submit': 'Send transcripts'
 				},
 				revoke: 'Revoke',
+				revokeTitle: (client) => `Revoke ${client}?`,
 				revokeNamed: (client) => `Revoke ${client}`,
 				revokeConfirm: (client, universeName) =>
 					`${client} can no longer reach ${universeName} from its next call. To have it back, connect it again.`,
-				revokeYes: (client) => `Yes, revoke ${client}`,
-				keep: 'Cancel',
 				records: (calls, proposals) =>
 					`Canonry records each call’s tool, world, time, duration and result, never the text. Limit per connection: ${calls} calls and ${proposals} proposals a minute.`,
 				canHeading: 'A connected assistant can',
@@ -3484,13 +3478,11 @@ export const en: Messages = {
 					`${entries} ${entries === 1 ? 'entry' : 'entries'}, ${media} ${media === 1 ? 'image or sound' : 'images and sounds'}`,
 				typeLabel: 'Kind of world',
 				homebrew: 'Homebrew',
-				homebrewHint: 'You write it, with no base world under it.',
 				derived: (base) => (base ? `Built on ${base}` : 'Built on a base world'),
 				derivedHint: 'Your canon wins over the base world’s.',
 				entryLanguageLabel: 'Language of the entries',
 				entryLanguage: 'Detected entry by entry, when you save',
-				entryLanguageHint:
-					'You can correct it on the entry. Canonry does not translate what you wrote.',
+				entryLanguageHint: 'Canonry does not translate your entries.',
 				translatedLink: 'What gets translated',
 				interfaceLabel: 'Interface language',
 				interfaceHint: 'It belongs to your account, the same in every world.',
@@ -3498,8 +3490,8 @@ export const en: Messages = {
 				themeLabel: 'Theme',
 				themeValue: 'Light, dark or like your device',
 				openAppearance: 'Open Appearance',
-				noVoice: 'No Loremaster voice yet.',
-				chooseVoice: 'Choose the voice',
+				noVoice: 'No Loremaster tone yet.',
+				chooseVoice: 'Choose the tone',
 				noStyle: 'No image style yet.',
 				chooseStyle: 'Choose the style'
 			},
@@ -3536,8 +3528,8 @@ export const en: Messages = {
 			unsetMark: 'To do',
 			aiToggle: {
 				heading: 'Loremaster writing',
-				description: (universeName) =>
-					`Proposals (assistants' too), images, Ask and prepared material in ${universeName}. While off, search and mention suggestions stay free.`,
+				description:
+					'Needed for proposals (assistants’ too), answers, images and prepared material. While off, search stays free.',
 				stopWriting: 'Stop writing',
 				resumeWriting: 'Resume writing',
 				offNotice: (universeName) =>
@@ -3547,8 +3539,8 @@ export const en: Messages = {
 			},
 			propagationCap: {
 				heading: 'Entries per save',
-				description: (universeName, ownTextKeys) =>
-					`How many entries one save may propose in ${universeName}. Each drafted change is paid${ownTextKeys ? ', unless your own key runs it' : ''}:`,
+				description: (ownTextKeys) =>
+					`Entries proposed at each save. Each draft costs${ownTextKeys ? ', except with your own key' : ''}:`,
 				capLabel: 'Cap',
 				noLimitLabel: 'No limit',
 				save: 'Save',
@@ -3575,21 +3567,21 @@ export const en: Messages = {
 				pickError: 'Style not set. Try again.'
 			},
 			narration: {
-				heading: "Loremaster's voice",
+				heading: "Loremaster's tone",
 				description: (universeName) =>
 					`How the Loremaster phrases answers and drafts in ${universeName}.`,
-				pickerLegend: 'Choose a voice',
+				pickerLegend: 'Choose a tone',
 				selectedLabel: 'Selected',
 				customCard: {
-					label: 'Custom voice',
+					label: 'Custom tone',
 					hint: 'Name it and describe how it should sound.'
 				},
 				nameLabel: 'Name',
 				promptClauseLabel: 'How it should sound',
 				save: 'Save',
-				nameRequiredError: 'Give the voice a name.',
-				promptClauseRequiredError: 'Describe how this voice should sound.',
-				pickError: 'Voice not set. Try again.'
+				nameRequiredError: 'Give the tone a name.',
+				promptClauseRequiredError: 'Describe how this tone should sound.',
+				pickError: 'Tone not set. Try again.'
 			},
 			loremasterConversations: {
 				text: 'Loremaster panel questions and answers are saved until you delete them.',
@@ -3654,20 +3646,20 @@ export const en: Messages = {
 				return labels[type] ?? type;
 			},
 			add: {
-				trigger: 'Add a kind',
-				dialogTitle: 'Add a kind',
+				trigger: 'New entry kind',
+				dialogTitle: 'New entry kind',
 				dialogDescription: 'Its entries behave like the kind it sits under.',
 				labelField: 'Name',
 				parentField: 'Sits under',
 				translationsHeading: 'In other languages',
 				translationsHint: 'A blank language shows the name above.',
-				submit: 'Add a kind',
+				submit: 'Add',
 				labelRequiredError: 'Give the kind a name.',
 				parentRequiredError: 'Pick the kind it sits under.',
 				conflictError: 'This world already has a kind with that name.',
 				shippedKeyError: 'That name is already one of the kinds Canonry ships.',
 				unknownParentError: 'The kind it should sit under does not exist in this world.',
-				done: 'Kind added'
+				done: (name) => `Entry kind “${name}” added`
 			},
 			edit: {
 				trigger: 'Edit',
@@ -3720,6 +3712,9 @@ export const en: Messages = {
 			ownHeading: 'This world’s types',
 			ownDescription: 'Added by you or through an accepted import proposal.',
 			emptyOwn: 'No link types of your own yet.',
+			anyEntry: 'any entry',
+			anySummary: (inverseLabel, cardinality) =>
+				`Inverse "${inverseLabel}". Connects any entry${cardinality ? `, ${cardinality}` : ''}.`,
 			summary: (inverseLabel, from, to, cardinality) => {
 				const base = `Inverse "${inverseLabel}". Connects ${from} to ${to}`;
 				return cardinality ? `${base}, ${cardinality}.` : `${base}.`;
@@ -4246,7 +4241,7 @@ export const en: Messages = {
 	errorPage: {
 		code: (status) => `Error ${status}`,
 		notFoundHeading: 'Page not found',
-		notFoundBody: 'Nothing here: the page moved or the link is wrong.',
+		notFoundBody: 'This page does not exist.',
 		serverErrorHeading: 'The page did not load',
 		serverErrorBody: 'Try again, or go back.',
 		requestTooLarge: 'This request is too large.',

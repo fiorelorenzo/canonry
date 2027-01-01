@@ -40,6 +40,7 @@
 			? 'done'
 			: (form && 'expired' in form) ||
 				  !token ||
+				  data.linkExpired ||
 				  page.url.searchParams.get('error') === 'INVALID_TOKEN'
 				? 'expired'
 				: 'form'
@@ -133,7 +134,8 @@
 				error={errors.password}
 			>
 				{#snippet hint()}
-					<PasswordRule locale={data.locale} value={password} />
+					<!-- A refused password says the rule itself, once. -->
+					{#if !errors.password}<PasswordRule locale={data.locale} value={password} />{/if}
 				{/snippet}
 			</AuthField>
 			<AuthField

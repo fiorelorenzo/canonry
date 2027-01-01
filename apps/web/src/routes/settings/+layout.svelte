@@ -10,12 +10,10 @@
 	import type { Snippet } from 'svelte';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
-	import BookOpenIcon from '@lucide/svelte/icons/book-open';
 	import CoinsIcon from '@lucide/svelte/icons/coins';
 	import DownloadIcon from '@lucide/svelte/icons/download';
 	import KeyIcon from '@lucide/svelte/icons/key-round';
 	import LanguagesIcon from '@lucide/svelte/icons/languages';
-	import ShieldIcon from '@lucide/svelte/icons/shield';
 	import SunMoonIcon from '@lucide/svelte/icons/sun-moon';
 	import TrashIcon from '@lucide/svelte/icons/trash-2';
 	import UserIcon from '@lucide/svelte/icons/user';
@@ -76,20 +74,6 @@
 			label: t.sections.delete,
 			icon: TrashIcon,
 			danger: true
-		},
-		{
-			route: '/docs',
-			href: resolve('docs'),
-			label: t.sections.docs,
-			icon: BookOpenIcon,
-			apart: true
-		},
-		{
-			route: '/privacy',
-			href: resolve('privacy'),
-			label: t.sections.privacy,
-			icon: ShieldIcon,
-			apart: true
 		}
 	]);
 
@@ -103,11 +87,7 @@
 	id={data.user ? undefined : 'main'}
 	class={data.user ? undefined : 'px-4 md:px-8'}
 >
-	<Page
-		width="working"
-		title={t.heading}
-		description={data.user ? t.subtitle(data.user.email) : undefined}
-	>
+	<Page width="working" title={t.heading}>
 		<SettingsShell>
 			{#snippet rail()}
 				<SettingsRail {sections} label={t.subNavAriaLabel} />

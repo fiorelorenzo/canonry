@@ -11,7 +11,7 @@
 	 * A name an entry already goes by saves nothing and offers that entry. What was typed is kept
 	 * in the browser until the entry is made, and offered again once.
 	 */
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { tabTitle } from '#lib/tab-title.ts';
 	import { enhance } from '$app/forms';
 	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
@@ -249,6 +249,8 @@
 	function choose(kind: string) {
 		chosen = kind;
 		picking = false;
+		// The press that chose may have gone with the picker: writing goes on in the text.
+		void tick().then(() => editor?.focus());
 	}
 
 	/** The name takes as many lines as it needs. */

@@ -241,12 +241,9 @@ export const it: Messages = {
 	settings: {
 		subNavAriaLabel: 'Sezioni delle impostazioni',
 		heading: 'Account',
-		subtitle: (email) => `${email}, tutti i mondi`,
 		sections: {
 			profile: 'Profilo e accesso',
-			delete: 'Elimina account',
-			docs: 'Guide',
-			privacy: 'Privacy'
+			delete: 'Elimina account'
 		},
 
 		appearance: {
@@ -442,7 +439,7 @@ export const it: Messages = {
 		export: {
 			title: 'Esporta',
 			contents:
-				'Uno zip con un file di testo (Markdown) per voce, le pagine di regole nella cartella rules e i legami e i fatti in links.md. Le voci solo per te ci sono, segnate come tali.',
+				'Uno zip con un file per voce, le regole in rules, legami e fatti in links.md. Comprende le voci solo tue.',
 			missing:
 				'Non ci sono: immagini e suoni, cosa hanno visto i giocatori, le versioni precedenti, quello che aspetta una tua decisione.',
 			emptyState: 'Ancora nessun mondo.',
@@ -451,20 +448,18 @@ export const it: Messages = {
 
 		keys: {
 			title: 'Chiavi API',
-			infoPara1Before: 'Salva una tua chiave per uno dei fornitori qui sotto. ',
-			infoPara1Bold: 'Le chiavi sono disattivate finché non ne aggiungi una',
-			infoPara1After: '.',
-			infoPara2Bold: 'Cosa cambia:',
-			infoPara2After:
-				' le chiamate a quel fornitore (scrittura, lettura, suoni) usano la tua chiave, non consumano quota inclusa né preparazione al tavolo e seguono i suoi limiti. Le immagini costano sempre crediti. La chiave di un fornitore che non usiamo resta inutilizzata. Ricerca e indicizzazione usano le nostre chiavi e restano gratis. Una chiave di testo viene provata con una piccola chiamata quando la salvi. Una chiamata fallita sulla tua chiave non è addebitata. Una chiave di testo rifiutata, o che abbiamo dovuto sostituire con la nostra, non viene usata finché non la sostituisci o la provi; tre chiamate così in un giorno mettono in pausa le chiavi di testo.',
-			infoPara2Off:
-				' i suoni con la tua chiave ElevenLabs non consumano quota inclusa né preparazione al tavolo. Testo e immagini usano ancora le nostre chiavi e consumano la tua quota, anche con una chiave attiva.',
-			infoPara3Bold: 'Cosa non cambia:',
-			infoPara3After:
-				' la tua chiave non cambia il modello; le chiamate di testo passano dal nostro gateway, che riceve la chiave a ogni richiesta (i suoni vanno direttamente al fornitore; le immagini partono sempre dal nostro account e costano crediti); i giocatori vedono le stesse cose. Il fornitore tratta le richieste secondo le condizioni del tuo account.',
-			infoPara3Off:
-				' ricerca, indicizzazione e chiamate di testo. La chiave salvata è cifrata, se ne vedono solo gli ultimi quattro caratteri e puoi eliminarla.',
-			infoPara3Link: 'Informativa completa',
+			infoLines: (ownTextKeys) =>
+				ownTextKeys
+					? [
+							'Con la tua chiave, scrittura, lettura e suoni di quel fornitore non consumano crediti e seguono i suoi limiti. Le immagini costano sempre crediti.',
+							'Il testo passa dal nostro gateway, che riceve la chiave a ogni richiesta; il fornitore lo tratta secondo le condizioni del tuo account. Se la chiave viene rifiutata, la chiamata non va a buon fine e non paghi; non viene usata finché non la sostituisci o la provi. Per usare i crediti, disattivala.',
+							'La chiave è cifrata: ne vedi gli ultimi quattro caratteri e puoi eliminarla.'
+						]
+					: [
+							'Con la tua chiave ElevenLabs i suoni non consumano crediti. Testo e immagini sì.',
+							'La chiave è cifrata: ne vedi gli ultimi quattro caratteri e puoi eliminarla.'
+						],
+			infoLink: 'Informativa completa',
 			signInLink: 'Accedi',
 			signInPrompt: 'per configurare una chiave.',
 			activeBadge: 'Attiva',
@@ -556,7 +551,7 @@ export const it: Messages = {
 			nameSaveFailedFallback: 'Nome non salvato. Riprova.',
 			nameRequired: 'Inserisci un nome.',
 			emailLabel: 'Email',
-			emailNote: "Non puoi ancora cambiare l'email da qui.",
+			emailNote: "L'email non si può cambiare.",
 			passwordHeading: 'Password',
 			currentPasswordLabel: 'Password attuale',
 			newPasswordLabel: 'Nuova password',
@@ -569,14 +564,17 @@ export const it: Messages = {
 			signOutEverywhereButton: 'Esci ovunque',
 			signOutEverywhereInProgress: 'Uscita da tutti i dispositivi…',
 			signOutEverywhereFailedFallback: 'Disconnessione non riuscita. Riprova.',
-			deleteIntro: "Dopo il link di conferma l'account è eliminato e non si può recuperare.",
+			deleteIntro: "Il link di conferma elimina l'account per sempre.",
 			deleteImpact: (impact) => {
-				const universes = impact.universes === 1 ? '1 mondo' : `${impact.universes} mondi`;
-				const entities = impact.entities === 1 ? '1 voce' : `${impact.entities} voci`;
-				const revisions = impact.revisions === 1 ? '1 revisione' : `${impact.revisions} revisioni`;
-				const proposals = impact.proposals === 1 ? '1 proposta' : `${impact.proposals} proposte`;
-				const images = impact.images === 1 ? '1 immagine' : `${impact.images} immagini`;
-				return `Eliminando l'account elimini anche ${universes}, ${entities}, ${revisions}, ${proposals} e ${images}.`;
+				const parts = [
+					[impact.universes, 'mondo', 'mondi'],
+					[impact.entities, 'voce', 'voci'],
+					[impact.images, 'immagine', 'immagini']
+				] as const;
+				const said = parts.flatMap(([n, one, many]) => (n ? [`${n} ${n === 1 ? one : many}`] : []));
+				return said.length === 0
+					? ''
+					: `Eliminando l'account elimini anche ${new Intl.ListFormat('it').format(said)}.`;
 			},
 			deleteCredits: (credits) =>
 				`Perdi anche ${numberFormat('it', { useGrouping: 'always' }).format(credits)} crediti acquistati.`,
@@ -596,32 +594,29 @@ export const it: Messages = {
 				"Il mondo di un'altra persona si basa su uno dei tuoi, quindi non è stato eliminato niente. Scrivi a privacy@canonry.io.",
 			deleteRequested: "Controlla la posta: il link elimina l'account e scade tra 24 ore.",
 			profileHeading: 'Profilo pubblico',
-			profileDescription:
-				'Un handle ti dà una pagina pubblica su /u/ con nome, handle e mondi pubblicati. Non mostra email, mondi non pubblicati né ciò che i giocatori non leggono.',
-			profileNone: 'Senza handle non hai una pagina pubblica.',
-			handleLabel: 'Handle',
-			handleHint:
-				'Da 2 a 30 lettere, cifre o trattini singoli. Le maiuscole non rendono diverso un handle.',
-			handleSave: 'Salva handle',
+			profileDescription: 'La pagina pubblica mostra nome, nome utente e mondi pubblicati.',
+			handleLabel: 'Nome utente',
+			handleHint: 'Da 2 a 30 lettere, cifre o trattini singoli.',
+			handleSave: 'Salva nome utente',
 			handleUrlLabel: 'Il tuo profilo',
 			handleChangeNote:
 				'Se lo cambi, la pagina si sposta e il vecchio indirizzo smette di funzionare.',
-			handleRemove: 'Rimuovi handle',
-			handleRemoved: "Handle rimosso. La pagina non c'è più e l'indirizzo è libero.",
+			handleRemove: 'Rimuovi nome utente',
+			handleRemoved: "Nome utente rimosso. La pagina non c'è più e l'indirizzo è libero.",
 			handleError: (reason) => {
 				switch (reason) {
 					case 'empty':
-						return 'Scrivi un handle.';
+						return 'Scrivi un nome utente.';
 					case 'too-short':
-						return 'Un handle ha almeno due caratteri.';
+						return 'Un nome utente ha almeno due caratteri.';
 					case 'too-long':
-						return 'Un handle ha al massimo trenta caratteri.';
+						return 'Un nome utente ha al massimo trenta caratteri.';
 					case 'format':
 						return 'Usa solo lettere, cifre e trattini singoli in mezzo.';
 					case 'reserved':
 						return 'Parola riservata. Scegline un\u2019altra.';
 					case 'taken':
-						return 'Handle gi\u00e0 in uso.';
+						return 'Nome utente gi\u00e0 in uso.';
 				}
 			},
 			profilePrivacyPrompt: 'Dettagli nella pagina sulla privacy:',
@@ -664,7 +659,7 @@ export const it: Messages = {
 			passwordLabel: 'Password',
 			emailTaken: 'C’è già un account con questa email.',
 			signUpFailed: 'Non è stato possibile creare un account. Riprova.',
-			submit: 'Crea il tuo mondo',
+			submit: 'Crea account',
 			accountTitle: 'Crea il tuo account',
 			accountSubmit: 'Crea il tuo account',
 			submitting: 'Creazione account…',
@@ -1513,6 +1508,7 @@ export const it: Messages = {
 				styleNone: 'Nessuno stile',
 				styleOwn: 'Le parole di prima',
 				styleChoose: 'Scegli lo stile del mondo',
+				needsStyle: 'Scegli uno stile per disegnare.',
 				draw: 'Disegna',
 				retouch: 'Ritocca',
 				mark: 'Segnalo sull’immagine',
@@ -3102,7 +3098,7 @@ export const it: Messages = {
 		newTitle: 'Nuova pagina di regole',
 		editTitle: 'Modifica la pagina',
 		titleLabel: 'Titolo',
-		titlePlaceholder: 'Un listino, le regole di casa, una tabella',
+		titlePlaceholder: 'Titolo',
 		textLabel: 'Testo della pagina',
 		save: 'Salva',
 		saving: 'Salvataggio…',
@@ -3543,13 +3539,12 @@ export const it: Messages = {
 					'session:submit': 'Inviare trascrizioni'
 				},
 				revoke: 'Revoca',
+				revokeTitle: (client) => `Revocare ${client}?`,
 				revokeNamed: (client) => `Revoca ${client}`,
 				revokeConfirm: (client, universeName) =>
 					`Dalla prossima chiamata ${client} non raggiunge più ${universeName}. Per riaverlo va ricollegato.`,
-				revokeYes: (client) => `Sì, revoca ${client}`,
-				keep: 'Annulla',
 				records: (calls, proposals) =>
-					`Di ogni chiamata si salvano strumento, mondo, ora, durata ed esito, mai il testo. Un collegamento può fare ${calls} richieste e ${proposals} proposte al minuto.`,
+					`Di ogni chiamata restano strumento, mondo, ora, durata ed esito, non il testo. Un collegamento può fare ${calls} richieste e ${proposals} proposte al minuto.`,
 				canHeading: 'Un assistente collegato può',
 				can: [
 					'Leggere tutto quello che c’è nei mondi che spunti: voci, segreti, note del GM, proposte in attesa e segnalazioni',
@@ -3573,13 +3568,11 @@ export const it: Messages = {
 					`${entries} ${entries === 1 ? 'voce' : 'voci'}, ${media} ${media === 1 ? 'immagine o suono' : 'immagini e suoni'}`,
 				typeLabel: 'Tipo di mondo',
 				homebrew: 'Originale',
-				homebrewHint: 'Lo scrivi tu, senza un mondo di base sotto.',
 				derived: (base) => (base ? `Costruito su ${base}` : 'Costruito su un mondo di base'),
 				derivedHint: 'Il tuo canone prevale su quello del mondo di base.',
 				entryLanguageLabel: 'Lingua delle voci',
 				entryLanguage: 'Rilevata voce per voce, al salvataggio',
-				entryLanguageHint:
-					'Puoi correggerla nella voce. Canonry non traduce quello che hai scritto.',
+				entryLanguageHint: 'Canonry non traduce le tue voci.',
 				translatedLink: 'Cosa viene tradotto',
 				interfaceLabel: 'Lingua dell’interfaccia',
 				interfaceHint: 'È del tuo account, uguale in tutti i mondi.',
@@ -3587,8 +3580,8 @@ export const it: Messages = {
 				themeLabel: 'Tema',
 				themeValue: 'Chiaro, scuro o come il dispositivo',
 				openAppearance: 'Apri Aspetto',
-				noVoice: 'Il Loremaster non ha ancora una voce.',
-				chooseVoice: 'Scegli la voce',
+				noVoice: 'Il Loremaster non ha ancora un tono.',
+				chooseVoice: 'Scegli il tono',
 				noStyle: 'Nessuno stile per le immagini.',
 				chooseStyle: 'Scegli lo stile'
 			},
@@ -3626,19 +3619,19 @@ export const it: Messages = {
 			unsetMark: 'Da fare',
 			aiToggle: {
 				heading: 'Scrittura del Loremaster',
-				description: (universeName) =>
-					`Proposte (anche degli assistenti), immagini, Chiedi e precalcolo in ${universeName}. Da spenta, ricerca e suggerimenti di menzione restano gratis.`,
+				description:
+					'Serve per proposte (anche degli assistenti), risposte, immagini e preparazione. Spenta, la ricerca resta gratis.',
 				stopWriting: 'Ferma la scrittura',
 				resumeWriting: 'Riprendi la scrittura',
 				offNotice: (universeName) =>
-					`La scrittura è spenta in ${universeName}. Ricerca e suggerimenti di menzione restano gratis.`,
+					`La scrittura è spenta ${withArticle('in', universeName)}. Ricerca e suggerimenti di menzione restano gratis.`,
 				waiting: (entries) =>
 					`${entries === 1 ? '1 voce non è ancora stata letta' : `${entries} voci non sono ancora state lette`}. Riprendendo ${entries === 1 ? 'viene letta' : 'vengono lette'}; ogni 40 frasi di una voce costano`
 			},
 			propagationCap: {
 				heading: 'Voci per salvataggio',
-				description: (universeName, ownTextKeys) =>
-					`Quante voci può proporre un salvataggio in ${universeName}. Ogni modifica preparata si paga${ownTextKeys ? ', salvo con la tua chiave' : ''}:`,
+				description: (ownTextKeys) =>
+					`Voci proposte a ogni salvataggio. Ogni bozza si paga${ownTextKeys ? ', salvo con la tua chiave' : ''}:`,
 				capLabel: 'Limite',
 				noLimitLabel: 'Nessun limite',
 				save: 'Salva',
@@ -3665,21 +3658,21 @@ export const it: Messages = {
 				pickError: 'Stile non impostato. Riprova.'
 			},
 			narration: {
-				heading: 'Voce del Loremaster',
+				heading: 'Tono del Loremaster',
 				description: (universeName) =>
 					`Come il Loremaster formula risposte e bozze ${withArticle('in', universeName)}.`,
-				pickerLegend: 'Scegli una voce',
-				selectedLabel: 'Selezionata',
+				pickerLegend: 'Scegli un tono',
+				selectedLabel: 'Selezionato',
 				customCard: {
-					label: 'Voce personalizzata',
+					label: 'Tono personalizzato',
 					hint: 'Dai un nome e descrivi come deve parlare.'
 				},
 				nameLabel: 'Nome',
 				promptClauseLabel: 'Come deve parlare',
 				save: 'Salva',
-				nameRequiredError: 'Dai un nome alla voce.',
-				promptClauseRequiredError: 'Descrivi come deve suonare questa voce.',
-				pickError: 'Voce non impostata. Riprova.'
+				nameRequiredError: 'Dai un nome al tono.',
+				promptClauseRequiredError: 'Descrivi come deve parlare con questo tono.',
+				pickError: 'Tono non impostato. Riprova.'
 			},
 			loremasterConversations: {
 				text: 'Le domande e risposte del pannello restano salvate finché non le elimini.',
@@ -3745,20 +3738,20 @@ export const it: Messages = {
 				return labels[type] ?? type;
 			},
 			add: {
-				trigger: 'Aggiungi un tipo',
-				dialogTitle: 'Aggiungi un tipo',
+				trigger: 'Nuovo tipo di voce',
+				dialogTitle: 'Nuovo tipo di voce',
 				dialogDescription: 'Le sue voci si comportano come il tipo sotto cui sta.',
 				labelField: 'Nome',
 				parentField: 'Sta sotto',
 				translationsHeading: 'In altre lingue',
 				translationsHint: 'Una lingua vuota mostra il nome qui sopra.',
-				submit: 'Aggiungi un tipo',
+				submit: 'Aggiungi',
 				labelRequiredError: 'Dai un nome al tipo.',
 				parentRequiredError: 'Scegli il tipo sotto cui sta.',
 				conflictError: 'Questo mondo ha già un tipo con quel nome.',
 				shippedKeyError: 'Quel nome è già uno dei tipi forniti da Canonry.',
 				unknownParentError: 'Il tipo sotto cui dovrebbe stare non esiste in questo mondo.',
-				done: 'Tipo aggiunto'
+				done: (name) => `Tipo di voce “${name}” aggiunto`
 			},
 			edit: {
 				trigger: 'Modifica',
@@ -3815,6 +3808,9 @@ export const it: Messages = {
 			ownHeading: 'I tipi di questo mondo',
 			ownDescription: 'Aggiunti da te o con una proposta di importazione accettata.',
 			emptyOwn: 'Ancora nessun tipo di legame tuo.',
+			anyEntry: 'qualsiasi voce',
+			anySummary: (inverseLabel, cardinality) =>
+				`Inversa “${inverseLabel}”. Collega qualsiasi voce${cardinality ? `, ${cardinality}` : ''}.`,
 			summary: (inverseLabel, from, to, cardinality) => {
 				const base = `Inversa “${inverseLabel}”. Collega ${from} a ${to}`;
 				return cardinality ? `${base}, ${cardinality}.` : `${base}.`;
@@ -4343,7 +4339,7 @@ export const it: Messages = {
 	errorPage: {
 		code: (status) => `Errore ${status}`,
 		notFoundHeading: 'Pagina non trovata',
-		notFoundBody: 'Qui non c’è niente: la pagina è stata spostata o il link è errato.',
+		notFoundBody: 'La pagina non esiste.',
 		serverErrorHeading: 'La pagina non si è caricata',
 		serverErrorBody: 'Riprova oppure torna indietro.',
 		requestTooLarge: 'Questa richiesta è troppo grande.',

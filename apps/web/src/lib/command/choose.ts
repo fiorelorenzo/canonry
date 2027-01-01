@@ -206,7 +206,9 @@ export function choose(input: {
 	const createAt =
 		input.create && names[0]?.score !== EXACT ? rows.push({ kind: 'create' }) - 1 : -1;
 	const askAt = input.ask ? rows.push({ kind: 'ask' }) - 1 : -1;
-	const offAt = input.off && asks ? rows.push({ kind: 'off' }) - 1 : -1;
+	// A question mark is a question even where the words read as a name.
+	const questioned = text.includes('?');
+	const offAt = input.off && (asks || questioned) ? rows.push({ kind: 'off' }) - 1 : -1;
 
 	const name = names[0]?.score ?? null;
 	const command = commands[0]?.score ?? null;
@@ -214,7 +216,8 @@ export function choose(input: {
 	const strong = name !== null && (name === STARTS || name === WORDS || name === CLOSE);
 
 	let suggested: number;
-	if (text.includes('?') && askAt !== -1) suggested = askAt;
+	if (questioned && askAt !== -1) suggested = askAt;
+	else if (questioned && offAt !== -1) suggested = offAt;
 	else if (name === EXACT) suggested = 0;
 	else if (command === EXACT) suggested = commandAt;
 	else if (asks && askAt !== -1) suggested = askAt;
@@ -232,7 +235,8 @@ export function choose(input: {
 		asks ? 'asks' : 'names',
 		name === null ? 'new' : name === EXACT ? 'exact' : 'partly'
 	].join(':');
-	const usual = input.memory ? learned(input.memory, shape) : null;
+	// What was usually picked for this shape never makes an entry out of a question.
+	const usual = input.memory && !(questioned && offAt !== -1) ? learned(input.memory, shape) : null;
 	const usualAt = usual ? rows.findIndex((row) => row.kind === usual) : -1;
 
 	return { rows, suggested, selected: usualAt === -1 ? suggested : usualAt, shape };

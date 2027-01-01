@@ -295,6 +295,13 @@
       "when": 1798829010307,
       "tag": "0041_recordings",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1798838544967,
+      "tag": "0042_inverno_nero",
+      "breakpoints": true
     }
   ]
 }

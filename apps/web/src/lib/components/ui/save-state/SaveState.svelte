@@ -10,12 +10,21 @@
 	let { save, help, class: className }: { save: Save; help?: string; class?: string } = $props();
 
 	const t = $derived(messages(page.data.locale as Locale).controls);
+
+	// The answer to a press is brought into view, clear of the fade above the bar.
+	let line = $state<HTMLElement>();
+	$effect(() => {
+		if (save.status === 'saved' || save.status === 'error') {
+			line?.scrollIntoView({ block: 'nearest' });
+		}
+	});
 </script>
 
 <p
+	bind:this={line}
 	class={save.status === 'idle' && !help
 		? 'sr-only'
-		: cn('flex min-h-6 items-center gap-1.5 text-meta text-ink-2', className)}
+		: cn('flex min-h-6 scroll-mb-10 items-center gap-1.5 text-meta text-ink-2', className)}
 	role={save.status === 'error' ? 'alert' : 'status'}
 >
 	{#if save.status === 'saving'}

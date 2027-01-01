@@ -287,9 +287,7 @@
 			{/if}
 
 			<!-- Beside sessions the form stays closed: it weighed as much as they do. -->
-			<details
-				open={(data.works.length === 0 && data.sessions.length === 0) || form?.form === 'work'}
-			>
+			<details open={form?.form === 'work'}>
 				<summary
 					class="flex min-h-11 w-fit cursor-pointer list-none items-center gap-2 rounded-md bg-control px-4 text-body font-semibold text-ink transition-all hover:bg-frame-2 active:scale-[0.96] [&::-webkit-details-marker]:hidden"
 				>

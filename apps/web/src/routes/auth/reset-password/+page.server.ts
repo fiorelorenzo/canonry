@@ -33,8 +33,17 @@ import {
 } from '#lib/server/auth-forms.ts';
 import type { Actions, PageServerLoad } from './$types';
 
+/** A dead link says so before a password is typed twice. */
+async function linkExpired(token: string | null): Promise<boolean> {
+	if (!token) return false;
+	const { internalAdapter } = await auth().$context;
+	const kept = await internalAdapter.findVerificationValue(`reset-password:${token}`);
+	return !kept || kept.expiresAt < new Date();
+}
+
 export const load: PageServerLoad = ({ url }) => {
 	refuseCredentialQuery(url);
+	return linkExpired(url.searchParams.get('token')).then((expired) => ({ linkExpired: expired }));
 };
 
 export const actions: Actions = {

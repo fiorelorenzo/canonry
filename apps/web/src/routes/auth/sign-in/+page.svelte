@@ -102,7 +102,8 @@
 			label={t.passwordLabel}
 			error={errors.password}
 		>
-			{#snippet aside()}
+			<!-- After the field, so Tab goes from the address to the password. -->
+			{#snippet hint()}
 				<InlineLink href={resolve('auth/forgot-password')} class="text-meta">
 					{t.forgotPasswordLink}
 				</InlineLink>

@@ -179,8 +179,6 @@
 						{t.handleRemove}
 					</Button>
 				</form>
-			{:else}
-				<p class="text-body text-muted">{t.profileNone}</p>
 			{/if}
 		</SettingsRow>
 

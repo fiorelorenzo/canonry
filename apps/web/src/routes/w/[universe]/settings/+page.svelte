@@ -89,9 +89,9 @@
 			<p class="text-body text-ink">
 				{world.kind === 'derived' ? t.derived(world.baseUniverseName) : t.homebrew}
 			</p>
-			<p class="text-meta text-muted">
-				{world.kind === 'derived' ? t.derivedHint : t.homebrewHint}
-			</p>
+			{#if world.kind === 'derived'}
+				<p class="text-meta text-muted">{t.derivedHint}</p>
+			{/if}
 		</div>
 	</SettingsRow>
 	<SettingsRow label={t.entryLanguageLabel}>

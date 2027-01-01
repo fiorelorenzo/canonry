@@ -323,6 +323,20 @@ describe('/auth/consent (LOR-1246)', () => {
 		expect(await liveMcpGrants(db, { userId: who.userId, clientId: CLIENT_ID })).toEqual([]);
 	});
 
+	it('shows the request again at the address a refused choice was posted to', async () => {
+		const who = await gm();
+		const url = await consentUrl(who.cookie);
+		const first = (await load(loadEvent(who, url))) as { oauthQuery: string };
+		const posted = new URL(`?/decide&${first.oauthQuery}`, url);
+		const refused = await actions.decide(
+			decideEvent(who, { oauth_query: first.oauthQuery, scope: 'canon:read', decision: 'allow' })
+		);
+		expect(isActionFailure(refused)).toBe(true);
+		const again = (await load(loadEvent(who, posted))) as { view: unknown; problem: unknown };
+		expect(again.problem).toBeNull();
+		expect(again.view).not.toBeNull();
+	});
+
 	it('offers a world with assistants switched off as such, and grants nothing for it', async () => {
 		const who = await gm();
 		await db

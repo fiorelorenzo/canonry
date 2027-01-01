@@ -58,6 +58,12 @@ describe('/auth/consent page', () => {
 		expect(body).toContain(messages(locale).auth.consent.assistantsOff);
 	});
 
+	it('posts back to its own request, so a refused choice can be corrected', () => {
+		// A refused POST loads the page again from the address it was posted to.
+		const posted = page('en').match(/<form[^>]*action="([^"]*)"/)![1]!;
+		expect(posted).toBe('?/decide&amp;sig=x');
+	});
+
 	it('ties a refusal to its boxes', () => {
 		for (const [field, name] of [
 			['universe', 'universe'],

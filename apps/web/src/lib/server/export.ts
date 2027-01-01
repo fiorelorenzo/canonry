@@ -13,6 +13,7 @@
  * needed for a format this file both writes and owns the reading of.
  */
 import { Zip, ZipDeflate } from 'fflate';
+import type { Locale } from '#lib/i18n/index.ts';
 import {
 	countEntitiesForExport,
 	linksForExport,
@@ -120,9 +121,42 @@ export function renderReadme(
 	entryCount: number,
 	generatedAt: Date,
 	rulesPageCount = 0,
-	linkCount = 0
+	linkCount = 0,
+	locale: Locale = 'en'
 ): string {
 	const dateLabel = generatedAt.toISOString().slice(0, 10);
+	if (locale === 'it') {
+		return `# ${universe.name}
+
+Esportato da Canonry il ${dateLabel}.
+
+Questo zip contiene un file di testo (Markdown) per ogni voce del mondo: ${entryCount}
+${entryCount === 1 ? 'file' : 'file in tutto'}, uno per voce, con il nome breve della voce e l'estensione .md.
+${
+	rulesPageCount > 0
+		? `
+La cartella rules contiene le pagine di regole (listini, regole di casa, tabelle), ${rulesPageCount} in tutto,
+così come sono scritte, sotto un blocco che dice canonry: "rules_page". Sono del GM e i giocatori non le vedono.
+`
+		: ''
+}${
+			linkCount > 0
+				? `
+links.md elenca i legami tra le voci e i fatti su di esse, ${linkCount} in tutto. Una riga che i
+giocatori non hanno dice perché: (only for you) solo per te, (GM-only entry) voce solo del GM,
+(not shown to players) non mostrata ai giocatori.
+`
+				: ''
+		}
+Non ci sono: immagini e suoni, cosa hanno visto i giocatori, le versioni precedenti delle voci e
+quello che aspetta una tua decisione.
+
+Ogni file inizia con un blocco YAML (name, type, aliases, alias_languages, slug, visibility,
+created_at, updated_at), poi il testo della voce esattamente come Canonry lo conserva, menzioni
+[[Nome]] comprese. È la copia del GM, non la wiki dei giocatori: una voce con visibility:
+"gm_only" è inclusa, e lo dice.
+`;
+	}
 	const fileWord = entryCount === 1 ? 'file' : 'files';
 	return `# ${universe.name}
 
@@ -217,7 +251,8 @@ export function parseExportedFrontmatter(fileContent: string): ParsedExportFile 
 export function streamUniverseExportZip(
 	db: Db,
 	universe: UniverseExportMeta,
-	generatedAt: Date = new Date()
+	generatedAt: Date = new Date(),
+	locale: Locale = 'en'
 ): ReadableStream<Uint8Array> {
 	return new ReadableStream<Uint8Array>({
 		async start(controller) {
@@ -239,7 +274,7 @@ export function streamUniverseExportZip(
 				zip.add(readme);
 				readme.push(
 					encoder.encode(
-						renderReadme(universe, entryCount, generatedAt, rulesPages.length, links.length)
+						renderReadme(universe, entryCount, generatedAt, rulesPages.length, links.length, locale)
 					),
 					true
 				);
