@@ -1,0 +1,70 @@
+/** LOR-2283: what of an entry the desk may show, and what may still come out. */
+import { describe, expect, it } from 'vitest';
+import { lineOf } from '#lib/components/desk/words.ts';
+import { lastLines, toBring } from './prepare.ts';
+import { hiddenSentences, indexWorld, type DeskEntry } from './world.ts';
+
+const entry = (id: string, body: string, more: Partial<DeskEntry> = {}): DeskEntry => ({
+	id,
+	slug: id,
+	name: id,
+	aliases: [],
+	kind: 'character',
+	type: 'character',
+	onlyYou: false,
+	body,
+	coverId: null,
+	players: 'none',
+	playersName: null,
+	playersText: null,
+	ordinal: null,
+	...more
+});
+
+const index = indexWorld({
+	entries: [
+		entry('Aldric', ':::secret\nHe poisoned the duke.\n:::\n\nA captain. He tore the page.', {
+			players: 'part',
+			playersName: 'Aldric',
+			playersText: 'A captain.'
+		}),
+		entry('Mole', 'A spy.', { onlyYou: true }),
+		entry('Rat', 'An inn.', { kind: 'place', type: 'place' }),
+		entry('Night', 'Aldric waits at the Rat.', { kind: 'session', type: 'session' })
+	],
+	ties: [],
+	rules: [],
+	sounds: []
+});
+const aldric = index.byId.get('Aldric')!;
+
+describe('what the desk shows of an entry', () => {
+	it('lists the untold sentences outside every fence', () => {
+		expect(hiddenSentences(aldric)).toEqual(['He tore the page.']);
+		expect(hiddenSentences(index.byId.get('Mole')!)).toEqual([]);
+	});
+
+	it('puts no secret on a card, and on a covered screen only what players read', () => {
+		expect(lineOf(aldric, false)).toBe('A captain. He tore the page.');
+		expect(lineOf(aldric, true)).toBe('A captain.');
+		expect(lineOf(index.byId.get('Mole')!, false)).toBe('');
+	});
+
+	it('brings who was there and who the next session names', () => {
+		expect(toBring(index, null, null, 'Night').map((one) => one.id)).toEqual(['Aldric', 'Rat']);
+	});
+
+	it('says where they stopped without the notes once covered', () => {
+		const last = {
+			sessionId: null,
+			placeId: 'Rat',
+			actions: [
+				{ id: 'n', evening: 'e', at: '', kind: 'note' as const, text: 'He lies', aboutId: null },
+				{ id: 's', evening: 'e', at: '', kind: 'stopped' as const, text: 'At the docks.' }
+			]
+		};
+		const words = { revealed: (n: string) => `Revealed ${n}`, note: (n: string) => `Note ${n}` };
+		expect(lastLines(index, last, words, false)).toEqual(['At the docks.', 'Note He lies']);
+		expect(lastLines(index, last, words, true)).toEqual([]);
+	});
+});

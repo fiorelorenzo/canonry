@@ -181,8 +181,12 @@
 			page.route.id !== '/w/[universe]/players/reveal/[slug]'
 	);
 	/** LOR-2234: the map is the page. It runs to every edge of `main`, under the Loremaster's
-	 * launcher, and keeps its own controls clear of it. */
-	const bleeds = $derived(page.route.id === '/w/[universe]/map');
+	 * launcher, and keeps its own controls clear of it. LOR-2283: so is the table's desk. */
+	const bleeds = $derived(
+		page.route.id === '/w/[universe]/map' || page.route.id === '/w/[universe]/table'
+	);
+	/** A phone's bar would take the room of the desk's field while an evening runs. */
+	const bare = $derived(isTableMode && shellLayoutState.evening);
 
 	/** Issue #438, decision T11: `main` reserves the band of what is fixed at the bottom, the
 	 * phone's bar and the closed pill, each measured from the foot of the window: on a phone the
@@ -199,6 +203,7 @@
 		measured = true;
 	});
 	const assumedReserve = $derived.by(() => {
+		if (bare) return '';
 		return !hasField || bleeds ? 'mb-16 md:mb-0' : 'mb-16';
 	});
 </script>
@@ -229,19 +234,21 @@
 			{importSign}
 		/>
 		<div class="relative flex min-w-0 flex-1 flex-col">
-			<PhoneNav
-				mode={data.current ? 'universe' : 'account'}
-				universeSlug={data.universeSlug ?? null}
-				current={data.current ?? null}
-				universes={data.universes}
-				proposalsPending={badge}
-				setupItems={data.setupItems ?? []}
-				locale={data.locale}
-				user={data.user}
-				quota={data.shellQuota}
-				{importSign}
-				fieldButton={hasField && data.universes.length > 0}
-			/>
+			{#if !bare}
+				<PhoneNav
+					mode={data.current ? 'universe' : 'account'}
+					universeSlug={data.universeSlug ?? null}
+					current={data.current ?? null}
+					universes={data.universes}
+					proposalsPending={badge}
+					setupItems={data.setupItems ?? []}
+					locale={data.locale}
+					user={data.user}
+					quota={data.shellQuota}
+					{importSign}
+					fieldButton={hasField && data.universes.length > 0}
+				/>
+			{/if}
 			<!-- Issue #438, decision T11, and issue #488 which finished it: the reserve
 			     used to be `padding-bottom` on this scroll container, which only lengthens
 			     the *content* that overflows, so it protected the very end of the document

@@ -41,6 +41,8 @@ export type Intent =
 	| { kind: 'name'; name: string; about: string }
 	| { kind: 'person'; name: string; role: string }
 	| { kind: 'lorePerson'; role: string }
+	/** A place that is not in the world yet, proposed inside the one the party is at. */
+	| { kind: 'newPlace'; name: string }
 	| { kind: 'turns'; order: { name: string; score: number }[] }
 	| { kind: 'turnsOpen' }
 	| { kind: 'next' }
@@ -160,6 +162,7 @@ const VERBS = {
 	hide: ['nascondi', 'hide'],
 	name: ['nome', 'nomi', 'name', 'names'],
 	person: ['nuovo png', 'new npc', 'png', 'npc', 'improvvisa', 'improvise', 'inventa'],
+	place: ['nuovo posto', 'nuovo luogo', 'new place'],
 	turns: ['turni', 'iniziativa', 'combattimento', 'initiative', 'turns', 'combat', 'fight'],
 	table: ['tabella', 'table', 'roll on', 'tira su', 'tira', 'roll'],
 	sound: ['suono', 'suoni', 'musica', 'ambiente', 'sound', 'sounds', 'music', 'ambience'],
@@ -189,7 +192,14 @@ const WHOLE: [Intent, string[]][] = [
 	[{ kind: 'next' }, ['prossimo', 'avanti', 'next', '.']],
 	[
 		{ kind: 'turnsEnd' },
-		['fine combattimento', 'fine turni', 'fine iniziativa', 'end combat', 'end turns', 'end initiative']
+		[
+			'fine combattimento',
+			'fine turni',
+			'fine iniziativa',
+			'end combat',
+			'end turns',
+			'end initiative'
+		]
 	],
 	[
 		{ kind: 'hush' },
@@ -232,8 +242,11 @@ const WHOLE: [Intent, string[]][] = [
 		]
 	],
 	[{ kind: 'help' }, ['aiuto', 'help', '/', '?']],
-	[{ kind: 'hidden' }, ['segreti', 'segreti qui', 'secrets', 'secrets here', 'cosa e nascosto', 'what is hidden']],
-	[{ kind: 'who' }, ['chi c\'e qui', 'chi e qui', 'chi c\'e', "who's here", 'who is here']],
+	[
+		{ kind: 'hidden' },
+		['segreti', 'segreti qui', 'secrets', 'secrets here', 'cosa e nascosto', 'what is hidden']
+	],
+	[{ kind: 'who' }, ["chi c'e qui", 'chi e qui', "chi c'e", "who's here", 'who is here']],
 	[{ kind: 'lastTime' }, ['dove eravamo', 'ultima volta', 'where were we', 'last time']],
 	[
 		{ kind: 'time', words: '' },
@@ -265,9 +278,10 @@ const WHOLE_BY_WORDS = new Map(
 );
 
 /** The first word of every verb and command: one typed right is never taken for another. */
-const COMMAND_WORDS = new Set(
-	[...PHRASES.map((phrase) => phrase.words[0]), ...[...WHOLE_BY_WORDS.keys()].map((one) => one.split(' ')[0])]
-);
+const COMMAND_WORDS = new Set([
+	...PHRASES.map((phrase) => phrase.words[0]),
+	...[...WHOLE_BY_WORDS.keys()].map((one) => one.split(' ')[0])
+]);
 
 const EVERY_VERB_WORD = [
 	...PHRASES.map((phrase) => phrase.words.join(' ')),
@@ -477,7 +491,9 @@ function hiddenSaying(index: WorldIndex, text: string, scene: DeskScene): Intent
 	const words = terms(text).map((word) => (word.length >= 6 ? word.slice(0, -2) : word));
 	if (!words.length || words.every((word) => word.length < 4)) return [];
 	const close = near(scene);
-	const order = [...index.entries].sort((a, b) => Number(close.has(b.id)) - Number(close.has(a.id)));
+	const order = [...index.entries].sort(
+		(a, b) => Number(close.has(b.id)) - Number(close.has(a.id))
+	);
 	const found: Intent[] = [];
 	for (const entry of order) {
 		const named = entry.labelWords.join('');
@@ -504,9 +520,12 @@ function reveal(index: WorldIndex, rest: Words, sentenceOnly: boolean, scene: De
 		return here.map((entry) => ({ kind: 'reveal', id: entry!.id, sentence: null }));
 	}
 	if (!sentenceOnly) {
-		const named = objects(index, object, { ...scene, safe: false }, (e) => e.kind !== 'session').filter(
-			(one) => one.by === 'name'
-		);
+		const named = objects(
+			index,
+			object,
+			{ ...scene, safe: false },
+			(e) => e.kind !== 'session'
+		).filter((one) => one.by === 'name');
 		if (named.length) return named.slice(0, 4).map((one) => revealRows(index, one.entry));
 	}
 	const saying = hiddenSaying(index, object, scene);
@@ -531,7 +550,10 @@ function goTo(index: WorldIndex, rest: Words, scene: DeskScene): Intent[] {
 	}
 	const places = objects(index, name, scene, isPlace);
 	if (places.length) return places.map((one) => ({ kind: 'go', placeId: one.entry.id }));
-	return [{ kind: 'none', why: 'noPlace', text: name }, ...opened(find(index, name, { safe: scene.safe }))];
+	return [
+		{ kind: 'none', why: 'noPlace', text: name },
+		...opened(find(index, name, { safe: scene.safe }))
+	];
 }
 
 function arrive(index: WorldIndex, rest: Words, scene: DeskScene): Intent[] {
@@ -570,7 +592,10 @@ const ABOUT = /^([^:]{2,40}):\s*(\S.*)$/;
 
 const QUESTIONS: [RegExp, Look | undefined][] = [
 	[/^(?:cosa |che )?sanno (?:di |della |del |dell' |di un |su |sul |sulla )?(.+?)\??$/, 'players'],
-	[/^(?:what do (?:they|the players) know (?:about|of) |do they know (?:about )?)(.+?)\??$/, 'players'],
+	[
+		/^(?:what do (?:they|the players) know (?:about|of) |do they know (?:about )?)(.+?)\??$/,
+		'players'
+	],
 	[/^(?:dov'e|dove e|dov' e|where is|where's) (.+?)\??$/, 'place'],
 	[/^(?:chi e|chi era|who is|who's|who was|chi conosce) (.+?)\??$/, undefined]
 ];
@@ -582,7 +607,8 @@ function command(index: WorldIndex, text: string, scene: DeskScene): Intent[] | 
 	const whole = WHOLE_BY_WORDS.get(folded.join(' '));
 	if (whole) {
 		if (whole.kind === 'time') return [{ kind: 'time', words: text.trim() }];
-		if (['record', 'pause', 'resume'].includes(whole.kind) && scene.recording === 'none') return null;
+		if (['record', 'pause', 'resume'].includes(whole.kind) && scene.recording === 'none')
+			return null;
 		if ((whole.kind === 'next' || whole.kind === 'turnsEnd') && !scene.turns) {
 			return [{ kind: 'none', why: 'noTurns', text: '' }];
 		}
@@ -643,6 +669,8 @@ function command(index: WorldIndex, text: string, scene: DeskScene): Intent[] | 
 		}
 		case 'name':
 			return namesFor(index, object, scene);
+		case 'place':
+			return alone || !scene.placeId ? null : [{ kind: 'newPlace', name: capitalized(object) }];
 		case 'person':
 			return personFor(index, trim(rest.raw, rest.folded, ARTICLES).raw.join(' '), scene);
 		case 'turns': {
@@ -692,9 +720,12 @@ function command(index: WorldIndex, text: string, scene: DeskScene): Intent[] | 
 /** What a bare word finds: entries, then rules and tables by name. */
 function finds(index: WorldIndex, text: string, scene: DeskScene, look?: Look): Intent[] {
 	const found = opened(find(index, text, { safe: scene.safe, near: near(scene) }), look);
-	const rules = findRules(index, text, 2).map(
-		(one): Intent => ({ kind: 'rule', pageId: one.pageId, title: one.title, answer: one.answer })
-	);
+	const rules = findRules(index, text, 2).map((one): Intent => ({
+		kind: 'rule',
+		pageId: one.pageId,
+		title: one.title,
+		answer: one.answer
+	}));
 	return [...found, ...rules];
 }
 
@@ -720,16 +751,17 @@ export function parseDesk(index: WorldIndex, input: string, scene: DeskScene): I
 					(one) => one.by === 'name' && one.score < CLOSE
 				);
 		if (!named.length) return commanded;
-		return named[0].score < 1
-			? [...opened(named), ...commanded]
-			: [...commanded, ...opened(named)];
+		return named[0].score < 1 ? [...opened(named), ...commanded] : [...commanded, ...opened(named)];
 	}
 
 	const about = ABOUT.exec(text);
 	if (about) {
 		const who = objects(index, about[1], scene, (e) => e.kind !== 'session')[0];
 		if (who) {
-			return [{ kind: 'note', text: capitalized(about[2]), aboutId: who.entry.id }, ...finds(index, about[1], scene)];
+			return [
+				{ kind: 'note', text: capitalized(about[2]), aboutId: who.entry.id },
+				...finds(index, about[1], scene)
+			];
 		}
 	}
 

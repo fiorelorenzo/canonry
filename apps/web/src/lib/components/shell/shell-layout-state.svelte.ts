@@ -29,10 +29,13 @@ export const shellLayoutState = $state<{
 	dockHeight: number;
 	/** The table's theme as chosen since the page loaded; the cookie carries it past that. */
 	tableTheme: TableTheme | null;
+	/** LOR-2283: an evening is on the desk, which is then the whole of a phone's screen. */
+	evening: boolean;
 }>({
 	phoneNavHeight: 0,
 	dockHeight: 0,
-	tableTheme: null
+	tableTheme: null,
+	evening: false
 });
 
 /**

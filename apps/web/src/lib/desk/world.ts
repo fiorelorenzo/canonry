@@ -35,6 +35,8 @@ export interface DeskTie {
 	inverse: string;
 	/** Read from a secret, so it is off a screen the players can see. */
 	secret: boolean;
+	/** Read from a sentence, or derived by a rule, and marked so (guardrail 2). */
+	mark: 'read' | 'derived' | null;
 }
 
 export interface DeskRulesPage {
@@ -74,13 +76,16 @@ export interface IndexedEntry extends DeskEntry {
 	textWords: string;
 }
 
+/** A tie as one of its ends reads it. */
+export type Link = Pick<DeskTie, 'label' | 'secret' | 'mark'> & { other: string };
+
 export interface WorldIndex {
 	world: DeskWorld;
 	entries: IndexedEntry[];
 	byId: Map<string, IndexedEntry>;
 	bySlug: Map<string, IndexedEntry>;
 	/** Both ends of every tie. */
-	ties: Map<string, { other: string; label: string; secret: boolean }[]>;
+	ties: Map<string, Link[]>;
 }
 
 /** Folded, with every run of punctuation one space, and a space before the first word. */
@@ -113,14 +118,14 @@ function firstLine(body: string): string {
 
 export function indexWorld(world: DeskWorld): WorldIndex {
 	const ties: WorldIndex['ties'] = new Map();
-	const tie = (id: string, other: string, label: string, secret: boolean) => {
+	const tie = (id: string, link: Link) => {
 		const list = ties.get(id);
-		if (list) list.push({ other, label, secret });
-		else ties.set(id, [{ other, label, secret }]);
+		if (list) list.push(link);
+		else ties.set(id, [link]);
 	};
-	for (const one of world.ties) {
-		tie(one.from, one.to, one.label, one.secret);
-		tie(one.to, one.from, one.inverse, one.secret);
+	for (const { from, to, label, inverse, secret, mark } of world.ties) {
+		tie(from, { other: to, label, secret, mark });
+		tie(to, { other: from, label: inverse, secret, mark });
 	}
 	const names = new Map(world.entries.map((entry) => [entry.id, entry.name]));
 	const entries = world.entries.map((entry) => {
@@ -163,19 +168,24 @@ export function hiddenSentences(entry: DeskEntry): string[] {
 	return found;
 }
 
-/** The entries a statement ties to `id`, each once. */
-export function neighbours(index: WorldIndex, id: string): IndexedEntry[] {
+/** The entries tied to `id`, each once. */
+export function neighbours(
+	index: WorldIndex,
+	id: string,
+	keep: (link: Link) => boolean = () => true
+): IndexedEntry[] {
 	const found = new Map<string, IndexedEntry>();
-	for (const { other } of index.ties.get(id) ?? []) {
-		const entry = index.byId.get(other);
-		if (entry && other !== id) found.set(other, entry);
+	for (const link of index.ties.get(id) ?? []) {
+		const entry = index.byId.get(link.other);
+		if (entry && link.other !== id && keep(link)) found.set(link.other, entry);
 	}
 	return [...found.values()];
 }
 
-/** Who is in the room when the party arrives at a place: the people a statement ties to it. */
+/** Who is in the room when the party arrives at a place: the people a statement of the GM's, or
+ * of the text, ties to it. What a rule derived puts nobody in a room. */
 export function peopleAt(index: WorldIndex, placeId: string): string[] {
-	return neighbours(index, placeId)
+	return neighbours(index, placeId, (link) => link.mark !== 'derived')
 		.filter((entry) => entry.kind === 'character')
 		.map((entry) => entry.id);
 }

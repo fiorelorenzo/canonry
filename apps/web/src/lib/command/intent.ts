@@ -57,7 +57,11 @@ export function isQuestion(typed: string): boolean {
 /** A sentence about something that happened, as a GM notes it: a few words with a verb, or longer
  * than a name. */
 export function saysSomething(typed: string): boolean {
-	const parts = typed.normalize('NFC').toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+	const parts =
+		typed
+			.normalize('NFC')
+			.toLowerCase()
+			.match(/[\p{L}\p{N}]+/gu) ?? [];
 	if (isQuestion(typed) || isTitle(typed.trim())) return false;
 	return parts.length >= 3 && (parts.length >= 4 || parts.some((part) => VERBS.has(part)));
 }

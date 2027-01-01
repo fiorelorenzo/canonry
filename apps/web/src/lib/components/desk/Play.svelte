@@ -1,0 +1,677 @@
+<!--
+	LOR-2283: the evening being played. At rest it says where the party is, who is there and what
+	the players have of them, how long it has been and what was done last, with its undo. The
+	field at the foot does the rest.
+-->
+<script lang="ts">
+	import { untrack } from 'svelte';
+	import BookmarkIcon from '@lucide/svelte/icons/bookmark';
+	import PauseIcon from '@lucide/svelte/icons/pause';
+	import PlayIcon from '@lucide/svelte/icons/play';
+	import SparklesIcon from '@lucide/svelte/icons/sparkles';
+	import PlusIcon from '@lucide/svelte/icons/plus';
+	import CheckIcon from '@lucide/svelte/icons/check';
+	import UndoIcon from '@lucide/svelte/icons/undo-2';
+	import LogOutIcon from '@lucide/svelte/icons/log-out';
+	import UserIcon from '@lucide/svelte/icons/user';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Sheet from '#lib/components/ui/sheet/index.ts';
+	import { toast } from '#lib/components/ui/toast/index.ts';
+	import { tableWrite } from '#lib/components/table/table-write.ts';
+	import { recorder } from '#lib/components/recording/recording.svelte.ts';
+	import type { TableDraft } from '#lib/components/table/types.ts';
+	import type { DeskScene, Intent } from '#lib/command/desk.ts';
+	import { UNDOABLE, type Action } from '#lib/desk/evening.ts';
+	import { peopleAt, type IndexedEntry, type WorldIndex } from '#lib/desk/world.ts';
+	import { messages, type Locale } from '#lib/i18n/index.ts';
+	import DeskField, { type Question } from './DeskField.svelte';
+	import DeskHeader from './DeskHeader.svelte';
+	import PersonCard from './PersonCard.svelte';
+	import Side from './Side.svelte';
+	import type { DeskState } from './desk.svelte.ts';
+	import type { DeskSound } from './sound.svelte.ts';
+	import { logLine, thrown, type Words } from './words.ts';
+
+	let {
+		desk,
+		sound,
+		index,
+		userId,
+		locale,
+		sessionNumber,
+		startedAt,
+		aiEnabled,
+		recording,
+		npcPrice,
+		soundPrice,
+		theme,
+		lastLines,
+		scene,
+		drafts,
+		prepared,
+		open,
+		openRules,
+		ontheme
+	}: {
+		desk: DeskState;
+		sound: DeskSound;
+		index: WorldIndex;
+		userId: string;
+		locale: Locale;
+		sessionNumber: number | null;
+		startedAt: string | null;
+		aiEnabled: boolean;
+		recording: boolean;
+		npcPrice: number;
+		soundPrice: number;
+		theme: 'light' | 'dark';
+		lastLines: string[];
+		scene: { id: string; title: string; excerpt: string; workSlug: string } | null;
+		drafts: TableDraft[];
+		prepared: boolean;
+		/** An entry or a rules page the address asks to open. */
+		open: string | null;
+		openRules: string | null;
+		ontheme: () => void;
+	} = $props();
+
+	const m = $derived(messages(locale));
+	const t = $derived(m.desk);
+	const evening = $derived(desk.evening);
+
+	let field = $state<ReturnType<typeof DeskField> | null>(null);
+	let fieldOpen = $state(false);
+	let logOpen = $state(false);
+	let now = $state(Date.now());
+	/** Names and people offered before are not offered again. */
+	const seed = $derived(
+		evening.done.filter((one) => one.kind === 'made' || one.kind === 'name').length
+	);
+
+	$effect(() => {
+		const timer = setInterval(() => (now = Date.now()), 15_000);
+		return () => clearInterval(timer);
+	});
+
+	const recordingState = $derived(
+		!recording || !recorder.available
+			? ('none' as const)
+			: recorder.state === 'on'
+				? ('on' as const)
+				: recorder.state === 'paused'
+					? ('paused' as const)
+					: ('off' as const)
+	);
+
+	const deskScene = $derived<DeskScene>({
+		placeId: evening.placeId,
+		previousPlaceId: evening.previousPlaceId,
+		present: evening.present,
+		made: evening.made.filter((one) => one.here).map((one) => one.name),
+		turns: evening.turns !== null,
+		recording: recordingState,
+		safe: desk.safe,
+		ai: aiEnabled,
+		seed
+	});
+
+	const name = (id: string) => index.byId.get(id)?.name ?? '';
+	const nextTurn = $derived(
+		evening.turns
+			? (evening.turns.order[(evening.turns.at + 1) % evening.turns.order.length]?.name ?? '')
+			: ''
+	);
+	const baseWords = $derived<Words>({ index, t, safe: desk.safe, nextTurn, undoable: '' });
+	const words = $derived<Words>({
+		...baseWords,
+		undoable: desk.last ? logLine(desk.last, baseWords, nextTurn) : ''
+	});
+
+	/** The last thing on the log, for the line under the room: an undo says what it undid. */
+	const lastLine = $derived.by(() => {
+		const newest = desk.actions.at(-1);
+		if (newest?.kind === 'undo') {
+			const undone = desk.actions.find((one) => one.id === newest.of);
+			return undone ? t.log.undone(logLine(undone, words)) : '';
+		}
+		const done = evening.done.findLast((one) => logLine(one, words) !== '');
+		if (!done) return '';
+		const acting = evening.turns?.order[evening.turns.at]?.name;
+		return logLine(done, words, acting);
+	});
+	const lastUndo = $derived(desk.actions.at(-1)?.kind === 'undo' ? null : desk.last);
+
+	const present = $derived(
+		evening.present.flatMap((id) => {
+			const entry = index.byId.get(id);
+			return entry ? [entry] : [];
+		})
+	);
+	const made = $derived(evening.made.filter((one) => one.here));
+	const roomy = $derived(present.length + made.length <= 4);
+	const paused = $derived(recordingState === 'paused');
+
+	function packOf(placeId: string) {
+		return index.world.sounds.find((one) => one.placeId === placeId)?.packId;
+	}
+
+	async function play(placeId: string, packId: string) {
+		await sound.play(placeId, packId);
+		if (!sound.failed) desk.do({ kind: 'sound', placeId });
+	}
+
+	function hush() {
+		if (!sound.placeId) return;
+		sound.stop();
+		desk.do({ kind: 'sound', placeId: null });
+	}
+
+	function go(placeId: string) {
+		if (placeId === evening.placeId) return;
+		desk.do({ kind: 'place', placeId, present: peopleAt(index, placeId) });
+		// Sound the GM started follows the party, where the place has its own (SPEC 8).
+		const pack = sound.placeId ? packOf(placeId) : undefined;
+		if (pack) void sound.play(placeId, pack);
+	}
+
+	function presence(id: string, isPresent: boolean) {
+		desk.do({ kind: 'here', entityId: id, present: isPresent });
+	}
+
+	function undo() {
+		const last = desk.last;
+		if (!last || !UNDOABLE.has(last.kind)) return;
+		if (last.kind === 'sound') {
+			const before = evening.done.findLast((one) => one.kind === 'sound' && one.id !== last.id);
+			const placeId = before?.kind === 'sound' ? before.placeId : null;
+			const pack = placeId ? packOf(placeId) : undefined;
+			if (placeId && pack) void sound.play(placeId, pack);
+			else sound.stop();
+		}
+		desk.do({ kind: 'undo', of: last.id });
+	}
+
+	function mark(label: string) {
+		desk.do({ kind: 'mark', label });
+		if (recordingState !== 'none') recorder.mark();
+	}
+
+	/** A row that runs at once. */
+	function act(intent: Intent) {
+		switch (intent.kind) {
+			case 'note':
+				desk.do({ kind: 'note', text: intent.text, aboutId: intent.aboutId });
+				if (recordingState !== 'none') recorder.note(intent.text);
+				break;
+			case 'go':
+				go(intent.placeId);
+				break;
+			case 'here':
+				presence(intent.id, intent.present);
+				break;
+			case 'gone':
+				desk.do({ kind: 'gone', name: intent.name });
+				break;
+			case 'hide':
+				desk.do({ kind: 'hide', entityId: intent.id });
+				break;
+			case 'name': {
+				const about = intent.about.trim().toLowerCase();
+				if (!about || /^(persona|persone|person|people|png|npc)$/.test(about)) {
+					desk.do({ kind: 'made', name: intent.name, role: '' });
+				} else desk.do({ kind: 'name', name: intent.name });
+				break;
+			}
+			case 'person':
+				desk.do({
+					kind: 'made',
+					name: intent.name || intent.role || t.room.made,
+					role: intent.name ? intent.role : ''
+				});
+				break;
+			case 'turns':
+				desk.do({ kind: 'turns', order: intent.order });
+				break;
+			case 'turnsOpen':
+				desk.do({
+					kind: 'turns',
+					order: [
+						...present.filter((one) => one.kind === 'character').map((one) => one.name),
+						...made.map((one) => one.name)
+					].map((one) => ({ name: one, score: null }))
+				});
+				break;
+			case 'next':
+				desk.do({ kind: 'next' });
+				break;
+			case 'turnsEnd':
+				desk.do({ kind: 'turnsEnd' });
+				break;
+			case 'roll':
+			case 'table':
+				desk.do(thrown(intent));
+				break;
+			case 'sound': {
+				const pack = packOf(intent.placeId);
+				if (pack) void play(intent.placeId, pack);
+				break;
+			}
+			case 'hush':
+				hush();
+				break;
+			case 'volume':
+				sound.step(intent.step);
+				break;
+			case 'time':
+				desk.do({ kind: 'time', words: intent.words });
+				break;
+			case 'mark':
+				mark(intent.label);
+				break;
+			case 'record':
+				recorder.start();
+				break;
+			case 'pause':
+				recorder.pause();
+				break;
+			case 'resume':
+				recorder.resume();
+				break;
+			case 'cover':
+				desk.cover(intent.on);
+				break;
+			case 'undo':
+				undo();
+				break;
+			case 'who':
+				document.getElementById('desk-room')?.scrollIntoView({ block: 'start' });
+				break;
+			case 'newPlace':
+				void proposePlace(intent.name);
+				break;
+		}
+	}
+
+	/** What the Loremaster or a button of the Loremaster's is asked for, which needs the server. */
+	async function ask(body: Record<string, unknown>): Promise<boolean> {
+		await desk.sync();
+		const result = await tableWrite(`/w/${desk.slug}/table/actions`, {
+			placeEntityId: desk.evening.placeId,
+			...body
+		});
+		if (result.ok) return true;
+		toast(result.offline ? m.table.network.offline : (result.message ?? m.table.network.offline));
+		return false;
+	}
+
+	async function proposePlace(label: string) {
+		if (await ask({ kind: 'location', label })) {
+			toast(m.table.home.savedAsProposal(m.table.actionLabels.createChildLocation));
+		}
+	}
+
+	function endPlay() {
+		sound.stop();
+		if (recorder.state === 'on' || recorder.state === 'paused') recorder.stop();
+		desk.do({ kind: 'close' });
+	}
+
+	function question(intent: Intent): Question | null {
+		const f = t.field;
+		switch (intent.kind) {
+			case 'lorePerson':
+				return {
+					title: f.lorePerson,
+					body: f.lorePersonDetail(intent.role),
+					confirm: f.does.confirm,
+					cost: { credits: npcPrice, what: m.credits.paid.draft },
+					run: async () => {
+						if (await ask({ kind: 'npc', hint: intent.role })) toast(m.table.home.draftingNpc);
+					}
+				};
+			case 'soundCreate':
+				return {
+					title: f.soundNew(name(intent.placeId)),
+					body: m.table.ambientPlayer.notYet,
+					confirm: f.does.confirm,
+					cost: { credits: soundPrice, what: m.credits.paid.sound, upTo: true },
+					run: () => createSound()
+				};
+			case 'close':
+				return { title: f.close, body: f.closeDetail, confirm: f.verbs.close, run: endPlay };
+			case 'cover':
+				return intent.on
+					? null
+					: {
+							title: f.uncover,
+							body: f.coverDetail,
+							confirm: f.does.show,
+							run: () => desk.cover(false)
+						};
+			default:
+				return null;
+		}
+	}
+
+	async function createSound() {
+		await desk.sync();
+		const result = await tableWrite(`/w/${desk.slug}/table/sound`, {
+			placeEntityId: desk.evening.placeId
+		});
+		if (!result.ok) {
+			toast(result.offline ? m.table.network.offline : (result.message ?? t.header.soundFailed));
+		}
+		await desk.readWorld();
+	}
+
+	async function reveal(
+		entry: IndexedEntry,
+		sentence: string | null,
+		ticked: { pictures: boolean; marked: boolean }
+	): Promise<string | null> {
+		await desk.sync();
+		const result = await tableWrite(`/w/${desk.slug}/table/actions`, {
+			kind: 'reveal',
+			entityId: entry.id,
+			sentence,
+			placeEntityId: desk.evening.placeId,
+			actionId: crypto.randomUUID(),
+			evening: desk.eveningId,
+			confirmed: true,
+			...ticked
+		});
+		if (!result.ok) return result.offline ? t.reveal.offline : (result.message ?? m.reveal.failed);
+		const { action } = (await result.response.json()) as { action: Action | null };
+		if (action) desk.heard(action);
+		void desk.readWorld();
+		return null;
+	}
+
+	function onkeydown(event: KeyboardEvent) {
+		const target = event.target as HTMLElement;
+		const typing = target.closest(
+			'input, textarea, select, [contenteditable="true"], [role="menu"], [role="dialog"]'
+		);
+		if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+			event.preventDefault();
+			field?.focus();
+			return;
+		}
+		if (typing || event.altKey) return;
+		if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
+			event.preventDefault();
+			undo();
+		} else if (event.ctrlKey || event.metaKey) {
+			return;
+		} else if (event.key === '/') {
+			event.preventDefault();
+			field?.focus();
+		} else if (event.key === '.' && evening.turns) {
+			event.preventDefault();
+			act({ kind: 'next' });
+		} else if (event.key.length === 1 && event.key !== ' ') {
+			// The key typed goes into the field it moves the focus to.
+			field?.focus();
+		}
+	}
+
+	// The address asked to open an entry or a rules page (the old table views' links).
+	$effect(() => {
+		const slug = open;
+		const page = openRules;
+		const opened = field;
+		if (!opened) return;
+		untrack(() => {
+			const entry = slug ? index.bySlug.get(slug) : undefined;
+			if (entry) opened.openEntry(entry.id);
+			else if (page && index.world.rules.some((one) => one.id === page)) opened.openRules(page);
+		});
+	});
+</script>
+
+<svelte:window {onkeydown} />
+
+<div class="flex h-full min-h-0 flex-col gap-3">
+	<DeskHeader
+		slug={desk.slug}
+		{index}
+		placeId={evening.placeId}
+		{sessionNumber}
+		{startedAt}
+		{now}
+		safe={desk.safe}
+		{sound}
+		{soundPrice}
+		waiting={desk.waiting}
+		offline={desk.offline}
+		{theme}
+		{words}
+		{locale}
+		onplace={() => field?.type(locale === 'it' ? 'andiamo a ' : 'go to ')}
+		oncover={(on) => desk.cover(on)}
+		onplay={play}
+		onhush={hush}
+		oncreate={() => field?.askFor(question({ kind: 'soundCreate', placeId: evening.placeId! })!)}
+		ontonight={() => (logOpen = true)}
+		{ontheme}
+		onclose={() => field?.askFor(question({ kind: 'close' })!)}
+		onretry={() => desk.retry()}
+		ondrop={(id) => desk.drop(id)}
+	/>
+
+	<div
+		class={[
+			'grid min-h-0 flex-1 content-start gap-3 overflow-y-auto md:grid-cols-[minmax(0,1.9fr)_minmax(17.5rem,1fr)] md:overflow-hidden',
+			paused && 'opacity-80'
+		]}
+	>
+		<section
+			id="desk-room"
+			class="min-w-0 md:min-h-0 md:overflow-y-auto"
+			aria-labelledby="desk-room-heading"
+		>
+			<h2 id="desk-room-heading" class="sr-only">{t.room.heading}</h2>
+			<div
+				class={[
+					'grid content-start gap-3',
+					roomy
+						? 'grid-cols-[repeat(auto-fill,minmax(min(100%,21rem),1fr))]'
+						: 'grid-cols-[repeat(auto-fill,minmax(min(100%,17rem),1fr))]'
+				]}
+			>
+				{#each present as entry (entry.id)}
+					<PersonCard
+						slug={desk.slug}
+						{entry}
+						safe={desk.safe}
+						{roomy}
+						{locale}
+						onopen={() => field?.openEntry(entry.id)}
+						onreveal={() => field?.reveal(entry.id)}
+						onhide={() => act({ kind: 'hide', id: entry.id })}
+						onnote={() => field?.type(`${entry.name}: `)}
+						onleave={() => presence(entry.id, false)}
+					/>
+				{/each}
+				{#each made as one (one.id)}
+					<article
+						class="flex animate-in items-start gap-4 rounded-surface bg-panel p-3 duration-change ease-arrive fade-in-0 slide-in-from-bottom-2"
+					>
+						<span
+							class="grid h-24 w-20 shrink-0 place-items-center rounded-lg bg-panel-2 text-muted"
+						>
+							<UserIcon class="size-8" aria-hidden="true" />
+						</span>
+						<div class="min-w-0 flex-1">
+							<h3 class="font-display text-title break-words text-ink">{one.name}</h3>
+							{#if one.role && !desk.safe}<p class="text-prose text-ink-2">{one.role}</p>{/if}
+							<p class="text-meta text-muted">{t.room.made}</p>
+						</div>
+						<Button
+							type="button"
+							variant="ghost"
+							size="icon"
+							aria-label={t.room.leave(one.name)}
+							title={t.room.leave(one.name)}
+							onclick={() => act({ kind: 'gone', name: one.name })}
+						>
+							<LogOutIcon aria-hidden="true" class="size-4.5" />
+						</Button>
+					</article>
+				{/each}
+			</div>
+			{#if !present.length && !made.length}
+				<p class="pb-3 text-prose text-muted">{t.room.empty}</p>
+			{/if}
+			<div class="mt-3 grid grid-cols-2 gap-3">
+				<Button
+					type="button"
+					variant="secondary"
+					class="min-h-14 gap-2"
+					onclick={() => field?.type(locale === 'it' ? 'arriva ' : 'enter ')}
+				>
+					<PlusIcon aria-hidden="true" class="size-5" />{t.room.add}
+				</Button>
+				<Button
+					type="button"
+					variant="secondary"
+					class="min-h-14 gap-2"
+					onclick={() => field?.type(locale === 'it' ? 'improvvisa ' : 'improvise ')}
+				>
+					<SparklesIcon aria-hidden="true" class="size-5" />{t.room.improvise}
+				</Button>
+			</div>
+		</section>
+		<div class="min-w-0 md:min-h-0 md:overflow-y-auto">
+			<Side
+				slug={desk.slug}
+				{index}
+				{evening}
+				safe={desk.safe}
+				{locale}
+				{scene}
+				{drafts}
+				{prepared}
+				onopen={(id) => field?.openEntry(id)}
+				onrules={(id) => field?.openRules(id)}
+				onreveal={(id, sentence) => field?.reveal(id, sentence)}
+				onturn={() => act({ kind: 'next' })}
+				onendturns={() => act({ kind: 'turnsEnd' })}
+				onplace={() => field?.type(locale === 'it' ? 'andiamo a ' : 'go to ')}
+			/>
+		</div>
+	</div>
+
+	<div class="flex flex-col gap-2">
+		<div class="flex min-h-11 items-center justify-center gap-2" role="status">
+			{#if lastLine}
+				{#key lastLine}
+					<p
+						class="min-w-0 animate-in truncate text-body font-semibold text-ink duration-change fade-in-0 slide-in-from-bottom-1"
+						data-last
+					>
+						{lastLine}
+					</p>
+				{/key}
+				{#if lastUndo}
+					<Button type="button" variant="ghost" class="min-h-11 gap-1.5" onclick={undo}>
+						<UndoIcon aria-hidden="true" />{t.field.undo}
+					</Button>
+				{/if}
+				<Button
+					type="button"
+					variant="ghost"
+					class="min-h-11 shrink-0"
+					onclick={() => (logOpen = true)}
+				>
+					{t.field.log}
+				</Button>
+			{/if}
+		</div>
+		<div class="flex flex-wrap items-end justify-center gap-2.5 md:flex-nowrap">
+			<div class="flex w-full min-w-0 max-md:order-last md:order-none md:max-w-[55rem] md:flex-1">
+				<DeskField
+					bind:this={field}
+					slug={desk.slug}
+					{userId}
+					{index}
+					scene={deskScene}
+					{words}
+					{locale}
+					offline={desk.offline}
+					{lastLines}
+					onact={act}
+					onreveal={reveal}
+					{question}
+					onpresence={presence}
+					onopenclose={(value) => (fieldOpen = value)}
+				/>
+			</div>
+			{#if !fieldOpen || recordingState !== 'none'}
+				<div class={['flex gap-2.5 max-md:w-full', fieldOpen && 'max-md:hidden']}>
+					<Button
+						type="button"
+						variant="secondary"
+						class="min-h-16 min-w-18 flex-col gap-1 rounded-surface text-meta max-md:min-h-14 max-md:flex-1 max-md:flex-row md:min-h-18"
+						onclick={() => mark('')}
+					>
+						{#if desk.actions.at(-1)?.kind === 'mark'}
+							<CheckIcon
+								aria-hidden="true"
+								class="size-5 animate-in text-ok duration-change zoom-in-50"
+							/>
+						{:else}
+							<BookmarkIcon aria-hidden="true" class="size-5" />
+						{/if}
+						{t.field.mark}
+					</Button>
+					{#if recordingState === 'on' || recordingState === 'paused'}
+						<Button
+							type="button"
+							variant={paused ? 'default' : 'secondary'}
+							class="min-h-16 min-w-18 flex-col gap-1 rounded-surface text-meta max-md:min-h-14 max-md:flex-1 max-md:flex-row md:min-h-18"
+							onclick={() => (paused ? recorder.resume() : recorder.pause())}
+						>
+							{#if paused}
+								<PlayIcon aria-hidden="true" class="size-5" />{t.field.resume}
+							{:else}
+								<PauseIcon aria-hidden="true" class="size-5" />{t.field.pause}
+							{/if}
+						</Button>
+					{/if}
+				</div>
+			{/if}
+		</div>
+	</div>
+</div>
+
+<Sheet.Root bind:open={logOpen}>
+	<Sheet.Content side="right" class="w-full max-w-md overflow-y-auto">
+		<Sheet.Header>
+			<Sheet.Title>{t.header.tonight}</Sheet.Title>
+		</Sheet.Header>
+		<ul class="flex flex-col px-4 pb-6">
+			{#each [...evening.done].reverse() as action (action.id)}
+				{@const line = logLine(action, words)}
+				{#if line}
+					<li class="flex gap-3 py-2">
+						<time class="w-12 shrink-0 text-meta text-muted tabular-nums" datetime={action.at}>
+							{new Date(action.at).toLocaleTimeString(locale, {
+								hour: '2-digit',
+								minute: '2-digit'
+							})}
+						</time>
+						<div class="min-w-0">
+							<p class="text-body text-ink">{line}</p>
+							{#if action.kind === 'note' && !desk.safe}
+								<p class="text-body break-words text-ink-2">{action.text}</p>
+							{/if}
+						</div>
+					</li>
+				{/if}
+			{:else}
+				<li class="text-body text-muted">{t.log.empty}</li>
+			{/each}
+		</ul>
+	</Sheet.Content>
+</Sheet.Root>

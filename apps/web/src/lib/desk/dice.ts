@@ -29,12 +29,14 @@ export interface Rolled {
 
 /** With advantage or disadvantage the whole hand is rolled twice and one kept. */
 export function roll(dice: Dice, advantage: Advantage, random: () => number = Math.random): Rolled {
-	const hand = () => Array.from({ length: dice.count }, () => 1 + Math.floor(random() * dice.sides));
+	const hand = () =>
+		Array.from({ length: dice.count }, () => 1 + Math.floor(random() * dice.sides));
 	const sum = (rolls: number[]) => rolls.reduce((total, one) => total + one, 0);
 	const first = hand();
 	if (advantage === 'none') return { total: sum(first) + dice.plus, rolls: first };
 	const second = hand();
-	const keepFirst = advantage === 'advantage' ? sum(first) >= sum(second) : sum(first) <= sum(second);
+	const keepFirst =
+		advantage === 'advantage' ? sum(first) >= sum(second) : sum(first) <= sum(second);
 	const kept = keepFirst ? first : second;
 	return { total: sum(kept) + dice.plus, rolls: [...first, ...second] };
 }
@@ -142,7 +144,8 @@ export function listFor(lists: readonly RandomTable[], about: string): RandomTab
 	);
 }
 
-const TITLES = /^(?:madre|padre|sir|ser|lady|lord|capitano|captain|mother|father|frate|suor|don|messer|dama|re|regina|king|queen)$/i;
+const TITLES =
+	/^(?:madre|padre|sir|ser|lady|lord|capitano|captain|mother|father|frate|suor|don|messer|dama|re|regina|king|queen)$/i;
 const PARTICLE = /^(?:di|de|da|del|della|dei|von|van|of|the|il|la|lo)$/i;
 
 /** New names for people from the parts of the world's own, never one already taken. */

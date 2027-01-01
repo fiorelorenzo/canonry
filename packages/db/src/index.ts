@@ -162,6 +162,7 @@ export {
 	listEntityKindsForUniverse,
 	resolveEntityKindId,
 	entityKindIsUnder,
+	entityKindRootKey,
 	createEntityKind,
 	renameEntityKind,
 	setEntityKindLabel,

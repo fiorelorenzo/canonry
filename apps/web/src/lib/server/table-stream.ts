@@ -26,9 +26,10 @@ export type TableStreamEventType =
 	| 'quick-action'
 	| 'proposal'
 	| 'reveal'
-	| 'session-ended'
 	/** LOR-2014: material prepared in the background is ready to be drawn. */
-	| 'prepared';
+	| 'prepared'
+	/** LOR-2283: an action filed at the desk, for its other screens. */
+	| 'deed';
 
 export interface TableStreamEvent {
 	id: number;

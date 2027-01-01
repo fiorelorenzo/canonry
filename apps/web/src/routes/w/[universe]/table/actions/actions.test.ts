@@ -20,7 +20,6 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { subscribeTableStream } from '#lib/server/table-stream.ts';
 import { testDatabaseUrl } from '../../../../../test-database-url.js';
-import { revealedAmong } from '../_server/pin-cards.js';
 import { fireNpcHere } from '../_server/quick-actions.js';
 import { POST } from './+server.js';
 
@@ -196,12 +195,6 @@ describe('POST .../table/actions', () => {
 		await reveal(ids.Pell);
 		expect((await streamed).older).toBe(true);
 		await db.update(entity).set({ body: '' }).where(eq(entity.id, ids.Pell!));
-	});
-
-	it('stops saying the players know an entry once it is for the GM only', async () => {
-		expect(await revealedAmong(db, [ids.Pell!])).toEqual(new Set([ids.Pell]));
-		await db.update(entity).set({ visibility: 'gm_only' }).where(eq(entity.id, ids.Pell!));
-		expect(await revealedAmong(db, [ids.Pell!])).toEqual(new Set());
 	});
 
 	it('asks before a tap gives the rest of an entry the players know in part (LOR-1601)', async () => {

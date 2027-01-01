@@ -83,7 +83,9 @@ export function find(index: WorldIndex, query: string, options: FindOptions = {}
 			} else if (
 				!options.safe &&
 				words.some((word) => word.length > 2) &&
-				words.every((word) => inName(word) || prefixed(role, word) || prefixed(entry.textWords, word))
+				words.every(
+					(word) => inName(word) || prefixed(role, word) || prefixed(entry.textWords, word)
+				)
 			) {
 				by = 'text';
 				best = CLOSE + 2;
@@ -139,7 +141,11 @@ export function findRules(index: WorldIndex, query: string, limit = 3): RuleFoun
 			found.push({
 				pageId: page.id,
 				title: page.title,
-				answer: answer.replace(/^[-*>|\s]+|\|\s*$/g, '').trim().replace(/\s*\|\s*/g, ': ').slice(0, 220),
+				answer: answer
+					.replace(/^[-*>|\s]+|\|\s*$/g, '')
+					.trim()
+					.replace(/\s*\|\s*/g, ': ')
+					.slice(0, 220),
 				score: fold(head) === fold(query) ? 0 : INSIDE
 			});
 		}

@@ -1,9 +1,8 @@
 /**
- * LOR-1234 (B22): table mode pins from the claims that hold at the session the GM declared. A
- * neighbour whose only edge ended at session 5 is pinned while the table runs session 5 and not
- * at session 6, on both paths that fill the instant lane: the declare route's own response and
- * the layout's initial load, which is what a reload reads. With no session declared every active
- * claim is walked, as before, because there is nothing to hold an interval against.
+ * LOR-1234 (B22): the desk ties entries by the claims that hold at the session of the running
+ * evening. A neighbour whose only edge ended at session 5 is beside the place while session 5
+ * runs and not at session 6. With no session every active claim is walked, because there is
+ * nothing to hold an interval against.
  */
 import { randomUUID } from 'node:crypto';
 import { closeDb, createDb, eq, type Db } from '@canonry/db';
@@ -17,7 +16,7 @@ import {
 	user
 } from '@canonry/db/schema';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { load as layoutLoad } from '../+layout.server.js';
+import { GET as world } from '../world/+server.js';
 import { POST } from './+server.js';
 
 const DATABASE_URL =
@@ -28,7 +27,7 @@ process.env.DATABASE_URL ??= DATABASE_URL;
 
 const unique = (prefix: string) => `${prefix}-${randomUUID().slice(0, 8)}`;
 
-describe('table mode holds the pins to the declared session (LOR-1234)', () => {
+describe('the desk holds the ties to the running session (LOR-1234)', () => {
 	let db: Db;
 	let userId: string;
 	let universeId: string;
@@ -130,8 +129,9 @@ describe('table mode holds the pins to the declared session (LOR-1234)', () => {
 		await closeDb(db);
 	});
 
+	/** Runs `sessionEntityId` at the place, and answers who the desk ties to it. */
 	async function declare(sessionEntityId: string | null) {
-		const res = await POST({
+		await POST({
 			request: new Request('http://localhost/w/x/table/context', {
 				method: 'POST',
 				headers: { 'content-type': 'application/json' },
@@ -140,33 +140,27 @@ describe('table mode holds the pins to the declared session (LOR-1234)', () => {
 			params: { universe: universeSlug },
 			locals: { user: { id: userId }, locale: 'en' }
 		} as Parameters<typeof POST>[0]);
-		const body = (await res.json()) as { pinned: Array<{ entityId: string }> };
-		return body.pinned.map((pin) => pin.entityId).sort();
-	}
-
-	async function reload() {
-		const data = (await layoutLoad({
-			request: new Request('http://localhost/w/x/table'),
+		const response = await world({
 			params: { universe: universeSlug },
 			locals: { user: { id: userId }, locale: 'en' }
-		} as Parameters<typeof layoutLoad>[0])) as { pins: Array<{ entityId: string }> };
-		return data.pins.map((pin) => pin.entityId).sort();
+		} as Parameters<typeof world>[0]);
+		const { ties } = (await response.json()) as { ties: { from: string; to: string }[] };
+		return ties
+			.flatMap((tie) => (tie.to === placeId ? [tie.from] : tie.from === placeId ? [tie.to] : []))
+			.sort();
 	}
 
-	it('pins the neighbour at the session its edge ends at, and not at the next', async () => {
+	it('ties the neighbour at the session its edge ends at, and not at the next', async () => {
 		const both = [leftAtFiveId, stayedId].sort();
 		// Session 5: the edge ends here, and an end is inclusive.
 		expect(await declare(sessionIds[4]!)).toEqual(both);
-		expect(await reload()).toEqual(both);
 		// Session 6: it is over, on the declare route's response and on a reload alike.
 		expect(await declare(sessionIds[5]!)).toEqual([stayedId]);
-		expect(await reload()).toEqual([stayedId]);
 		// An earlier session pins both again: the world as it stood then.
 		expect(await declare(sessionIds[0]!)).toEqual(both);
 	});
 
 	it('walks every active claim when the declaration names no session', async () => {
 		expect(await declare(null)).toEqual([leftAtFiveId, stayedId].sort());
-		expect(await reload()).toEqual([leftAtFiveId, stayedId].sort());
 	});
 });

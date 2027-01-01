@@ -64,7 +64,10 @@ const world: DeskWorld = {
 			'Iselde Wrenn',
 			'character',
 			'Magistrata del porto. Nominò Aldric, poi lo congedò.',
-			{ ...known('Magistrata del porto. Nominò Aldric, poi lo congedò.'), playersName: 'Iselde Wrenn' }
+			{
+				...known('Magistrata del porto. Nominò Aldric, poi lo congedò.'),
+				playersName: 'Iselde Wrenn'
+			}
 		),
 		entry('bruna', 'Bruna Sale', 'character', 'La notaia.', { onlyYou: true }),
 		entry(
@@ -72,20 +75,70 @@ const world: DeskWorld = {
 			'Ratto Dorato',
 			'place',
 			"Locanda nel Quartiere della Lanterna. C'è una botola dietro le botti che porta al canale.",
-			{ players: 'part', playersName: 'Ratto Dorato', playersText: 'Locanda nel Quartiere della Lanterna.' }
+			{
+				players: 'part',
+				playersName: 'Ratto Dorato',
+				playersText: 'Locanda nel Quartiere della Lanterna.'
+			}
 		),
 		entry('corte', 'Corte del porto', 'place', 'Dove la magistrata riceve.'),
-		entry('molo', 'Molo di Cairnmouth', 'place', 'Le barche restano legate.', known('Le barche restano legate.')),
-		entry('quartiere', 'Quartiere della Lanterna', 'place', 'Vicoli stretti.', known('Vicoli stretti.')),
+		entry(
+			'molo',
+			'Molo di Cairnmouth',
+			'place',
+			'Le barche restano legate.',
+			known('Le barche restano legate.')
+		),
+		entry(
+			'quartiere',
+			'Quartiere della Lanterna',
+			'place',
+			'Vicoli stretti.',
+			known('Vicoli stretti.')
+		),
 		entry('registro', 'Registro di Cenere', 'faction', 'Compra i debiti degli altri.'),
-		entry('libro', 'Registro dei contrabbandieri', 'item', 'Tre nomi e una data.', known('Tre nomi e una data.')),
+		entry(
+			'libro',
+			'Registro dei contrabbandieri',
+			'item',
+			'Tre nomi e una data.',
+			known('Tre nomi e una data.')
+		),
 		entry('ordine', 'Ordine del Silenzio', 'faction', 'Monaci che non parlano.')
 	],
 	ties: [
-		{ from: 'sennah', to: 'ratto', label: 'gestisce', inverse: 'gestita da', secret: false },
-		{ from: 'aldric', to: 'ratto', label: 'frequenta', inverse: 'frequentata da', secret: false },
-		{ from: 'ratto', to: 'quartiere', label: 'si trova in', inverse: 'contiene', secret: false },
-		{ from: 'iselde', to: 'corte', label: 'presiede', inverse: 'presieduta da', secret: false }
+		{
+			from: 'sennah',
+			to: 'ratto',
+			label: 'gestisce',
+			inverse: 'gestita da',
+			secret: false,
+			mark: null
+		},
+		{
+			from: 'aldric',
+			to: 'ratto',
+			label: 'frequenta',
+			inverse: 'frequentata da',
+			secret: false,
+			mark: null
+		},
+		{
+			from: 'ratto',
+			to: 'quartiere',
+			label: 'si trova in',
+			inverse: 'contiene',
+			secret: false,
+			mark: null
+		},
+		{
+			from: 'iselde',
+			to: 'corte',
+			label: 'presiede',
+			inverse: 'presieduta da',
+			secret: false,
+			mark: null
+		}
 	],
 	rules: [
 		{
@@ -152,6 +205,8 @@ function said(intent: Intent | undefined): string {
 			return `person:${intent.role || intent.name}`;
 		case 'lorePerson':
 			return `lorePerson:${intent.role}`;
+		case 'newPlace':
+			return `newPlace:${intent.name}`;
 		case 'turns':
 			return `turns:${intent.order.map((one) => `${one.name}=${one.score}`).join(',')}`;
 		case 'roll':
@@ -199,7 +254,7 @@ const PHRASES: [string, string, Partial<DeskScene>?][] = [
 	['chi era il tipo col registro', 'open:registro'],
 	['chi è aldric', 'open:aldric'],
 	['chi e aldric?', 'open:aldric'],
-	["who is Iselde", 'open:iselde'],
+	['who is Iselde', 'open:iselde'],
 	["dov'è aldric", 'open:aldric/place'],
 	['dove è Corvin?', 'open:corvin/place'],
 	['where is sennah', 'open:sennah/place'],
@@ -225,7 +280,7 @@ const PHRASES: [string, string, Partial<DeskScene>?][] = [
 	['andiamo al molo', 'go:molo'],
 	['Andiamo a Corte del porto', 'go:corte'],
 	['siamo al molo', 'go:molo'],
-	["andiamo alla corte", 'go:corte'],
+	['andiamo alla corte', 'go:corte'],
 	['vai quartiere della lanterna', 'go:quartiere'],
 	['entrano nel molo', 'go:molo'],
 	['torniamo al molo di cairnmouth', 'go:molo'],
@@ -258,10 +313,7 @@ const PHRASES: [string, string, Partial<DeskScene>?][] = [
 	['reveal the Ratto Dorato', 'reveal:ratto'],
 	['rivvela sennah', 'reveal:sennah'],
 	['rivela', 'reveal:sennah'],
-	[
-		'rivela che Aldric ha strappato la pagina',
-		'reveal:aldric:È stato lui a strappare la pagina.'
-	],
+	['rivela che Aldric ha strappato la pagina', 'reveal:aldric:È stato lui a strappare la pagina.'],
 	['rivela la botola', "reveal:ratto:C'è una botola dietro le botti che porta al canale."],
 	['rivela iselde', 'none:known'],
 	['rivela bruna', 'none:onlyYou'],
@@ -281,6 +333,8 @@ const PHRASES: [string, string, Partial<DeskScene>?][] = [
 	['improvvisa un oste', 'person:oste'],
 	['improvise a smuggler', 'person:smuggler'],
 	['new npc ferryman', 'person:ferryman'],
+	['nuovo posto cantina del sale', 'newPlace:Cantina del sale'],
+	['new place salt cellar', 'newPlace:Salt cellar'],
 	// Turns.
 	['turni Mara 17, Iselde 12', 'turns:Mara=17,Iselde Wrenn=12'],
 	['turni mara 17 iselde 12', 'turns:Mara=17,Iselde Wrenn=12'],
@@ -372,7 +426,8 @@ describe('the words at the desk', () => {
 	it('asks before anything that exposes or spends, and only then', () => {
 		const rows = (text: string, over: Partial<DeskScene> = {}) =>
 			asks(parseDesk(index, text, { ...scene, ...over })[0]);
-		for (const text of ['rivela sennah', 'scopri', 'chiudi la serata']) expect(rows(text)).toBe(true);
+		for (const text of ['rivela sennah', 'scopri', 'chiudi la serata'])
+			expect(rows(text)).toBe(true);
 		expect(rows('registra', { recording: 'off' })).toBe(true);
 		for (const text of ['nota ok', 'andiamo al molo', 'nascondi aldric', 'copri', 'silenzio']) {
 			expect(rows(text)).toBe(false);
@@ -405,14 +460,27 @@ describe('the words at the desk', () => {
 				)
 			)
 		});
-		const typed = ['n', 'no', 'nome1', 'casato12', 'porto anticipo', 'rivela nome19', 'nota nome7 ha esitato', 'andiamo al nome5'];
+		const typed = [
+			'n',
+			'no',
+			'nome1',
+			'casato12',
+			'porto anticipo',
+			'rivela nome19',
+			'nota nome7 ha esitato',
+			'andiamo al nome5'
+		];
 		let worst = 0;
 		const times: string[] = [];
-		for (const text of typed) parseDesk(big, text, scene);
 		for (const text of typed) {
-			const start = performance.now();
-			parseDesk(big, text, scene);
-			const took = performance.now() - start;
+			// The best of three: a busy runner is not what is measured.
+			const took = Math.min(
+				...[1, 2, 3].map(() => {
+					const start = performance.now();
+					parseDesk(big, text, scene);
+					return performance.now() - start;
+				})
+			);
 			times.push(`${text}: ${took.toFixed(1)}`);
 			worst = Math.max(worst, took);
 		}

@@ -1,7 +1,7 @@
 /**
  * Issue #69's "minimum server route needed to list a pack's layers": one pack (a
  * `warm_artifact` row of kind `ambient_pack`, SPEC.md §4.5/§8.2) by id, returned as the
- * layer list `AmbientPlayer.svelte` needs to build its Web Audio graph. This never
+ * layer list the desk (`sound.svelte.ts`) needs to build its Web Audio graph. This never
  * serves audio bytes itself - each layer's `url` points at the existing
  * `w/[universe]/e/[slug]/media/[id]` route (`packages/media/src/audio/generate.ts`
  * already stores every layer as a real `media_asset` row), so there is exactly one
@@ -20,7 +20,7 @@ import type { RequestHandler } from './$types';
 
 interface LayerView {
 	/** The layer's `media_asset.id`. Named `id` rather than `mediaAssetId` because this is
-		the wire shape `AmbientPlayer`'s `LayerSpec` reads: it keys the player's keyed
+		the wire shape `DeskSound`'s `LayerSpec` reads: it keys the player's keyed
 		`{#each}` and its per-layer device preferences. Sending `mediaAssetId` instead left
 		every key `undefined`, which threw `each_key_duplicate` and stopped the entire
 		player from rendering. */
