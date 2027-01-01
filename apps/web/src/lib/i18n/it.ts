@@ -2629,7 +2629,7 @@ export const it: Messages = {
 			recap: 'Apri il riepilogo',
 			next: (date) => `Prossima sessione: ${date}`,
 			note: (text) => `Nota: ${text}`,
-			revealed: (names) => `Rivelato: ${names}`
+			revealed: (names) => `Hai rivelato ${names}`
 		},
 		header: {
 			elapsed: (hours, minutes) => (hours ? `${hours} h ${minutes} min` : `${minutes} min`),
@@ -2846,7 +2846,7 @@ export const it: Messages = {
 			hold: 'Tieni premuto per rivelare',
 			cancel: 'Non ora',
 			offline: 'Senza rete non si può rivelare.',
-			done: (name) => `Rivelato: ${name}`
+			done: (name) => `Hai rivelato ${name}`
 		},
 		log: {
 			start: 'Serata iniziata',
@@ -2856,9 +2856,9 @@ export const it: Messages = {
 			leaves: (name) => `${name} esce di scena`,
 			noteOn: (name) => `Nota su ${name}`,
 			note: 'Nota salvata',
-			mark: (label) => `Segnato: ${label}`,
+			mark: (label) => `Hai segnato: ${label}`,
 			marked: 'Momento segnato',
-			reveal: (name) => `Rivelato: ${name}`,
+			reveal: (name) => `Hai rivelato ${name}`,
 			hide: (name) => `${name} di nuovo nascosta`,
 			made: (name) => `${name} entra in scena, improvvisata`,
 			name: (name) => `Nome usato: ${name}`,
@@ -2869,7 +2869,7 @@ export const it: Messages = {
 			time: (words) => `Nel mondo: ${words}`,
 			sound: (place) => `Suono di ${place}`,
 			hush: 'Suoni fermati',
-			undone: (what) => `Annullato: ${what}`,
+			undone: (what) => `Hai annullato: ${what}`,
 			close: 'Chiusura della serata',
 			reopen: 'Di nuovo in gioco',
 			empty: 'Ancora niente.'

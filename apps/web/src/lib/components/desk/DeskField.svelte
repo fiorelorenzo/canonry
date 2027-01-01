@@ -637,7 +637,7 @@
 		<div class="relative min-w-0 flex-1">
 			{#if ghost}
 				<div
-					class="pointer-events-none absolute inset-0 flex items-center overflow-hidden text-head font-normal whitespace-pre text-muted"
+					class="pointer-events-none absolute inset-0 flex items-center overflow-hidden font-serif text-head font-normal whitespace-pre text-muted"
 					aria-hidden="true"
 				>
 					<span class="invisible">{text}</span>{ghost}
@@ -658,7 +658,7 @@
 				spellcheck="false"
 				enterkeyhint="go"
 				placeholder={f.placeholders[0]}
-				class="relative h-12 w-full bg-transparent text-head font-normal text-ink outline-none placeholder:text-muted"
+				class="relative h-12 w-full bg-transparent font-serif text-head font-normal text-ink outline-none placeholder:text-muted"
 				{onkeydown}
 				oninput={() => {
 					panel = null;

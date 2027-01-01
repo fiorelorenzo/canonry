@@ -193,6 +193,7 @@ describe('aria-current says only what is true (#724)', () => {
 		expect(files).toEqual([
 			'lib/components/admin/AdminTabs.svelte',
 			'lib/components/ask/ConversationList.svelte',
+			'lib/components/desk/Side.svelte',
 			'lib/components/docs/DocsHeader.svelte',
 			'lib/components/entries/EntryFilters.svelte',
 			'lib/components/entries/EntryTable.svelte',
@@ -208,7 +209,7 @@ describe('aria-current says only what is true (#724)', () => {
 			'routes/docs/import/[source]/+page.svelte',
 			'routes/w/[universe]/campaign/+page.svelte'
 		]);
-		expect(ALL_USES.length).toBe(21);
+		expect(ALL_USES.length).toBe(22);
 	});
 
 	it('reads a value out of every shape the attribute is written in', () => {
