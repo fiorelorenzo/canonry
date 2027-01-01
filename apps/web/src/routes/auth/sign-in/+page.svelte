@@ -55,7 +55,7 @@
 </svelte:head>
 
 <AuthShell locale={data.locale} title={t.title} failed={!!failure}>
-	<SocialButtons locale={data.locale} providers={data.providers} />
+	<SocialButtons locale={data.locale} providers={data.providers} next={data.next} />
 
 	<form
 		method="post"
@@ -75,6 +75,9 @@
 	>
 		{#if data.oauthQuery}
 			<input type="hidden" name="oauth_query" value={data.oauthQuery} />
+		{/if}
+		{#if data.next}
+			<input type="hidden" name="next" value={data.next} />
 		{/if}
 		{#if failure}
 			<Notice tone="danger" role="alert">{failure}</Notice>

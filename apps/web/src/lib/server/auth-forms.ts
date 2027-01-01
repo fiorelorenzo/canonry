@@ -45,6 +45,19 @@ export async function chooseLocale({ request, cookies }: { request: Request; coo
 	return { locale: submitted };
 }
 
+/**
+ * The page a signed-out visit was for (LOR-2257), read from `next`: a path of this app, or null.
+ * Parsed as a browser parses it, so `//host`, a backslash and dot segments are seen for what they
+ * are.
+ */
+export function nextPathOf(value: string | null): string | null {
+	if (!value?.startsWith('/')) return null;
+	const app = 'http://app.invalid';
+	const url = new URL(value, app);
+	if (url.origin !== app || url.pathname.startsWith('//')) return null;
+	return url.pathname + url.search;
+}
+
 /** A submitted field as a string, and an empty one for anything that is not one (a `File`,
  * a missing key), so a validation branch and a success branch can hand back the same shape. */
 export function formString(data: FormData, key: string): string {

@@ -163,7 +163,10 @@ function mailSendingPaths(): Set<string> {
 	return mailSendingPathCache;
 }
 
-export const handle: Handle = async (input) => withSecurityHeaders(await answerRequest(input));
+export const handle: Handle = async (input) => {
+	const response = await answerRequest(input);
+	return withSecurityHeaders(response, Boolean(input.event.locals.user));
+};
 
 const answerRequest: Handle = async ({ event, resolve }) => {
 	const session = building ? null : await auth().api.getSession({ headers: event.request.headers });

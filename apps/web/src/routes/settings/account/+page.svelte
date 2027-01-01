@@ -16,9 +16,9 @@
 	 * no field and nothing of its own can reach a URL.
 	 */
 	import { enhance } from '$app/forms';
-	import { goto, refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { authClient } from '#lib/auth-client.ts';
+	import { endSession } from '#lib/components/shell/sign-out.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { Label } from '#lib/components/ui/label/index.ts';
@@ -61,9 +61,8 @@
 			signingOutEverywhere = false;
 			return;
 		}
-		await authClient.signOut();
-		await refreshAll();
-		await goto(resolve('/'));
+		// The session is revoked whatever the answer: loading the page again shows it.
+		if (!(await endSession())) location.reload();
 	}
 </script>
 

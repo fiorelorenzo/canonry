@@ -771,7 +771,7 @@ export interface Messages {
 			success: string;
 			signInLink: string;
 		};
-		signOut: { title: string; heading: string };
+		signOut: { title: string; heading: string; failed: string; retry: string };
 		accountDeleted: { title: string; body: string; homeLink: string };
 		consent: {
 			title: string;

@@ -14,9 +14,14 @@ const HEADERS: Record<string, string> = {
 	'permissions-policy': 'camera=(), geolocation=(), payment=(), usb=()'
 };
 
-export function withSecurityHeaders(response: Response): Response {
+export function withSecurityHeaders(response: Response, signedIn = false): Response {
 	// The headers of a response that came from a fetch cannot be changed.
 	const answer = new Response(response.body, response);
 	for (const [name, value] of Object.entries(HEADERS)) answer.headers.set(name, value);
+	// LOR-2257: a signed-in page is in no cache, so Back after sign-out asks the server again.
+	const page = answer.headers.get('content-type')?.startsWith('text/html');
+	if (signedIn && page && !answer.headers.has('cache-control')) {
+		answer.headers.set('cache-control', 'private, no-store');
+	}
 	return answer;
 }

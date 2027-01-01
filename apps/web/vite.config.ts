@@ -82,6 +82,9 @@ export default defineConfig(() => {
 					runes: ({ filename }) =>
 						filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 				},
+				// An error page can be rendered for one address and answered at another (`refusalPage`
+				// in `route-gate.ts`), so a path relative to the first finds no stylesheet (LOR-2257).
+				paths: { relative: false },
 				adapter: adapter()
 			})
 		],

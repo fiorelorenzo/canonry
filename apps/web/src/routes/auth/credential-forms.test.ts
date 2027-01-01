@@ -222,6 +222,22 @@ describe('the no-JavaScript POST really signs somebody up (issue #262)', () => {
 		expect(session?.user.name).toBe('Lorenzo');
 	});
 
+	it('actions.signIn goes back to the page that asked for it', async () => {
+		const next = '/w/valdoria/e/aldric';
+		const { event } = postEvent('/auth/sign-in?/signIn', { email, password, next });
+
+		const outcome: unknown = await Promise.resolve(signInActions.signIn(event)).catch(
+			(err: unknown) => err
+		);
+		expect(outcome).toMatchObject({ status: 303, location: next });
+		expect(() =>
+			signInLoad({
+				locals: { user: { id: 'anyone' } },
+				url: new URL(`http://localhost/auth/sign-in?next=${encodeURIComponent(next)}`)
+			} as never)
+		).toThrow(expect.objectContaining({ status: 303, location: next }));
+	});
+
 	it('actions.signIn then authenticates the same credentials', async () => {
 		const { written, event } = postEvent('/auth/sign-in?/signIn', { email, password });
 
