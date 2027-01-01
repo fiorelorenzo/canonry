@@ -380,6 +380,9 @@ const PHRASES: [string, string, Partial<DeskScene>?][] = [
 	['louder', 'volume:1'],
 	// Time in the world.
 	['passano 3 ore', 'time:passano 3 ore'],
+	['+2 ore', 'time:+2 ore'],
+	['+1 giorno', 'time:+1 giorno'],
+	['+3h', 'time:+3h'],
 	['è notte', 'time:è notte'],
 	['il giorno dopo', 'time:il giorno dopo'],
 	['pass two days', 'time:pass two days'],

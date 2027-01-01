@@ -33,7 +33,11 @@ self.addEventListener('message', (event) => {
 			const wanted = [page, world, ...loaded.filter((url) => kept(new URL(url)))];
 			await Promise.all(
 				wanted.map(async (url) => {
-					const response = await fetch(url, { credentials: 'same-origin' }).catch(() => null);
+					// Asked of the server again: the browser's own memory may hold an older file.
+					const response = await fetch(url, {
+						credentials: 'same-origin',
+						cache: 'no-cache'
+					}).catch(() => null);
 					if (response?.ok && !response.redirected) await cache.put(url, response);
 				})
 			);

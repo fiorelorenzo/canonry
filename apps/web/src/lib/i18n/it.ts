@@ -2749,6 +2749,7 @@ export const it: Messages = {
 			scene: 'Scena'
 		},
 		field: {
+			unsaved: (text) => `La riga scritta va tra le note: ${text}`,
 			resumeDetail: 'La registrazione riparte per tutti i presenti.',
 			rest: 'Apro il resto del mondo',
 			label: 'Scrivi un nome, o cosa succede',

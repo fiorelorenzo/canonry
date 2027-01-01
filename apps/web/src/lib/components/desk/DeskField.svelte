@@ -226,6 +226,13 @@
 		return '';
 	});
 
+	/** What is typed and not done yet, taken out of the field: closing files it as a note. */
+	export function draft(take = false): string {
+		const left = text.trim();
+		if (take) text = '';
+		return left;
+	}
+
 	export function focus() {
 		input?.focus();
 	}
