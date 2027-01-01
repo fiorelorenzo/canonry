@@ -2384,6 +2384,8 @@ export interface Messages {
 				freePages: (count: number) => string;
 				/** LOR-1323: what a page is. */
 				pageRule: string;
+				/** Beside it for a PDF, whose pages can be scans. */
+				scanRule: string;
 				unchangedDocuments: (count: number) => string;
 				/** The button of an import that cannot be started. */
 				start: string;
@@ -2499,9 +2501,17 @@ export interface Messages {
 				entries: (kind: string, label: string, count: number) => string;
 				updates: (count: number) => string;
 				links: (count: number) => string;
-				tieTypes: (count: number) => string;
 				pictures: (count: number) => string;
+				/** The lines of the receipt that count no cards of one kind. */
+				pages: (count: number) => string;
+				rulesPages: (count: number) => string;
+				secrets: (count: number) => string;
+				lookalikes: (count: number) => string;
+				/** What the model wrote about the notes themselves, left out of every card. */
+				removed: (count: number) => string;
 			};
+			/** Under a new entry that may be another, with what it may be. */
+			likeName: (names: string) => string;
 			/** Over what waits for the GM, and what it says of it (guardrail 1). */
 			found: string;
 			nothingIn: string;
@@ -2510,9 +2520,6 @@ export interface Messages {
 			pictureWhy: Record<PictureWhy, string>;
 			/** A picture written inside a page, which has no name. */
 			embeddedPicture: string;
-			/** The pictures that are on a proposal, each with its entry. */
-			keptPictures: string;
-			pictureOn: (entry: string) => string;
 			goToUniverse: (universeName: string) => string;
 			/** LOR-2091: what the import did with the pages it recognised as rules. Each names
 			 * how many, and the titles follow. */
@@ -2527,8 +2534,13 @@ export interface Messages {
 			/** LOR-2093: the passages of the files that no card carries. */
 			uncarried: {
 				heading: string;
-				explanation: string;
 				count: (count: number) => string;
+				/** One press each, and what it says once done, with the link that opens it. */
+				saveRules: string;
+				makeEntry: string;
+				savedRules: string;
+				savedEntry: string;
+				open: string;
 				more: (count: number) => string;
 				gmOnly: string;
 				entries: string;
@@ -2537,6 +2549,7 @@ export interface Messages {
 				generationOff: string;
 				notResumable: string;
 				fileGone: string;
+				nameTaken: (name: string) => string;
 				noCredits: string;
 				fewerPages: (pages: number) => string;
 				costWentUp: string;

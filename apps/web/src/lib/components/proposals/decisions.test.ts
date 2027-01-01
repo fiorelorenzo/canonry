@@ -381,6 +381,34 @@ describe('Decisions', () => {
 		}
 	});
 
+	it('starts a link ticked when it quotes the sentence that says it, until the GM says otherwise', () => {
+		const quoted = link('l', {
+			evidence: [{ quote: 'a knows c', reason: { kind: 'importExtracted', path: 'a.md' } }]
+		});
+		const decisions = controller([row('a', 'change')]);
+
+		const on = (one: EntryLink, all: EntryLink[] = [one]) => decisions.linkOn('a', one, all);
+		expect(on(quoted)).toBe(true);
+		expect(on(link('bare'))).toBe(false);
+		expect(on({ ...quoted, waitingFor: 'c' })).toBe(false);
+		expect(on({ ...quoted, caveat: 'sourceUnchecked' })).toBe(false);
+		decisions.linkChoices.set(linkOnKey('a', 'l'), false);
+		expect(on(quoted)).toBe(false);
+	});
+
+	it('ticks a link two pages state once for its one row', () => {
+		const bare = link('bare');
+		const quoted = link('quoted', {
+			evidence: [{ quote: 'a knows c', reason: { kind: 'importExtracted', path: 'a.md' } }]
+		});
+		const decisions = controller([row('a', 'change')]);
+		const both = [bare, quoted];
+
+		expect(both.map((one) => decisions.linkOn('a', one, both))).toEqual([true, true]);
+		decisions.linkChoices.set(linkOnKey('a', 'bare'), false);
+		expect(both.map((one) => decisions.linkOn('a', one, both))).toEqual([false, false]);
+	});
+
 	it('adds only the links turned on, after the entry, and takes them back first', async () => {
 		const typed = link('t', { type: 'new', to: 'd', fromEnd: 'a', toEnd: 'd' });
 		answers((url) =>

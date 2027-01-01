@@ -213,7 +213,14 @@ describe('what an import does not carry is said (LOR-2093)', () => {
 
 		expect(result.calls).toBe(2);
 		expect(result.left).toEqual([
-			{ title: 'thieves', passages: [{ text: SECOND }], more: 0, entryIds: [] }
+			{
+				id: 'doc-1',
+				title: 'thieves',
+				file: 'notes/thieves.md',
+				passages: [{ text: SECOND }],
+				more: 0,
+				entryIds: []
+			}
 		]);
 		expect(result.note).toMatchObject({ uncarried: { path: 'notes/thieves.md', count: 1 } });
 		expect(result.charges).toBe(1);

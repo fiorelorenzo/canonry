@@ -22,6 +22,7 @@ import {
 import type { Locale } from '#lib/i18n/index.ts';
 import { db } from '#lib/server/db.ts';
 import { mapPicture } from '#lib/server/map-picture.ts';
+import { listedRows } from '#lib/components/proposals/queue.js';
 import { decisionQueue } from '#lib/server/decision-queue.ts';
 import { PULSE_WEEKS } from '#lib/components/entries/world-pulse.ts';
 import type { PageServerLoad } from './$types';
@@ -41,9 +42,10 @@ const DECISIONS_SHOWN = 3;
 /** How many entries the overview's map draws: the most linked, few enough to read by name. */
 const MAP_ENTRIES = 18;
 
-/** What waits, told apart by where it came from. The total is the queue's own length. */
+/** What waits, told apart by where it came from. The total is the queue's own cards. */
 async function waitingFor(database: Db, universeId: string, locale: Locale) {
-	const { groups, items } = await decisionQueue(database, universeId, { locale });
+	const { groups, items: rows } = await decisionQueue(database, universeId, { locale });
+	const items = listedRows(rows);
 	const byEntry = new Map<string, number>();
 	let fromImport = 0;
 	let fromFlags = 0;

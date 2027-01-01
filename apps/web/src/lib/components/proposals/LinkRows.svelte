@@ -1,8 +1,10 @@
 <script lang="ts">
 	/**
-	 * LOR-2258: the links a new entry brings, each on its own row with its own choice, off until
-	 * the GM turns it on (guardrail 1). What is on is added right after the entry; what is off
-	 * stays waiting. A link to an entry still waiting is read here and chosen on that card.
+	 * LOR-2258: the links a new entry brings, each on its own row with its own choice. One that
+	 * quotes the sentence that says it starts ticked, so one accept takes the entry and what the
+	 * page says of it; nothing is written without that accept (guardrail 1). What is on is added
+	 * right after the entry; what is off stays waiting. A link to an entry still waiting is read
+	 * here and chosen on that card.
 	 */
 	import { resolve } from '$app/paths';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
@@ -26,7 +28,7 @@
 		headingLevel
 	}: {
 		links: EntryLink[];
-		isOn: (key: string) => boolean;
+		isOn: (link: EntryLink) => boolean;
 		/** Absent where nothing is decided any more. */
 		onToggle?: (key: string, on: boolean) => void;
 		isOnlyYou: (key: string) => boolean;
@@ -114,7 +116,7 @@
 					<input
 						type="checkbox"
 						class="size-5 flex-none accent-primary"
-						checked={isOn(link.key)}
+						checked={isOn(link)}
 						disabled={!onToggle || !open}
 						onchange={(event) => {
 							for (const one of group) onToggle?.(one.key, event.currentTarget.checked);
@@ -151,7 +153,7 @@
 					{#if views.length > 0}
 						<EvidencePopover inline {views} caveat={link.caveat} {opens} {locale} />
 					{/if}
-					{#if onOnlyYou && isOn(link.key)}
+					{#if onOnlyYou && isOn(link)}
 						<label class="flex min-h-11 items-center gap-2 text-meta text-ink-2">
 							<input
 								type="checkbox"

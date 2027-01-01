@@ -285,13 +285,13 @@
 			{#if shown.blocked !== 'no_documents'}
 				<dl class="grid rounded-lg bg-panel-2 px-4 py-2 text-body">
 					{#each [[t.upload.estimate.timeLabel, t.upload.estimate.estimatedMinutes(shown.estimatedMinutes)], ...(shown.blocked ? [] : [[t.upload.estimate.costLabel, '']])] as [term, value] (term)}
-						<div class="flex items-baseline justify-between gap-3 py-2">
+						<div class="flex items-center justify-between gap-3 py-2">
 							<dt class="text-ink-2">{term}</dt>
 							<!-- The cost is the figure to see before the button that spends it. -->
 							<dd
 								class={[
 									'font-semibold text-ink tabular-nums',
-									term === t.upload.estimate.costLabel && 'text-head'
+									term === t.upload.estimate.costLabel && 'flex text-title'
 								]}
 							>
 								{#if term === t.upload.estimate.costLabel}
@@ -323,7 +323,10 @@
 							<li>{t.upload.estimate.freePages(shown.freePages)}</li>
 						{/if}
 						{#if paid > 0 || shown.freePages > 0}
-							<li>{t.upload.estimate.pageRule}</li>
+							<li>
+								{t.upload.estimate.pageRule}
+								{#if shown.playbookId === 'pdf'}{t.upload.estimate.scanRule}{/if}
+							</li>
 						{/if}
 						{#if shown.unchangedCount > 0}
 							<li>{t.upload.estimate.unchangedDocuments(shown.unchangedCount)}</li>

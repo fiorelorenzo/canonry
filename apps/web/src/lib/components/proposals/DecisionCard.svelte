@@ -135,11 +135,8 @@
 	/** A card with more under the cut is read to its end before it is accepted. */
 	let unread = $derived(holds !== undefined && !decisions.seenEnd.has(holds));
 	let chosen = $derived(
-		new Set(
-			row
-				? links.filter((link) => decisions.linksOn.has(linkOnKey(row!.id, link.key))).map(sameLink)
-				: []
-		).size
+		new Set(row ? links.filter((link) => decisions.linkOn(row!.id, link, links)).map(sameLink) : [])
+			.size
 	);
 	let editable = $derived(stack && open && decides && !changes ? change?.editable : undefined);
 	let draft = $derived(
@@ -388,12 +385,9 @@
 					{#if stack && links.length > 0}
 						<LinkRows
 							{links}
-							isOn={(key) => decisions.linksOn.has(linkOnKey(row!.id, key))}
+							isOn={(link) => decisions.linkOn(row!.id, link, links)}
 							onToggle={open && decides
-								? (key, on) =>
-										on
-											? decisions.linksOn.add(linkOnKey(row!.id, key))
-											: decisions.linksOn.delete(linkOnKey(row!.id, key))
+								? (key, on) => decisions.linkChoices.set(linkOnKey(row!.id, key), on)
 								: undefined}
 							isOnlyYou={(key) => decisions.onlyYou.has(key)}
 							onOnlyYou={open && decides

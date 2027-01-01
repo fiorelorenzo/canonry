@@ -44,7 +44,7 @@
 	import type { UnansweredEntry } from '#lib/server/unanswered-links.ts';
 	import TypeFilterChips from './TypeFilterChips.svelte';
 	import { computeFilterBuckets } from './importFilter.js';
-	import { Decisions, linkOnKey, queueEnd } from './decisions.svelte.ts';
+	import { Decisions, queueEnd } from './decisions.svelte.ts';
 	import {
 		itemKind,
 		listedRows,
@@ -207,8 +207,8 @@
 			chosen: (row) => {
 				const card = cards.get(row);
 				if (card?.type !== 'change') return [];
-				return (card.links ?? []).filter(
-					(link) => !link.waitingFor && decisions.linksOn.has(linkOnKey(row.id, link.key))
+				return (card.links ?? []).filter((link) =>
+					decisions.linkOn(row.id, link, card.links ?? [])
 				);
 			},
 			ticked: (row, action) => {
@@ -322,9 +322,9 @@
 	let current = $derived(decisions.current);
 	let card = $derived(current ? cards.get(current) : null);
 	let ordering = $derived(ordered(decisions.rows));
-	/** Everything that waits, the links inside cards too: what the shell's own count says. */
+	/** The cards that wait, without what is decided on another's: what the shell's own count says. */
 	let left = $derived(
-		decisions.rows.filter((row) => row.outcome === 'pending' && !row.settled).length
+		listedRows(decisions.rows).filter((row) => row.outcome === 'pending' && !row.settled).length
 	);
 	let visible = $derived(ordering.slice(0, Math.max(shown, decisions.position + 10)));
 	let sections = $derived(

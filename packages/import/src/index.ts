@@ -281,6 +281,7 @@ export {
 	importJobMatches,
 	importJobRulesPages,
 	importJobLeftPassages,
+	importJobRemarks,
 	importJobWorkLeft,
 	importScanGoesOn,
 	type ImportMatchOutcome,
@@ -327,5 +328,7 @@ export {
 	type PlaybookHistoryExclusion,
 	type EstimateBasisSink
 } from './estimate.js';
+export { leftPage } from './left-page.js';
+export type { LeftSaved } from './left-out.js';
 
 export * from './session/index.js';

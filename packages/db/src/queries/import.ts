@@ -38,7 +38,8 @@ import {
 	sentenceKey,
 	sentenceSpans,
 	stripSecretsForPlayers,
-	keepPlot
+	keepPlot,
+	type Locale
 } from '@canonry/lang';
 import type { Db } from '../client.js';
 import { addCardPictures, takenPictures } from './card-pictures.js';
@@ -2723,85 +2724,332 @@ export async function acceptSameAs(
 		}
 		const card = locked.find((one) => one.id === row.id)!;
 		const patch = readEntityCreatePatch(card.patch);
-		const names = [patch.name, ...aliasTexts(patch.aliases)];
-		const own = card.evidence as Partial<FoldedSourceRef>;
-		const sources = [
-			...(own.documentId && own.sourceRef && own.contentHash ? [own as FoldedSourceRef] : []),
-			...readFoldedSources(card.evidence)
-		];
-		for (const [at, source] of sources.entries()) {
-			await foldEntitySightingIntoPendingProposal(tx, {
-				proposalId: option.id,
-				names,
-				hiddenNames: (card.evidence as { hiddenAliases?: string[] }).hiddenAliases ?? [],
-				documentId: source.documentId,
-				sourceRef: source.sourceRef,
-				contentHash: source.contentHash,
-				...(source.sourceSystem ? { sourceSystem: source.sourceSystem } : {}),
-				...(at === 0 && patch.body ? { note: patch.body } : {}),
-				// LOR-2085: its marks and the GM's choices about them go with its words.
-				plot: (card.patch as PlotPatch).plot,
-				...plotChoices(card.patch)
-			});
-		}
-		await addCardPictures(tx, option.id, takenPictures(card.patch, input.leftPictures));
-		// Ties waiting on this card, in their own columns or inside a predicate question.
+		return joinCards(tx, card, option.id, {
+			names: [patch.name, ...aliasTexts(patch.aliases)],
+			keepText: true,
+			...(input.leftPictures ? { leftPictures: input.leftPictures } : {}),
+			decidedBy: input.decidedBy ?? null
+		});
+	});
+}
+
+/** One waiting card into another: nothing reaches canon until that one is accepted, and every
+ * tie waiting on this card waits on the other. Both rows are locked by the caller. */
+async function joinCards(
+	tx: Db,
+	card: ProposalRow,
+	intoId: string,
+	options: {
+		/** What the card standing gets as other names. */
+		names: string[];
+		/** Whether what this card says is added to the one standing. */
+		keepText: boolean;
+		leftPictures?: readonly string[];
+		decidedBy?: string | null;
+	}
+): Promise<ProposalRow> {
+	const patch = readEntityCreatePatch(card.patch);
+	const own = card.evidence as Partial<FoldedSourceRef>;
+	const sources = [
+		...(own.documentId && own.sourceRef && own.contentHash ? [own as FoldedSourceRef] : []),
+		...readFoldedSources(card.evidence)
+	];
+	for (const [at, source] of sources.entries()) {
+		await foldEntitySightingIntoPendingProposal(tx, {
+			proposalId: intoId,
+			names: options.names,
+			hiddenNames: (card.evidence as { hiddenAliases?: string[] }).hiddenAliases ?? [],
+			documentId: source.documentId,
+			sourceRef: source.sourceRef,
+			contentHash: source.contentHash,
+			...(source.sourceSystem ? { sourceSystem: source.sourceSystem } : {}),
+			...(at === 0 && patch.body && options.keepText ? { note: patch.body } : {}),
+			// LOR-2085: its marks and the GM's choices about them go with its words.
+			...(options.keepText
+				? { plot: (card.patch as PlotPatch).plot, ...plotChoices(card.patch) }
+				: {})
+		});
+	}
+	await addCardPictures(tx, intoId, takenPictures(card.patch, options.leftPictures));
+	// Ties waiting on this card, in their own columns or inside a predicate question.
+	await tx
+		.update(proposal)
+		.set({ targetEntityProposalId: intoId })
+		.where(and(eq(proposal.targetEntityProposalId, card.id), eq(proposal.outcome, 'pending')));
+	await tx
+		.update(proposal)
+		.set({ relatedEntityProposalId: intoId })
+		.where(and(eq(proposal.relatedEntityProposalId, card.id), eq(proposal.outcome, 'pending')));
+	await tx
+		.update(proposal)
+		.set({ patch: sql`replace(${proposal.patch}::text, ${card.id}, ${intoId})::jsonb` })
+		.where(
+			and(
+				eq(proposal.universeId, card.universeId),
+				eq(proposal.outcome, 'pending'),
+				sql`${proposal.patch}::text like ${`%${card.id}%`}`
+			)
+		);
+	await redirectQuestions(tx, card, intoId);
+	const decided = {
+		outcome: 'superseded' as const,
+		rejectReason: SAME_AS,
+		decidedAt: new Date(),
+		decidedBy: options.decidedBy ?? null
+	};
+	// A tie between the two is no tie.
+	await tx
+		.update(proposal)
+		.set(decided)
+		.where(
+			and(
+				eq(proposal.outcome, 'pending'),
+				eq(proposal.targetEntityProposalId, intoId),
+				eq(proposal.relatedEntityProposalId, intoId)
+			)
+		);
+	const [updated] = await tx
+		.update(proposal)
+		.set(decided)
+		.where(eq(proposal.id, card.id))
+		.returning();
+	if (card.planId) await shiftPlanEstimate(tx, card.planId, -1);
+	return updated!;
+}
+
+/** A question about this card is now a question about what stands for it. */
+async function redirectQuestions(tx: Db, card: ProposalRow, intoId: string): Promise<void> {
+	await tx
+		.update(proposal)
+		.set({
+			evidence: sql`jsonb_set(${proposal.evidence}, '{ambiguousCandidateIds}', replace((${proposal.evidence}->'ambiguousCandidateIds')::text, ${card.id}, ${intoId})::jsonb)`
+		})
+		.where(
+			and(
+				eq(proposal.universeId, card.universeId),
+				eq(proposal.outcome, 'pending'),
+				sql`jsonb_exists(${proposal.evidence}->'ambiguousCandidateIds', ${card.id})`
+			)
+		);
+}
+
+/** Records on the job what the GM saved a left-out page as, or that they took it back. One
+ * statement, so that two pages saved at once do not write over each other. */
+export async function setImportLeftSaved(
+	db: Db,
+	jobId: string,
+	documentId: string,
+	saved: object | null
+): Promise<void> {
+	const at = sql`array['documents', ${documentId}, 'left', 'saved']`;
+	await db
+		.update(importJob)
+		.set({
+			checkpoint: saved
+				? sql`jsonb_set(${importJob.checkpoint}, ${at}, ${JSON.stringify(saved)}::jsonb)`
+				: sql`${importJob.checkpoint} #- ${at}`
+		})
+		.where(eq(importJob.id, jobId));
+}
+
+/** A waiting new entry as an import's merge of generic mentions reads it. */
+export interface WaitingCard {
+	id: string;
+	importJobId: string | null;
+	name: string;
+	type: EntityKindKey;
+	language: Locale | null;
+	gmOnly: boolean;
+	/** The file it was proposed from, and whether the entry is the one that file is about. */
+	path: string | null;
+	ownsFile: boolean;
+	hasPictures: boolean;
+	body: string;
+	plot?: string[];
+	evidence: Record<string, unknown>;
+}
+
+/** What the world calls its entries and the new ones its imports have waiting. */
+export async function worldNames(
+	db: Db,
+	universeId: string
+): Promise<{ entries: { id: string; name: string; type: EntityKindKey }[]; cards: WaitingCard[] }> {
+	const [entries, rows] = await Promise.all([
+		db
+			.select({ id: entity.id, name: entity.name, type: entityKind.key })
+			.from(entity)
+			.innerJoin(entityKind, eq(entityKind.id, entity.kindId))
+			.where(eq(entity.universeId, universeId)),
+		db
+			.select({
+				id: proposal.id,
+				importJobId: proposalPlan.importJobId,
+				patch: proposal.patch,
+				evidence: proposal.evidence
+			})
+			.from(proposal)
+			.leftJoin(proposalPlan, eq(proposalPlan.id, proposal.planId))
+			.where(
+				and(
+					eq(proposal.universeId, universeId),
+					eq(proposal.trigger, 'import'),
+					eq(proposal.outcome, 'pending'),
+					inArray(proposal.kind, ['create', 'draft_entity'])
+				)
+			)
+			.orderBy(proposal.createdAt, proposal.rank)
+	]);
+	return {
+		entries,
+		cards: rows.flatMap((row): WaitingCard[] => {
+			const patch = row.patch as Partial<ReturnType<typeof readEntityCreatePatch>> & {
+				pictures?: unknown[];
+				plot?: string[];
+			};
+			// A row `recordProposalDiff` has not reached yet.
+			if (!patch.name || !patch.type) return [];
+			const ref = (row.evidence as { sourceRef?: { path?: string; ownsFile?: boolean } } | null)
+				?.sourceRef;
+			return [
+				{
+					id: row.id,
+					importJobId: row.importJobId,
+					name: patch.name,
+					type: patch.type,
+					language: (patch.language as Locale | null | undefined) ?? null,
+					gmOnly: patch.visibility === 'gm_only',
+					path: ref?.path ?? null,
+					ownsFile: ref?.ownsFile === true,
+					hasPictures: (patch.pictures?.length ?? 0) > 0,
+					body: patch.body ?? '',
+					...(patch.plot ? { plot: patch.plot } : {}),
+					evidence: row.evidence as Record<string, unknown>
+				}
+			];
+		})
+	};
+}
+
+/**
+ * A card that only mentions something by a common noun ("il santuario") is that thing: it goes
+ * into the thing's waiting card, or its ties move to the thing's entry. The mention gives no
+ * other name, and one kept from players keeps its words and its ties from them. False when
+ * either is no longer waiting. Run under the world's import lock.
+ */
+export async function foldMentionCard(
+	tx: Db,
+	universeId: string,
+	cardId: string,
+	into: { card: string } | { entity: string }
+): Promise<boolean> {
+	const ids = 'card' in into ? [cardId, into.card] : [cardId];
+	const locked = await tx
+		.select()
+		.from(proposal)
+		.where(and(inArray(proposal.id, ids), eq(proposal.universeId, universeId)))
+		.orderBy(proposal.id)
+		.for('update');
+	if (locked.length !== ids.length || locked.some((one) => one.outcome !== 'pending')) {
+		return false;
+	}
+	const card = locked.find((one) => one.id === cardId)!;
+	// Words the GM has written are not dropped.
+	if (gmEdits(card) > 0) return false;
+	const hidden = readEntityCreatePatch(card.patch).visibility === 'gm_only';
+	// What was hidden stays hidden: its ties are the GM's alone.
+	if (hidden) {
 		await tx
 			.update(proposal)
-			.set({ targetEntityProposalId: option.id })
+			.set({ evidence: sql`${proposal.evidence} || '{"hidden":true}'::jsonb` })
+			.where(
+				and(
+					eq(proposal.universeId, universeId),
+					eq(proposal.outcome, 'pending'),
+					or(
+						eq(proposal.targetEntityProposalId, card.id),
+						eq(proposal.relatedEntityProposalId, card.id)
+					)
+				)
+			);
+	}
+	const vocabulary = (
+		await tx
+			.select({ id: proposal.id, patch: proposal.patch })
+			.from(proposal)
+			.where(
+				and(
+					eq(proposal.universeId, universeId),
+					eq(proposal.outcome, 'pending'),
+					inArray(proposal.kind, ['relation_type_new', 'relation_type_widen']),
+					sql`${proposal.patch}::text like ${`%${card.id}%`}`
+				)
+			)
+	).map((row) => ({ id: row.id, patch: row.patch as RelationTypeVocabPatch }));
+
+	if ('card' in into) {
+		// Its words are the caller's to add, as an addition to the thing.
+		await joinCards(tx, card, into.card, { names: [], keepText: false });
+	} else {
+		await tx
+			.update(proposal)
+			.set({ targetEntityId: into.entity, targetEntityProposalId: null })
 			.where(and(eq(proposal.targetEntityProposalId, card.id), eq(proposal.outcome, 'pending')));
 		await tx
 			.update(proposal)
-			.set({ relatedEntityProposalId: option.id })
+			.set({ relatedEntityId: into.entity, relatedEntityProposalId: null })
 			.where(and(eq(proposal.relatedEntityProposalId, card.id), eq(proposal.outcome, 'pending')));
+		await redirectQuestions(tx, card, into.entity);
 		await tx
 			.update(proposal)
-			.set({ patch: sql`replace(${proposal.patch}::text, ${card.id}, ${option.id})::jsonb` })
+			.set({ outcome: 'superseded', rejectReason: SAME_AS, decidedAt: new Date() })
 			.where(
 				and(
-					eq(proposal.universeId, card.universeId),
+					eq(proposal.universeId, universeId),
 					eq(proposal.outcome, 'pending'),
-					sql`${proposal.patch}::text like ${`%${card.id}%`}`
+					eq(proposal.kind, 'relation'),
+					eq(proposal.targetEntityId, into.entity),
+					eq(proposal.relatedEntityId, into.entity)
 				)
 			);
-		// A question about this card is now a question about the one that stands.
 		await tx
 			.update(proposal)
-			.set({
-				evidence: sql`jsonb_set(${proposal.evidence}, '{ambiguousCandidateIds}', replace((${proposal.evidence}->'ambiguousCandidateIds')::text, ${card.id}, ${option.id})::jsonb)`
-			})
-			.where(
-				and(
-					eq(proposal.universeId, card.universeId),
-					eq(proposal.outcome, 'pending'),
-					sql`jsonb_exists(${proposal.evidence}->'ambiguousCandidateIds', ${card.id})`
-				)
-			);
-		const decided = {
-			outcome: 'superseded' as const,
-			rejectReason: SAME_AS,
-			decidedAt: new Date(),
-			decidedBy: input.decidedBy ?? null
-		};
-		// A tie between the two is no tie.
-		await tx
-			.update(proposal)
-			.set(decided)
-			.where(
-				and(
-					eq(proposal.outcome, 'pending'),
-					eq(proposal.targetEntityProposalId, option.id),
-					eq(proposal.relatedEntityProposalId, option.id)
-				)
-			);
-		const [updated] = await tx
-			.update(proposal)
-			.set(decided)
-			.where(eq(proposal.id, card.id))
-			.returning();
+			.set({ outcome: 'superseded', rejectReason: SAME_AS, decidedAt: new Date() })
+			.where(eq(proposal.id, card.id));
 		if (card.planId) await shiftPlanEstimate(tx, card.planId, -1);
-		return updated!;
-	});
+	}
+
+	// A type asked about the card's ties now asks about the thing's, and not about a tie of the
+	// thing with itself.
+	const end = 'card' in into ? into.card : into.entity;
+	for (const { id, patch } of vocabulary) {
+		const relations = patch.relations
+			.map((relation) => {
+				const next = { ...relation };
+				for (const side of ['from', 'to'] as const) {
+					if (next[`${side}ProposalId`] !== card.id) continue;
+					next[`${side}ProposalId`] = 'card' in into ? into.card : null;
+					next[`${side}EntityId`] = 'card' in into ? null : into.entity;
+					if (hidden) {
+						next.evidence = { ...(next.evidence as Record<string, unknown>), hidden: true };
+					}
+				}
+				return next;
+			})
+			.filter(
+				(relation) =>
+					(relation.fromProposalId ?? relation.fromEntityId) !== end ||
+					(relation.toProposalId ?? relation.toEntityId) !== end
+			);
+		await tx
+			.update(proposal)
+			.set(
+				relations.length > 0
+					? { patch: { ...patch, relations } }
+					: { outcome: 'superseded', rejectReason: SAME_AS, decidedAt: new Date() }
+			)
+			.where(eq(proposal.id, id));
+	}
+	return true;
 }
 
 /** The `reject_reason` of a card folded into the one the GM says it is. */

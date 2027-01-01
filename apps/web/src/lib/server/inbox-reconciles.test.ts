@@ -8,6 +8,7 @@ import { closeDb, createDb, entityBrowserPage, eq, waitingCount, type Db } from 
 import { entity, proposal, proposalPlan, universe, universeMember, user } from '@canonry/db/schema';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { decisionQueue } from './decision-queue';
+import { listedRows } from '#lib/components/proposals/queue.js';
 import { SHIPPED_ENTITY_KIND_ID } from '@canonry/db/schema';
 
 const DATABASE_URL =
@@ -68,6 +69,69 @@ describe('the inbox reconciles with the sidebar count', () => {
 		await db.delete(universe).where(eq(universe.id, universeId));
 		await db.delete(user).where(eq(user.id, ownerId));
 		await closeDb(db);
+	});
+
+	it('counts the cards the queue lists, and not what another card decides', async () => {
+		const [own] = await db
+			.insert(universe)
+			.values({
+				ownerUserId: ownerId,
+				name: 'Card Count Universe',
+				slug: unique('card-count'),
+				kind: 'homebrew'
+			})
+			.returning({ id: universe.id });
+		const world = own!.id;
+		const written = await db
+			.insert(entity)
+			.values(
+				['Brumaferro', 'Corvo'].map((name) => ({
+					universeId: world,
+					kindId: SHIPPED_ENTITY_KIND_ID.character,
+					name,
+					slug: unique('card-count')
+				}))
+			)
+			.returning({ id: entity.id });
+		const [city, corvo] = written.map((row) => row.id);
+		const add = async (values: Record<string, unknown>) => {
+			const [row] = await db
+				.insert(proposal)
+				.values({
+					universeId: world,
+					trigger: 'import',
+					kind: 'create',
+					patch: {},
+					rationale: 'r',
+					evidence: {},
+					...values
+				} as typeof proposal.$inferInsert)
+				.returning({ id: proposal.id });
+			return row!.id;
+		};
+		const card = await add({ patch: { type: 'character', name: 'Nives', body: 'x' } });
+		const other = await add({ patch: { type: 'character', name: 'Ysra', body: 'x' } });
+		// Held: a link to a waiting entry, and a link type whose every link is one.
+		await add({ kind: 'relation', targetEntityId: city, relatedEntityProposalId: card });
+		await add({
+			kind: 'relation_type_new',
+			patch: { relations: [{ fromProposalId: card }, { toProposalId: other }] }
+		});
+		// Listed: a link between two written entries, a type asking about one such link too.
+		await add({ kind: 'relation', targetEntityId: city, relatedEntityId: corvo });
+		await add({
+			kind: 'relation_type_new',
+			patch: { relations: [{ fromProposalId: card }, {}] }
+		});
+		// Two drafted changes to one entry are one card.
+		for (const after of ['One.', 'Two.']) {
+			await add({ kind: 'update', targetEntityId: city, patch: { before: '', after } });
+		}
+
+		const listed = listedRows((await decisionQueue(db, world)).items);
+		expect(listed).toHaveLength(5);
+		expect(await waitingCount(db, world)).toBe(listed.length);
+		await db.delete(universe).where(eq(universe.id, world));
 	});
 
 	it('an empty universe reconciles at zero', async () => {
