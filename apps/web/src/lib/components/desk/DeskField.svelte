@@ -556,7 +556,9 @@
 					{/if}
 				</div>
 			{:else}
-				<div class={typed && preview ? 'md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]' : ''}>
+				<div
+					class={typed && preview ? 'md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]' : ''}
+				>
 					<div class="min-w-0 p-2">
 						{#if !typed}
 							<p class="px-3 pt-1 pb-1 text-meta font-semibold text-muted">{f.maybe}</p>

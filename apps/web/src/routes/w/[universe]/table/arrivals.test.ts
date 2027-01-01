@@ -3,14 +3,7 @@
  * the party is at, that still wait. Real queries against Postgres.
  */
 import { randomUUID } from 'node:crypto';
-import {
-	closeDb,
-	createDb,
-	eq,
-	tapOffer,
-	runningSessionContext,
-	type Db
-} from '@canonry/db';
+import { closeDb, createDb, eq, runningSessionContext, type Db } from '@canonry/db';
 import {
 	entity,
 	proposal,
@@ -53,20 +46,6 @@ describe('the drafts beside the room', () => {
 			sessionEntityId: null,
 			aiEnabled: false
 		} as Parameters<typeof fireNpcHere>[0]);
-
-	const reveal = async (who: string) =>
-		fireMarkAsRevealed(
-			{ db, universeId, sessionEntityId: ids.session!, locale: 'en' } as Parameters<
-				typeof fireMarkAsRevealed
-			>[0],
-			ids[who]!,
-			userId,
-			{
-				pictures: false,
-				marked: false,
-				asked: (await tapOffer(db, universeId, ids[who]!))!.asked
-			}
-		);
 
 	const said = async () => {
 		const context = await runningSessionContext(db, universeId);

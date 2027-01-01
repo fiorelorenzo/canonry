@@ -83,10 +83,9 @@ export const GET: RequestHandler = async (event) => {
 	const t = messages(event.locals.locale).table.server;
 	const conn = db();
 	const entityId = event.url.searchParams.get('entity') ?? '';
-	const tap = UUID.test(entityId)
-		? await tapOffer(conn, access.universe.id, entityId)
-		: undefined;
+	const tap = UUID.test(entityId) ? await tapOffer(conn, access.universe.id, entityId) : undefined;
 	if (!tap) error(404, t.entryNotFound);
+	if (tap!.offer.kept) error(400, t.gmOnly(tap!.offer.entity.name));
 	const sentence = event.url.searchParams.get('sentence');
 	const key = sentence ? sentenceKey(tap!.offer, sentence) : undefined;
 	const ticked = {

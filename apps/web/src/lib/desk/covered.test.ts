@@ -210,7 +210,9 @@ describe('a covered screen', () => {
 	});
 
 	it('holds every untold name back while only the first, covered, world is here', () => {
-		const names = coveredEvening(reduce(actions), covered, true).turns!.order.map((one) => one.name);
+		const names = coveredEvening(reduce(actions), covered, true).turns!.order.map(
+			(one) => one.name
+		);
 		expect(names.join('')).not.toContain('ZQ');
 	});
 

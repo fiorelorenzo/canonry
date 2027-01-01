@@ -149,7 +149,7 @@ describe('the desk', () => {
 				sentence: 'He tore the page.',
 				placeEntityId: ids.rat,
 				actionId: press,
-				evening,
+				evening
 			})
 		);
 		const told = (await read()).entries.find((one) => one.id === ids.aldric)!;
