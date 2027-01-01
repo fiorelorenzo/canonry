@@ -17,12 +17,13 @@
 
 	const t = $derived(messages(locale).shell.quota);
 	const lines = $derived(
-		nearlySpent(quota).map((budget) =>
-			t.nearlySpent(
-				budget.id === 'included' ? t.includedHeading : t.warmHeading,
-				t.ratio(budget.remaining, budget.total)
-			)
-		)
+		nearlySpent(quota).map((budget) => {
+			const heading = budget.id === 'included' ? t.includedHeading : t.warmHeading;
+			// What is left is shown rounded, so under half a credit reads as none.
+			return Math.round(budget.remaining) === 0
+				? t.spent(heading)
+				: t.nearlySpent(heading, t.ratio(budget.remaining, budget.total));
+		})
 	);
 </script>
 

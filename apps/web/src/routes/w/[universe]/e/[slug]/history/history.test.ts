@@ -78,10 +78,11 @@ describe('the history of an entry (LOR-1605)', () => {
 			locals: locals(),
 			url: new URL(`http://canonry.test/history${query}`)
 		} as never)) as PageData;
-	const restore = (version: string, latest: string) => {
+	const restore = (version: string, latest: string, aliases = false) => {
 		const data = new FormData();
 		data.set('version', version);
 		data.set('latest', latest);
+		if (aliases) data.set('aliases', 'on');
 		return actions.restore!({
 			params: { universe: universeSlug, slug: entry.slug },
 			locals: locals(),
@@ -118,14 +119,19 @@ describe('the history of an entry (LOR-1605)', () => {
 		const page = await open();
 
 		expect(await restore(page.versions[1]!.id, page.latest!)).toEqual({
-			restored: { version: 2, as: 4 }
+			restored: { version: 2, as: 4, before: page.latest }
 		});
 
 		const after = await stored();
 		expect(after).toHaveLength(before.length + 1);
 		for (const old of before) expect(after).toContainEqual(old);
 		const [row] = await db.select().from(entity).where(eq(entity.id, entry.id));
-		expect([row!.body, row!.name, row!.aliases]).toEqual([DRAFTED, 'Aldric', []]);
+		// The other names stay as they are unless asked for.
+		expect([row!.body, row!.name, row!.aliases]).toEqual([
+			DRAFTED,
+			'Aldric',
+			[{ text: 'The Captain', language: 'en' }]
+		]);
 		const newest = (await open()).versions[0]!;
 		expect([newest.authorKind, newest.authorName, newest.proposalId, newest.sameAs]).toEqual([
 			'ai_accepted',
@@ -136,6 +142,17 @@ describe('the history of an entry (LOR-1605)', () => {
 		// Players keep what they read until the GM reveals it again.
 		const read = await publicEntityBySlug(db, universeId, entry.slug);
 		expect(read).toMatchObject({ status: 'full', body: NOW });
+	});
+
+	it('says what a restore would change, and brings the other names only when asked', async () => {
+		const page = await open('?restore=1');
+		expect(page.restore).toMatchObject({ n: 1, aliases: ['The Captain', ''] });
+
+		await restore(page.restore!.id, page.latest!, true);
+
+		const [row] = await db.select().from(entity).where(eq(entity.id, entry.id));
+		expect([row!.body, row!.aliases]).toEqual([FIRST, []]);
+		expect((await open(`?restore=${(await open()).versions[0]!.n}`)).restore).toBeNull();
 	});
 
 	it('restores nothing over a version the page did not show', async () => {

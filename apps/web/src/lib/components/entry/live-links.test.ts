@@ -32,13 +32,15 @@ const targets = [
 const index = buildNameIndex(targets);
 
 /** What the editor would link while `text` is typed, one character at a time, as the words. */
-function typed(text: string, self?: string): string[] {
+const typed = (text: string, self?: string) => typedWith(index, text, self);
+
+function typedWith(names: typeof index, text: string, self?: string): string[] {
 	const links: string[] = [];
 	let source = '';
 	for (const char of text) {
 		source += char;
 		let caret = source.length;
-		for (const link of linksAt(source, caret, index, self).reverse()) {
+		for (const link of linksAt(source, caret, names, self).reverse()) {
 			const words = source.slice(link.start, link.end);
 			links.push(words);
 			source = `${source.slice(0, link.start)}[[${words}]]${source.slice(link.end)}`;
@@ -50,6 +52,13 @@ function typed(text: string, self?: string): string[] {
 
 const marks = (text: string) =>
 	nameMarks(text, index).map((mark) => `${mark.kind}:${text.slice(mark.start, mark.end)}`);
+
+describe('marking names in a table', () => {
+	it('takes a column name and a word that opens a cell for no name', () => {
+		const table = '| Risorsa | Custode Del Tesoro |\n|---|---|\n| Monete | Il tesoro di Zanna |';
+		expect(marks(table)).toEqual(['unknown:Zanna']);
+	});
+});
 
 describe('linking a name as it is typed (LOR-1254)', () => {
 	it('links a known alias of another language on the keystroke that ends it', () => {
@@ -71,6 +80,21 @@ describe('linking a name as it is typed (LOR-1254)', () => {
 		expect(typed('I saw Aldric.')).toEqual(['Aldric']);
 		expect(typed('Aldric\nand on')).toEqual(['Aldric']);
 		expect(typed('Aldric Vane Aldric ')).toEqual(['Aldric Vane']);
+	});
+
+	it('leaves a name alone while a longer one around it is still being written', () => {
+		const watch = buildNameIndex([
+			entry('Valdoria'),
+			entry('The Valdoria Watch'),
+			entry('La Casa di Valdoria Vecchia')
+		]);
+		const linked = (text: string) => typedWith(watch, text);
+		expect(linked('Paid to The Valdoria ')).toEqual([]);
+		expect(linked('Paid to The Valdoria Watch.')).toEqual(['The Valdoria Watch']);
+		// The longer name gives up, now or later: the one inside it is linked then.
+		expect(linked('The Valdoria walls ')).toEqual(['Valdoria']);
+		expect(linked('La Casa di Valdoria nuova ')).toEqual(['Valdoria']);
+		expect(linked('Paid to The Valdoria.')).toEqual(['Valdoria']);
 	});
 
 	it('reads elisions, accents however they are composed, and either apostrophe', () => {

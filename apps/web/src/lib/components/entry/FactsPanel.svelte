@@ -10,6 +10,7 @@
 	 * beside its sentence.
 	 */
 	import { resolve } from '$app/paths';
+	import { plainQuote } from '@canonry/lang';
 	import { InlineLink } from '#lib/components/ui/link/index.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import { EmptyState } from '#lib/components/ui/empty-state/index.ts';
@@ -38,9 +39,12 @@
 		activeFactId,
 		onToggle,
 		universeSlug,
+		notReadYet,
 		locale
 	}: {
 		universeSlug: string;
+		/** The entry's text still waits to be read. */
+		notReadYet: boolean;
 		facts: FactRow[];
 		activeFactId: string | null;
 		onToggle: (fact: FactRow) => void;
@@ -53,7 +57,7 @@
 	<EmptyState
 		kind="derived"
 		message={t.entry.facts.empty}
-		explanation={t.entry.facts.explanation}
+		explanation={notReadYet ? t.entry.facts.explanation : t.entry.facts.noneRead}
 	/>
 {:else}
 	<ul class="divide-y divide-line">
@@ -108,7 +112,7 @@
 						</p>
 					{/if}
 					<p class="mt-2 pl-6 font-serif text-body text-muted italic">
-						&ldquo;{stripMentionSyntax(fact.sourceExcerpt)}&rdquo;
+						&ldquo;{plainQuote(fact.sourceExcerpt)}&rdquo;
 					</p>
 				{/if}
 			</li>

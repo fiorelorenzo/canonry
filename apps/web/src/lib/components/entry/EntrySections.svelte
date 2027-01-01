@@ -17,6 +17,7 @@
 	 * collapsible section says how many it holds. Native `<details>`, so a section opens with no
 	 * script and carries an id the page can scroll to.
 	 */
+	import { untrack } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { refreshAll } from '$app/navigation';
 	import { dateFormat, messages, type Locale } from '#lib/i18n/index.ts';
@@ -33,6 +34,7 @@
 	import EyeIcon from '@lucide/svelte/icons/eye';
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 	import { Button } from '#lib/components/ui/button/index.ts';
+	import { refusalSentence } from '#lib/utils/refusal.ts';
 	import { EmptyState } from '#lib/components/ui/empty-state/index.ts';
 	import { InlineLink } from '#lib/components/ui/link/index.ts';
 	import ImageUpIcon from '@lucide/svelte/icons/image-up';
@@ -74,6 +76,7 @@
 		aliases,
 		onPlayersView,
 		facts,
+		notReadYet,
 		history,
 		activeFactId,
 		onFactToggle,
@@ -93,6 +96,7 @@
 		aliases: EntityAlias[];
 		onPlayersView: () => void;
 		facts: FactRow[];
+		notReadYet: boolean;
 		/** How many versions the entry has and the last of them; the history view has the rest. */
 		history: {
 			count: number;
@@ -130,6 +134,7 @@
 			: t.entry.sections.notRevealed
 	);
 
+	const flaggedAtFirst = untrack(() => audit.length > 0);
 	let sections = $derived.by(() => {
 		const audited = { id: 'audit' as const, label: t.entry.sections.audit, count: audit.length };
 		const rest = [
@@ -137,8 +142,9 @@
 			{ id: 'images' as const, label: t.entry.sections.images, count: media.assets.length },
 			{ id: 'history' as const, label: t.entry.sections.history, count: history.count }
 		];
-		// What does not add up comes first when there is something to check.
-		return audit.length > 0 ? [audited, ...rest] : [...rest, audited];
+		// What does not add up comes first when there is something to check, and stays where it
+		// was once checked, so that its way back is under the hand that just answered.
+		return flaggedAtFirst || audit.length > 0 ? [audited, ...rest] : [...rest, audited];
 	});
 
 	// U6 (round sixteen, #453): a cover already set gets replace and remove where it
@@ -163,12 +169,15 @@
 				body: JSON.stringify({ mediaAssetId: null })
 			});
 			if (!res.ok) {
-				const text = await res.text();
-				throw new Error(text || t.entry.media.cover.genericCoverFailedWithStatus(res.status));
+				coverError = await refusalSentence(
+					res,
+					t.entry.media.cover.genericCoverFailedWithStatus(res.status)
+				);
+				return;
 			}
 			await refreshAll();
-		} catch (err) {
-			coverError = err instanceof Error ? err.message : t.entry.media.cover.genericCoverFailed;
+		} catch {
+			coverError = t.entry.media.cover.genericCoverFailed;
 		} finally {
 			removingCover = false;
 		}
@@ -234,7 +243,14 @@
 			</summary>
 			<div class="px-5 pt-1 pb-5 md:px-7">
 				{#if section.id === 'facts'}
-					<FactsPanel {universeSlug} {facts} {activeFactId} onToggle={onFactToggle} {locale} />
+					<FactsPanel
+						{universeSlug}
+						{facts}
+						{notReadYet}
+						{activeFactId}
+						onToggle={onFactToggle}
+						{locale}
+					/>
 				{:else if section.id === 'images'}
 					<!-- LOR-2237: the cover is set, replaced and removed here; the page shows it. -->
 					{#if media.coverAssetId}

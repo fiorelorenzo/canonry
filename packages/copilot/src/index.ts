@@ -108,7 +108,12 @@ export {
 	type QueryEmbedder
 } from './ask.js';
 
-export { completeEntry, type CompleteEntryInput, type CompleteEntryResult } from './complete.js';
+export {
+	completeEntry,
+	emptyCompletionIsFree,
+	type CompleteEntryInput,
+	type CompleteEntryResult
+} from './complete.js';
 
 export {
 	readEntry,

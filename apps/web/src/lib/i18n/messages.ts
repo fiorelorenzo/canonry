@@ -211,6 +211,7 @@ export interface Messages {
 			includedPopoverBody: string;
 			warmPopoverBody: string;
 			nearlySpent: (heading: string, ratio: string) => string;
+			spent: (heading: string) => string;
 		};
 		/** Issue #138 (I1 = B): the signed-out door at `/`. The three outbound links
 		 * reuse `auth.footer` (the same bar shape on the auth pages, #139) rather than
@@ -1123,6 +1124,9 @@ export interface Messages {
 			cannotDraft: string;
 			outOfCredits: string;
 			cannotDrop: string;
+			/** What the × and the "No" did, beside their Undo. */
+			droppedFromList: (name: string) => string;
+			notBecomingEntry: (name: string) => string;
 			newName: (name: string, kind: string) => string;
 			createEntry: string;
 			notAnEntry: string;
@@ -1251,17 +1255,16 @@ export interface Messages {
 		};
 		complete: {
 			button: string;
-			/** Round fifteen T1 (#428): the button became an icon on the title's own line,
-			 * so its name alone no longer says what pressing it does. G11 ("confirm every
-			 * paid action") wants that said before the credits are spent, so this is now
-			 * the tooltip's own text rather than `button` doubling as both the aria-label
-			 * and the tooltip. */
-			hint: (credits: number) => string;
+			/** The button with its price on it (G11: said before the credits are spent). */
+			buttonPriced: (credits: number) => string;
 			/** Issue #345: the sentence beside the spinner while the model drafts, in the
 			 * reading flow where the proposal itself will land. It names what is being
 			 * written, never how long it will take. */
 			running: string;
 			empty: string;
+			/** An empty draft past the free ones, after it and before pressing. */
+			emptyCharged: (credits: number) => string;
+			emptyNowCharged: (credits: number) => string;
 			genericFailure: string;
 			aiOff: string;
 			/** LOR-1303: something saved here has not been read into claims. */
@@ -1351,6 +1354,8 @@ export interface Messages {
 		facts: {
 			empty: string;
 			explanation: string;
+			/** Said instead of `explanation` once the text has been read and stated none. */
+			noneRead: string;
 			readBadge: string;
 			readNote: string;
 		};
@@ -1390,6 +1395,14 @@ export interface Messages {
 			restoreFor: (credits: number) => string;
 			/** By a version that would unfence a sentence the entry keeps secret. */
 			opensSecret: string;
+			/** The confirmation of a restore, and the way back from one. */
+			restoreHeading: (n: number) => string;
+			sameText: string;
+			restoreNames: (now: string, then: string) => string;
+			onlyNames: (now: string, then: string) => string;
+			cancelRestore: string;
+			undoRestore: string;
+			undoRestoreFor: (credits: number) => string;
 			restoreNote: string;
 			restored: (version: number, as: number) => string;
 			/** The entry changed after the page was drawn, so nothing was restored. */
@@ -1427,6 +1440,10 @@ export interface Messages {
 				label: string;
 			};
 			readingCorrectionRefused: string;
+			/** What answering a flag did, beside its Undo. */
+			leftAsIs: string;
+			readingRemoved: string;
+			readingUndoTooLate: string;
 		};
 		media: {
 			aiOffBanner: string;
@@ -1680,11 +1697,14 @@ export interface Messages {
 			ordinalNotASession: string;
 			ordinalTaken: (ordinal: number, sessionName: string) => string;
 			ordinalCrossesClaims: (from: number, to: number, count: number) => string;
-			completeCannotRun: (message: string) => string;
+			completeCannotRun: string;
 			modifierMustBeString: string;
 			featureInvalid: string;
 			generationOff: string;
-			notEnoughCredits: string;
+			/** Refused for the balance: what it takes and what the account has. */
+			notEnoughCredits: (required: number, available: number) => string;
+			imagesNotSetUp: string;
+			imageServiceFailed: string;
 			mediaAssetIdMustBeString: string;
 			noSuchGeneratedImage: string;
 			alreadyAttached: string;

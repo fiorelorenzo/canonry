@@ -99,6 +99,10 @@ md.inline.ruler.before('link', 'mention', (state, silent) => {
 	return true;
 });
 
+// Every table a GM wrote is drawn the same way (`.md-table` in layout.css) and scrolls on its own.
+md.renderer.rules.table_open = () => '<div class="md-table"><table>\n';
+md.renderer.rules.table_close = () => '</table></div>\n';
+
 interface MentionTokenMeta {
 	target?: KindedTarget;
 }

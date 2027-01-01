@@ -99,6 +99,8 @@ export async function decideProposal(
 	extra: {
 		reason?: string;
 		claimId?: string;
+		/** What an `undo` takes back, an accept when not said. */
+		undoing?: 'accepted' | 'rejected' | 'superseded' | 'readingWrong';
 		onlyYou?: boolean;
 		sameAsId?: string;
 		version?: number;

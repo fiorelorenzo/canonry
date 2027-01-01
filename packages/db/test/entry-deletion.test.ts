@@ -77,7 +77,7 @@ describe('deleting an entry of the sample world', () => {
 	};
 	const mentioning = () =>
 		db
-			.select({ id: entity.id, body: entity.body })
+			.select({ id: entity.id, slug: entity.slug, body: entity.body })
 			.from(entity)
 			.where(and(eq(entity.universeId, universeId), sql`${entity.body} like ${`%${MENTION}%`}`));
 
@@ -112,7 +112,9 @@ describe('deleting an entry of the sample world', () => {
 		const before = await mentioning();
 		expect(before.length).toBeGreaterThan(1);
 		const impact = await entryDeletionImpact(db, universeId, place.id);
-		expect(impact.mentioning).toBe(before.length);
+		expect(impact.mentioning.map((entry) => entry.slug).sort()).toEqual(
+			before.map((entry) => entry.slug).sort()
+		);
 
 		const [pending] = (
 			await createProposalPlan(db, {

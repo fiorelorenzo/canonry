@@ -38,6 +38,7 @@ export class EntryDeletionBlockedError extends Error {
 export const ENTRY_DELETED = 'entry_deleted';
 
 interface MentioningEntry {
+	slug: string;
 	id: string;
 	name: string;
 	body: string;
@@ -81,6 +82,7 @@ async function mentioningEntries(
 			{
 				id: row.id,
 				name: row.name,
+				slug: row.slug,
 				body: row.body,
 				written: [...written].map(([name, elsewhere]) => ({ name, elsewhere }))
 			}
@@ -89,8 +91,8 @@ async function mentioningEntries(
 }
 
 export interface EntryDeletionImpact {
-	/** How many entries mention it, which is how many proposals deleting it files. */
-	mentioning: number;
+	/** The entries that mention it, by name: deleting it files one proposal for each. */
+	mentioning: { name: string; slug: string }[];
 	/** Stated claims about it or read from its text. */
 	claims: number;
 	pictures: number;
@@ -134,7 +136,9 @@ export async function entryDeletionImpact(
 		]);
 	const sessionOrdinal = current[0]?.ordinal ?? null;
 	return {
-		mentioning: mentioning.length,
+		mentioning: mentioning
+			.map(({ name, slug }) => ({ name, slug }))
+			.sort((a, b) => a.name.localeCompare(b.name)),
 		claims: claims.length,
 		pictures: pictures.length,
 		scenes: scenes.length,

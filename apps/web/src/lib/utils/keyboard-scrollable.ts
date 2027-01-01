@@ -79,3 +79,21 @@ export function keyboardScrollable(node: HTMLElement, label: string) {
 		}
 	};
 }
+
+/** `keyboardScrollable` for every table drawn from Markdown inside `node`. `html` is what was
+ * drawn, so the tables are found again when it changes. */
+export function scrollableTables(node: HTMLElement, params: { label: string; html: string }) {
+	const attach = (label: string) =>
+		[...node.querySelectorAll<HTMLElement>('.md-table')].map((table) =>
+			keyboardScrollable(table, label)
+		);
+	let tables = attach(params.label);
+	const detach = () => tables.forEach((table) => table.destroy());
+	return {
+		update(next: { label: string; html: string }) {
+			detach();
+			tables = attach(next.label);
+		},
+		destroy: detach
+	};
+}

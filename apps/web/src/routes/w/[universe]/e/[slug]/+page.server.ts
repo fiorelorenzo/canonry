@@ -36,7 +36,13 @@ import { isLocale, messages, toLocale } from '#lib/i18n/index.ts';
 import { ownKeyMessage, priceShown, providerFor } from '#lib/server/own-key.ts';
 import { ALIAS_LANGUAGE_PATTERN, mentionNames, type EntityAlias } from '@canonry/lang';
 import { ImageModelNotConfiguredError, resolveImageModel, resolveStyle } from '@canonry/media';
-import { AiDisabledError, completeEntry, EntryTooLongError, semanticDiff } from '@canonry/copilot';
+import {
+	AiDisabledError,
+	completeEntry,
+	emptyCompletionIsFree,
+	EntryTooLongError,
+	semanticDiff
+} from '@canonry/copilot';
 import { InsufficientCreditsError, UnknownProviderError } from '@canonry/ai';
 import { db } from '#lib/server/db.ts';
 import { scheduleEntityIndexJob } from '#lib/server/jobs/index.ts';
@@ -274,7 +280,9 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		// spends it (G11), the same shape `media.generate.portrait.price` already gives
 		// `EntryCoverPlaceholder`/`MediaGallery`'s own generate buttons.
 		complete: {
-			price: completePrice
+			price: completePrice,
+			/** Past the free ones, a draft that finds nothing costs the price too. */
+			emptyIsFree: await emptyCompletionIsFree(conn, locals.user!.id)
 		},
 		relations: relations.map((relation) => ({
 			...relation,
@@ -467,8 +475,7 @@ export const actions: Actions = {
 			return fail(404, { dropError: t.entry.review.cannotDrop });
 		}
 		try {
-			await dropUndrafted(conn, world.id, proposalId);
-			return { dropped: proposalId };
+			return { dropped: await dropUndrafted(conn, world.id, proposalId) };
 		} catch (err) {
 			if (
 				err instanceof ProposalNotFoundError ||
@@ -647,7 +654,7 @@ export const actions: Actions = {
 					reason: null,
 					decidedBy: userId
 				});
-				return { completeEmpty: true };
+				return { completeEmpty: true, completeCharged: result.proposal.credits };
 			}
 			return { completed: true };
 		} catch (err) {
@@ -657,15 +664,22 @@ export const actions: Actions = {
 			const keyFailed = ownKeyMessage(locals.locale, err);
 			if (keyFailed) return fail(502, { completeError: keyFailed });
 			if (err instanceof InsufficientCreditsError) {
-				return fail(402, { completeError: messages(locals.locale).limits.notEnoughCredits });
+				return fail(402, {
+					completeError: messages(locals.locale).entry.errors.notEnoughCredits(
+						err.required,
+						err.available
+					),
+					outOfCredits: true
+				});
 			}
 			if (err instanceof EntryTooLongError) {
 				const completeError = messages(locals.locale).limits.tooLong(MAX_ENTRY_BODY_CHARS);
 				return fail(400, { completeError });
 			}
 			if (err instanceof UnknownProviderError) {
+				console.error(err);
 				return fail(503, {
-					completeError: messages(locals.locale).entry.errors.completeCannotRun(err.message)
+					completeError: messages(locals.locale).entry.errors.completeCannotRun
 				});
 			}
 			throw err;

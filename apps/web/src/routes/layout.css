@@ -93,6 +93,39 @@
 	text-underline-offset: 0.2em;
 }
 
+/* A table the GM wrote: one drawing for the entry, its history, the rules pages and the players'
+   wiki. Positioned, so nothing inside it widens the page (#652). */
+.md-table {
+	position: relative;
+	overflow-x: auto;
+	margin-bottom: 1rem;
+}
+
+.md-table table {
+	border-collapse: collapse;
+	font-family: var(--font-sans);
+	font-size: var(--text-body);
+}
+
+.md-table th,
+.md-table td {
+	border: 1px solid var(--color-line);
+	padding: 0.5rem 0.75rem;
+	text-align: left;
+	vertical-align: top;
+}
+
+.md-table th {
+	background: var(--color-panel-2);
+	font-weight: 600;
+}
+
+/* A figure and its coin stay together: a column of them is aligned right. */
+.md-table td[style*='right'] {
+	text-align: right;
+	white-space: nowrap;
+}
+
 /* A quoted sentence takes curly double quotes in both languages, as every string of the
  * interface does: the browser's own marks for Italian are guillemets. */
 @layer base {

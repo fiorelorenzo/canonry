@@ -30,7 +30,7 @@
 import { randomUUID } from 'node:crypto';
 import { rm } from 'node:fs/promises';
 import path from 'node:path';
-import { closeDb, createDb, eq, sql, type Db } from '@canonry/db';
+import { closeDb, createDb, eq, InsufficientCreditsError, sql, type Db } from '@canonry/db';
 import {
 	entity,
 	imageModelConfig,
@@ -253,6 +253,31 @@ describe('POST .../media/generate (#408)', () => {
 		expect(caught.body.message).toBe(messages('en').entry.media.noStyle.notice);
 
 		expect(await rowsForUniverse(db, noStyleUniverseId)).toHaveLength(before.length);
+	});
+
+	it('refuses in words, with the balance, and never passes a provider’s error on', async () => {
+		const generate = vi.spyOn(FakeImageProvider.prototype, 'generate');
+		const refusal = async () => {
+			try {
+				await generatePOST(
+					generateEvent(
+						{ feature: 'scene', instruction: 'a lighthouse nobody has drawn yet' },
+						{ universeSlug: styledUniverseSlug, entitySlug: styledEntitySlug }
+					)
+				);
+			} catch (err) {
+				if (isHttpError(err)) return { status: err.status, message: err.body.message };
+				throw err;
+			}
+			return null;
+		};
+		const { errors } = messages('en').entry;
+
+		generate.mockRejectedValueOnce(new InsufficientCreditsError(userId, 4, 1));
+		expect(await refusal()).toEqual({ status: 402, message: errors.notEnoughCredits(4, 1) });
+		generate.mockRejectedValueOnce(new Error('422 {"detail":"version does not exist"}'));
+		expect(await refusal()).toEqual({ status: 502, message: errors.imageServiceFailed });
+		generate.mockRestore();
 	});
 
 	it('generates once the universe has an image style set', async () => {

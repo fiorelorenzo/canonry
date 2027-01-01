@@ -227,8 +227,9 @@ describe('the pane about change beside an entry (LOR-1594)', () => {
 			})
 		}) as Parameters<NonNullable<typeof actions.drop>>[0] & Parameters<typeof load>[0];
 
-	const exists = async (key: string) =>
-		(await db.select().from(proposal).where(eq(proposal.id, proposals[key]!))).length === 1;
+	const waits = async (key: string) =>
+		(await db.select().from(proposal).where(eq(proposal.id, proposals[key]!)))[0]?.outcome ===
+		'pending';
 
 	it('lists what this entry’s saves touch, each with its sentence, and the names read in it', async () => {
 		const { review } = await loaded(event(gm));
@@ -263,11 +264,13 @@ describe('the pane about change beside an entry (LOR-1594)', () => {
 			status: number;
 		};
 		expect(refused.status).toBe(404);
-		expect(await exists('elsewhere')).toBe(true);
+		expect(await waits('elsewhere')).toBe(true);
 
-		await actions.drop!(event(gm, { proposalId: proposals.ledger! }));
-		expect(await exists('ledger')).toBe(false);
-		expect(await exists('ratAgain')).toBe(true);
+		expect(await actions.drop!(event(gm, { proposalId: proposals.ledger! }))).toEqual({
+			dropped: [proposals.ledger]
+		});
+		expect(await waits('ledger')).toBe(false);
+		expect(await waits('ratAgain')).toBe(true);
 	});
 
 	it('drafts one per entry, only this entry’s, against the edit that found them', async () => {
@@ -275,7 +278,7 @@ describe('the pane about change beside an entry (LOR-1594)', () => {
 		const patchOf = async (key: string) =>
 			(await db.select().from(proposal).where(eq(proposal.id, proposals[key]!)))[0]!.patch;
 		expect(await patchOf('ratAgain')).toMatchObject({ after: 'A new body.' });
-		expect(await exists('rat')).toBe(false);
+		expect(await waits('rat')).toBe(false);
 		expect(await patchOf('elsewhere')).toEqual({});
 		expect(await patchOf('watch')).toMatchObject({ after: 'A lost watch.' });
 		expect(prompts).toHaveLength(1);

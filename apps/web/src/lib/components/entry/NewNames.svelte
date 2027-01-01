@@ -17,6 +17,7 @@
 	} from '#lib/components/proposals/decision-keys.js';
 	import { noteAccept, refreshLoremaster } from '#lib/components/loremaster/signals.svelte.ts';
 	import { Notice } from '#lib/components/ui/notice/index.ts';
+	import SettledLine from './SettledLine.svelte';
 	import type { NewName } from '#lib/server/entry-review.ts';
 
 	let {
@@ -37,7 +38,7 @@
 
 	let t = $derived(messages(locale));
 
-	type Chip = NewName & { outcome: 'pending' | 'accepted' };
+	type Chip = NewName & { outcome: 'pending' | 'accepted' | 'rejected' };
 	// Decided chips stay here: the page's reload no longer lists them.
 	// svelte-ignore state_referenced_locally
 	let chips = $state<Chip[]>(names.map((n) => ({ ...n, outcome: 'pending' as const })));
@@ -60,9 +61,15 @@
 		busy = chip.id;
 		failure = null;
 		try {
-			await decideProposal(universeSlug, chip.id, action);
-			if (action === 'reject') chips = chips.filter((other) => other.id !== chip.id);
-			else chip.outcome = action === 'accept' ? 'accepted' : 'pending';
+			await decideProposal(
+				universeSlug,
+				chip.id,
+				action,
+				action === 'undo' && chip.outcome === 'rejected' ? { undoing: 'rejected' } : {}
+			);
+			chip.outcome = { accept: 'accepted', reject: 'rejected', undo: 'pending' }[
+				action
+			] as Chip['outcome'];
 			if (action === 'accept') noteAccept(universeSlug);
 			else void refreshLoremaster(universeSlug);
 			await refreshAll();
@@ -88,21 +95,30 @@
 		data-new-names
 	>
 		{#each chips as chip (chip.id)}
-			<NameCard
-				name={chip.name}
-				kind={chip.kind}
-				quote={chip.quote}
-				{entryName}
-				{universeSlug}
-				{locale}
-				outcome={chip.outcome}
-				slug={entries.find((entry) => entry.name === chip.name)?.slug}
-				busy={busy === chip.id}
-				disabled={busy !== null}
-				onCreate={() => void decide(chip, 'accept')}
-				onDismiss={() => void decide(chip, 'reject')}
-				onUndo={() => void decide(chip, 'undo')}
-			/>
+			{#if chip.outcome === 'rejected'}
+				<SettledLine
+					words={t.entry.review.notBecomingEntry(chip.name)}
+					busy={busy !== null}
+					{locale}
+					onUndo={() => void decide(chip, 'undo')}
+				/>
+			{:else}
+				<NameCard
+					name={chip.name}
+					kind={chip.kind}
+					quote={chip.quote}
+					{entryName}
+					{universeSlug}
+					{locale}
+					outcome={chip.outcome}
+					slug={entries.find((entry) => entry.name === chip.name)?.slug}
+					busy={busy === chip.id}
+					disabled={busy !== null}
+					onCreate={() => void decide(chip, 'accept')}
+					onDismiss={() => void decide(chip, 'reject')}
+					onUndo={() => void decide(chip, 'undo')}
+				/>
+			{/if}
 		{/each}
 		{#if failure}
 			<Notice tone="danger">{t.proposals.inline.failed(failure)}</Notice>

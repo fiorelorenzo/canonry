@@ -36,7 +36,6 @@
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { KindSymbol } from '#lib/components/ui/kind-symbol/index.ts';
-	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
 	import LoremasterFace from '#lib/components/loremaster/LoremasterFace.svelte';
 	import { refreshLoremaster } from '#lib/components/loremaster/signals.svelte.ts';
 	import ModelRunning from '#lib/components/copilot/ModelRunning.svelte';
@@ -217,7 +216,8 @@
 	let pendingCount = $derived(review ? review.drafted.length + review.undrafted.length : 0);
 	let reviewPane = $state<ReturnType<typeof EntryReview> | null>(null);
 	let completing = $state(false);
-	let completeMessage = $state<string | null>(null);
+	/** What the last completion said when it drafted nothing, and whether credits would fix it. */
+	let completeMessage = $state<{ words: string; outOfCredits: boolean } | null>(null);
 
 	async function onDrafted(): Promise<void> {
 		await tick();
@@ -654,18 +654,21 @@
 									</span>
 								{/if}
 							</div>
-							<Tooltip.Provider delayDuration={400}>
-								<CompleteEntryControl
-									aiEnabled={data.universe.aiEnabled}
-									price={data.complete.price}
-									locale={data.locale}
-									bind:running={completing}
-									onMessage={(message) => (completeMessage = message)}
-									onDrafted={() => void onDrafted()}
-								/>
-							</Tooltip.Provider>
+							<CompleteEntryControl
+								aiEnabled={data.universe.aiEnabled}
+								price={data.complete.price}
+								locale={data.locale}
+								bind:running={completing}
+								onMessage={(message) => (completeMessage = message)}
+								onDrafted={() => void onDrafted()}
+							/>
 							<Button type="button" onclick={startWriting}>{t.entry.page.write}</Button>
 						</div>
+						{#if data.universe.aiEnabled && !data.complete.emptyIsFree && data.complete.price > 0}
+							<p class="-mt-3 mb-5 text-meta text-muted">
+								{t.entry.complete.emptyNowCharged(data.complete.price)}
+							</p>
+						{/if}
 						{#if !data.universe.aiEnabled}
 							<!-- Guardrail 4: the reason is a plain, always-visible sentence. -->
 							<div class="-mt-3 mb-5">
@@ -704,6 +707,18 @@
 							writing && 'entry-map-late rounded-surface'
 						]}
 					>
+						<!-- On a phone what waits is under the text: the way to it is on the strip, above
+						     the map and never over it. -->
+						{#if waitingBelow}
+							<Button
+								href="#entry-review"
+								variant="secondary"
+								size="sm"
+								class="relative z-10 mx-3 mb-1 @min-[52rem]:hidden"
+							>
+								{t.entry.page.toDecide(pendingCount)}
+							</Button>
+						{/if}
 						<div
 							class={[
 								'h-30 @min-[36rem]:h-56 @min-[52rem]:transition-[height] @min-[52rem]:duration-panel @min-[52rem]:ease-arrive',
@@ -723,17 +738,6 @@
 								onopen={openEntry}
 							/>
 						</div>
-						<!-- On a phone what waits is under the text: the way to it is on the strip. -->
-						{#if waitingBelow}
-							<Button
-								href="#entry-review"
-								variant="secondary"
-								size="sm"
-								class="absolute top-1 left-3 z-10 @min-[52rem]:hidden"
-							>
-								{t.entry.page.toDecide(pendingCount)}
-							</Button>
-						{/if}
 						<!-- On a phone the whole strip opens the full map on this entry. -->
 						<!-- For a finger; a keyboard and a reader have the button. -->
 						<a
@@ -777,7 +781,12 @@
 							</div>
 						{:else if completeMessage}
 							<p class="rounded-surface bg-panel p-4 text-meta text-muted">
-								{completeMessage}
+								{completeMessage.words}
+								{#if completeMessage.outOfCredits}
+									<InlineLink href={resolve('settings/billing')}>
+										{t.universe.ask.noCredits.plans}
+									</InlineLink>
+								{/if}
 							</p>
 						{/if}
 
@@ -881,6 +890,7 @@
 							entityId={data.entity.id}
 							visibility={data.entity.visibility}
 							facts={data.facts}
+							notReadYet={data.notReadYet}
 							history={data.history}
 							audit={data.audit.flags}
 							bind:open={sectionsOpen}
