@@ -23,6 +23,7 @@ import { relationType, relationTypeLabel } from '../src/schema/relation.js';
 import { revision } from '../src/schema/revision.js';
 import { insertFact, insertHomebrewUniverse, testDb, unique } from './helpers.js';
 import { SHIPPED_ENTITY_KIND_ID } from '../src/schema/entity-kind.js';
+import { addressOf } from './player-address.js';
 
 describe('players', () => {
 	let db: Db;
@@ -251,12 +252,12 @@ describe('players', () => {
 
 		it('returns undefined for a gm_only entity, indistinguishable from not existing', async () => {
 			const { u, ledger } = await worldFixture();
-			expect(await publicEntityBySlug(db, u.id, ledger.slug)).toBeUndefined();
+			expect(await publicEntityBySlug(db, u.id, addressOf(ledger))).toBeUndefined();
 		});
 
 		it('answers nothing for an entity nothing the players read names (LOR-1975)', async () => {
 			const { u, aldric } = await worldFixture();
-			expect(await publicEntityBySlug(db, u.id, aldric.slug)).toBeUndefined();
+			expect(await publicEntityBySlug(db, u.id, addressOf(aldric))).toBeUndefined();
 			expect(await publicEntityBySlug(db, u.id, 'no-such-entry')).toBeUndefined();
 		});
 
@@ -268,7 +269,7 @@ describe('players', () => {
 				sessionEntityId: session.id
 			});
 
-			const result = await publicEntityBySlug(db, u.id, aldric.slug);
+			const result = await publicEntityBySlug(db, u.id, addressOf(aldric));
 			if (result?.status !== 'full') throw new Error('expected a full entity');
 			expect(result.name).toBe('Aldric Vane');
 			expect(result.body).toContain('Dismissed from the watch');
@@ -290,7 +291,7 @@ describe('players', () => {
 				sessionEntityId: session.id
 			});
 
-			const result = await publicEntityBySlug(db, u.id, aldric.slug);
+			const result = await publicEntityBySlug(db, u.id, addressOf(aldric));
 			if (result?.status !== 'full') throw new Error('expected a full entity');
 			expect(result.facts).toHaveLength(1);
 			expect(result.facts[0]?.sourceExcerpt).toBe('Dismissed from the watch');
@@ -314,7 +315,7 @@ describe('players', () => {
 				sessionEntityId: session.id
 			});
 
-			const result = await publicEntityBySlug(db, u.id, aldric.slug);
+			const result = await publicEntityBySlug(db, u.id, addressOf(aldric));
 			if (result?.status !== 'full') throw new Error('expected a full entity');
 			expect(result.relations.map((rel) => rel.other)).toMatchObject([
 				{ type: guild.key, rootKind: 'faction' }
@@ -340,7 +341,7 @@ describe('players', () => {
 			});
 			await keep('gm_only');
 
-			const result = await publicEntityBySlug(db, u.id, aldric.slug);
+			const result = await publicEntityBySlug(db, u.id, addressOf(aldric));
 			if (result?.status !== 'full') throw new Error('expected a full entity');
 			expect(result.relations).toEqual([]);
 		});
@@ -416,15 +417,15 @@ describe('players', () => {
 				sessionEntityId: session.id
 			});
 
-			const noLocale = await publicEntityBySlug(db, u.id, mentor.slug);
+			const noLocale = await publicEntityBySlug(db, u.id, addressOf(mentor));
 			if (noLocale?.status !== 'full') throw new Error('expected a full entity');
 			expect(noLocale.relations[0]?.label).toBe('mentors');
 
-			const untranslatedLocale = await publicEntityBySlug(db, u.id, mentor.slug, 'en');
+			const untranslatedLocale = await publicEntityBySlug(db, u.id, addressOf(mentor), 'en');
 			if (untranslatedLocale?.status !== 'full') throw new Error('expected a full entity');
 			expect(untranslatedLocale.relations[0]?.label).toBe('mentors');
 
-			const translatedLocale = await publicEntityBySlug(db, u.id, mentor.slug, 'it');
+			const translatedLocale = await publicEntityBySlug(db, u.id, addressOf(mentor), 'it');
 			if (translatedLocale?.status !== 'full') throw new Error('expected a full entity');
 			expect(translatedLocale.relations[0]?.label).toBe('fa da mentore');
 		});
@@ -459,7 +460,7 @@ describe('players', () => {
 				sessionEntityId: session.id
 			});
 
-			const result = await publicEntityBySlug(db, u.id, aldric.slug);
+			const result = await publicEntityBySlug(db, u.id, addressOf(aldric));
 			if (result?.status !== 'full') throw new Error('expected a full entity');
 			expect(result.images).toHaveLength(1);
 			expect(JSON.stringify(result)).not.toContain('gm-only-portrait');
@@ -491,20 +492,20 @@ describe('players', () => {
 
 			// Guardrail 6 has no exception for images, and a cover is not a special case of a
 			// visible one: setting it shows it to the GM and to nobody else while gm_only holds.
-			const whileHeldBack = await publicEntityBySlug(db, u.id, aldric.slug);
+			const whileHeldBack = await publicEntityBySlug(db, u.id, addressOf(aldric));
 			if (whileHeldBack?.status !== 'full') throw new Error('expected a full entity');
 			expect(whileHeldBack.coverImageId).toBeNull();
 			expect(JSON.stringify(whileHeldBack)).not.toContain(portrait.id);
 
 			await setMediaAssetGmOnly(db, portrait.universeId, portrait.id, false);
-			const afterRelease = await publicEntityBySlug(db, u.id, aldric.slug);
+			const afterRelease = await publicEntityBySlug(db, u.id, addressOf(aldric));
 			if (afterRelease?.status !== 'full') throw new Error('expected a full entity');
 			expect(afterRelease.coverImageId).toBe(portrait.id);
 
 			// And back: marking it gm_only again is the same deliberate act in reverse, so
 			// the band goes away again rather than surviving on the cover column alone.
 			await setMediaAssetGmOnly(db, portrait.universeId, portrait.id, true);
-			const afterHeldAgain = await publicEntityBySlug(db, u.id, aldric.slug);
+			const afterHeldAgain = await publicEntityBySlug(db, u.id, addressOf(aldric));
 			if (afterHeldAgain?.status !== 'full') throw new Error('expected a full entity');
 			expect(afterHeldAgain.coverImageId).toBeNull();
 		});
@@ -528,7 +529,7 @@ describe('players', () => {
 
 			// A visible picture is a gallery entry, never a cover by promotion: nothing but
 			// a GM's own "use as cover" click writes that column (guardrail 1).
-			const result = await publicEntityBySlug(db, u.id, aldric.slug);
+			const result = await publicEntityBySlug(db, u.id, addressOf(aldric));
 			if (result?.status !== 'full') throw new Error('expected a full entity');
 			expect(result.images).toHaveLength(1);
 			expect(result.coverImageId).toBeNull();
@@ -624,7 +625,7 @@ describe('players', () => {
 				}
 			);
 
-			const result = await publicEntityBySlug(db, u.id, ledger.slug);
+			const result = await publicEntityBySlug(db, u.id, addressOf(ledger));
 			if (result?.status !== 'full') throw new Error('expected a full entity');
 			// A fenced sentence is refused at the reveal, so the GM is told, and only that one.
 			expect(refused).toBe(result.facts.length === 0);

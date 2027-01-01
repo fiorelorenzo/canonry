@@ -6,12 +6,15 @@
 		images,
 		mediaUrl,
 		entityName,
-		locale
+		locale,
+		onopen
 	}: {
 		images: PublicImageRow[];
 		mediaUrl: (id: string) => string;
 		entityName: string;
 		locale: Locale;
+		/** Open one on the whole screen. */
+		onopen: (src: string) => void;
 	} = $props();
 
 	let t = $derived(messages(locale));
@@ -36,9 +39,14 @@
 		<h2 class="mb-3 font-display text-head text-ink">{t.players.media.heading}</h2>
 		<div class="mt-2 grid grid-cols-2 gap-2">
 			{#each photos as image (image.id)}
-				<div class="overflow-hidden rounded-lg">
+				<button
+					type="button"
+					class="cursor-zoom-in overflow-hidden rounded-lg"
+					aria-label={t.players.picture.open(entityName)}
+					onclick={() => onopen(mediaUrl(image.id))}
+				>
 					<img src={mediaUrl(image.id)} alt={entityName} class="block h-auto w-full" />
-				</div>
+				</button>
 			{/each}
 		</div>
 	</section>

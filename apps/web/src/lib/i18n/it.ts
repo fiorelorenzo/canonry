@@ -41,6 +41,9 @@ function countedThings(count: RevealCount): string {
 	return words.length > 1 ? `${words.slice(0, -1).join(', ')} e ${words.at(-1)}` : words.join('');
 }
 
+/** The first of a month is written as an ordinal. */
+const ordinal = (date: string) => date.replace(/^1 /, '1° ');
+
 export const it: Messages = {
 	relationTypeLabel: (key) => RELATION_TYPE_CATALOGUE_IT[key],
 	controls: {
@@ -270,7 +273,7 @@ export const it: Messages = {
 			title: 'Piano e crediti',
 			signInPrompt: 'Accedi per vedere piano e saldo.',
 			signInLink: 'Accedi',
-			used: (count) => `${numberFormat('it').format(count)} usati`,
+			remaining: (count) => `${numberFormat('it').format(count)} rimasti`,
 			costs: {
 				heading: 'Quanto costa',
 				answer: 'Una risposta',
@@ -286,6 +289,10 @@ export const it: Messages = {
 			},
 			movements: {
 				heading: 'Ultimi movimenti',
+				saveOf: (name) => `Salvataggio di ${name}`,
+				importing: 'Pagine importate',
+				importingFree: (pages) =>
+					pages === 1 ? 'Importazione: 1 pagina gratis' : `Importazione: ${pages} pagine gratis`,
 				none: 'Nessun movimento ancora.',
 				spend: 'Uso',
 				refund: 'Rimborso',
@@ -310,8 +317,10 @@ export const it: Messages = {
 			renews: (date) => `Si rinnova il ${date}`,
 			noRenewalDate: 'Nessuna data di rinnovo registrata.',
 			freeRenews: 'I crediti inclusi si rinnovano il primo di ogni mese.',
-			purchased: 'Acquistato (non scade)',
+			purchased: 'Comprati, non scadono',
 			freeImports: {
+				remaining: (count) =>
+					`${numberFormat('it').format(count)} ${count === 1 ? 'rimasta' : 'rimaste'}`,
 				heading: 'Pagine importate gratis',
 				note: (total) =>
 					`Restano delle prime ${total} pagine gratis. Una pagina sono 10.000 caratteri; una pagina scansionata ne conta 2.500.`
@@ -695,6 +704,13 @@ export const it: Messages = {
 			signInLink: 'Accedi'
 		},
 		signOut: {
+			unsent: (n) =>
+				n === 1
+					? '1 azione del tavolo non è ancora partita.'
+					: `${n} azioni del tavolo non sono ancora partite.`,
+			send: 'Invia ed esci',
+			discard: 'Esci senza inviare',
+			unsentFailed: 'Non è partito tutto. Riprova con la rete.',
 			title: 'Uscita',
 			heading: 'Uscita in corso…',
 			failed: 'Uscita non riuscita.',
@@ -837,18 +853,48 @@ export const it: Messages = {
 		wikiLabel: 'Wiki dei giocatori',
 		backToDiary: 'Torna al diario',
 		notInWiki: 'Questa pagina non è nella wiki.',
-		notDiscovered: 'Non ancora scoperto',
 		revealed: 'Rivelato',
 		indexTitle: 'Il diario di campagna',
 		emptyState: 'Ancora nessuna sessione.',
 		learnedHeading: 'Cosa ha scoperto il gruppo',
 		learnedEmpty: 'Nessuna scoperta in questa sessione.',
-		gapNoticeBefore: 'Hai sentito il nome. Al tavolo nessuno sa abbastanza su',
-		gapNoticeAfter: (type) => `per riempire questa pagina (${type}).`,
+		nameOnly: 'Conoscete solo il nome',
 		factsHeading: 'Cosa si sa',
 		relationsHeading: 'Legami noti',
 		media: {
 			heading: 'Immagini'
+		},
+		nav: {
+			label: 'Parti della wiki',
+			diary: 'Diario',
+			people: 'Persone',
+			places: 'Luoghi',
+			other: 'Altro',
+			search: 'Cerca'
+		},
+		groups: {
+			character: 'Persone',
+			faction: 'Fazioni',
+			place: 'Luoghi',
+			item: 'Oggetti',
+			event: 'Eventi'
+		},
+		listEmpty: {
+			people: 'Non conoscete ancora nessuno.',
+			places: 'Non conoscete ancora nessun luogo.',
+			other: 'Non conoscete ancora oggetti né eventi.'
+		},
+		known: 'Sapete già',
+		isNew: 'nuovo',
+		searchPlaceholder: 'Un nome che ricordate',
+		noResults: 'Nessun risultato.',
+		sessionsHeading: 'Nelle sessioni',
+		mapLabel: 'Mappa dei luoghi che conoscete',
+		picture: {
+			open: (name) => `Apri l’immagine di ${name}`,
+			close: 'Chiudi',
+			previous: 'Immagine precedente',
+			next: 'Immagine successiva'
 		}
 	},
 
@@ -1031,9 +1077,29 @@ export const it: Messages = {
 			`fino a ${numberFormat('it', { maximumFractionDigits: 2 }).format(value)} crediti`,
 		left: (value) =>
 			`${numberFormat('it', { useGrouping: 'always' }).format(value)} crediti rimasti`,
-		renews: (date) => `Si rinnovano il ${date}.`,
-		notEnough: 'Crediti insufficienti. Premi per vedere i piani.',
-		short: 'Crediti insufficienti.',
+		unit: (value) => (pluralRules('it').select(value) === 'one' ? 'credito' : 'crediti'),
+		included: (value, date) =>
+			`${numberFormat('it', { useGrouping: 'always' }).format(value)} inclusi, si rinnovano il ${ordinal(date)}`,
+		includedEnds: (value, date) =>
+			`${numberFormat('it', { useGrouping: 'always' }).format(value)} inclusi, fino al ${ordinal(date)}: poi il piano finisce`,
+		includedUnpaid: (value) =>
+			`${numberFormat('it', { useGrouping: 'always' }).format(value)} inclusi, non si rinnovano finché il pagamento non va a buon fine`,
+		includedEnded: (value) =>
+			`${numberFormat('it', { useGrouping: 'always' }).format(value)} inclusi, non si rinnovano`,
+		includedOnly: (value) =>
+			`${numberFormat('it', { useGrouping: 'always' }).format(value)} inclusi`,
+		heldForImport: 'messi da parte per l’importazione in corso',
+		heldForWork: 'messi da parte per un lavoro in corso',
+		ends: (date) =>
+			`Il piano finisce il ${ordinal(date)}: i crediti inclusi non si rinnovano, poi valgono quelli di Free.`,
+		unpaid: 'I crediti inclusi non si rinnovano finché il pagamento non va a buon fine.',
+		ended: 'Il piano è terminato: i crediti inclusi non si rinnovano.',
+		bought: (value) =>
+			`${numberFormat('it', { useGrouping: 'always' }).format(value)} comprati, non scadono`,
+		costs: 'Costa',
+		have: 'Ne hai',
+		back: (date) => `I crediti inclusi tornano il ${ordinal(date)}.`,
+		notEnough: 'Crediti insufficienti.',
 		seePlans: 'Vedi i piani',
 		prepSpent: 'La preparazione al tavolo è quasi finita.',
 		paid: {
@@ -1186,6 +1252,8 @@ export const it: Messages = {
 			failed: 'Non è stato possibile capire cosa tocca la modifica.',
 			stillReading: 'Ci vuole più del solito. Ricarica la pagina più tardi.',
 			cannotDraft: 'Il modello di scrittura non è disponibile. Nessun addebito.',
+			unchecked: 'Crediti finiti: la modifica non è stata controllata.',
+			partlyChecked: 'Crediti finiti: la modifica è stata controllata solo in parte.',
 			outOfCredits:
 				'Sono finiti i crediti. Le modifiche pronte sono qui sotto, le altre restano in elenco.',
 			noChange: (count) =>
@@ -2435,7 +2503,7 @@ export const it: Messages = {
 				}
 			},
 			short: {
-				over: 'Leggere tutto costa più di quello che hai:',
+				over: 'Leggere tutto costa più di quello che hai.',
 				canRead: (pages, total) =>
 					`Ora ${pages === 1 ? 'si può leggere 1 pagina' : `si possono leggere ${pages} pagine`} su ${total}.`,
 				waits: (pages, documents) =>
@@ -2446,7 +2514,6 @@ export const it: Messages = {
 						: `${count} pagine richiedono ciascuna più crediti di quanti il piano ne dia in un mese, quindi non vengono lette: ${names}${more > 0 ? ` e altre ${more}` : ''}.`,
 				rest: 'Leggere quello che aspetta costa',
 				none: 'I crediti non coprono nemmeno la prima pagina.',
-				restarts: (date) => `I crediti inclusi si rinnovano il ${date}.`,
 				read: (pages) => `Leggi ${pages} pagin${pages === 1 ? 'a' : 'e'}`
 			},
 			sizeLimit: (maxMegabytes) => `Fino a ${maxMegabytes} MB.`,
@@ -2506,7 +2573,7 @@ export const it: Messages = {
 			keepGoing: 'Continua a importare',
 			resume: 'Continua',
 			left: (pages) =>
-				`Ancora da leggere: ${pages} pagin${pages === 1 ? 'a' : 'e'}. Costano più di quello che hai:`,
+				`Ancora da leggere: ${pages} pagin${pages === 1 ? 'a' : 'e'}. Costano più di quello che hai.`,
 			resuming: 'Riprendo…',
 			startAgain: 'Ricomincia l’importazione',
 			startAgainHint: 'Ricominciando, il file viene riletto dall’inizio.',
@@ -2605,6 +2672,309 @@ export const it: Messages = {
 		}
 	},
 
+	desk: {
+		loading: 'Apro il tuo mondo',
+		session: (n) => `Sessione ${n}`,
+		prepare: {
+			stopped: 'Dove eravate',
+			first: 'Questa è la prima serata.',
+			hidden: 'Ancora nascosto',
+			noHidden: 'Niente da rivelare lì attorno.',
+			bring: 'Da portare al tavolo',
+			noBring: 'Nessuno per ora.',
+			rules: 'Regole a portata di mano',
+			start: 'Inizia la serata',
+			startRecord: 'Inizia e registra',
+			startQuiet: 'Gioca senza registrare',
+			session: 'Sessione',
+			newSession: (n) => `Nuova sessione ${n}`,
+			from: 'Dove iniziate',
+			nowhere: 'Ancora in nessun luogo',
+			emptyWorld: 'Il tuo mondo non ha ancora voci.',
+			writeFirst: 'Scrivi la prima voce',
+			closed: 'Serata chiusa.',
+			recap: 'Apri il riepilogo',
+			next: (date) => `Prossima sessione: ${date}`,
+			note: (text) => `Nota: ${text}`,
+			revealed: (names) => `Hai rivelato ${names}`
+		},
+		header: {
+			cover: 'Copri quello che vedi solo tu',
+			uncover: 'Tieni premuto per mostrare tutto',
+			covered: 'Coperto',
+			sound: 'Suono',
+			silent: 'Silenzio',
+			stop: 'Ferma i suoni',
+			volume: 'Volume',
+			createSound: (place) => `Crea il suono di ${place}`,
+			soundFailed: 'Il suono non è partito.',
+			menu: 'Altro',
+			tonight: 'Stasera',
+			close: 'Chiudi la serata',
+			light: 'Chiaro',
+			dark: 'Scuro',
+			world: 'Torna al mondo',
+			offline: 'Senza rete',
+			waiting: (n) => `${n} da inviare`,
+			queue: 'Non ancora inviato',
+			retry: 'Invia di nuovo',
+			discard: 'Scarta',
+			changePlace: 'Cambia luogo'
+		},
+		room: {
+			heading: 'In scena',
+			add: 'Qualcuno',
+			improvise: 'Improvvisa',
+			empty: 'Nessuno in scena.',
+			hidden: 'I giocatori non sanno',
+			part: 'Ne sanno una parte',
+			known: 'I giocatori sanno',
+			onlyYou: 'Solo per te',
+			reveal: 'Rivela',
+			hide: 'Nascondi',
+			note: (name) => `Nota su ${name}`,
+			leave: (name) => `${name} esce`,
+			made: 'Di stasera'
+		},
+		side: {
+			noPlace: 'Dove sono?',
+			choosePlace: 'Scegli un luogo',
+			stillHidden: 'Ancora nascosto',
+			linked: 'Collegati',
+			rules: 'Regole',
+			turns: 'Turni',
+			next: 'Prossimo',
+			endTurns: 'Chiudi i turni',
+			fromLore: 'Dal Loremaster',
+			scene: 'Scena'
+		},
+		field: {
+			resumeDetail: 'La registrazione riparte per tutti i presenti.',
+			rest: 'Apro il resto del mondo',
+			label: 'Scrivi un nome, o cosa succede',
+			placeholders: [
+				'Un nome, o cosa succede',
+				'l’ostessa',
+				'nota Sennah ha esitato',
+				'arriva Corvin',
+				'turni Mara 17, Iselde 12',
+				'rivela Aldric'
+			],
+			maybe: 'Adesso',
+			try: 'Prova',
+			examples: [
+				'l’ostessa',
+				'nota Sennah ha esitato',
+				'arriva Corvin',
+				'nome nano',
+				'turni Mara 17, Iselde 12',
+				'rivela Sennah',
+				'2d6+3'
+			],
+			results: 'Cosa fa Invio',
+			mark: 'Segna',
+			pause: 'Pausa',
+			resume: 'Riprendi',
+			undo: 'Annulla',
+			log: 'Stasera',
+			verbs: {
+				note: 'Nota',
+				go: 'Vai',
+				enter: 'Arriva',
+				leave: 'Esce',
+				reveal: 'Rivela',
+				hide: 'Nascondi',
+				name: 'Nome',
+				person: 'Persona',
+				turns: 'Turni',
+				dice: 'Tira',
+				table: 'Tabella',
+				sound: 'Suono',
+				time: 'Tempo',
+				mark: 'Segna',
+				pause: 'Pausa',
+				resume: 'Riprendi',
+				record: 'Registra',
+				cover: 'Copri',
+				undo: 'Annulla',
+				close: 'Chiudi',
+				rule: 'Regola'
+			},
+			does: {
+				open: 'Apri',
+				save: 'Salva',
+				go: 'Andate',
+				enter: 'In scena',
+				leave: 'Esce',
+				ask: 'Chiede conferma',
+				hide: 'Nascondi',
+				use: 'Usa',
+				set: 'Imposta',
+				roll: 'Tira',
+				play: 'Suona',
+				stop: 'Ferma',
+				forward: 'Avanti',
+				mark: 'Segna',
+				confirm: 'Conferma',
+				undo: 'Annulla',
+				cover: 'Copri',
+				show: 'Mostra'
+			},
+			noteOn: (name) => `Nota su ${name}`,
+			noteEvening: 'Nota sulla serata',
+			readBy: 'Lo leggono nella loro wiki',
+			alreadyHere: 'È già in scena',
+			leavesScene: 'Esce di scena, resta nel mondo',
+			staysHidden: 'I giocatori smettono di vederla',
+			nameHere: 'Qualcuno di queste parti',
+			nameOf: (about) => `Dal tuo elenco: ${about}`,
+			freePerson: 'Gratis, dal tuo mondo',
+			lorePerson: 'Fallo scrivere al Loremaster',
+			lorePersonDetail: (role) => (role ? `Una bozza: ${role}` : 'Una bozza adatta a questo posto'),
+			turnsOpen: 'Apri i turni',
+			turnsSet: 'Imposta l’ordine',
+			nextTurn: (name) => `Tocca a ${name}`,
+			endTurns: 'Chiudi i turni',
+			roll: 'Il risultato resta qui',
+			advantage: 'con vantaggio',
+			disadvantage: 'con svantaggio',
+			tableRows: (n) => `${n} righe`,
+			soundOf: (place) => `Suono di ${place}`,
+			soundNew: (place) => `Crea il suono di ${place}`,
+			hush: 'Ferma tutti i suoni',
+			hushDetail: 'La registrazione continua',
+			quieter: 'Più piano',
+			louder: 'Più forte',
+			inWorld: 'Nel mondo',
+			markMoment: 'Segna questo momento',
+			markDetail: 'Lo ritrovi alla chiusura',
+			record: 'Inizia a registrare',
+			pauseRecording: 'Metti in pausa la registrazione',
+			resumeRecording: 'Riprendi a registrare',
+			cover: 'Copri quello che vedi solo tu',
+			uncover: 'Mostra di nuovo tutto',
+			coverDetail: 'Per uno schermo che i giocatori vedono',
+			undoThing: (what) => `Annulla: ${what}`,
+			nothingToUndo: 'Niente da annullare',
+			close: 'Chiudi la serata',
+			closeDetail: 'I suoni si fermano.',
+			closeDetailRecording: 'Suoni e registrazione si fermano.',
+			help: 'Cosa puoi scrivere',
+			hiddenHere: 'Ancora nascosto qui',
+			whoHere: 'Chi è in scena',
+			lastTime: 'Dove eravate',
+			newPlace: (name) => `Proponi il nuovo luogo ${name}`,
+			hold: 'Tieni premuto per confermare'
+		},
+		help: [
+			['ostessa', 'Trova per nome, ruolo o testo'],
+			['nota Aldric mente', 'Nota su Aldric'],
+			['andiamo al molo', 'Cambi luogo'],
+			['arriva Corvin', 'Entra in scena'],
+			['Corvin se ne va', 'Esce di scena'],
+			['rivela Sennah', 'Mostra ai giocatori'],
+			['nascondi Sennah', 'Toglie ai giocatori'],
+			['nome nano', 'Un nome dai tuoi elenchi'],
+			['improvvisa un oste', 'Qualcuno di nuovo'],
+			['turni Mara 17, Iselde 12', 'Ordine dei turni'],
+			['2d6+3, d20 con vantaggio', 'Tira i dadi'],
+			['tabella incontri', 'Tira su una tabella'],
+			['suono molo, silenzio', 'Suoni'],
+			['passano 3 ore', 'Tempo nel mondo'],
+			['segna, pausa, copri, annulla', 'Segna, pausa, copri, annulla']
+		],
+		none: {
+			uncoverFirst: 'Scopri lo schermo per rivelare',
+			which: (names) => `Quale? ${names}`,
+			nobody: (text) => `Niente dice "${text}"`,
+			noPlace: (text) => `Nessun luogo si chiama "${text}"`,
+			noSentence: 'Nessuna frase nascosta lo dice',
+			known: (name) => `I giocatori conoscono già ${name}`,
+			onlyYou: (name) => `${name}: solo per te`,
+			noNames: 'Nessun nome da proporre: aggiungi un elenco Nomi a una pagina di regole',
+			noTurns: 'I turni non sono aperti',
+			covered: 'Coperto: cerco solo tra quello che i giocatori sanno'
+		},
+		peek: {
+			playersRead: 'I giocatori leggono',
+			notKnown: 'I giocatori non la conoscono.',
+			secrets: 'Mostra i segreti',
+			hideSecrets: 'Nascondi i segreti',
+			open: 'Apri la voce',
+			enter: 'Entra in scena',
+			leave: 'Esce di scena',
+			go: 'Andateci',
+			note: 'Nota',
+			close: 'Chiudi',
+			links: 'Legami',
+			covered: 'Coperto. Si vede solo quello che sanno i giocatori.'
+		},
+		reveal: {
+			page: 'La loro pagina',
+			lead: 'I giocatori leggeranno questo:',
+			nameOnly: 'Il nome, senza altro.',
+			loading: 'Controllo cosa leggerebbero',
+			hold: 'Tieni premuto per rivelare',
+			cancel: 'Non ora',
+			offline: 'Senza rete non si può rivelare.',
+			done: (name) => `Hai rivelato ${name}`
+		},
+		log: {
+			start: 'Serata iniziata',
+			place: (name) => `Ora siete a ${name}`,
+			nowhere: 'Lasciato il luogo',
+			enters: (name) => `${name} entra in scena`,
+			leaves: (name) => `${name} esce di scena`,
+			noteOn: (name) => `Nota su ${name}`,
+			note: 'Nota salvata',
+			mark: (label) => `Hai segnato: ${label}`,
+			marked: 'Momento segnato',
+			reveal: (name) => `Hai rivelato ${name}`,
+			hide: (name) => `Hai nascosto ${name}`,
+			made: (name) => `${name} entra in scena`,
+			name: (name) => `Nome usato: ${name}`,
+			turns: 'Turni impostati',
+			turnOf: (name) => `Tocca a ${name}`,
+			turnsEnd: 'Turni chiusi',
+			roll: (label, total, rolls) => `${label}: ${total} (${rolls})`,
+			time: (words) => `Nel mondo: ${words}`,
+			sound: (place) => `Suono di ${place}`,
+			hush: 'Suoni fermati',
+			undone: (what) => `Hai annullato: ${what}`,
+			close: 'Chiusura della serata',
+			reopen: 'Di nuovo in gioco',
+			empty: 'Ancora niente.'
+		},
+		close: {
+			waiting: 'In attesa di rete',
+			pickDate: 'Scegli la data',
+			noDate: 'Senza data',
+			covered: 'Schermo coperto: le tue note restano nascoste.',
+			title: 'Com’è finita?',
+			done: 'Termina',
+			back: 'Torna al gioco',
+			stopped: 'Una riga basta. La ritrovi la prossima volta.',
+			stoppedLabel: 'Dove vi siete fermati',
+			born: 'Persone nuove',
+			keep: 'Tieni',
+			same: 'Era già nel mondo',
+			no: 'No',
+			kept: 'Ora è una voce',
+			sameDone: 'C’era già',
+			noDone: 'Resta nella serata',
+			knows: 'I giocatori ora sanno',
+			nothing: 'Stasera non hai rivelato niente.',
+			undo: 'Annulla',
+			hide: 'Nascondi',
+			notes: 'Note e momenti segnati',
+			noNotes: 'Nessuna nota stasera.',
+			aboutEvening: 'Sulla serata',
+			nextDate: 'Prossima sessione',
+			recap: 'Apri il riepilogo',
+			recapWaiting: 'Il riepilogo si sta scrivendo.',
+			noRecording: 'Le tue note vanno in Da decidere.'
+		}
+	},
 	table: {
 		title: 'Gioca',
 		onlyYou: 'Solo per te',
@@ -2859,10 +3229,17 @@ export const it: Messages = {
 			unknownActionKind: (kind) => `tipo di azione rapida sconosciuto "${kind}"`,
 			noSessionDeclared: 'dichiara prima una sessione',
 			placeKept: 'questo luogo è solo tuo: rendilo rivelabile dalla sua pagina',
-			knownInPart: (name) =>
-				`I giocatori conoscono solo una parte ${withArticle('di', name)}. Tocca di nuovo Rivela per il resto.`,
+			askedChanged: (name, things) =>
+				things
+					? `${name} è cambiata dopo la domanda, quindi non è partito nulla. Ora darebbe ${things}.`
+					: `${name} è cambiata dopo la domanda, quindi non è partito nulla.`,
+			nothingToGive: (name) => `Non c’è nulla di nuovo ${withArticle('di', name)} da dare.`,
 			noteEmpty: 'la nota è vuota',
 			noteLabel: (when) => `Nota al tavolo, ${when}`,
+			sessionName: (n) => `Sessione ${n}`,
+			eveningGone: 'Questa serata non c’è più.',
+			newerEvening: 'Nel frattempo è iniziata un’altra serata. Riprova per sostituirla.',
+			movedSince: 'Nel frattempo il gruppo si è spostato. Riprova per spostarlo di nuovo.',
 			pickNoteTarget: 'scegli a quale voce si riferisce questa nota',
 			entryNotFound: 'quella voce non esiste in questo mondo',
 			gmOnly: (name) => `${name} è solo GM: i giocatori non possono vederla`,
@@ -3324,10 +3701,6 @@ export const it: Messages = {
 			answerReady: 'La risposta è pronta.',
 			noCredits: {
 				title: 'I crediti di questo periodo sono finiti',
-				body: (date) =>
-					date
-						? `Il Loremaster riprende a scrivere il ${date}. Leggere e cercare restano gratis.`
-						: 'Leggere e cercare restano gratis.',
 				plans: 'Vedi i piani',
 				search: 'Cerca nel canone'
 			},
@@ -3993,15 +4366,19 @@ export const it: Messages = {
 		},
 		players: {
 			heading: 'Giocatori',
-			notesHeading: 'Note dal tavolo che i giocatori leggono',
+			notesHeading: 'Vecchie note dal tavolo da controllare',
+			notesRead: 'I giocatori possono leggerla.',
+			notesEdited: 'Modificata dopo averla presa: una parte potrebbe essere ancora in chiaro.',
 			olderHeading: 'Voci cambiate dopo la rivelazione',
 			wikiLinkLabel: 'La wiki dei giocatori',
 			openWikiLink: 'Apri la wiki dei giocatori',
 			// Issue #791: nome accessibile della pillola dell'indirizzo, dato che l'etichetta
 			// visibile è il testo dell'indirizzo stesso.
 			copyAddressLabel: (address) => `Copia l'indirizzo della wiki, ${address}`,
-			addressCopiedLabel: 'Copiato',
-			invitationsNotice: 'Condividi l’indirizzo della wiki con i giocatori.',
+			addressCopiedLabel: 'Indirizzo copiato',
+			whoCanRead: 'Chiunque abbia l’indirizzo può leggerla.',
+			firstSeenHeading: 'La prima cosa che vedono',
+			firstSeenEmpty: 'Un diario ancora vuoto.',
 			revealedHeading: 'Rivelato',
 			openInWiki: (entityName) => `Apri ${entityName} nella wiki dei giocatori`,
 			revealedEmpty: 'Ancora niente di rivelato.',

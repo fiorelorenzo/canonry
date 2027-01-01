@@ -5,7 +5,7 @@
  * player which of the two happened (guardrail 6, defense in depth: even the error text
  * carries no signal beyond the slug the requester already typed).
  */
-import { error } from '@sveltejs/kit';
+import { error, redirect } from '@sveltejs/kit';
 import { db } from '#lib/server/db.ts';
 import { loadPublicEntryPage } from '#lib/server/players.ts';
 import type { PageServerLoad } from './$types';
@@ -21,5 +21,7 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 	const { universe, locale } = await parent();
 	const result = await loadPublicEntryPage(db(), universe.id, universe.slug, params.slug, locale);
 	if (!result) error(404, `No entry named "${params.slug}"`);
+	// An old address, or another name beside the same id, goes to the one made from what they read.
+	if (result.address !== params.slug) redirect(307, `/p/${universe.slug}/${result.address}`);
 	return result;
 };

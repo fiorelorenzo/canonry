@@ -27,7 +27,8 @@ import {
 } from '@canonry/db/schema';
 import { MockLanguageModelV4 } from 'ai/test';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { load } from '../../../routes/w/[universe]/table/+layout.server.js';
+import { load as layout } from '../../../routes/w/[universe]/table/+layout.server.js';
+import { load as desk } from '../../../routes/w/[universe]/table/+page.server.js';
 import { GET } from '../../../routes/w/[universe]/table/prepared/+server.js';
 import { runPreparationJob } from './preparation.js';
 import { createOwnDatabase } from '../../../test-own-database.ts';
@@ -153,7 +154,10 @@ describe('a preparation job', () => {
 			params: { universe: world!.slug },
 			locals: { user: { id: gm!.id }, locale: 'en' }
 		} as never;
-		const screen = JSON.stringify(await load(event));
+		const parent = await layout(event);
+		const screen = JSON.stringify(
+			await desk({ ...(event as object), parent: async () => parent } as never)
+		);
 		expect(screen).not.toMatch(/Old Tamsin|mends nets/);
 		const asked = await GET(event);
 		expect(await asked.json()).toMatchObject({ name: 'Old Tamsin', quote: 'An inn on the water.' });

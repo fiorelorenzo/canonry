@@ -46,6 +46,26 @@ export function isTitle(typed: string): boolean {
 /** The longest a name is taken to be. */
 const NAME_WORDS = 5;
 
+/** Written as a question, not as something that happened: a mark of it, or an interrogative first. */
+export function isQuestion(typed: string): boolean {
+	const text = typed.normalize('NFC').toLowerCase();
+	if (text.includes('?')) return true;
+	const [first = '', second = ''] = text.match(/[\p{L}\p{N}]+/gu) ?? [];
+	return INTERROGATIVES.has(first) || (PREPOSITIONS.has(first) && INTERROGATIVES.has(second));
+}
+
+/** A sentence about something that happened, as a GM notes it: a few words with a verb, or longer
+ * than a name. */
+export function saysSomething(typed: string): boolean {
+	const parts =
+		typed
+			.normalize('NFC')
+			.toLowerCase()
+			.match(/[\p{L}\p{N}]+/gu) ?? [];
+	if (isQuestion(typed) || isTitle(typed.trim())) return false;
+	return parts.length >= 3 && (parts.length >= 4 || parts.some((part) => VERBS.has(part)));
+}
+
 export function asksSomething(typed: string): boolean {
 	const text = typed.normalize('NFC').toLowerCase();
 	if (text.includes('?')) return true;

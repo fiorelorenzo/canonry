@@ -44,6 +44,8 @@ import {
 	unique,
 	revealUpdate
 } from './helpers.js';
+import { addressOf } from './player-address.js';
+import { playerAddress } from '@canonry/lang';
 
 const FIRST =
 	'Aldric was dismissed from the watch. He drinks at [[The Gilded Rat]] near [[The Cellar]].';
@@ -168,7 +170,7 @@ describe('what players keep reading after a reveal (LOR-1583)', () => {
 	}
 
 	async function page(w: World, row: { slug: string }): Promise<PublicFullEntity> {
-		const found = await publicEntityBySlug(db, w.u.id, row.slug);
+		const found = await publicEntityBySlug(db, w.u.id, addressOf(row));
 		if (found?.status !== 'full') throw new Error(`${row.slug} is not a full page`);
 		return found;
 	}
@@ -328,11 +330,11 @@ describe('what players keep reading after a reveal (LOR-1583)', () => {
 		expect(await playersRead(w)).toEqual(before);
 		// Links go on pointing where they did, under the words the text uses.
 		expect(before.aldric.mentionTargets).toEqual([
-			{ name: 'The Gilded Rat', slug: w.rat.slug, aliases: [] },
-			{ name: 'The Cellar', slug: w.cellar.slug, aliases: [] }
+			{ name: 'The Gilded Rat', slug: playerAddress('The Gilded Rat', w.rat.id), aliases: [] },
+			{ name: 'The Cellar', slug: playerAddress('The Cellar', w.cellar.id), aliases: [] }
 		]);
 		// An entry nobody has discovered is named as the players have seen it named.
-		expect(await publicEntityBySlug(db, w.u.id, w.cellar.slug)).toEqual({
+		expect(await publicEntityBySlug(db, w.u.id, addressOf(w.cellar))).toEqual({
 			status: 'gap',
 			name: 'The Cellar',
 			type: 'place'
@@ -364,7 +366,7 @@ describe('what players keep reading after a reveal (LOR-1583)', () => {
 			.update(entity)
 			.set({ body: `:::secret\n${FIRST}\n:::` })
 			.where(eq(entity.id, w.aldric.id));
-		const found = await publicEntityBySlug(db, w.u.id, w.aldric.slug);
+		const found = await publicEntityBySlug(db, w.u.id, addressOf(w.aldric));
 		expect(found).toBeUndefined();
 		expect(JSON.stringify([await publicSessionDiary(db, w.u.id)])).not.toContain('dismissed');
 	});
@@ -394,9 +396,11 @@ describe('what players keep reading after a reveal (LOR-1583)', () => {
 			const w = await world();
 			await withdraw(w.rat.id);
 			const now = await playersRead(w);
-			expect(await publicEntityBySlug(db, w.u.id, w.rat.slug)).toBeUndefined();
+			expect(await publicEntityBySlug(db, w.u.id, addressOf(w.rat))).toBeUndefined();
 			expect(now.aldric.relations).toEqual([]);
-			expect(now.aldric.mentionTargets.map((t) => t.slug)).toEqual([w.cellar.slug]);
+			expect(now.aldric.mentionTargets.map((t) => t.slug)).toEqual([
+				playerAddress('The Cellar', w.cellar.id)
+			]);
 			expect(now.diary[0]!.revelations.map((r) => r.kind).sort()).toEqual(['entity', 'fact']);
 		}
 	});
@@ -422,7 +426,7 @@ describe('what players keep reading after a reveal (LOR-1583)', () => {
 		await revealEntityLive(db, { universeId: u.id, entityId: aldric.id, pictures: true });
 		const added = await attach();
 		const images = async () => {
-			const found = await publicEntityBySlug(db, u.id, aldric.slug);
+			const found = await publicEntityBySlug(db, u.id, addressOf(aldric));
 			return found?.status === 'full' ? found.images.map((image) => image.id) : [];
 		};
 		expect(await images()).toEqual([shown.id]);
@@ -442,7 +446,7 @@ describe('what players keep reading after a reveal (LOR-1583)', () => {
 		};
 		expect(await diary()).toEqual(['Session 1', '']);
 		// Being in the diary does not make the session's own page something they have discovered.
-		expect((await publicEntityBySlug(db, w.u.id, w.session.slug))?.status).toBe('gap');
+		expect((await publicEntityBySlug(db, w.u.id, addressOf(w.session)))?.status).toBe('gap');
 		// Its text is no older version of nothing: only a reveal of the session gives it.
 		expect(await drift(w, w.session)).toBeUndefined();
 		await save(w.session, 'They caught the captain lying.');
@@ -569,7 +573,7 @@ describe('what players keep reading after a reveal (LOR-1583)', () => {
 	}
 
 	const relationsOf = async (universeId: string, row: { slug: string }) => {
-		const found = await publicEntityBySlug(db, universeId, row.slug);
+		const found = await publicEntityBySlug(db, universeId, addressOf(row));
 		return found?.status === 'full' ? found.relations.map((r) => r.other.slug) : [];
 	};
 
@@ -654,7 +658,7 @@ describe('what players keep reading after a reveal (LOR-1583)', () => {
 
 			await save(entry, `:::secret\n${hidden}\n:::\n\n${visible}`);
 
-			const found = await publicEntityBySlug(db, u.id, entry.slug);
+			const found = await publicEntityBySlug(db, u.id, addressOf(entry));
 			if (found?.status !== 'full') throw new Error('revealed');
 			expect(found.body).toBe(visible);
 			expect(found.facts).toEqual([]);
@@ -711,7 +715,7 @@ describe('what players keep reading after a reveal (LOR-1583)', () => {
 						})
 				);
 
-				const found = await publicEntityBySlug(db, u.id, entry.slug);
+				const found = await publicEntityBySlug(db, u.id, addressOf(entry));
 				expect(JSON.stringify(found)).not.toContain('killed');
 			}
 		);
@@ -762,7 +766,7 @@ describe('what players keep reading after a reveal (LOR-1583)', () => {
 
 			expect(await revealNew(w)).toBe('revealed');
 
-			expect(await relationsOf(w.u.id, w.aldric)).toEqual([w.swan.slug]);
+			expect(await relationsOf(w.u.id, w.aldric)).toEqual([playerAddress(w.swan.name, w.swan.id)]);
 			expect(await diaryRelations(w.u.id)).toBe(1);
 		});
 
@@ -784,11 +788,11 @@ describe('what players keep reading after a reveal (LOR-1583)', () => {
 			const reveal = { universeId: u.id, sessionEntityId: night.id };
 			await revealEntityLive(db, { ...reveal, entityId: a.id });
 			await revealClaimLive(db, { ...reveal, claimId: read.id });
-			expect(await relationsOf(u.id, a)).toEqual([b.slug]);
+			expect(await relationsOf(u.id, a)).toEqual([playerAddress(b.name, b.id)]);
 
 			await setSessionOrdinal(db, { universeId: u.id, entityId: night.id, ordinal: 4 });
 
-			expect(await relationsOf(u.id, a)).toEqual([b.slug]);
+			expect(await relationsOf(u.id, a)).toEqual([playerAddress(b.name, b.id)]);
 			expect(await drift({ u }, a)).toBeUndefined();
 		});
 
@@ -878,7 +882,7 @@ describe('what players keep reading after a reveal (LOR-1583)', () => {
 			await revealEntityLive(db, { ...night, entityId: guest.id });
 
 			expect([await relationsOf(u.u.id, inn), await diaryRelations(u.u.id)]).toEqual(before);
-			expect(before[0]).toEqual([guest.slug]);
+			expect(before[0]).toEqual([playerAddress(guest.name, guest.id)]);
 		});
 
 		it('drops on a first reveal a claim since read into a secret sentence', async () => {
@@ -924,7 +928,7 @@ describe('what players keep reading after a reveal (LOR-1583)', () => {
 
 			expect((await page(w, w.aldric)).mentionTargets).toContainEqual({
 				name: 'The Gilded Rat',
-				slug: w.rat.slug,
+				slug: playerAddress('The Gilded Rat', w.rat.id),
 				aliases: []
 			});
 		});

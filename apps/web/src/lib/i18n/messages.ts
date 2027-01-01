@@ -386,7 +386,7 @@ export interface Messages {
 			signInPrompt: string;
 			signInLink: string;
 			/** LOR-2014: what is prepared ahead of play, its switch and this month's spend. */
-			used: (count: number) => string;
+			remaining: (count: number) => string;
 			costs: {
 				heading: string;
 				answer: string;
@@ -402,6 +402,10 @@ export interface Messages {
 			};
 			movements: {
 				heading: string;
+				/** One line for a save, whatever its checks cost. */
+				saveOf: (name: string) => string;
+				importing: string;
+				importingFree: (pages: number) => string;
 				none: string;
 				spend: string;
 				refund: string;
@@ -429,7 +433,11 @@ export interface Messages {
 			freeRenews: string;
 			purchased: string;
 			/** LOR-1323: the imported documents an account is not charged for, once. */
-			freeImports: { heading: string; note: (total: number) => string };
+			freeImports: {
+				heading: string;
+				note: (total: number) => string;
+				remaining: (count: number) => string;
+			};
 			/** No payment provider is configured: a paid plan cannot be bought. */
 			notOnSale: string;
 			/** SPEC.md §17's own example: Italian wants a decimal comma and this is where a
@@ -780,7 +788,16 @@ export interface Messages {
 			success: string;
 			signInLink: string;
 		};
-		signOut: { title: string; heading: string; failed: string; retry: string };
+		signOut: {
+			title: string;
+			heading: string;
+			failed: string;
+			retry: string;
+			unsent: (n: number) => string;
+			send: string;
+			discard: string;
+			unsentFailed: string;
+		};
 		accountDeleted: { title: string; body: string; homeLink: string };
 		consent: {
 			title: string;
@@ -890,14 +907,13 @@ export interface Messages {
 		backToDiary: string;
 		/** An address of the wiki with nothing at it. */
 		notInWiki: string;
-		notDiscovered: string;
 		revealed: string;
 		indexTitle: string;
 		emptyState: string;
 		learnedHeading: string;
 		learnedEmpty: string;
-		gapNoticeBefore: string;
-		gapNoticeAfter: (entityType: string) => string;
+		/** An entry the players have heard of and not discovered, in a list and on its page. */
+		nameOnly: string;
 		factsHeading: string;
 		relationsHeading: string;
 		/** Issue #254: the published-image gallery on a revealed entity's page - only
@@ -906,6 +922,33 @@ export interface Messages {
 		 * this component carries no visibility logic of its own. */
 		media: {
 			heading: string;
+		};
+		/** LOR-2273: the parts of the wiki, as its tabs and the headings of its lists say them. */
+		nav: {
+			label: string;
+			diary: string;
+			people: string;
+			places: string;
+			other: string;
+			search: string;
+		};
+		/** A heading over one kind inside a list that holds more than one. */
+		groups: Record<'character' | 'faction' | 'place' | 'item' | 'event', string>;
+		listEmpty: Record<'people' | 'places' | 'other', string>;
+		/** Over what was revealed in no session, on the front page. */
+		known: string;
+		/** Beside what was revealed since the reader's last visit. */
+		isNew: string;
+		searchPlaceholder: string;
+		noResults: string;
+		/** The sessions in which an entry came up. */
+		sessionsHeading: string;
+		mapLabel: string;
+		picture: {
+			open: (name: string) => string;
+			close: string;
+			previous: string;
+			next: string;
 		};
 	};
 
@@ -1086,10 +1129,27 @@ export interface Messages {
 		upToShort: string;
 		upTo: (value: number) => string;
 		left: (value: number) => string;
-		renews: (date: string) => string;
+		/** Beside the number, where there is room for the word. */
+		unit: (value: number) => string;
+		/** The two kinds apart: only the included ones renew. */
+		included: (value: number, date: string) => string;
+		/** A cancelled plan: the included credits last until it ends. */
+		includedEnds: (value: number, date: string) => string;
+		includedUnpaid: (value: number) => string;
+		includedEnded: (value: number) => string;
+		includedOnly: (value: number) => string;
+		/** After the balance: how much of it other work has set aside. */
+		heldForImport: string;
+		heldForWork: string;
+		bought: (value: number) => string;
+		/** The card of a press the balance could not pay for. */
+		costs: string;
+		have: string;
+		back: (date: string) => string;
+		ends: (date: string) => string;
+		unpaid: string;
+		ended: string;
 		notEnough: string;
-		/** The line a finger gets, before the button to the plans. */
-		short: string;
 		seePlans: string;
 		prepSpent: string;
 		/** What is paid and when, under the number in the popover. */
@@ -1246,6 +1306,9 @@ export interface Messages {
 			stillReading: string;
 			cannotDraft: string;
 			outOfCredits: string;
+			/** A save whose check the balance could not pay for. */
+			unchecked: string;
+			partlyChecked: string;
 			cannotDrop: string;
 			/** What the × and the "No" did, beside their Undo. */
 			droppedFromList: (name: string) => string;
@@ -2407,7 +2470,6 @@ export interface Messages {
 				passed: (names: string, count: number, more: number) => string;
 				rest: string;
 				none: string;
-				restarts: (date: string) => string;
 				read: (pages: number) => string;
 			};
 			sizeLimit: (maxMegabytes: number) => string;
@@ -2549,6 +2611,277 @@ export interface Messages {
 
 	/** Issue #121's sweep: table mode - the context strip, pinned cards, quick actions,
 	 * quick notes, instant search, the phone tab bar, the ambient audio player. */
+	/** LOR-2283: the GM's desk, from preparing an evening to closing it. */
+	desk: {
+		loading: string;
+		session: (n: number) => string;
+		prepare: {
+			stopped: string;
+			first: string;
+			hidden: string;
+			noHidden: string;
+			bring: string;
+			noBring: string;
+			rules: string;
+			start: string;
+			startRecord: string;
+			startQuiet: string;
+			session: string;
+			newSession: (n: number) => string;
+			from: string;
+			nowhere: string;
+			emptyWorld: string;
+			writeFirst: string;
+			closed: string;
+			recap: string;
+			next: (date: string) => string;
+			note: (text: string) => string;
+			revealed: (names: string) => string;
+		};
+		header: {
+			cover: string;
+			uncover: string;
+			covered: string;
+			sound: string;
+			silent: string;
+			stop: string;
+			volume: string;
+			createSound: (place: string) => string;
+			soundFailed: string;
+			menu: string;
+			tonight: string;
+			close: string;
+			light: string;
+			dark: string;
+			world: string;
+			offline: string;
+			waiting: (n: number) => string;
+			queue: string;
+			retry: string;
+			discard: string;
+			changePlace: string;
+		};
+		room: {
+			heading: string;
+			add: string;
+			improvise: string;
+			empty: string;
+			hidden: string;
+			part: string;
+			known: string;
+			onlyYou: string;
+			reveal: string;
+			hide: string;
+			note: (name: string) => string;
+			leave: (name: string) => string;
+			made: string;
+		};
+		side: {
+			noPlace: string;
+			choosePlace: string;
+			stillHidden: string;
+			linked: string;
+			rules: string;
+			turns: string;
+			next: string;
+			endTurns: string;
+			fromLore: string;
+			scene: string;
+		};
+		field: {
+			resumeDetail: string;
+			rest: string;
+			label: string;
+			placeholders: string[];
+			maybe: string;
+			try: string;
+			examples: string[];
+			results: string;
+			mark: string;
+			pause: string;
+			resume: string;
+			undo: string;
+			log: string;
+			verbs: {
+				note: string;
+				go: string;
+				enter: string;
+				leave: string;
+				reveal: string;
+				hide: string;
+				name: string;
+				person: string;
+				turns: string;
+				dice: string;
+				table: string;
+				sound: string;
+				time: string;
+				mark: string;
+				pause: string;
+				resume: string;
+				record: string;
+				cover: string;
+				undo: string;
+				close: string;
+				rule: string;
+			};
+			does: {
+				open: string;
+				save: string;
+				go: string;
+				enter: string;
+				leave: string;
+				ask: string;
+				hide: string;
+				use: string;
+				set: string;
+				roll: string;
+				play: string;
+				stop: string;
+				forward: string;
+				mark: string;
+				confirm: string;
+				undo: string;
+				cover: string;
+				show: string;
+			};
+			noteOn: (name: string) => string;
+			noteEvening: string;
+			readBy: string;
+			alreadyHere: string;
+			leavesScene: string;
+			staysHidden: string;
+			nameHere: string;
+			nameOf: (about: string) => string;
+			freePerson: string;
+			lorePerson: string;
+			lorePersonDetail: (role: string) => string;
+			turnsOpen: string;
+			turnsSet: string;
+			nextTurn: (name: string) => string;
+			endTurns: string;
+			roll: string;
+			advantage: string;
+			disadvantage: string;
+			tableRows: (n: number) => string;
+			soundOf: (place: string) => string;
+			soundNew: (place: string) => string;
+			hush: string;
+			hushDetail: string;
+			quieter: string;
+			louder: string;
+			inWorld: string;
+			markMoment: string;
+			markDetail: string;
+			record: string;
+			pauseRecording: string;
+			resumeRecording: string;
+			cover: string;
+			uncover: string;
+			coverDetail: string;
+			undoThing: (what: string) => string;
+			nothingToUndo: string;
+			close: string;
+			closeDetail: string;
+			help: string;
+			hiddenHere: string;
+			whoHere: string;
+			lastTime: string;
+			newPlace: (name: string) => string;
+			hold: string;
+		};
+		help: [string, string][];
+		none: {
+			uncoverFirst: string;
+			which: (names: string) => string;
+			nobody: (text: string) => string;
+			noPlace: (text: string) => string;
+			noSentence: string;
+			known: (name: string) => string;
+			onlyYou: (name: string) => string;
+			noNames: string;
+			noTurns: string;
+		};
+		peek: {
+			playersRead: string;
+			notKnown: string;
+			secrets: string;
+			hideSecrets: string;
+			open: string;
+			enter: string;
+			leave: string;
+			go: string;
+			note: string;
+			close: string;
+			links: string;
+			covered: string;
+		};
+		reveal: {
+			page: string;
+			lead: string;
+			nameOnly: string;
+			loading: string;
+			hold: string;
+			cancel: string;
+			offline: string;
+			done: (name: string) => string;
+		};
+		log: {
+			start: string;
+			place: (name: string) => string;
+			nowhere: string;
+			enters: (name: string) => string;
+			leaves: (name: string) => string;
+			noteOn: (name: string) => string;
+			note: string;
+			mark: (label: string) => string;
+			marked: string;
+			reveal: (name: string) => string;
+			hide: (name: string) => string;
+			made: (name: string) => string;
+			name: (name: string) => string;
+			turns: string;
+			turnOf: (name: string) => string;
+			turnsEnd: string;
+			roll: (label: string, total: number, rolls: string) => string;
+			time: (words: string) => string;
+			sound: (place: string) => string;
+			hush: string;
+			undone: (what: string) => string;
+			close: string;
+			reopen: string;
+			empty: string;
+		};
+		close: {
+			waiting: string;
+			pickDate: string;
+			noDate: string;
+			covered: string;
+			title: string;
+			done: string;
+			back: string;
+			stopped: string;
+			stoppedLabel: string;
+			born: string;
+			keep: string;
+			same: string;
+			no: string;
+			kept: string;
+			sameDone: string;
+			noDone: string;
+			knows: string;
+			nothing: string;
+			undo: string;
+			hide: string;
+			notes: string;
+			noNotes: string;
+			aboutEvening: string;
+			nextDate: string;
+			recap: string;
+			recapWaiting: string;
+			noRecording: string;
+		};
+	};
 	table: {
 		/** The page's title and the browser tab's. */
 		title: string;
@@ -2823,10 +3156,16 @@ export interface Messages {
 			unknownActionKind: (kind: string) => string;
 			noSessionDeclared: string;
 			placeKept: string;
-			knownInPart: (name: string) => string;
+			/** A press at the table whose question no longer holds: what would go now, if anything. */
+			askedChanged: (name: string, things: string) => string;
+			nothingToGive: (name: string) => string;
 			noteEmpty: string;
 			/** The line a note taken at the table opens with, in the entry. */
 			noteLabel: (when: string) => string;
+			sessionName: (n: number) => string;
+			eveningGone: string;
+			newerEvening: string;
+			movedSince: string;
 			pickNoteTarget: string;
 			entryNotFound: string;
 			gmOnly: (name: string) => string;
@@ -3314,7 +3653,6 @@ export interface Messages {
 			/** The period's credits are used up: its own state, with a way forward. */
 			noCredits: {
 				title: string;
-				body: (date: string | null) => string;
 				plans: string;
 				search: string;
 			};
@@ -3970,22 +4308,26 @@ export interface Messages {
 		};
 		/** Issue R11 (round thirteen, DECISIONS.md): the GM's side of `players.*` above -
 		 * what the party has learned and when (a `revelation` row, kept by session), and
-		 * what is still behind the screen. No invitation exists anywhere in the product
-		 * yet, so `invitationsNotice` says that plainly instead of the page growing a
-		 * button that writes nothing. */
+		 * what is still behind the screen. No invitation exists in the product: the address is
+		 * the way in, and `whoCanRead` says who it lets in (LOR-2273). */
 		players: {
 			heading: string;
 			/** LOR-1583: heading of the entries whose players read an older version. */
 			olderHeading: string;
 			/** LOR-2272: table notes written in the open, which players have read. */
 			notesHeading: string;
+			notesRead: string;
+			notesEdited: string;
 			wikiLinkLabel: string;
 			openWikiLink: string;
 			/** Issue #791: the address pill's accessible name, since the pill's visible
 			 * label is the address text itself. */
 			copyAddressLabel: (address: string) => string;
 			addressCopiedLabel: string;
-			invitationsNotice: string;
+			whoCanRead: string;
+			/** What a player finds on opening the address: the newest session of the diary. */
+			firstSeenHeading: string;
+			firstSeenEmpty: string;
 			revealedHeading: string;
 			/** Issue #492: aria-label for the small icon-link a revealed row offers next to an
 			 * entry name when that specific entity's own status is `'full'` on `/p/**` - "open

@@ -11,6 +11,7 @@ import { randomUUID } from 'node:crypto';
 import {
 	closeDb,
 	createDb,
+	and,
 	createEntityKind,
 	eq,
 	publicMediaAssetById,
@@ -19,6 +20,7 @@ import {
 	sql,
 	type Db
 } from '@canonry/db';
+import { playerAddress } from '@canonry/lang';
 import {
 	claim,
 	entity,
@@ -30,6 +32,7 @@ import {
 	user
 } from '@canonry/db/schema';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { loadPlayersList, loadPlayersSearch } from '#lib/server/players-known.ts';
 import { loadPlayerDiary, loadPublicEntryPage, loadPublicUniverse } from '#lib/server/players.ts';
 
 const DATABASE_URL =
@@ -46,7 +49,7 @@ describe('players wiki: no read of the live entry (LOR-1583)', () => {
 	let world: { id: string; slug: string };
 	let ownerId: string;
 	let aldric: { id: string; slug: string };
-	let cellar: { slug: string };
+	let cellar: { id: string };
 	let pictureId: string;
 
 	beforeAll(async () => {
@@ -198,7 +201,13 @@ describe('players wiki: no read of the live entry (LOR-1583)', () => {
 			new Set(['entity', 'fact', 'relation'])
 		);
 
-		const page = await loadPublicEntryPage(players, world.id, world.slug, aldric.slug, 'en');
+		const page = await loadPublicEntryPage(
+			players,
+			world.id,
+			world.slug,
+			playerAddress('Aldric', aldric.id),
+			'en'
+		);
 		if (page?.entity.status !== 'full') throw new Error('expected a full entry');
 		expect(page.entity.body).toContain('He drinks in');
 		expect(page.entity.relations).toHaveLength(1);
@@ -206,9 +215,80 @@ describe('players wiki: no read of the live entry (LOR-1583)', () => {
 		expect(page.entity.images).toHaveLength(1);
 		expect(page.kind).toEqual({ typeLabel: 'Oathsworn', coverKind: 'character' });
 
-		const gap = await loadPublicEntryPage(players, world.id, world.slug, cellar.slug, 'en');
+		const gap = await loadPublicEntryPage(
+			players,
+			world.id,
+			world.slug,
+			playerAddress('The Cellar', cellar.id),
+			'en'
+		);
 		expect(gap?.entity).toMatchObject({ status: 'gap', name: 'The Cellar' });
 
 		expect(await publicMediaAssetById(players, world.id, pictureId)).toBeDefined();
+	});
+
+	it('lists and searches what they know without it (LOR-2273)', async () => {
+		const people = await loadPlayersList(players, world.id, 'people', 'en');
+		expect(people.groups[0]!.items[0]).toMatchObject({
+			name: 'Aldric',
+			kindLabel: 'Oathsworn',
+			coverId: null
+		});
+		const places = await loadPlayersList(players, world.id, 'places', 'en');
+		expect(places.groups[0]!.items.map((item) => [item.name, item.status])).toEqual([
+			['The Cellar', 'gap'],
+			['The Gilded Rat', 'full']
+		]);
+		const search = await loadPlayersSearch(players, world.id, world.slug, 'en');
+		expect(search.items.map((item) => item.name)).toEqual([
+			'Aldric',
+			'The Cellar',
+			'The Gilded Rat'
+		]);
+		expect(search.sessions.map((session) => session.name)).toEqual(['Session 1']);
+	});
+
+	it('keeps to the time and the addresses they were shown, without it (LOR-2273)', async () => {
+		await admin
+			.update(entity)
+			.set({ sessionOrdinal: 1 })
+			.where(and(eq(entity.universeId, world.id), eq(entity.name, 'Session 1')));
+		const [keep] = await admin
+			.insert(entity)
+			.values({
+				universeId: world.id,
+				kindId: SHIPPED_ENTITY_KIND_ID.place,
+				name: 'Later Keep',
+				slug: `later-keep-${suffix}`
+			})
+			.returning();
+		const [locatedIn] = await admin
+			.select()
+			.from(relationType)
+			.where(eq(relationType.key, 'located_in'));
+		const [later] = await admin
+			.insert(claim)
+			.values({
+				universeId: world.id,
+				subjectEntityId: aldric.id,
+				predicateId: locatedIn!.id,
+				objectEntityId: keep!.id,
+				sourceKind: 'gm',
+				authorKind: 'human',
+				validFrom: 5
+			})
+			.returning();
+		await revealClaimLive(admin, { universeId: world.id, claimId: later!.id });
+
+		const search = await loadPlayersSearch(players, world.id, world.slug, 'en');
+		expect(search.items.map((item) => item.name)).not.toContain('Later Keep');
+		const address = playerAddress('Aldric', aldric.id);
+		expect(search.items[0]!.slug).toBe(address);
+		const page = await loadPublicEntryPage(players, world.id, world.slug, address, 'en');
+		expect(page?.entity.name).toBe('Aldric');
+		// A live slug made from the name they were shown still finds a discovered entry.
+		await admin.update(entity).set({ slug: 'aldric' }).where(eq(entity.id, aldric.id));
+		const old = await loadPublicEntryPage(players, world.id, world.slug, 'aldric', 'en');
+		expect(old?.address).toBe(address);
 	});
 });

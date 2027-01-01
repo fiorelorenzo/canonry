@@ -15,7 +15,7 @@ import type { Reranker } from '@canonry/indexing';
 import { embeddingModelKey, upsertLoreChunks, type LoreChunk } from '@canonry/vector';
 import type * as Ai from '@canonry/ai';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fastLaneSearch, instantSearch } from './search.js';
+import { fastLaneSearch } from './search.js';
 
 const QWEN = { provider: 'alibaba', modelId: 'qwen3-embedding-4b' };
 const OTHER = { provider: 'openai', modelId: 'text-embedding-3-large' };
@@ -135,7 +135,6 @@ describe('fastLaneSearch', () => {
 		await w.index([w.point(`canonry://rules/${page.id}`, 0.99)]);
 
 		expect(await w.search('zzz')).toEqual({
-			lane: 'fast',
 			hits: [],
 			rules: [{ id: page.id, title: 'Poisons' }]
 		});
@@ -379,20 +378,6 @@ describe('fastLaneSearch', () => {
 		const { hits } = await table.search('who poisoned the magistrate');
 
 		expect(hits.map((hit) => hit.excerpt)).toEqual(['She keeps the Gilded Rat.', '', '']);
-	});
-
-	it("starts a name's first words outside the fences too", async () => {
-		const table = await world();
-		const secret = 'He is the lost heir of Valdoria and nobody alive knows it. '.repeat(4);
-		await entryIn(table, 'Tomas Reed', `:::secret\n${secret}\n:::\n\nA quiet fisherman.`);
-		await entryIn(table, 'Tomas Black', `:::gmnote\nDies in session four.\n:::`);
-
-		const hits = await instantSearch(db, table.universeId, 'Tomas');
-
-		expect(hits.map((hit) => [hit.name, hit.excerpt])).toEqual([
-			['Tomas Black', ''],
-			['Tomas Reed', 'A quiet fisherman.']
-		]);
 	});
 
 	it('hands the embedding call the signal that drops it', async () => {

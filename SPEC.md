@@ -1009,6 +1009,14 @@ reads it. The card marks those sentences and the GM keeps them back or leaves th
 one still in the open, word for word and not yet shown, is marked again before a reveal, with no
 model call. Only the GM's screens carry the mark.
 
+**The wiki is the campaign diary, lists and a search**, made for a phone: the sessions; people
+and factions; places, with a small map; objects and events; and a search over names and text
+that forgives accents and small typos. Lists and search are built from what players were
+revealed and the names they have read, so nothing in them, a count included, depends on what
+they were not shown. What is new since the last visit is kept in the reader's browser, with no
+account. Anyone with the address can read it, search engines are asked not to list it, and a
+link to it previews as the campaign's name.
+
 Players writing into the wiki is explicitly **not** in v1. The data model does not
 have to change to add it later.
 

@@ -169,10 +169,9 @@
 	</li>
 {/snippet}
 
-<!-- With an import's sign too, the world's name keeps its room and the two go under it. -->
-<header class="flex flex-wrap items-center justify-end gap-2 px-3 pt-2 md:hidden">
+<header class="flex items-center gap-2 px-3 pt-2 md:hidden">
 	<Mark size={28} />
-	<span class="min-w-40 flex-1 truncate font-serif text-title font-semibold text-ink">
+	<span class="min-w-0 flex-1 truncate font-serif text-title font-semibold text-ink">
 		{current?.name ?? 'Canonry'}
 	</span>
 	{#if fieldButton}

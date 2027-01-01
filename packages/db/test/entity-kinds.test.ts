@@ -50,6 +50,7 @@ import { entityKindLabel } from '../src/schema/entity-kind.js';
 import { claim } from '../src/schema/claim.js';
 import { relationType } from '../src/schema/relation.js';
 import { expectConstraintViolation, insertHomebrewUniverse, testDb, unique } from './helpers.js';
+import { addressOf } from './player-address.js';
 
 describe('entity_kind (LOR-1230)', () => {
 	let db: Db;
@@ -290,7 +291,7 @@ describe('entity_kind (LOR-1230)', () => {
 			const recap = await createEntity(db, { universeId: u.id, type: 'recap', name: 'Night one' });
 			await db.update(entity).set({ visibility: 'revealable' }).where(eq(entity.id, recap.id));
 			expect(await listPublicEntities(db, u.id)).toEqual([]);
-			expect(await publicEntityBySlug(db, u.id, recap.slug)).toBeUndefined();
+			expect(await publicEntityBySlug(db, u.id, addressOf(recap))).toBeUndefined();
 		});
 
 		it('refuses to delete a kind while an entry, a child kind or a relation type depends on it', async () => {
@@ -432,7 +433,7 @@ describe('entity_kind (LOR-1230)', () => {
 				sessionEntityId: session.id
 			});
 
-			expect(await publicEntityBySlug(db, u.id, lich.slug)).toMatchObject({
+			expect(await publicEntityBySlug(db, u.id, addressOf(lich))).toMatchObject({
 				status: 'gap',
 				type: 'character'
 			});
@@ -440,7 +441,7 @@ describe('entity_kind (LOR-1230)', () => {
 				status: 'gap',
 				type: 'character'
 			});
-			const heroPage = await publicEntityBySlug(db, u.id, hero.slug);
+			const heroPage = await publicEntityBySlug(db, u.id, addressOf(hero));
 			if (!heroPage || heroPage.status !== 'full') throw new Error('expected the hero page');
 			expect(heroPage.relations.map((r) => r.other)).toEqual([
 				expect.objectContaining({ name: 'Vorn', status: 'gap', type: 'character' })
@@ -451,7 +452,7 @@ describe('entity_kind (LOR-1230)', () => {
 				entityId: lich.id,
 				sessionEntityId: session.id
 			});
-			expect(await publicEntityBySlug(db, u.id, lich.slug)).toMatchObject({
+			expect(await publicEntityBySlug(db, u.id, addressOf(lich))).toMatchObject({
 				status: 'full',
 				type: 'lich'
 			});

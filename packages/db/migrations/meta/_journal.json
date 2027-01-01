@@ -302,6 +302,13 @@
       "when": 1798841008505,
       "tag": "0042_recording_holders",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1798841100000,
+      "tag": "0043_table_actions",
+      "breakpoints": true
     }
   ]
 }

@@ -15,15 +15,8 @@ const commands = [
 
 describe('what is offered with nothing typed', () => {
 	it('is the three entries changed last and the commands marked for it', () => {
-		expect(browsed({ entries, commands, onTable: false })).toEqual({
+		expect(browsed({ entries, commands })).toEqual({
 			entries: ['secret', 'newest', 'old'],
-			commands: ['new-entry', 'nav-map']
-		});
-	});
-
-	it('names no entry at the table, where players read the screen', () => {
-		expect(browsed({ entries, commands, onTable: true })).toEqual({
-			entries: [],
 			commands: ['new-entry', 'nav-map']
 		});
 	});

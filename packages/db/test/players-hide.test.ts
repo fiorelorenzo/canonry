@@ -30,6 +30,7 @@ import { revealedEntry } from '../src/schema/players.js';
 import { proposal, proposalPlan } from '../src/schema/proposal.js';
 import { revision } from '../src/schema/revision.js';
 import { insertHomebrewUniverse, testDb, unique } from './helpers.js';
+import { addressOf } from './player-address.js';
 
 const BODY = 'Sennah keeps the inn. She came from the north.';
 
@@ -93,7 +94,7 @@ describe('what players get and can lose again (LOR-2272)', () => {
 				...choice
 			});
 		const read = async () =>
-			(await publicEntityBySlug(db, u.id, sennah.slug)) as PublicFullEntity | undefined;
+			(await publicEntityBySlug(db, u.id, addressOf(sennah))) as PublicFullEntity | undefined;
 		const hide = (thing: Parameters<typeof hideFromPlayers>[1]['thing']) =>
 			hideFromPlayers(db, { universeId: u.id, entityId: sennah.id, thing });
 		const picture = () => publicMediaAssetById(db, u.id, portrait!.id);
@@ -151,16 +152,22 @@ describe('what players get and can lose again (LOR-2272)', () => {
 			universeId: w.u.id,
 			entityId: w.sennah.id,
 			sessionEntityId: w.one.id,
-			confirmedBy: w.u.ownerUserId!,
-			pictures: false,
-			marked: false
+			confirmedBy: w.u.ownerUserId!
 		};
+		// Each press answers the question as it stands then.
+		const press = async (pictures: boolean, marked: boolean) =>
+			revealTapped(db, {
+				...tap,
+				pictures,
+				marked,
+				asked: (await tapOffer(db, w.u.id, w.sennah.id))!.asked
+			});
 		expect(await tapOffer(db, w.u.id, w.sennah.id)).toMatchObject({ pictures: [w.portrait.id] });
 
-		await revealTapped(db, tap);
+		await press(false, false);
 		expect(await w.read()).toMatchObject({ body: BODY, images: [], aliases: [] });
 
-		await revealTapped(db, { ...tap, marked: true, pictures: true });
+		await press(true, true);
 		expect((await w.read())!.body).toContain('poisoned');
 		expect(await w.picture()).toBeDefined();
 	});
@@ -298,5 +305,45 @@ describe('what players get and can lose again (LOR-2272)', () => {
 			.where(eq(entity.id, unseen.sennah.id));
 		await hideOldTableNotes(db);
 		expect(await body(unseen)).toBe(`${BODY}\n\n${old}`);
+	});
+
+	it('fences what is surely an edited note of several paragraphs, and lists the entry', async () => {
+		const note = 'Sennah hesitated.\n\nShe knows the captain.\n\nShe lied about the north.';
+		const label = '**Table note, 1 Jan 2027, 19:05:** ';
+		// The middle paragraph was reworded since, and the GM wrote a line after it.
+		const w = await world(
+			`${BODY}\n\n${label}Sennah hesitated.\n\nShe knew the captain well.\n\nShe lied about the north.\n\nThe inn is warm.`
+		);
+		const [plan] = await db
+			.insert(proposalPlan)
+			.values({ universeId: w.u.id, trigger: 'table', summary: 'A note' })
+			.returning();
+		await db.insert(proposal).values({
+			universeId: w.u.id,
+			planId: plan!.id,
+			trigger: 'table',
+			kind: 'update',
+			targetEntityId: w.sennah.id,
+			outcome: 'accepted',
+			patch: {},
+			evidence: { source: 'table-quick-note', note }
+		});
+
+		await hideOldTableNotes(db);
+
+		const [entry] = await db.select().from(entity).where(eq(entity.id, w.sennah.id));
+		expect(stripSecretsForPlayers(entry!.body).split(/\n+/).filter(Boolean)).toEqual([
+			BODY,
+			'She knew the captain well.',
+			'The inn is warm.'
+		]);
+		expect(await entriesWithOpenNotes(db, w.u.id)).toMatchObject([{ edited: true, read: false }]);
+
+		// Saved by the GM since, it has been looked at.
+		await db
+			.update(entity)
+			.set({ updatedAt: new Date(Date.now() + 1000) })
+			.where(eq(entity.id, w.sennah.id));
+		expect(await entriesWithOpenNotes(db, w.u.id)).toEqual([]);
 	});
 });

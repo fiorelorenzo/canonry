@@ -12,7 +12,6 @@
 		locale,
 		aiEnabled,
 		askCredits,
-		periodEnd,
 		onAsk,
 		onRetry
 	}: {
@@ -21,7 +20,6 @@
 		locale: Locale;
 		aiEnabled: boolean;
 		askCredits: number;
-		periodEnd: Date | null;
 		onAsk: (question: string, level?: AskDetailLevel) => void;
 		onRetry: (turnId: string) => void;
 	} = $props();
@@ -61,7 +59,6 @@
 			{locale}
 			{aiEnabled}
 			{askCredits}
-			{periodEnd}
 			latest={turn === turns.at(-1)}
 			{busy}
 			{onAsk}

@@ -33,6 +33,7 @@ import { revelation } from '../src/schema/players.js';
 import { relationType } from '../src/schema/relation.js';
 import { universe } from '../src/schema/universe.js';
 import { expectConstraintViolation, insertHomebrewUniverse, testDb, unique } from './helpers.js';
+import { addressOf } from './player-address.js';
 
 describe('derived claims (LOR-1236)', () => {
 	let db: Db;
@@ -667,7 +668,7 @@ describe('derived claims (LOR-1236)', () => {
 				await db.select().from(revelation).where(inArray(revelation.claimId, derivedIds))
 			).toEqual([]);
 
-			const page = await publicEntityBySlug(db, u.id, a.slug);
+			const page = await publicEntityBySlug(db, u.id, addressOf(a));
 			expect(page?.relations.map((r) => r.other.name)).toEqual(['B']);
 		});
 	});

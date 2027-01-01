@@ -45,6 +45,8 @@ export interface QuickActionContext {
 	placeLanguage: string | null;
 	placeBody: string;
 	sessionEntityId: string | null;
+	/** Who or what the GM asked for, in their words; empty for whoever fits the place. */
+	hint?: string;
 	/** The universe's generation switch (guardrail 4): off, nothing here calls a model. */
 	aiEnabled: boolean;
 	/** The same injected seam every other AI-consuming route in `apps/web` takes
@@ -162,7 +164,9 @@ export async function fireNpcHere(ctx: QuickActionContext): Promise<NpcHereResul
 		modelId: resolved.modelId,
 		provider: resolved.provider,
 		credits: await priceShown(ctx.db, ctx.userId, 'warm.npc_draft', resolved.provider),
-		rationale: t.npcDraftedRationale(ctx.placeName),
+		rationale: ctx.hint
+			? `${t.npcDraftedRationale(ctx.placeName)} ${ctx.hint}`
+			: t.npcDraftedRationale(ctx.placeName),
 		// Two languages, both correct at once (SPEC.md §17): the label the GM reads follows their
 		// interface, the NPC's prose follows the place it will be written into.
 		locale: ctx.locale,
@@ -274,7 +278,7 @@ export async function fireMarkAsRevealed(
 	ctx: QuickActionContext,
 	entityId: string,
 	confirmedBy: string,
-	ticked: { pictures?: boolean; marked?: boolean } = {}
+	ticked: { pictures: boolean; marked: boolean; asked: string }
 ): Promise<RevealChosenOutcome> {
 	if (!ctx.sessionEntityId) {
 		throw new NoSessionDeclaredError(messages(ctx.locale).table.server.noSessionDeclared);
@@ -284,7 +288,6 @@ export async function fireMarkAsRevealed(
 		entityId,
 		sessionEntityId: ctx.sessionEntityId,
 		confirmedBy,
-		pictures: ticked.pictures === true,
-		marked: ticked.marked === true
+		...ticked
 	});
 }

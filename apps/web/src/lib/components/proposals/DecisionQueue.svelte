@@ -11,6 +11,7 @@
 	 *
 	 * The keys are bound to the window: the page is nothing but the queue.
 	 */
+	import OutOfCredits from '#lib/components/credits/OutOfCredits.svelte';
 	import Cost from '#lib/components/credits/Cost.svelte';
 	import { tick, untrack } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
@@ -430,6 +431,7 @@
 
 	let drafting = $state(false);
 	let draftError = $state<string | null>(null);
+	let shortDraft = $state(false);
 	let unchanged = $state(0);
 	let draftIds = $state<string[]>([]);
 	let draftForm = $state<HTMLFormElement | null>(null);
@@ -547,9 +549,13 @@
 	use:enhance={() => {
 		drafting = true;
 		draftError = null;
+		shortDraft = false;
 		unchanged = 0;
 		return async ({ result, update }) => {
-			if (result.type === 'failure') draftError = String(result.data?.draftError ?? '');
+			if (result.type === 'failure') {
+				draftError = String(result.data?.draftError ?? '');
+				shortDraft = result.status === 402;
+			}
 			if (result.type === 'success') unchanged = Number(result.data?.unchanged ?? 0);
 			await update({ reset: false, refreshAll: true });
 			drafting = false;
@@ -653,7 +659,9 @@
 	</Sheet.Content>
 </Sheet.Root>
 
-{#if draftError}
+{#if draftError && shortDraft}
+	<div class="mb-3 shrink-0"><OutOfCredits title={draftError} /></div>
+{:else if draftError}
 	<Notice tone="danger" class="mb-3 shrink-0" role="alert">{draftError}</Notice>
 {/if}
 {#if unchanged > 0}
