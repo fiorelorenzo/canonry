@@ -242,8 +242,9 @@
 			ended={(id) => (recapId = id)}
 		/>
 	{/snippet}
-	<!-- In the desk's header while the evening is played, above the page otherwise. -->
-	{#if data.recording && mode !== 'play'}
+	<!-- In the desk's header while the evening is played, above the page otherwise. Always there,
+	     so sound left unsent can be deleted with recording off; it draws nothing of its own. -->
+	{#if mode !== 'play'}
 		{@render strip()}
 	{/if}
 

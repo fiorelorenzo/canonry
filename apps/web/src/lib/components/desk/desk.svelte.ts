@@ -76,14 +76,20 @@ export class DeskState {
 	/** In the browser only: what this device kept, and the world. */
 	open(): void {
 		try {
+			// The copy kept for a reload without a network is drawn covered: what this device
+			// says decides, and saying nothing is an open screen.
 			const kept = localStorage.getItem(this.#coverKey);
-			if (kept !== null) this.safe = kept === '1';
+			this.safe =
+				kept === '1' ||
+				(kept === null && document.cookie.includes(deskCoverCookie(true).split(';')[0]));
 		} catch {
 			// Storage off: the screen starts uncovered.
 		}
 		this.#queue.restore();
 		window.addEventListener('storage', this.#otherTab);
+		// A page opened from the copy kept on this device may not know the server is gone.
 		if (!navigator.onLine) this.offline = true;
+		else void reachable().then((answered) => (this.offline ||= !answered));
 		void this.#queue.flush();
 		void this.readWorld();
 	}

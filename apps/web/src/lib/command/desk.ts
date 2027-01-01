@@ -571,7 +571,8 @@ function reveal(index: WorldIndex, rest: Words, sentenceOnly: boolean, scene: De
 
 function goTo(index: WorldIndex, rest: Words, scene: DeskScene): Intent[] {
 	const object = trim(rest.raw, rest.folded, PREPOSITIONS);
-	const name = object.raw.join(' ');
+	// "andiamo a", with the place still to type, names nothing yet.
+	const name = object.folded.every((word) => PREPOSITIONS.has(word)) ? '' : object.raw.join(' ');
 	const isPlace = (entry: IndexedEntry) => entry.kind === 'place';
 	if (!name) {
 		const around = scene.placeId

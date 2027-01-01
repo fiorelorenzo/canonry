@@ -519,7 +519,7 @@
 		onclose={() => field?.askFor(question({ kind: 'close' })!)}
 		onretry={() => desk.retry()}
 		ondrop={(id) => desk.drop(id)}
-		recording={recording ? strip : undefined}
+		recording={strip}
 	/>
 
 	<div

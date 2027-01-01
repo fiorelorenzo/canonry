@@ -2,20 +2,13 @@
  * LOR-2283: what the desk shows before the local copy of the world says the rest: the running
  * evening and what was done in it, or what the next one starts from.
  */
-import {
-	and,
-	desc,
-	entityKindRootKey,
-	eq,
-	isNotNull,
-	markShown,
-	sessionsForUniverse,
-	type Db
-} from '@canonry/db';
-import { entity, entityKind, sessionContext } from '@canonry/db/schema';
+import { and, desc, eq, isNotNull, markShown, sessionsForUniverse, type Db } from '@canonry/db';
+import { sessionContext } from '@canonry/db/schema';
 import { AMBIENT_LAYER_OPERATION, AMBIENT_MAX_LAYERS, ELEVENLABS_PROVIDER } from '@canonry/media';
 import { coveredWorld } from '#lib/desk/covered.ts';
 import { reduce } from '#lib/desk/evening.ts';
+import { toBring } from '#lib/desk/prepare.ts';
+import { indexWorld } from '#lib/desk/world.ts';
 import { db } from '#lib/server/db.ts';
 import { requestPreparation } from '#lib/server/jobs/index.ts';
 import { priceShown, providerFor } from '#lib/server/own-key.ts';
@@ -94,26 +87,27 @@ export const load: PageServerLoad = async (event) => {
 		]);
 		// A session played before the desk kept evenings still says where they stopped.
 		const played = target.sessions.findLast((one) => target.playedOn.has(one.id));
-		const known = last ? reduce(last.actions) : null;
-		const places = await conn
-			.select({ id: entity.id })
-			.from(entity)
-			.innerJoin(entityKind, eq(entityKind.id, entity.kindId))
-			.where(and(eq(entity.universeId, universeId), eq(entityKindRootKey(entity.kindId), 'place')));
+		// Who the next evening starts with may be named anywhere, so the whole world is read
+		// here, and only what the page draws of it is sent.
+		const atSession = ordinalOf(target.next?.id ?? null);
+		const world = await deskWorld(conn, universeId, { atSession, locale });
+		const index = indexWorld(world);
+		const drawn = new Set(
+			[
+				...toBring(index, last, target.lastPlace?.id ?? null, target.next?.id ?? null),
+				...index.entries.filter((one) => one.kind === 'place')
+			].map((one) => one.id)
+		);
+		for (const id of [target.next?.id, last?.sessionId, played?.id]) if (id) drawn.add(id);
+		const first = {
+			entries: world.entries.filter((one) => drawn.has(one.id)),
+			ties: world.ties.filter((one) => drawn.has(one.from) && drawn.has(one.to)),
+			rules: world.rules,
+			sounds: world.sounds
+		};
 		return {
 			...common,
-			first: await firstWorld(
-				[
-					...places.map((one) => one.id),
-					...(known?.present ?? []),
-					known?.placeId,
-					target.lastPlace?.id,
-					target.next?.id,
-					last?.sessionId,
-					played?.id
-				],
-				ordinalOf(target.next?.id ?? null)
-			),
+			first: covered ? coveredWorld(first) : first,
 			evening: null,
 			prepare: {
 				next: target.next && {

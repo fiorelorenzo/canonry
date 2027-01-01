@@ -213,7 +213,7 @@ export async function entriesWithOpenNotes(
 			)
 		);
 	const open = new RegExp(`^${OLD_LABEL}`, 'm');
-	const listed = new Map(
+	const listed = new Map<string, { slug: string; name: string; read: boolean; edited: boolean }>(
 		rows.flatMap(({ slug, name, body }) =>
 			open.test(stripSecretsForPlayers(body))
 				? [[slug, { slug, name, read: true, edited: false }] as const]

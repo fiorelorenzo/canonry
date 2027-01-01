@@ -292,6 +292,7 @@ const PHRASES: [string, string, Partial<DeskScene>?][] = [
 	['enter the quartiere', 'go:quartiere'],
 	['andiamo', 'go:molo'],
 	['andiamo a Zanzibar', 'none:noPlace'],
+	['andiamo a', 'go:molo'],
 	// Who is in the room.
 	['+ corvin', 'here:corvin:+'],
 	['+corvin', 'here:corvin:+'],

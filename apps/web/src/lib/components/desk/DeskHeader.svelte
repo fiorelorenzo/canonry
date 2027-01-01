@@ -55,8 +55,8 @@
 		ondrop,
 		recording
 	}: {
-		/** The recording's strip, when this stack records. */
-		recording?: Snippet;
+		/** The recording's strip, which draws nothing when there is nothing to say. */
+		recording: Snippet;
 		slug: string;
 		index: WorldIndex;
 		placeId: string | null;
@@ -134,18 +134,16 @@
 				{placeName}
 			</span>
 			<span class="block truncate text-body text-muted tabular-nums">
-				{[place ? session : m.desk.prepare.nowhere, clock, elapsed].filter(Boolean).join(' · ')}
+				{[place ? session : '', clock, elapsed].filter(Boolean).join(' · ')}
 			</span>
 		</span>
 	</button>
 
-	{#if recording}
-		<div
-			class="flex min-w-0 items-center max-sm:order-last max-sm:basis-full sm:max-w-104 sm:flex-1"
-		>
-			{@render recording()}
-		</div>
-	{/if}
+	<div
+		class="flex min-w-0 items-center empty:hidden max-sm:order-last max-sm:basis-full sm:max-w-104 sm:flex-1"
+	>
+		{@render recording()}
+	</div>
 
 	<div class="flex shrink-0 items-center gap-2">
 		{#if offline || waiting.length}

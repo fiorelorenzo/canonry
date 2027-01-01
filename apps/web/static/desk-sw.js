@@ -64,8 +64,11 @@ self.addEventListener('fetch', (event) => {
 				return response;
 			} catch (error) {
 				// A page is answered with the covered copy, whatever its address asked for.
+				// Whatever the copy was first asked with: a file kept by its address answers a
+				// script's request too.
 				const found =
-					cache && (await cache.match(page ? `${url.pathname}?shell=1` : request));
+					cache &&
+					(await cache.match(page ? `${url.pathname}?shell=1` : request, { ignoreVary: true }));
 				if (found) return found;
 				throw error;
 			}

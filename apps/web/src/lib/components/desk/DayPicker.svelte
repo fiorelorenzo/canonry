@@ -57,7 +57,7 @@
 				type="button"
 				variant="secondary"
 				class="min-h-12 gap-2"
-				aria-label={label}
+				aria-label="{label}: {value ? said(value) : t.pickDate}"
 			>
 				<CalendarIcon aria-hidden="true" class="size-5" />
 				{value ? said(value) : t.pickDate}
@@ -84,6 +84,7 @@
 						day === today && value !== key && 'font-semibold underline underline-offset-4'
 					]}
 					aria-label={said(key)}
+					data-day={key}
 					aria-pressed={value === key}
 					onclick={() => pick(key)}
 				>

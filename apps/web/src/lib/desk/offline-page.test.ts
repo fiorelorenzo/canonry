@@ -21,7 +21,12 @@ function worker() {
 			stores.set(name, held);
 			return {
 				put: async (request: string, response: Response) => void held.set(key(request), response),
-				match: async (request: string) => held.get(key(request))?.clone()
+				// As the browser's own: an answer that varies is not found for another request
+				// unless asked to overlook it.
+				match: async (request: string | { url: string }, options?: { ignoreVary?: boolean }) => {
+					const found = held.get(key(request));
+					return typeof request !== 'string' && !options?.ignoreVary ? undefined : found?.clone();
+				}
 			};
 		}
 	};
