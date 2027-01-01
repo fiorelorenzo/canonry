@@ -45,6 +45,9 @@ import {
 	universeAccessBySlug
 } from '@canonry/db';
 import { db } from '#lib/server/db.ts';
+import { messages } from '#lib/i18n/index.ts';
+import { mentionPreviewExcerpt } from '#lib/markdown.ts';
+import { loadPlayerDiary, loadPlayerNights } from '#lib/server/players.ts';
 import type { PageServerLoad, Actions } from './$types';
 
 type RevealedRef = { slug: string; name: string; revealed: boolean };
@@ -109,12 +112,21 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 	const access = await universeAccessBySlug(conn, params.universe, locals.user.id);
 	if (!access) error(404, `No world named "${params.universe}"`);
 
-	const [entities, log, older, known] = await Promise.all([
+	const [entities, log, older, known, diary] = await Promise.all([
 		listPublicEntities(conn, access.universe.id),
 		revelationLogForUniverse(conn, access.universe.id, { locale: locals.locale }),
 		revealedDrift(conn, access.universe.id),
-		knownEntries(conn, access.universe.id)
+		knownEntries(conn, access.universe.id),
+		// What a player's browser is sent, so the page cannot say otherwise.
+		loadPlayerDiary(conn, access.universe.id, access.universe.slug, locals.locale)
 	]);
+	const newest = diary.sessions[0];
+	const { outside } = await loadPlayerNights(
+		conn,
+		access.universe.id,
+		diary.sessions,
+		diary.mentionTargets
+	);
 
 	const statusBySlug = new Map(entities.map((item) => [item.slug, item.status]));
 	const revealedRef = (ref: { slug: string; name: string }): RevealedRef => ({
@@ -178,7 +190,17 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		entries: entities.length,
 		hidden,
 		older,
-		known
+		known,
+		/** The first thing a player reads: the newest session of their diary, and without one
+		 * what they know from no session. */
+		firstSeen: newest
+			? { name: newest.name, line: mentionPreviewExcerpt(newest.body, 160) }
+			: outside.length > 0
+				? {
+						name: messages(locals.locale).players.known,
+						line: outside.map((entry) => entry.name).join(', ')
+					}
+				: null
 	};
 };
 

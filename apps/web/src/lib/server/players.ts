@@ -13,6 +13,7 @@
  */
 import {
 	isPubliclyVisible,
+	playersKnowledge,
 	publicEntityBySlug,
 	publicMediaAssetIds,
 	publicSessionDiary,
@@ -28,6 +29,7 @@ import type { EntityVisibility, ShippedEntityKind } from '@canonry/db/schema';
 import {
 	detectLanguage,
 	mentionKey,
+	mentionNames,
 	stripSecretsForPlayers,
 	type Locale,
 	type MentionTarget
@@ -117,6 +119,47 @@ export async function loadPlayerDiary(
 }
 
 export type { PublicMentionTarget };
+
+export interface CastMember {
+	slug: string;
+	name: string;
+	kind: ShippedEntityKind;
+}
+
+/** Who and what came up in each session of the diary, by the session's id: the entries something
+ * was learned about and those its recap names, each as the players know it. `outside` is every
+ * entry they have discovered that came up in none, so what was revealed with no session is on the
+ * front page too. */
+export async function loadPlayerNights(
+	db: Db,
+	universeId: string,
+	sessions: readonly PlayerDiarySession[],
+	mentionTargets: readonly PublicMentionTarget[]
+): Promise<{ cast: Record<string, CastMember[]>; outside: CastMember[] }> {
+	const { entries } = await playersKnowledge(db, universeId);
+	const known = new Map(entries.map(({ slug, name, kind }) => [slug, { slug, name, kind }]));
+	const named = new Map(mentionTargets.map((target) => [mentionKey(target.name), target.slug]));
+	const came = new Set<string>();
+	const cast = Object.fromEntries(
+		sessions.map((session) => {
+			const slugs = new Set([
+				...mentionNames(session.body).flatMap((name) => named.get(mentionKey(name)) ?? []),
+				...session.revelations.flatMap((revelation) =>
+					revelation.kind === 'relation'
+						? [revelation.from.slug, revelation.to.slug]
+						: [revelation.entity.slug]
+				)
+			]);
+			for (const slug of slugs) came.add(slug);
+			return [session.id, [...slugs].flatMap((slug) => known.get(slug) ?? [])];
+		})
+	);
+	const outside = entries
+		.filter((entry) => entry.status === 'full' && !came.has(entry.slug))
+		.map(({ slug, name, kind }) => ({ slug, name, kind }))
+		.sort((a, b) => a.name.localeCompare(b.name));
+	return { cast, outside };
+}
 
 /** #220: the editor already fetches every entity in the universe to resolve `[[Name]]`
  * mentions against (#105/#15), so it costs nothing to carry `visibility` along too. Its
@@ -266,6 +309,13 @@ export interface PlayersKind {
 export interface PublicEntryPage extends PublicEntityPageData {
 	/** The entry's kind in the reader's language, and the shipped kind it renders as. */
 	kind: PlayersKind;
+	/** The sessions of their diary in which it came up, newest first. */
+	sessions: { slug: string; name: string }[];
+}
+
+/** A kind's word as it heads a page or a row. */
+export function capitalised(word: string, locale: Locale): string {
+	return word.charAt(0).toLocaleUpperCase(locale) + word.slice(1);
 }
 
 /** The word for the kind of an entry on the players' wiki and the shipped kind it renders as,
@@ -276,7 +326,10 @@ export function playersKind(entity: PublicEntityView, locale: Locale): PlayersKi
 	const words = messages(locale).proposals.diffCard.entityTypeLabel;
 	const coverKind = entity.status === 'full' ? entity.rootKind : (entity.type as ShippedEntityKind);
 	return {
-		typeLabel: (entity.status === 'full' && entity.kindLabel) || words(coverKind),
+		typeLabel: capitalised(
+			(entity.status === 'full' && entity.kindLabel) || words(coverKind),
+			locale
+		),
 		coverKind
 	};
 }
@@ -292,7 +345,35 @@ export async function loadPublicEntryPage(
 	locale: Locale
 ): Promise<PublicEntryPage | undefined> {
 	const result = await loadPublicEntity(db, universeId, universeSlug, entitySlug, locale);
-	return result && { ...result, kind: playersKind(result.entity, locale) };
+	return (
+		result && {
+			...result,
+			kind: playersKind(result.entity, locale),
+			sessions: await sessionsNaming(db, universeId, entitySlug, locale)
+		}
+	);
+}
+
+/** The sessions of the diary where something of the entry was learned, or whose recap names it. */
+async function sessionsNaming(
+	db: Db,
+	universeId: string,
+	slug: string,
+	locale: Locale
+): Promise<{ slug: string; name: string }[]> {
+	const sessions = await publicSessionDiary(db, universeId, { locale });
+	return sessions
+		.filter(
+			(session) =>
+				session.slug !== slug &&
+				(session.mentionTargets.some((target) => target.slug === slug) ||
+					session.revelations.some((revelation) =>
+						revelation.kind === 'relation'
+							? revelation.from.slug === slug || revelation.to.slug === slug
+							: revelation.entity.slug === slug
+					))
+		)
+		.map(({ slug, name }) => ({ slug, name }));
 }
 
 /** #83's detail page and #85's leak test both call this. `entity.body` on the returned

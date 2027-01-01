@@ -19,3 +19,8 @@ export function isPublicReaderPath(value: string): boolean {
 		(segment) => value === `/${segment}` || value.startsWith(`/${segment}/`)
 	);
 }
+
+/** Whether a path is a page of a players' wiki, which no search engine is to list (LOR-2273). */
+export function isPlayersPath(value: string): boolean {
+	return value === '/p' || value.startsWith('/p/');
+}

@@ -29,6 +29,10 @@ describe('tab titles', () => {
 			)
 		);
 		expect(titles.length).toBeGreaterThan(40);
-		expect(titles.filter(({ title }) => !title.startsWith('{tabTitle('))).toEqual([]);
+		// The players' front page is the one address sent around, titled with the campaign's name
+		// alone (LOR-2273).
+		expect(
+			titles.filter(({ title }) => !title.startsWith('{tabTitle(')).map(({ title }) => title)
+		).toEqual(['{data.universe.name}']);
 	});
 });

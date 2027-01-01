@@ -8,6 +8,7 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { Button } from '#lib/components/ui/button/index.ts';
+	import { PAGE_WIDTH_CLASS } from '#lib/components/ui/page/page-width.ts';
 	import { DEFAULT_LOCALE, messages, type Locale } from '#lib/i18n/index.ts';
 
 	const data = $derived(
@@ -24,7 +25,10 @@
 	</title>
 </svelte:head>
 
-<div class="mt-4 rounded-surface bg-panel px-6 py-10 md:px-12 md:py-14">
+<!-- The column the wiki reads in, so the card stands under the bar's words. -->
+<div
+	class={[PAGE_WIDTH_CLASS.reading, 'mt-4 rounded-surface bg-panel px-6 py-10 md:px-12 md:py-14']}
+>
 	<h1 class="mb-4 font-display text-page-title text-balance text-ink">
 		{missing ? t.errorPage.notFoundHeading : t.errorPage.serverErrorHeading}
 	</h1>

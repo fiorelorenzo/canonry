@@ -30,6 +30,7 @@ import {
 	user
 } from '@canonry/db/schema';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { loadPlayersList, loadPlayersSearch } from '#lib/server/players-known.ts';
 import { loadPlayerDiary, loadPublicEntryPage, loadPublicUniverse } from '#lib/server/players.ts';
 
 const DATABASE_URL =
@@ -210,5 +211,26 @@ describe('players wiki: no read of the live entry (LOR-1583)', () => {
 		expect(gap?.entity).toMatchObject({ status: 'gap', name: 'The Cellar' });
 
 		expect(await publicMediaAssetById(players, world.id, pictureId)).toBeDefined();
+	});
+
+	it('lists and searches what they know without it (LOR-2273)', async () => {
+		const people = await loadPlayersList(players, world.id, 'people', 'en');
+		expect(people.groups[0]!.items[0]).toMatchObject({
+			name: 'Aldric',
+			kindLabel: 'Oathsworn',
+			coverId: null
+		});
+		const places = await loadPlayersList(players, world.id, 'places', 'en');
+		expect(places.groups[0]!.items.map((item) => [item.name, item.status])).toEqual([
+			['The Cellar', 'gap'],
+			['The Gilded Rat', 'full']
+		]);
+		const search = await loadPlayersSearch(players, world.id, world.slug, 'en');
+		expect(search.items.map((item) => item.name)).toEqual([
+			'Aldric',
+			'The Cellar',
+			'The Gilded Rat'
+		]);
+		expect(search.sessions.map((session) => session.name)).toEqual(['Session 1']);
 	});
 });

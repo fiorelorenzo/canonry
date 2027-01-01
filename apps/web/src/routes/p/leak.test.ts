@@ -902,7 +902,7 @@ describe('players wiki: leak test (#85)', () => {
 		assertNoLeak(payload);
 		expect(payload).toEqual({
 			name: UNDISCOVERED_NAME,
-			typeLabel: 'faction',
+			typeLabel: 'Faction',
 			coverKind: 'faction',
 			status: 'gap',
 			excerpt: ''
@@ -991,7 +991,7 @@ describe('players wiki: leak test (#85)', () => {
 
 		const gap = await loadPage(hidden.slug);
 		expect(gap.entity).toEqual({ status: 'gap', name: 'Vorn Undiscovered', type: 'character' });
-		expect(gap.kind).toEqual({ typeLabel: 'character', coverKind: 'character' });
+		expect(gap.kind).toEqual({ typeLabel: 'Character', coverKind: 'character' });
 		const gapText = JSON.stringify(gap);
 		expect(gapText).not.toContain(SECRET_KIND_LABEL);
 		expect(gapText).not.toContain('lich_lord');
@@ -999,7 +999,7 @@ describe('players wiki: leak test (#85)', () => {
 		const gapPreview = await (await requestPreview(hidden.slug)).text();
 		expect(gapPreview).not.toContain(SECRET_KIND_LABEL);
 		expect(gapPreview).not.toContain('lich_lord');
-		expect(JSON.parse(gapPreview)).toMatchObject({ status: 'gap', typeLabel: 'character' });
+		expect(JSON.parse(gapPreview)).toMatchObject({ status: 'gap', typeLabel: 'Character' });
 
 		// Revealed, the entry may show its own kind, in the reader's language, and renders as the
 		// shipped kind it sits under.

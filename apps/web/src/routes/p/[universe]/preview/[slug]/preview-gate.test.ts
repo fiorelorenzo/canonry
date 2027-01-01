@@ -197,7 +197,7 @@ describe('GET /p/[universe]/preview/[slug] (#364)', () => {
 		const payload = await (await request(revealedSlug)).json();
 		expect(payload).toEqual({
 			name: 'The Ashen Ledger',
-			typeLabel: 'faction',
+			typeLabel: 'Faction',
 			coverKind: 'faction',
 			status: 'full',
 			excerpt: PUBLIC_OPENING
@@ -234,7 +234,7 @@ describe('GET /p/[universe]/preview/[slug] (#364)', () => {
 		const text = await response.text();
 		expect(JSON.parse(text)).toEqual({
 			name: UNDISCOVERED_NAME,
-			typeLabel: 'faction',
+			typeLabel: 'Faction',
 			coverKind: 'faction',
 			status: 'gap',
 			excerpt: ''

@@ -457,7 +457,7 @@ export async function namesPlayersHaveSeen(
 	db: Pick<Db, 'select'>,
 	universeId: string,
 	entityId?: string
-): Promise<Map<string, SeenEntry>> {
+): Promise<Map<string, SeenEntry & { at: Date }>> {
 	const seen = new Map<string, SeenEntry & { at: Date }>();
 	const note = (id: string, entry: SeenEntry & { at: Date }) => {
 		if (entityId !== undefined && id !== entityId) return;
@@ -1434,4 +1434,153 @@ export async function latestEntityRevelation(
 	return row?.confirmedAt
 		? { confirmedAt: row.confirmedAt, sessionName: row.sessionName, partial: row.partial }
 		: undefined;
+}
+
+// -----------------------------------------------------------------------------------------
+// Read: everything the players know, for the wiki's lists and search (LOR-2273)
+// -----------------------------------------------------------------------------------------
+
+/** One entry the players know, as far as they know it. */
+export interface KnownEntryRow {
+	id: string;
+	slug: string;
+	/** As they last read it, never the live one. */
+	name: string;
+	/** `full` for an entry they have discovered, `gap` for one whose name they have only heard. */
+	status: 'full' | 'gap';
+	/** The shipped kind it renders as, and a universe's own kind's word (null for a shipped one
+	 * and for a gap). */
+	kind: ShippedEntityKind;
+	kindLabel: string | null;
+	/** When the words they have of it were last revealed. */
+	at: Date;
+	/** The revealed markdown, fences included like `PublicFullEntity.body`; empty for a gap. */
+	body: string;
+	/** The revealed cover, null unless the caller's picture gate may still drop it. */
+	coverImageId: string | null;
+	/** The revealed facts about it, none for a gap. */
+	facts: string[];
+}
+
+/** A revealed link between two entries the players know. */
+export interface KnownLinkRow {
+	from: string;
+	to: string;
+	key: string;
+	label: string;
+	read: boolean;
+}
+
+/**
+ * Every entry the players know, sessions left out (their diary holds those), and the links they
+ * know between them. Built from the copies and the names they have read, under the same filters as
+ * `publicEntityBySlug`, so nothing here, not even a count, depends on what they were never shown.
+ */
+export async function playersKnowledge(
+	db: Db,
+	universeId: string,
+	locale?: string
+): Promise<{ entries: KnownEntryRow[]; links: KnownLinkRow[] }> {
+	const discovered = await db
+		.select({ id: entity.id, slug: entity.slug, copy: getTableColumns(revealedEntry) })
+		.from(revealedEntry)
+		.innerJoin(entity, eq(entity.id, revealedEntry.entityId))
+		.where(
+			and(
+				eq(revealedEntry.universeId, universeId),
+				not(revealedEntry.secretsPending),
+				ne(revealedEntry.rootKindKey, 'session'),
+				publiclyVisible(entity.visibility),
+				entityRevealedExists(entity.id)
+			)
+		);
+	const entries = new Map<string, KnownEntryRow>(
+		discovered.map(({ id, slug, copy }) => [
+			id,
+			{
+				id,
+				slug,
+				name: copy.name,
+				status: 'full',
+				kind: copy.rootKindKey as ShippedEntityKind,
+				kindLabel: (locale && copy.kindTranslations[locale]) || copy.kindLabel,
+				at: copy.revealedAt,
+				body: copy.body,
+				coverImageId:
+					copy.coverAssetId && copy.imageIds.includes(copy.coverAssetId) ? copy.coverAssetId : null,
+				facts: []
+			}
+		])
+	);
+
+	const seen = await namesPlayersHaveSeen(db, universeId);
+	const heard = [...seen].filter(([id, entry]) => !entries.has(id) && entry.type !== 'session');
+	if (heard.length > 0) {
+		// A name written in a revealed text can be of an entry the GM has since kept to himself.
+		const rows = await db
+			.select({ id: entity.id, slug: entity.slug })
+			.from(entity)
+			.where(
+				and(
+					eq(entity.universeId, universeId),
+					inArray(
+						entity.id,
+						heard.map(([id]) => id)
+					),
+					publiclyVisible(entity.visibility)
+				)
+			);
+		const slugs = new Map(rows.map((row) => [row.id, row.slug]));
+		for (const [id, entry] of heard) {
+			const slug = slugs.get(id);
+			if (!slug) continue;
+			entries.set(id, {
+				id,
+				slug,
+				name: entry.name,
+				status: 'gap',
+				kind: entry.type as ShippedEntityKind,
+				kindLabel: null,
+				at: entry.at,
+				body: '',
+				coverImageId: null,
+				facts: []
+			});
+		}
+	}
+
+	const claims = await db
+		.select(getTableColumns(revealedClaim))
+		.from(revealedClaim)
+		.leftJoin(claimSourceEntity, eq(claimSourceEntity.id, revealedClaim.sourceEntityId))
+		.where(
+			and(
+				eq(revealedClaim.universeId, universeId),
+				claimShownAt(await latestRevealedSession(db, universeId))
+			)
+		)
+		.orderBy(asc(revealedClaim.spanStart), asc(revealedClaim.claimId));
+	const links = new Map<string, KnownLinkRow>();
+	for (const claimRow of claims) {
+		const subject = entries.get(claimRow.subjectEntityId);
+		if (!subject) continue;
+		if (claimRow.objectEntityId === null) {
+			// Guardrail 3: a fact is shown with the sentence it came from or not at all.
+			if (subject.status === 'full' && claimRow.value !== null && sentenceOf(claimRow)) {
+				subject.facts.push(String(claimRow.value.value));
+			}
+			continue;
+		}
+		if (!entries.has(claimRow.objectEntityId) || sentenceOf(claimRow) === false) continue;
+		const worded = (locale === undefined ? undefined : claimRow.translations[locale]) ?? claimRow;
+		links.set(`${subject.id}|${claimRow.predicateKey}|${claimRow.objectEntityId}`, {
+			from: subject.id,
+			to: claimRow.objectEntityId,
+			key: claimRow.predicateKey,
+			label: worded.label,
+			read: claimRow.sourceKind === 'reading'
+		});
+	}
+
+	return { entries: [...entries.values()], links: [...links.values()] };
 }

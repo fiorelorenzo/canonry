@@ -8,7 +8,12 @@
 	import type { Snippet } from 'svelte';
 	import { PAGE_WIDTH_CLASS } from '#lib/components/ui/page/page-width.ts';
 
-	let { home, aside, children }: { home: Snippet; aside?: Snippet; children: Snippet } = $props();
+	let {
+		home,
+		aside,
+		nav,
+		children
+	}: { home: Snippet; aside?: Snippet; nav?: Snippet; children: Snippet } = $props();
 </script>
 
 <div class="min-h-screen bg-paper text-ink">
@@ -29,9 +34,11 @@
 	<!-- The gutter is `px-4 md:px-8` because that is the contract `PageBand`'s paper
 	     bleeds against (`-mx-4 md:-mx-8`, plus the same padding re-added). Any other number
 	     overflows sideways. -->
-	<main id="main" class="px-4 pt-2 pb-16 md:px-8">
+	<!-- Room under the text for a phone's tabs, which stand over the page. -->
+	<main id="main" class={['px-4 pt-2 md:px-8', nav ? 'pb-28 xl:pb-16' : 'pb-16']}>
 		{@render children()}
 	</main>
+	{@render nav?.()}
 </div>
 
 <style>
