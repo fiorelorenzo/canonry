@@ -1,10 +1,11 @@
 <script lang="ts">
 	/**
-	 * The rail (decisions RD7, RD13 and LV1): the world switcher and search on top, then the
+	 * The rail (decisions RD7, RD13 and LV1): the world switcher on top, then the
 	 * places of `nav.ts` under their captions, and at the foot the world's settings, the
 	 * account and the control that closes it. It stands on the ground with no line round it.
-	 * Closed it is 76px of icons, each named by a tooltip on hover and on focus, and the width
-	 * it gives up goes to the page. What it looks like follows `data-rail` (the choice, or
+	 * Closed, each place is its icon with its name under it (a finger has no hover to ask one
+	 * with) where the screen is tall enough for all nine, the tooltip alone where it is not, and
+	 * the width it gives up goes to the page. What it looks like follows `data-rail` (the choice, or
 	 * `auto`) through the `rail-closed:` variant; `open` is what a script reads (`rail.ts`).
 	 *
 	 * The current item's ink is a layer of its own (`data-nav-current`), which the page
@@ -21,10 +22,8 @@
 	 * Below `md` there is no rail: `PhoneNav.svelte` carries the same places.
 	 */
 	import PanelLeftIcon from '@lucide/svelte/icons/panel-left';
-	import SearchIcon from '@lucide/svelte/icons/search';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { openField } from '#lib/components/copilot/quick-ask-state.svelte.ts';
 	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import { formatShortcut, SHORTCUTS } from '#lib/keys.ts';
@@ -40,7 +39,7 @@
 	} from './nav.ts';
 	import Balance from '#lib/components/credits/Balance.svelte';
 	import ImportSignLink from '#lib/components/import/ImportSign.svelte';
-	import type { ImportSign } from '#lib/components/import/sign.ts';
+	import { importUnderWay, type ImportSign } from '#lib/components/import/sign.ts';
 	import RailTip from './RailTip.svelte';
 	import ShellUserRow from './ShellUserRow.svelte';
 	import UniverseSwitcher from './UniverseSwitcher.svelte';
@@ -61,8 +60,7 @@
 		locale,
 		user,
 		quota,
-		importSign,
-		searchButton
+		importSign
 	}: {
 		open: boolean;
 		choice: RailChoice | null;
@@ -81,8 +79,6 @@
 		quota: ShellQuota | null;
 		/** The world's import, when there is something to say of it (LOR-2259). */
 		importSign: ImportSign | null;
-		/** Where the page's foot has no room for the field's pill, it is opened from here. */
-		searchButton: boolean;
 	} = $props();
 
 	const t = $derived(messages(locale).universe);
@@ -97,8 +93,7 @@
 		entries: entryCount
 	});
 
-	// Non-null: both are entries in keys.ts's own SHORTCUTS table.
-	const paletteShortcut = SHORTCUTS.find((shortcut) => shortcut.id === 'palette')!;
+	// Non-null: an entry of keys.ts's own SHORTCUTS table.
 	const railShortcut = SHORTCUTS.find((shortcut) => shortcut.id === 'rail')!;
 
 	const toggleLabel = $derived(open ? shellT.rail.collapse : shellT.rail.expand);
@@ -141,9 +136,7 @@
 					data-nav-item
 					style="--vtn: rail-{id}"
 					class={cn(
-						'relative flex w-full min-w-0 items-center gap-3 rail-closed:justify-center',
-						// Closed, a count sits under its icon: beside it, three digits cover the icon.
-						urgent && count ? 'rail-closed:flex-col rail-closed:gap-0.5' : ''
+						'relative flex w-full min-w-0 items-center gap-3 rail-closed:flex-col rail-closed:gap-0.5'
 					)}
 				>
 					<span class="relative flex-none">
@@ -155,7 +148,11 @@
 							></span>
 						{/if}
 					</span>
-					<span class="min-w-0 flex-1 truncate rail-closed:sr-only">{label}</span>
+					<span
+						class="min-w-0 flex-1 truncate rail-closed:max-w-full rail-closed:flex-none rail-closed:text-center rail-closed:text-meta [@media(max-height:50rem)]:rail-closed:sr-only"
+					>
+						{label}
+					</span>
 					{#if count !== undefined && (!urgent || count > 0)}
 						{#key count}
 							<span
@@ -191,39 +188,13 @@
 	<aside
 		id="app-rail"
 		data-rail={choice ?? 'auto'}
-		class="hidden h-dvh w-58 flex-none flex-col gap-4 pt-5 pr-1 pb-4 pl-4 duration-change ease-arrive motion-safe:transition-[width] md:flex rail-closed:w-19 rail-closed:pl-3 [@media(max-height:50rem)]:gap-2 [@media(max-height:50rem)]:pt-3 [@media(max-height:50rem)]:pb-2"
+		class="hidden h-dvh w-58 flex-none flex-col gap-4 pt-5 pr-1 pb-4 pl-4 duration-change ease-arrive motion-safe:transition-[width] md:flex rail-closed:w-26 rail-closed:pl-2 [@media(max-height:50rem)]:gap-2 [@media(max-height:50rem)]:pt-3 [@media(max-height:50rem)]:pb-2"
 		aria-label={mode === 'universe' ? t.sidebar.navAriaLabel : shellT.sidebar.accountNavAriaLabel}
 	>
 		<div class="flex flex-col gap-2">
 			<UniverseSwitcher {current} {universes} {locale} compact={!open} />
 
-			{#if searchButton}
-				<RailTip
-					label={`${shellT.rail.search} (${formatShortcut(paletteShortcut)})`}
-					disabled={open}
-				>
-					{#snippet control(props)}
-						<button
-							{...props}
-							type="button"
-							aria-keyshortcuts="Control+K Meta+K"
-							title={open ? formatShortcut(paletteShortcut) : undefined}
-							onclick={openField}
-							class={cn(
-								itemClass,
-								'gap-2.5 bg-panel text-meta text-ink-2 hover:bg-panel-2 hover:text-ink'
-							)}
-						>
-							<SearchIcon class="size-4.5 flex-none" aria-hidden="true" />
-							<span class="min-w-0 flex-1 truncate text-left rail-closed:sr-only">
-								{shellT.rail.search}
-							</span>
-						</button>
-					{/snippet}
-				</RailTip>
-			{/if}
-
-			{#if importSign && universeSlug}
+			{#if importSign && universeSlug && importUnderWay(importSign)}
 				<ImportSignLink
 					sign={importSign}
 					{universeSlug}

@@ -26,7 +26,9 @@ export type Choice =
 	| { kind: 'open'; id: string }
 	| { kind: 'command'; id: string }
 	| { kind: 'create' }
-	| { kind: 'ask' };
+	| { kind: 'ask' }
+	/** The Loremaster is off: what Enter says instead of asking him. */
+	| { kind: 'off' };
 
 export type ChoiceKind = Choice['kind'];
 
@@ -119,6 +121,8 @@ export function choose(input: {
 	create: boolean;
 	/** They may be asked. */
 	ask: boolean;
+	/** They would be, but the world's writing is off: a sentence then creates nothing. */
+	off?: boolean;
 	memory?: Memory;
 }): Chosen {
 	const text = input.text.trim();
@@ -202,6 +206,7 @@ export function choose(input: {
 	const createAt =
 		input.create && names[0]?.score !== EXACT ? rows.push({ kind: 'create' }) - 1 : -1;
 	const askAt = input.ask ? rows.push({ kind: 'ask' }) - 1 : -1;
+	const offAt = input.off && asks ? rows.push({ kind: 'off' }) - 1 : -1;
 
 	const name = names[0]?.score ?? null;
 	const command = commands[0]?.score ?? null;
@@ -216,6 +221,7 @@ export function choose(input: {
 	else if (strong || (led && name !== null)) suggested = 0;
 	else if (command === STARTS || command === WORDS || command === CLOSE) suggested = commandAt;
 	else if (name === NAMED_IN) suggested = 0;
+	else if (offAt !== -1) suggested = offAt;
 	else if (!asks && createAt !== -1) suggested = createAt;
 	else if (askAt !== -1) suggested = askAt;
 	else suggested = name === INSIDE || createAt === -1 ? Math.min(0, rows.length - 1) : createAt;

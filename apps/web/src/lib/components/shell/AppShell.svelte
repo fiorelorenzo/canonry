@@ -30,10 +30,13 @@
 	 */
 	import { onMount, type Snippet } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
+	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import LeaveTableGuard from '#lib/components/table/LeaveTableGuard.svelte';
 	import { resolve } from '$app/paths';
 	import { scopeConversation } from '#lib/components/copilot/quick-ask-state.svelte.ts';
+	import { importNews } from '#lib/components/import/ended.ts';
+	import { tell } from '#lib/components/ui/toast/index.ts';
 	import { navPending } from './nav.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import { pageSignals } from '#lib/components/loremaster/page-signals.ts';
@@ -134,6 +137,7 @@
 	let chosenHere = $state<RailChoice | null>(null);
 	// The table keeps its bottom corner for its own actions, so the Loremaster stays off it
 	// (decision O3), and it starts with the rail closed (B201).
+	const IMPORT_SAID = 'canonry:import-said';
 	const isTableMode = $derived(page.route.id?.startsWith('/w/[universe]/table') ?? false);
 	const railChoice = $derived(railFor(chosenHere ?? data.railChoice, isTableMode));
 	const wide = new MediaQuery(RAIL_WIDE, true);
@@ -174,10 +178,22 @@
 
 	// The Ask pages have the one field themselves, with the conversation around it.
 	const hasField = $derived(!page.route.id?.startsWith('/w/[universe]/ask'));
-	// A page to write on keeps a phone's height for the writing: the closed pill leaves it.
-	const isWriting = $derived(/\/(new|edit)$/.test(page.route.id ?? ''));
-	// LOR-2258, O3: the queue's buttons and the table's dock stand at the foot, so no pill does.
-	const pill = $derived(hasField && !isTableMode && page.route.id !== '/w/[universe]/proposals');
+	// An import that ended is news: said once on this device, and not over its own page.
+	$effect(() => {
+		const sign = importSign;
+		const slug = data.universeSlug;
+		if (!slug || !sign) return;
+		const key = importNews(sign, localStorage.getItem(IMPORT_SAID));
+		if (key === null) return;
+		localStorage.setItem(IMPORT_SAID, key);
+		if (page.route.id === '/w/[universe]/import/[job]') return;
+		const t = messages(data.locale).import.sign;
+		if (sign.state === 'finished') {
+			tell(t.ended, t.decide, () => void goto(resolve(`w/${slug}/proposals`)));
+		} else {
+			tell(t.stopped, t.see, () => void goto(resolve(`w/${slug}/import/${sign.jobId}`)));
+		}
+	});
 
 	/** LOR-2234: the map is the page. It runs to every edge of `main`, under the Loremaster's
 	 * launcher, and keeps its own controls clear of it. */
@@ -198,8 +214,7 @@
 		measured = true;
 	});
 	const assumedReserve = $derived.by(() => {
-		if (!pill || bleeds) return 'mb-16 md:mb-0';
-		return isWriting ? 'mb-16 md:mb-16' : 'mb-30 md:mb-16';
+		return !hasField || bleeds ? 'mb-16 md:mb-0' : 'mb-16';
 	});
 </script>
 
@@ -227,7 +242,6 @@
 			user={data.user}
 			quota={data.shellQuota}
 			{importSign}
-			searchButton={!pill && hasField}
 		/>
 		<div class="relative flex min-w-0 flex-1 flex-col">
 			<PhoneNav
@@ -241,7 +255,7 @@
 				user={data.user}
 				quota={data.shellQuota}
 				{importSign}
-				searchButton={hasField && (!pill || isWriting)}
+				fieldButton={hasField && data.universes.length > 0}
 			/>
 			<!-- Issue #438, decision T11, and issue #488 which finished it: the reserve
 			     used to be `padding-bottom` on this scroll container, which only lengthens
@@ -332,7 +346,7 @@
 		<!-- LOR-2256: the one field, at the foot of every page a member is signed in to. -->
 		{#if hasField}
 			<div
-				class="contents [--rail-width:14.5rem] rail-closed:[--rail-width:4.75rem]"
+				class="contents [--rail-width:14.5rem] rail-closed:[--rail-width:6.5rem]"
 				data-rail={railChoice ?? 'auto'}
 			>
 				<!-- What was typed for one world is not left in another's field. -->
@@ -346,8 +360,6 @@
 						askCredits={data.askCredits ?? 0}
 						periodEnd={data.shellQuota?.periodEnd ?? null}
 						onTable={isTableMode}
-						pillOnPhone={!isWriting}
-						{pill}
 					/>
 				{/key}
 			</div>

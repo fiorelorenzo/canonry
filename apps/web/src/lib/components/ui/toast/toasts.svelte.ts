@@ -7,6 +7,8 @@ export interface Notification {
 	id: number;
 	text: string;
 	undo?: () => void;
+	/** The way on from news, where there is nothing to undo. */
+	action?: { label: string; run: () => void };
 	/** Runs once Undo can no longer be pressed: the toast left, or another took its place. */
 	gone?: () => void;
 }
@@ -18,4 +20,10 @@ let next = 0;
 export function toast(text: string, undo?: () => void, gone?: () => void): void {
 	toasts.current?.gone?.();
 	toasts.current = { id: ++next, text, undo, gone };
+}
+
+/** News with somewhere to go about it. */
+export function tell(text: string, label: string, run: () => void): void {
+	toasts.current?.gone?.();
+	toasts.current = { id: ++next, text, action: { label, run } };
 }

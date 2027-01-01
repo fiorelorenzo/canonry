@@ -63,7 +63,7 @@ export const it: Messages = {
 		greeting: 'Ciao.',
 		listening: 'Ascolto.',
 		reading: 'Leggo il tuo canone.',
-		readingSave: 'Leggo cosa tocca il salvataggio.',
+		readingSave: 'Controllo le altre voci.',
 		searching: 'Cerco nel tuo canone.',
 		thinking: 'Ci penso.',
 		drafting: 'Scrivo.',
@@ -166,22 +166,27 @@ export const it: Messages = {
 			count: (n) => (n === 1 ? '1 riga' : `${n} righe`),
 			akaHint: (alias) => `detto anche ${alias}`,
 			pill: 'Cerca o chiedi',
-			states: {
-				reading: 'Sto leggendo',
-				readingSave: 'Controllo',
-				searching: 'Sto cercando',
-				thinking: 'Ci penso',
-				drafting: 'Scrivo',
-				waiting: (count) => `${count} da decidere`,
-				sorry: 'Non riuscita',
-				offline: 'Sei offline',
-				aiOff: 'Scrittura ferma'
-			},
 			pillSearch: 'Cerca o crea',
 			open: (name) => `Apri ${name}`,
-			go: (place) => `Vai a ${place}`,
 			create: (name) => `Crea “${name}”`,
 			ask: 'Chiedi al Loremaster',
+			inText: 'Nel testo',
+			themeSet: (theme) => `${theme} attivo.`,
+			newKind: {
+				character: 'Nuovo personaggio',
+				place: 'Nuovo luogo',
+				faction: 'Nuova fazione',
+				item: 'Nuovo oggetto',
+				event: 'Nuovo evento'
+			},
+			theme: {
+				dark: 'Tema scuro',
+				light: 'Tema chiaro'
+			},
+			off: {
+				title: 'Il Loremaster è spento',
+				action: 'Riaccendilo'
+			},
 			results: 'Cosa può fare Invio',
 			newSession: 'Nuova sessione',
 			account: 'Account'
@@ -2566,10 +2571,11 @@ export const it: Messages = {
 		},
 
 		sign: {
+			ended: 'Importazione finita.',
+			decide: 'Decidi',
+			see: 'Apri',
 			running: (read, total) => `Importazione ${read}/${total}`,
 			waiting: 'Importazione in coda',
-			finished: (pending) =>
-				pending === 0 ? 'Importazione finita' : `Importazione finita: ${pending} da decidere`,
 			stopped: 'Importazione ferma',
 			open: 'Apri l’importazione'
 		},

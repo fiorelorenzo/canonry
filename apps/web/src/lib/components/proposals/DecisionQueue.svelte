@@ -710,6 +710,13 @@
 				<ListIcon aria-hidden="true" />
 				{tq.left(left)}
 			</Button>
+			<!-- Where the list is folded away, where this card came from is said here. -->
+			{#if current}
+				{@const from = groups.find((group) => group.key === current.group)}
+				{#if from}
+					<p class="-mt-3 mb-3 shrink-0 text-meta text-muted lg:hidden">{heading(from)}</p>
+				{/if}
+			{/if}
 			{#if job}
 				<div class="shrink-0">
 					<ImportJobNotice {job} {universeSlug} {locale} />
