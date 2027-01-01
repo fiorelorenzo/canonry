@@ -25,6 +25,8 @@ export type QueueSource =
 	| { type: 'import'; playbook: string; createdAt: Date }
 	| { type: 'assistant'; client: string }
 	| { type: 'plan'; trigger: ProposalTrigger; entryName: string | null }
+	/** Drafted for the table before a session. */
+	| { type: 'table' }
 	| { type: 'other' };
 
 export interface QueueGroup {

@@ -433,8 +433,10 @@
 				return tq.fromAssistant(source.client);
 			case 'plan':
 				return tq.fromPlan(t.provenance(source.trigger, source.entryName));
-			case 'other':
+			case 'table':
 				return tq.fromTable;
+			case 'other':
+				return tq.fromOther;
 		}
 	}
 
