@@ -58,7 +58,7 @@ export const en: Messages = {
 		greeting: 'Hello.',
 		listening: 'Listening.',
 		reading: 'Reading your canon.',
-		readingSave: 'Reading what your save touches.',
+		readingSave: 'Checking your other entries.',
 		searching: 'Looking through your canon.',
 		thinking: 'Thinking it over.',
 		drafting: 'Writing.',
@@ -162,22 +162,27 @@ export const en: Messages = {
 			count: (n) => (n === 1 ? '1 line' : `${n} lines`),
 			akaHint: (alias) => `aka ${alias}`,
 			pill: 'Search or ask',
-			states: {
-				reading: 'Reading',
-				readingSave: 'Checking',
-				searching: 'Searching',
-				thinking: 'Thinking',
-				drafting: 'Writing',
-				waiting: (count) => `${count} to decide`,
-				sorry: 'Request failed',
-				offline: 'Offline',
-				aiOff: 'Writing is off'
-			},
 			pillSearch: 'Search or create',
 			open: (name) => `Open ${name}`,
-			go: (place) => `Go to ${place}`,
 			create: (name) => `Create “${name}”`,
 			ask: 'Ask the Loremaster',
+			inText: 'In the text',
+			themeSet: (theme) => `${theme} is on.`,
+			newKind: {
+				character: 'New character',
+				place: 'New place',
+				faction: 'New faction',
+				item: 'New item',
+				event: 'New event'
+			},
+			theme: {
+				dark: 'Dark theme',
+				light: 'Light theme'
+			},
+			off: {
+				title: 'The Loremaster is off',
+				action: 'Turn it on'
+			},
 			results: 'What Enter can do',
 			newSession: 'New session',
 			account: 'Account'
@@ -2489,6 +2494,7 @@ export const en: Messages = {
 		},
 
 		sign: {
+			short: (count) => `Import: ${count}`,
 			running: (read, total) => `Importing ${read}/${total}`,
 			waiting: 'Import queued',
 			finished: (pending) =>
