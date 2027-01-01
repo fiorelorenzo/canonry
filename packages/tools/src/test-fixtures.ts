@@ -9,7 +9,8 @@ import {
 	eq,
 	isNull,
 	revealClaimLive,
-	revealEntityLive,
+	revealChosen,
+	revealOffer,
 	type Db
 } from '@canonry/db';
 import {
@@ -123,15 +124,20 @@ async function insertEntry(
 
 async function reveal(db: Db, universeId: string, what: { entityId?: string; claimId?: string }) {
 	if (what.entityId) {
-		// As from the reveal page: the players learn the entry with its other names.
-		const [shown] = await db
-			.select({ name: entity.name, aliases: entity.aliases })
-			.from(entity)
-			.where(eq(entity.id, what.entityId));
-		await revealEntityLive(db, {
+		// As from the reveal page with everything ticked: the players learn the entry with its
+		// other names.
+		const offer = (await revealOffer(db, universeId, what.entityId))!;
+		await revealChosen(db, {
 			universeId,
 			entityId: what.entityId,
-			namesShown: [shown!.name, ...shown!.aliases.map((alias) => alias.text)]
+			sessionEntityId: null,
+			sentences: offer.parts.flatMap((part) =>
+				part.kind === 'sentence' && part.fence === null ? [part.key] : []
+			),
+			headings: offer.parts.flatMap((part) => (part.kind === 'heading' ? [part.key] : [])),
+			claimIds: [],
+			names: offer.otherNames.map((alias) => alias.text),
+			title: true
 		});
 		return;
 	}

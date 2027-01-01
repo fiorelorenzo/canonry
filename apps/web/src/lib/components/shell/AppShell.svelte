@@ -172,8 +172,14 @@
 		scopeConversation(data.user?.id ?? null, data.universeSlug ?? null);
 	});
 
-	// The Ask pages have the one field themselves, with the conversation around it.
-	const hasField = $derived(!page.route.id?.startsWith('/w/[universe]/ask'));
+	// The Ask pages have the one field themselves, with the conversation around it, and so has
+	// the table's desk (LOR-2283). The reveal page's own action stands where the pill would
+	// (LOR-2272).
+	const hasField = $derived(
+		!page.route.id?.startsWith('/w/[universe]/ask') &&
+			!isTableMode &&
+			page.route.id !== '/w/[universe]/players/reveal/[slug]'
+	);
 	/** LOR-2234: the map is the page. It runs to every edge of `main`, under the Loremaster's
 	 * launcher, and keeps its own controls clear of it. */
 	const bleeds = $derived(page.route.id === '/w/[universe]/map');
@@ -338,7 +344,6 @@
 						aiEnabled={data.loremaster?.aiEnabled ?? true}
 						askCredits={data.askCredits ?? 0}
 						periodEnd={data.shellQuota?.periodEnd ?? null}
-						onTable={isTableMode}
 					/>
 				{/key}
 			</div>

@@ -1,7 +1,8 @@
 /**
  * Issue #80, guardrail 1 at the table: "a quick note taken at the table becomes a
  * proposal, never a direct write, and it is marked as one." No model involved - capture is
- * a deterministic append onto the target entity's current body, computed once here and
+ * a deterministic append onto the target entity's current body, in a secret block (LOR-2272),
+ * computed once here and
  * stored as the proposal's full `after` text, the same "diff computed once, applied exactly
  * as shown on accept" shape every other proposal in this product already uses. Per decision
  * G8 = B, table mode never surfaces this for review while the session is open; it lands in
@@ -13,6 +14,7 @@
  * after its answer was lost is the note already filed and not a second one.
  */
 import { error } from '@sveltejs/kit';
+import { asSecretBlock } from '@canonry/lang';
 import {
 	and,
 	asc,
@@ -85,10 +87,9 @@ export const POST: RequestHandler = async (event) => {
 	const when = dateFormat(event.locals.locale, { dateStyle: 'medium', timeStyle: 'short' }).format(
 		new Date()
 	);
-	const afterBody =
-		target.body.length > 0
-			? `${target.body}\n\n**Table note, ${when}:** ${note}`
-			: `**Table note, ${when}:** ${note}`;
+	// LOR-2272: what the GM noticed at the table is theirs, so it goes in hidden from players.
+	const block = asSecretBlock(`${t.noteLabel(when)}: ${note}`);
+	const afterBody = target.body.length > 0 ? `${target.body}\n\n${block}` : block;
 
 	const { proposal: filed, again } = await conn.transaction(async (tx) => {
 		const db = tx as unknown as Db;

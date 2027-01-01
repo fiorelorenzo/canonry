@@ -1109,7 +1109,12 @@
 				<div class="entry-about min-w-0 empty:hidden">
 					<EntrySections
 						universeSlug={data.universe.slug}
-						onPlayersView={() => (view = 'player')}
+						onPlayersView={() => {
+							view = 'player';
+							// The preview is shorter than the page: Safari would keep the old scroll
+							// and show nothing (LOR-2272).
+							document.getElementById('main')?.scrollTo({ top: 0 });
+						}}
 						entityId={data.entity.id}
 						visibility={data.entity.visibility}
 						facts={data.facts}
