@@ -54,8 +54,11 @@ export const INSIDE = 3;
 export const CLOSE = 4;
 
 export function strength(typed: string, name: string): number | null {
-	const full = fold(typed);
-	const whole = fold(name);
+	return strengthOf(fold(typed), fold(name));
+}
+
+/** `strength` of words and a name already folded, for a caller that keeps them so. */
+export function strengthOf(full: string, whole: string): number | null {
 	const query = bare(full);
 	const target = bare(whole);
 	if (!query) return null;
