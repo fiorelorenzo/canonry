@@ -23,6 +23,7 @@
 	import { enhance } from '$app/forms';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import SparklesIcon from '@lucide/svelte/icons/sparkles';
+	import CreditCost from './CreditCost.svelte';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 
 	let {
@@ -86,8 +87,19 @@
 		};
 	}}
 >
-	<Button type="submit" variant="ghost" size="sm" disabled={!aiEnabled || running}>
+	<Button
+		type="submit"
+		variant="ghost"
+		size="sm"
+		class="-ml-2 min-h-11 text-ink-2"
+		disabled={!aiEnabled || running}
+		aria-label={price > 0 ? t.buttonPriced(price) : undefined}
+		title={price > 0 ? t.buttonPriced(price) : undefined}
+	>
 		<SparklesIcon aria-hidden="true" />
-		{price > 0 ? t.buttonPriced(price) : t.button}
+		{t.button}
+		{#if price > 0}
+			<CreditCost credits={price} />
+		{/if}
 	</Button>
 </form>

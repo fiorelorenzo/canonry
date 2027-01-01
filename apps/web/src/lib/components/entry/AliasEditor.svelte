@@ -9,6 +9,9 @@
 	 * just cannot be told apart by language. The tokens are not translated, because the same two
 	 * letters are what the mention menu and the entry's header print.
 	 *
+	 * LOR-2263: under the entry's name the other names are one quiet line; pressing one, or "+",
+	 * opens the form in the same place. A language is said only where two names read the same.
+	 *
 	 * One form carries the whole list as a single JSON field (`aliases`), so the order, the
 	 * blank rows and the languages travel together and the server reads one value and refuses
 	 * it whole when it is malformed. It posts to `?/setAliases` with `use:enhance`; **it needs
@@ -17,14 +20,13 @@
 	 */
 	import { tick } from 'svelte';
 	import { enhance } from '$app/forms';
-	import { LOCALES, type EntityAlias } from '@canonry/lang';
-	import PencilIcon from '@lucide/svelte/icons/pencil';
+	import { LOCALES, mentionKey, type EntityAlias } from '@canonry/lang';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import XIcon from '@lucide/svelte/icons/x';
 	import * as Select from '#lib/components/ui/select/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
-	import { aliasList } from '#lib/aliasLabel.ts';
+	import { aliasLabel } from '#lib/aliasLabel.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 
 	let {
@@ -44,6 +46,12 @@
 		language: string;
 	}
 
+	/** The names written twice, which only their language tells apart. */
+	let twice = $derived.by(() => {
+		const keys = aliases.map((alias) => mentionKey(alias.text));
+		return keys.map((key) => keys.indexOf(key) !== keys.lastIndexOf(key));
+	});
+
 	let editing = $state(false);
 	let rows = $state<Row[]>([]);
 	let nextKey = 0;
@@ -60,7 +68,8 @@
 		input?.scrollIntoView({ block: 'center' });
 	}
 
-	function open(): void {
+	/** Opens the form on the name at `at`, or on a new one. */
+	async function open(at?: number): Promise<void> {
 		rows = aliases.map((alias) => ({
 			key: nextKey++,
 			text: alias.text,
@@ -68,8 +77,9 @@
 		}));
 		failure = null;
 		editing = true;
-		// With no name yet, there is nothing to do but write one.
-		if (rows.length === 0) add();
+		if (at === undefined) return add();
+		await tick();
+		list?.querySelectorAll('input')[at]?.focus();
 	}
 
 	function add(): void {
@@ -98,20 +108,36 @@
 </script>
 
 {#if !editing}
-	<span class="inline-flex flex-wrap items-center gap-x-2" data-testid="alias-line">
+	<p class="flex flex-wrap items-baseline gap-x-1 text-body text-muted">
 		{#if aliases.length > 0}
-			<span>{t.entry.page.aliasesLabel(aliasList(aliases))}</span>
+			<span>{t.entry.identity.also}</span>
+			{#each aliases as alias, index (`${alias.text} ${alias.language}`)}
+				<span class="inline-flex min-w-0 items-baseline">
+					<button
+						type="button"
+						class="cursor-pointer rounded-xs text-left [overflow-wrap:anywhere] text-ink-2 underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none pointer-coarse:min-h-11"
+						title={t.entry.identity.editName(alias.text)}
+						onclick={() => void open(index)}
+						data-alias
+					>
+						{twice[index] ? aliasLabel(alias) : alias.text}
+					</button>{index < aliases.length - 1 ? ',' : ''}
+				</span>
+			{/each}
 		{/if}
-		<Button type="button" variant="ghost" size="sm" onclick={open}>
-			{#if aliases.length > 0}
-				<PencilIcon aria-hidden="true" />
-				{a.editButton}
-			{:else}
-				<PlusIcon aria-hidden="true" />
-				{a.addButton}
-			{/if}
-		</Button>
-	</span>
+		<button
+			type="button"
+			class="inline-flex min-h-6 min-w-6 cursor-pointer items-center justify-center gap-1 self-center rounded-sm hover:bg-panel-2 hover:text-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+			aria-label={t.entry.identity.otherName}
+			title={t.entry.identity.otherName}
+			onclick={() => void open()}
+		>
+			<PlusIcon aria-hidden="true" class="size-4" />
+			{#if aliases.length === 0}<span class="pr-1 text-meta">
+					{t.entry.identity.otherName}
+				</span>{/if}
+		</button>
+	</p>
 {:else}
 	<!-- A block of its own, so the row of badges and the aliases line above never sit beside it. -->
 	<div class="@container w-full">

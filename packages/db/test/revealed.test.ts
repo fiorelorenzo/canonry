@@ -23,6 +23,8 @@ import {
 	setSessionOrdinal,
 	undoAcceptedProposal,
 	ClaimSentenceHiddenError,
+	EntryNamesChangedError,
+	namesHeldBack,
 	type Db,
 	type PublicDiarySession,
 	type PublicFullEntity
@@ -997,5 +999,53 @@ describe('what players keep reading after a reveal (LOR-1583)', () => {
 			expect(first!.images).toEqual([]);
 			expect(await drift({ u }, night)).toBeUndefined();
 		});
+	});
+
+	it('gives a one-tap reveal no name the players never had, and the reveal page the ones it listed', async () => {
+		const u = await insertHomebrewUniverse(db, authorId);
+		const night = await make(u.id, 'session', unique('Night'));
+		const spy = await make(u.id, 'character', 'The Black Hand’s Spy', 'Sells fish.');
+		const rename = (name: string, ...aliases: string[]) =>
+			db
+				.update(entity)
+				.set({ name, aliases: aliases.map((text) => ({ text, language: null })) })
+				.where(eq(entity.id, spy.id));
+		const theirs = async () => {
+			const [copy] = await db
+				.select()
+				.from(revealedEntry)
+				.where(eq(revealedEntry.entityId, spy.id));
+			return [copy!.name, ...copy!.aliases.map((alias) => alias.text)];
+		};
+		const tap = (...namesShown: string[]) =>
+			revealEntityLive(db, {
+				universeId: u.id,
+				entityId: spy.id,
+				sessionEntityId: night.id,
+				namesShown: namesShown.length > 0 ? namesShown : undefined
+			});
+
+		// Renamed in secret before anybody heard of them.
+		await rename('Bob', 'The Black Hand’s Spy');
+		expect(await namesHeldBack(db, [spy.id])).toEqual(new Map([[spy.id, 1]]));
+		await tap();
+		expect(await theirs()).toEqual(['Bob']);
+
+		// Renamed in the open: the title they had stays theirs as another name, the new secret does not.
+		await rename('Robert', 'Bob', 'The Black Hand’s Spy');
+		const [drift] = await revealedDrift(db, u.id, spy.id);
+		expect(drift!.after.aliases).toEqual(['Bob']);
+		await revealAgain(db, { universeId: u.id, entityId: spy.id, fingerprint: drift!.fingerprint });
+		expect(await theirs()).toEqual(['Robert', 'Bob']);
+		expect(await revealedDrift(db, u.id, spy.id)).toEqual([]);
+		await tap();
+		expect(await theirs()).toEqual(['Robert', 'Bob']);
+
+		// The reveal page listed the names and the GM pressed all the same; a list that is no longer
+		// the entry's is refused.
+		await expect(tap('Robert', 'Bob')).rejects.toBeInstanceOf(EntryNamesChangedError);
+		await tap('Robert', 'Bob', 'The Black Hand’s Spy');
+		expect(await theirs()).toEqual(['Robert', 'Bob', 'The Black Hand’s Spy']);
+		expect(await namesHeldBack(db, [spy.id])).toEqual(new Map());
 	});
 });

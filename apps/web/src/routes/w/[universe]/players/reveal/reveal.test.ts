@@ -263,13 +263,66 @@ describe('/w/[universe]/players/reveal/[slug] (LOR-1601)', { timeout: 30_000 }, 
 
 	it('reveals the whole entry in one press', async () => {
 		const w = await world();
+		const listed = (...names: string[]): [string, string][] => [
+			['sessionId', w.night.id],
+			['names', JSON.stringify(names)]
+		];
+		// A name added since the page was read is one the GM was not shown.
+		await db
+			.update(entity)
+			.set({ aliases: [{ text: 'Sennah’s debtor', language: null }] })
+			.where(eq(entity.id, w.aldric.id));
+		expect(await w.act('revealWhole', listed('Aldric'))).toMatchObject({
+			status: 409,
+			data: { outcome: 'changed' }
+		});
+		expect(await w.revelations()).toEqual([]);
 
-		expect(await w.act('revealWhole', [['sessionId', w.night.id]])).toEqual({
+		expect(await w.act('revealWhole', listed('Aldric', 'Sennah’s debtor'))).toEqual({
 			outcome: 'revealed'
 		});
 
 		expect(await w.players()).toMatchObject({
 			entity: { status: 'full', body: expect.stringContaining('was a captain') }
+		});
+	});
+
+	it('lists the names that go with the entry, and refuses a reveal when one was added unseen', async () => {
+		const w = await world();
+		await db
+			.update(entity)
+			.set({ aliases: [{ text: 'The Grey Captain', language: 'en' }] })
+			.where(eq(entity.id, w.aldric.id));
+		expect((await w.page()).offer).toMatchObject({
+			nameSeen: false,
+			otherNames: [{ text: 'The Grey Captain', seen: false }]
+		});
+		const sentences = await w.keys('He counts');
+		const shown = await w.preview({ sessionId: w.night.id, sentences, claimIds: [] });
+		await db
+			.update(entity)
+			.set({
+				aliases: [
+					{ text: 'The Grey Captain', language: 'en' },
+					{ text: 'Sennah’s debtor', language: 'en' }
+				]
+			})
+			.where(eq(entity.id, w.aldric.id));
+		expect(
+			await w.act('reveal', fields(w.night.id, sentences, [], shown.fingerprint))
+		).toMatchObject({ status: 409, data: { outcome: 'changed' } });
+
+		await w.act('revealWhole', [
+			['sessionId', w.night.id],
+			['names', JSON.stringify(['Aldric', 'The Grey Captain', 'Sennah’s debtor'])]
+		]);
+		await db
+			.update(entity)
+			.set({ name: 'Aldric the Turncoat', aliases: [{ text: 'Aldric', language: null }] })
+			.where(eq(entity.id, w.aldric.id));
+		expect((await w.page()).offer).toMatchObject({
+			nameSeen: false,
+			otherNames: [{ text: 'Aldric', seen: true }]
 		});
 	});
 });

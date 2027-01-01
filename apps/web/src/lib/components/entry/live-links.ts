@@ -187,32 +187,44 @@ export function excludedRanges(source: string): Range[] {
 	}
 	if (shown < source.length) ranges.push({ start: shown, end: source.length });
 
-	const patterns = [
+	// Each takes an opening that does not close together with what ends it, and drops it here, so
+	// that a long run of openings is read once and not again from each of them.
+	const patterns: [RegExp, (match: RegExpExecArray) => boolean][] = [
 		// Fenced code, closed or still being written, and indented code.
-		/^[ \t]*(```|~~~)[^]*?(?:^[ \t]*\1[^\n]*$|(?![^]))/gm,
+		[/^[ \t]*(```|~~~)[^]*?(?:^[ \t]*\1[^\n]*$|(?![^]))/gm, () => true],
 		// Code spans, the open one included.
-		/`+[^`\n]*(?:`+|$)/gm,
+		[/`+[^`\n]*(?:`+|$)/gm, () => true],
 		// Mentions, the open one included, then Markdown links and images.
-		/\[\[[^\]\n]*(?:\]\]|$)/gm,
-		/!?\[[^\]\n]*\](?:\([^)\n]*\)?)?/g,
+		[/\[\[[^\]\n]*(\]\]|$|\])/gm, (match) => match[1] !== ']'],
+		[/!?\[[^\]\n]*(?:(\])(?:\([^)\n]*\)?)?|\n|$)/g, (match) => match[1] !== undefined],
 		// Addresses, mail addresses and paths.
-		/\S*(?::\/\/|www\.|@|\/)\S*/g,
-		/<[^>\n]*>/g
+		[/\S+/g, (match) => /[@/]|www\./.test(match[0])],
+		[/<[^>\n]*(>|\n|$)/g, (match) => match[1] === '>']
 	];
-	for (const pattern of patterns) {
+	for (const [pattern, taken] of patterns) {
 		for (const match of source.matchAll(pattern)) {
-			ranges.push({ start: match.index, end: match.index + match[0].length });
+			if (taken(match)) ranges.push({ start: match.index, end: match.index + match[0].length });
 		}
 	}
-	return ranges.sort((a, b) => a.start - b.start);
+	// Apart from one another and in order, so that `touches` can search them.
+	const merged: Range[] = [];
+	for (const range of ranges.sort((a, b) => a.start - b.start)) {
+		const last = merged.at(-1);
+		if (last && range.start < last.end) last.end = Math.max(last.end, range.end);
+		else merged.push(range);
+	}
+	return merged;
 }
 
 function touches(ranges: Range[], start: number, end: number): boolean {
-	for (const range of ranges) {
-		if (range.start >= end) return false;
-		if (range.end > start) return true;
+	let low = 0;
+	let high = ranges.length;
+	while (low < high) {
+		const middle = (low + high) >> 1;
+		if (ranges[middle]!.end <= start) low = middle + 1;
+		else high = middle;
 	}
-	return false;
+	return low < ranges.length && ranges[low]!.start < end;
 }
 
 /** A name joined to more letters by a hyphen is part of another word. */
@@ -275,6 +287,39 @@ export function linksAt(
 	return found
 		.filter((range) => range.slugs.length === 1 && range.slugs[0] !== self)
 		.map(({ start, end }) => ({ start, end }));
+}
+
+/**
+ * The names written in a text as it stands, each the longest one from its first word: what a
+ * reader sees as a link though the GM wrote no `[[ ]]`, as when the entry was made after the
+ * text. `slug` is null for a name two entries go by, which is no link; `self` is left out.
+ */
+export function knownNames(
+	source: string,
+	index: NameIndex,
+	self?: string | null
+): (Range & { slug: string | null })[] {
+	const found: (Range & { slug: string | null })[] = [];
+	let excluded: Range[] | null = null;
+	let offset = 0;
+	for (const line of source.split('\n')) {
+		const words = wordsOf(line, offset);
+		for (let from = 0; from < words.length; from += 1) {
+			const { match } = walk(index, line, offset, words, from);
+			if (!match) continue;
+			const start = words[from]!.start;
+			const end = words[match.to]!.end;
+			from = match.to;
+			const slug = match.slugs.length === 1 ? match.slugs[0]! : null;
+			if (slug === self && slug !== null) continue;
+			excluded ??= excludedRanges(source);
+			if (!touches(excluded, start, end) && !joined(source, start, end)) {
+				found.push({ start, end, slug });
+			}
+		}
+		offset += line.length + 1;
+	}
+	return found;
 }
 
 /** Whether a word at `start` opens its line, its table cell or a sentence, where a capital says

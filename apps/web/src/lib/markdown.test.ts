@@ -10,6 +10,7 @@ import {
 	resolveMentionName,
 	type MentionTarget
 } from './markdown';
+import { buildNameIndex } from './components/entry/live-links.ts';
 
 const TARGETS: MentionTarget[] = [
 	{ name: 'The Ashen Ledger', slug: 'the-ashen-ledger', aliases: [] },
@@ -472,5 +473,33 @@ describe('a table in an entry', () => {
 		expect(
 			renderMarkdown('| a | b |\n| - | - |\n| 1 | 2 |', 'valdoria-reach', TARGETS, 'gm')
 		).toMatch(/^<div class="md-table">\s*<table>[\s\S]*<\/table>\s*<\/div>/);
+	});
+});
+
+describe('a name written without [[ ]] (LOR-2263)', () => {
+	const targets: MentionTarget[] = [
+		...TARGETS,
+		{ name: 'Mira', slug: 'mira', aliases: [{ text: 'The Warden', language: null }] },
+		{ name: 'Gate', slug: 'gate', aliases: [{ text: 'The Warden', language: null }] }
+	];
+	const render = (body: string, self = 'another') =>
+		renderMarkdown(body, 'valdoria-reach', targets, 'gm', null, undefined, {
+			index: buildNameIndex(targets),
+			self
+		});
+	const linked = (html: string) =>
+		[...html.matchAll(/data-entry-slug="([^"]+)"[^>]*>([^<]*)</g)].map((m) => [m[1], m[2]]);
+
+	it('is a link, in the words the text uses', () => {
+		expect(linked(render('Ask for Il Ratto Dorato, then **Mira**.'))).toEqual([
+			['the-gilded-rat', 'Il Ratto Dorato'],
+			['mira', 'Mira']
+		]);
+	});
+
+	it('links nothing inside a link, in code, to itself, or by a name two entries go by', () => {
+		const body = '[Mira](https://x.example) `Mira` The Warden Mira-born';
+		expect(linked(render(body))).toEqual([]);
+		expect(linked(render('Mira keeps watch.', 'mira'))).toEqual([]);
 	});
 });

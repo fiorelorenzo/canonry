@@ -22,7 +22,20 @@
 	import { goto, refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { InlineLink } from '#lib/components/ui/link/index.ts';
-	import RelationsPanel from '#lib/components/entry/RelationsPanel.svelte';
+	import RelationsPanel, { type EntryRelation } from '#lib/components/entry/RelationsPanel.svelte';
+	import LinkAdder from '#lib/components/entry/LinkAdder.svelte';
+	import EntryName from '#lib/components/entry/EntryName.svelte';
+	import CreditCost from '#lib/components/entry/CreditCost.svelte';
+	import { keyboardScrollable } from '#lib/utils/keyboard-scrollable.js';
+	import EntryKindChip from '#lib/components/entry/EntryKindChip.svelte';
+	import AliasEditor from '#lib/components/entry/AliasEditor.svelte';
+	import { postAction } from '#lib/components/entry/post-action.ts';
+	import { Toast } from '#lib/components/ui/toast/index.ts';
+	import PlusIcon from '@lucide/svelte/icons/plus';
+	import MediaGallery from '#lib/components/media/MediaGallery.svelte';
+	import { Chip } from '#lib/components/ui/chip/index.ts';
+	import type { EntryRename, LinkChange } from '@canonry/db';
+	import type { EntityAlias } from '@canonry/lang';
 	import MentionPreview from '#lib/components/entry/MentionPreview.svelte';
 	import EntryMap from '#lib/components/entry/EntryMap.svelte';
 	import { neighbourhood } from '#lib/components/entry/neighbourhood.ts';
@@ -40,7 +53,6 @@
 	import { refreshLoremaster } from '#lib/components/loremaster/signals.svelte.ts';
 	import ModelRunning from '#lib/components/copilot/ModelRunning.svelte';
 	import EntryProseWithSecrets from '#lib/components/players/EntryProseWithSecrets.svelte';
-	import AuditFlagBadge from '#lib/components/audit/AuditFlagBadge.svelte';
 	import { flaggedSentences } from '#lib/components/audit/flag-marks.ts';
 	import CompleteEntryControl from '#lib/components/entry/CompleteEntryControl.svelte';
 	import EntryReview from '#lib/components/entry/EntryReview.svelte';
@@ -214,6 +226,14 @@
 
 	let review = $derived(data.review);
 	let pendingCount = $derived(review ? review.drafted.length + review.undrafted.length : 0);
+	/** All that waits on this entry: what is proposed and what does not add up. */
+	let waiting = $derived(pendingCount + data.audit.flags.length);
+
+	/** To the proposals, or to what does not add up when that is all there is. */
+	function openWaiting(): void {
+		if (pendingCount === 0) return void openSection('audit');
+		document.getElementById('entry-review')?.scrollIntoView({ behavior: motion(), block: 'start' });
+	}
 	let reviewPane = $state<ReturnType<typeof EntryReview> | null>(null);
 	let completing = $state(false);
 	/** What the last completion said when it drafted nothing, and whether credits would fix it. */
@@ -330,10 +350,6 @@
 		void goto(resolve(`w/${data.universe.slug}/e/${slug}`));
 	}
 
-	/** Proposals on a phone stand under the text unless a save here asked for them, and then the
-	 * strip carries the way to them. */
-	let waitingBelow = $derived(pendingCount > 0 && saved === null && !writing);
-
 	/** As many links as the list shows before it is asked for the rest. */
 	const FIRST_LINKS = 10;
 	let allLinks = $state(false);
@@ -358,6 +374,144 @@
 		return { icon: EyeIcon, words };
 	});
 
+	// ------------------------------------------------------- what was just changed (LOR-2263)
+
+	type Action = { label: string; onclick: () => void };
+	let change = $state<{
+		words: string;
+		actions: Action[];
+		/** Entries that still write a name just dropped. */
+		writers?: { name: string; slug: string }[];
+	} | null>(null);
+	let changeBox = $state<HTMLElement | null>(null);
+	let changeTimer: ReturnType<typeof setTimeout> | undefined;
+
+	function expireChange(): void {
+		// A line the reader is on stays until they leave it.
+		if (changeBox?.contains(document.activeElement) || changeBox?.matches(':hover')) {
+			changeTimer = setTimeout(expireChange, 4000);
+		} else change = null;
+	}
+
+	/** Says in words what was done, with the ways back. Where the control that did it has gone,
+	 * the keyboard goes to the first of them. */
+	function say(
+		words: string,
+		actions: Action[] = [],
+		writers?: { name: string; slug: string }[]
+	): void {
+		clearTimeout(changeTimer);
+		change = { words, actions, writers };
+		changeTimer = setTimeout(expireChange, 12000);
+		void tick().then(() => {
+			if (document.activeElement === document.body) {
+				changeBox?.querySelector('button')?.focus({ preventScroll: true });
+			}
+		});
+	}
+	onMount(() => () => clearTimeout(changeTimer));
+
+	const undo = (run: () => Promise<unknown>): Action => ({
+		label: t.entry.page.undo,
+		onclick: () => {
+			change = null;
+			void run();
+		}
+	});
+
+	async function putNamesBack(
+		before: { name: string; aliases: EntityAlias[] },
+		after?: string
+	): Promise<void> {
+		const posted = await postAction<{ nameError: string }>('rename', [
+			['name', before.name],
+			['aliases', JSON.stringify(before.aliases)],
+			...(after ? [['after', after] as const] : [])
+		]);
+		say(posted.ok ? t.entry.identity.undone : (posted.data?.nameError ?? t.entry.links.failed));
+	}
+
+	/** Takes one other name away. Its undo puts that name back and nothing else, so what was
+	 * renamed or named since stays. */
+	async function dropName(name: string): Promise<void> {
+		const posted = await postAction<{
+			dropped: EntityAlias[];
+			writers: { name: string; slug: string }[];
+		}>('forgetName', [['name', name]]);
+		if (!posted.ok) return say(t.entry.links.failed);
+		const { dropped, writers } = posted.data;
+		say(
+			t.entry.identity.dropped(name),
+			[
+				undo(async () => {
+					const back = await postAction('restoreName', [['aliases', JSON.stringify(dropped)]]);
+					say(back.ok ? t.entry.identity.undone : t.entry.links.failed);
+				})
+			],
+			writers
+		);
+	}
+
+	function renamed(rename: EntryRename): void {
+		const { revisionId, before, kept } = rename;
+		if (!revisionId) return;
+		const back = undo(() => putNamesBack(before, revisionId));
+		if (!kept) return say(t.entry.identity.renamed, [back]);
+		say(t.entry.identity.renamedKept(before.name), [
+			{ label: t.entry.identity.dropOld, onclick: () => void dropName(before.name) },
+			back
+		]);
+	}
+
+	function kindChanged(was: string, stamp: string): void {
+		const word = (key: string) => kinds().label(key, t.proposals.diffCard.entityTypeLabel);
+		say(t.entry.identity.kindNow(word(data.entity.type)), [
+			undo(async () => {
+				const posted = await postAction<{ kindError: string }>('setKind', [
+					['kind', was],
+					['confirm', 'all'],
+					['after', stamp]
+				]);
+				say(posted.ok ? t.entry.identity.undone : (posted.data?.kindError ?? t.entry.links.failed));
+			})
+		]);
+	}
+
+	function linksChanged(words: string, links: LinkChange): void {
+		say(links.onlyYou ? `${words} ${t.entry.links.keptToYou}` : words, [
+			undo(async () => {
+				const posted = await postAction<{ linkError: string }>('undoLinks', [
+					...links.removed.map((id) => ['removed', id] as const),
+					...(links.added ? [['added', links.added] as const] : [])
+				]);
+				say(posted.ok ? t.entry.identity.undone : (posted.data?.linkError ?? t.entry.links.failed));
+			})
+		]);
+	}
+
+	async function removeLink(relation: EntryRelation, link: string): Promise<void> {
+		const posted = await postAction<{ links: LinkChange; linkError: string }>(
+			'changeLinks',
+			relation.claimIds.map((id) => ['claimId', id] as const)
+		);
+		if (!posted.ok) return say(posted.data?.linkError ?? t.entry.links.failed);
+		linksChanged(
+			(relation.read ? t.entry.links.removedRead : t.entry.links.removed)(link),
+			posted.data.links
+		);
+	}
+
+	let addingLink = $state(false);
+	let addButton = $state<HTMLButtonElement | null>(null);
+
+	async function closeAdder(): Promise<void> {
+		addingLink = false;
+		await tick();
+		addButton?.focus();
+	}
+
+	let stillWritten = $derived(t.entry.identity.stillWritten('\u0000').split('\u0000'));
+
 	// ------------------------------------------------------------------ media
 
 	let mediaSectionData = $derived({
@@ -381,10 +535,29 @@
 			? resolve(`w/${data.universe.slug}/e/${data.entity.slug}/media/${data.entity.coverAssetId}`)
 			: null
 	);
-	/** A person or a thing is drawn upright, beside the name; the rest is a band over it. */
-	let portrait = $derived(coverKind === 'character' || coverKind === 'item');
+	let galleryOpen = $state(false);
+	let pictures = $derived(data.media.assets.filter((asset) => asset.mimeType.startsWith('image/')));
+
+	/** Who can see it is changed under the text, where the players' part is. */
+	async function showPlayers(): Promise<void> {
+		const part = document.getElementById('entry-players');
+		part?.scrollIntoView({ behavior: motion(), block: 'center' });
+		part?.focus({ preventScroll: true });
+	}
 	let title = $derived(
 		view === 'player' ? (data.playersView?.entity.name ?? data.entity.name) : data.entity.name
+	);
+	// The longer the name the smaller the type, so that the row under it stays on the first screen.
+	let titleType = $derived(
+		`font-display text-ink ${
+			title.length > 90
+				? 'text-title font-semibold'
+				: title.length > 40
+					? 'text-head'
+					: title.length > 16
+						? 'text-head @min-[38rem]:text-page-title'
+						: 'text-page-title'
+		}`
 	);
 </script>
 
@@ -397,36 +570,80 @@
 	<div class="@container">
 		<div class={['entry-layout', view === 'player' && 'entry-alone']}>
 			<header class="entry-head min-w-0 rounded-t-surface bg-panel">
-				{#if view === 'gm' && coverUrl && !portrait}
-					<div class="overflow-hidden rounded-t-surface bg-panel-2">
-						<img
-							src={coverUrl}
-							alt={data.entity.name}
-							class="aspect-[2/1] max-h-80 w-full object-cover @min-[36rem]:aspect-[16/9]"
-							style="object-position: {COVER_POSITION[coverKind]}"
-						/>
-					</div>
-				{/if}
-				<div
-					class="flex items-center justify-between gap-3 px-5 pt-5 pb-3 @min-[36rem]:gap-5 @min-[52rem]:px-10 @min-[52rem]:pt-9"
-				>
-					<div class="flex min-w-0 items-start gap-2.5 @min-[52rem]:gap-4">
-						<KindSymbol kind={coverKind} size="lg" class="size-8 @min-[36rem]:size-14" />
-						<h1
+				<div class={['entry-top', view === 'player' && 'entry-top-plain']}>
+					{#if view === 'gm'}
+						<!-- The picture left of the name; pressing it opens the entry's pictures. With none,
+						     the kind's own shape, as the map draws it. -->
+						<button
+							type="button"
 							class={[
-								'min-w-0 font-display text-balance [overflow-wrap:anywhere] text-ink',
-								title.length > 40 ? 'text-page-title' : 'text-page-title @min-[36rem]:text-display'
+								'entry-cover group relative grid cursor-pointer place-items-center overflow-hidden rounded-lg focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+								coverUrl ? 'bg-panel-2' : 'text-ink-2 hover:bg-panel-2'
 							]}
+							aria-label={coverUrl ? t.entry.sections.images : t.entry.cover.placeholderAction}
+							title={coverUrl ? t.entry.sections.images : t.entry.cover.placeholderAction}
+							onclick={() => (galleryOpen = true)}
+							data-entry-cover
+							data-empty={coverUrl ? undefined : ''}
 						>
-							{title}
-						</h1>
+							{#if coverUrl}
+								<img
+									src={coverUrl}
+									alt=""
+									class="absolute inset-0 h-full w-full object-cover transition-transform duration-panel ease-arrive group-hover:scale-105"
+									style="object-position: {COVER_POSITION[coverKind]}"
+								/>
+							{:else}
+								<KindSymbol
+									kind={coverKind}
+									size="lg"
+									class="transition-opacity group-hover:opacity-0 group-focus-visible:opacity-0"
+								/>
+								<PlusIcon
+									class="absolute size-6 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+									aria-hidden="true"
+								/>
+							{/if}
+						</button>
+					{/if}
+					<div class="entry-name min-w-0">
+						{#if view === 'player'}
+							<h1 class="{titleType} text-balance [overflow-wrap:anywhere]">{title}</h1>
+						{:else}
+							<EntryName
+								name={data.entity.name}
+								universeSlug={data.universe.slug}
+								locale={data.locale}
+								class={titleType}
+								onRenamed={renamed}
+							/>
+						{/if}
 					</div>
-					{#if view === 'gm' && coverUrl && portrait}
-						<img
-							src={coverUrl}
-							alt={data.entity.name}
-							class="aspect-[3/4] w-18 shrink-0 rounded-lg bg-panel-2 object-cover object-top @min-[36rem]:w-40 @min-[52rem]:w-48"
-						/>
+					{#if view === 'gm'}
+						<!-- One row under the name: the kind, who can see it, and Write at its end. -->
+						<div class="entry-row" data-entry-identity>
+							<EntryKindChip
+								kind={data.entity.type}
+								locale={data.locale}
+								onChanged={kindChanged}
+								onRefused={(words) => say(words)}
+							/>
+							<Chip
+								class="order-last min-h-9 min-w-0 basis-full justify-start gap-1.5 rounded-md bg-transparent px-2 text-left leading-tight font-medium text-muted hover:bg-panel-2 @min-[30rem]:order-none @min-[30rem]:basis-auto"
+								onclick={writing ? undefined : () => void showPlayers()}
+							>
+								<audience.icon class="size-4 shrink-0" aria-hidden="true" />
+								{audience.words}
+							</Chip>
+							{#if !writing}
+								<Button type="button" size="sm" class="ml-auto shrink-0" onclick={startWriting}>
+									{t.entry.page.write}
+								</Button>
+							{/if}
+						</div>
+						<div class="entry-also">
+							<AliasEditor aliases={data.entity.aliases} locale={data.locale} />
+						</div>
 					{/if}
 				</div>
 			</header>
@@ -454,7 +671,7 @@
 			{:else}
 				<div
 					class={[
-						'entry-body min-w-0 rounded-b-surface bg-panel px-5 pt-3 pb-6 @min-[52rem]:min-h-[calc(100dvh-22rem)] @min-[52rem]:px-10 @min-[52rem]:pb-10',
+						'entry-body min-w-0 rounded-b-surface bg-panel px-5 pt-4 pb-6 @min-[52rem]:min-h-[calc(100dvh-22rem)] @min-[52rem]:px-9.5 @min-[52rem]:pb-10',
 						savedFirst && 'rounded-t-surface @min-[52rem]:rounded-t-none'
 					]}
 				>
@@ -540,10 +757,15 @@
 									busy={saving}
 									busyLabel={t.entry.editor.saving}
 									hint={formatShortcut(saveShortcut)}
+									aria-label={data.savePrice ? t.entry.editor.saveFor(data.savePrice) : undefined}
+									title={data.savePrice ? t.entry.editor.saveFor(data.savePrice) : undefined}
 									onclick={() => saveForm?.requestSubmit()}
 									onkeydown={swallowHeldDecision}
 								>
-									{data.savePrice ? t.entry.editor.saveFor(data.savePrice) : t.entry.editor.save}
+									{t.entry.editor.save}
+									{#if data.savePrice}
+										<CreditCost credits={data.savePrice} />
+									{/if}
 								</Button>
 							{/snippet}
 						</MarkdownEditor>
@@ -607,12 +829,9 @@
 							/>
 						</div>
 					{:else}
-						<!-- As high as the formatting bar that takes its place, so the text does not move
-						     when writing starts. -->
-						<div class="mb-6 flex min-h-11 items-center gap-2" data-entry-row>
-							<!-- Only the first words swap: who sees it and what there is to check are said
-							     whatever is unsaved, and Write is always there. -->
-							<div class="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+						<!-- Only what there is to say about this text: unsaved, saved, what to check. -->
+						{#if discarded || unsaved || saved || waiting > 0 || data.notReadYet}
+							<div class="mb-4 flex flex-wrap items-center gap-x-2 gap-y-1" data-entry-row>
 								{#if discarded}
 									<span class="text-meta text-ink-2" role="status">{t.entry.page.discarded}</span>
 									<Button
@@ -631,47 +850,25 @@
 									<Button type="button" variant="ghost" size="sm" onclick={discardUnsaved}>
 										{t.entry.page.discard}
 									</Button>
-								{:else}
-									<!-- On a phone the token by the name says it, and the word is for a reader. -->
-									<span
-										class="inline-block text-body font-semibold text-ink-2 first-letter:uppercase @max-[36rem]:sr-only"
-									>
-										{kinds().label(data.entity.type, t.proposals.diffCard.entityTypeLabel)}
-									</span>
 								{/if}
-								<Badge icon={audience.icon}>{audience.words}</Badge>
 								{#if saved}
 									<Badge variant="ok">{t.entry.page.saved}</Badge>
 								{/if}
-								<AuditFlagBadge
-									count={data.audit.flags.length}
-									onOpen={() => void openSection('audit')}
-									locale={data.locale}
-								/>
+								{#if waiting > 0}
+									<Button type="button" variant="secondary" size="sm" onclick={openWaiting}>
+										{t.entry.page.toDecide(waiting)}
+									</Button>
+								{/if}
 								{#if data.notReadYet}
 									<span class="text-meta text-muted" data-not-read-yet>
 										{t.entry.complete.notReadYet}
 									</span>
 								{/if}
 							</div>
-							<CompleteEntryControl
-								aiEnabled={data.universe.aiEnabled}
-								price={data.complete.price}
-								locale={data.locale}
-								bind:running={completing}
-								onMessage={(message) => (completeMessage = message)}
-								onDrafted={() => void onDrafted()}
-							/>
-							<Button type="button" onclick={startWriting}>{t.entry.page.write}</Button>
-						</div>
-						{#if data.universe.aiEnabled && !data.complete.emptyIsFree && data.complete.price > 0}
-							<p class="-mt-3 mb-5 text-meta text-muted">
-								{t.entry.complete.emptyNowCharged(data.complete.price)}
-							</p>
 						{/if}
 						{#if !data.universe.aiEnabled}
 							<!-- Guardrail 4: the reason is a plain, always-visible sentence. -->
-							<div class="-mt-3 mb-5">
+							<div class="mb-5">
 								<LoremasterFace face="asleep" sentence={t.entry.complete.aiOff} size={32} />
 							</div>
 						{/if}
@@ -693,6 +890,70 @@
 							flags={data.audit.flags}
 							entrySlug={data.entity.slug}
 							onFlag={showFlag}
+							linkNames
+						/>
+						<div class="mt-4 empty:hidden">
+							<CompleteEntryControl
+								aiEnabled={data.universe.aiEnabled}
+								price={data.complete.price}
+								locale={data.locale}
+								bind:running={completing}
+								onMessage={(message) => (completeMessage = message)}
+								onDrafted={() => void onDrafted()}
+							/>
+							{#if data.universe.aiEnabled && !data.complete.emptyIsFree && data.complete.price > 0}
+								<p class="text-meta text-muted">
+									{t.entry.complete.emptyNowCharged(data.complete.price)}
+								</p>
+							{/if}
+						</div>
+						{#if pictures.length > 0}
+							<ul
+								class="relative mt-6 flex gap-2 overflow-x-auto p-0.5"
+								use:keyboardScrollable={t.entry.sections.images}
+							>
+								{#each pictures as picture (picture.id)}
+									<li class="shrink-0">
+										<button
+											type="button"
+											class="relative block h-27.5 w-23 cursor-pointer overflow-hidden rounded-lg bg-panel-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+											aria-label={t.entry.sections.images}
+											onclick={() => (galleryOpen = true)}
+										>
+											<img
+												src={resolve(
+													`w/${data.universe.slug}/e/${data.entity.slug}/media/${picture.id}`
+												)}
+												alt=""
+												loading="lazy"
+												class="h-full w-full object-cover object-top"
+											/>
+											{#if picture.gmOnly}
+												<span
+													class="absolute inset-x-1 bottom-1 rounded-sm bg-primary px-1 py-0.5 text-meta font-semibold text-primary-foreground"
+												>
+													{t.entry.page.onlyYou}
+												</span>
+											{/if}
+										</button>
+									</li>
+								{/each}
+								<li class="shrink-0">
+									<button
+										type="button"
+										class="grid h-27.5 w-23 cursor-pointer place-items-center rounded-lg bg-panel-2 text-ink-2 hover:bg-frame-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+										aria-label={t.entry.media.upload.button}
+										onclick={() => (galleryOpen = true)}
+									>
+										<PlusIcon class="size-6" aria-hidden="true" />
+									</button>
+								</li>
+							</ul>
+						{/if}
+						<MediaGallery
+							bind:open={galleryOpen}
+							data={{ universeSlug: data.universe.slug, ...mediaSectionData }}
+							locale={data.locale}
 						/>
 					{/if}
 				</div>
@@ -707,18 +968,6 @@
 							writing && 'entry-map-late rounded-surface'
 						]}
 					>
-						<!-- On a phone what waits is under the text: the way to it is on the strip, above
-						     the map and never over it. -->
-						{#if waitingBelow}
-							<Button
-								href="#entry-review"
-								variant="secondary"
-								size="sm"
-								class="relative z-10 mx-3 mb-1 @min-[52rem]:hidden"
-							>
-								{t.entry.page.toDecide(pendingCount)}
-							</Button>
-						{/if}
 						<div
 							class={[
 								'h-30 @min-[36rem]:h-56 @min-[52rem]:transition-[height] @min-[52rem]:duration-panel @min-[52rem]:ease-arrive',
@@ -857,7 +1106,30 @@
 							universeSlug={data.universe.slug}
 							locale={data.locale}
 							sessions={data.sessions}
-						/>
+							onRemove={(relation, link) => void removeLink(relation, link)}
+						>
+							{#snippet correction(relation, close)}
+								<LinkAdder
+									universeSlug={data.universe.slug}
+									entrySlug={data.entity.slug}
+									entryKind={data.entity.type}
+									verbs={data.verbs}
+									locale={data.locale}
+									replace={{
+										claimIds: relation.claimIds,
+										slug: relation.other.slug,
+										key: relation.key,
+										direction: relation.direction,
+										onlyYou: relation.onlyYou
+									}}
+									onDone={(links, link) => {
+										close();
+										linksChanged(t.entry.links.corrected(link), links);
+									}}
+									onCancel={close}
+								/>
+							{/snippet}
+						</RelationsPanel>
 						{#if mounted && data.relations.length > FIRST_LINKS}
 							<Button
 								type="button"
@@ -872,6 +1144,60 @@
 									: t.entry.page.moreLinks(data.relations.length - FIRST_LINKS)}
 							</Button>
 						{/if}
+						{#if addingLink}
+							<LinkAdder
+								universeSlug={data.universe.slug}
+								entrySlug={data.entity.slug}
+								entryKind={data.entity.type}
+								verbs={data.verbs}
+								locale={data.locale}
+								onDone={(links, link) => {
+									void closeAdder();
+									linksChanged(t.entry.links.added(link), links);
+								}}
+								onCancel={() => void closeAdder()}
+							/>
+						{:else}
+							<Button
+								bind:ref={addButton}
+								type="button"
+								variant="secondary"
+								class="mt-3 min-h-12 w-full"
+								onclick={() => (addingLink = true)}
+							>
+								<PlusIcon aria-hidden="true" />
+								{t.entry.links.add}
+							</Button>
+						{/if}
+						{#if data.citedIn.length > 0}
+							<div class="mt-5" data-cited-in>
+								<h2 class="mb-1 font-display text-head text-ink">
+									{t.entry.page.citedIn}
+									<span class="font-sans text-meta font-normal text-muted">
+										{data.citedIn.length}
+									</span>
+								</h2>
+								<ul class="flex flex-wrap gap-x-4">
+									{#each data.citedIn as entry (entry.slug)}
+										<li class="flex min-h-11 items-center gap-1.5">
+											<KindSymbol
+												kind={entry.root}
+												label={kinds().label(entry.type, t.proposals.diffCard.entityTypeLabel)}
+												size="sm"
+												class="size-5"
+											/>
+											<InlineLink
+												href={resolve(`w/${data.universe.slug}/e/${entry.slug}`)}
+												data-entry-slug={entry.slug}
+												class="font-semibold break-words"
+											>
+												{entry.name}
+											</InlineLink>
+										</li>
+									{/each}
+								</ul>
+							</div>
+						{/if}
 						<MentionPreview
 							container={linksCard}
 							universeSlug={data.universe.slug}
@@ -885,7 +1211,6 @@
 					{#if !writing}
 						<EntrySections
 							universeSlug={data.universe.slug}
-							aliases={data.entity.aliases}
 							onPlayersView={() => (view = 'player')}
 							entityId={data.entity.id}
 							visibility={data.entity.visibility}
@@ -896,7 +1221,7 @@
 							bind:open={sectionsOpen}
 							activeFactId={activeFact?.id ?? null}
 							onFactToggle={(fact) => void toggleFact(fact)}
-							media={mediaSectionData}
+							entrySlug={data.entity.slug}
 							revealedIn={data.entity.revealedIn}
 							locale={data.locale}
 						/>
@@ -907,6 +1232,28 @@
 						</p>
 					{/if}
 				</div>
+			{/if}
+		</div>
+		<!-- At the foot of the screen while anything of the page is on it, above the shell's bars. -->
+		<div
+			bind:this={changeBox}
+			class="pointer-events-none sticky bottom-3 z-30 mx-auto mt-3 w-fit empty:hidden"
+			aria-live="polite"
+		>
+			{#if change}
+				<Toast class="pointer-events-auto" action={change.actions}>
+					{change.words}
+					{#if change.writers && change.writers.length > 0}
+						{stillWritten[0]}{#each change.writers as writer, index (writer.slug)}{index > 0
+								? ', '
+								: ''}<a
+								class="underline underline-offset-4"
+								href={resolve(`w/${data.universe.slug}/e/${writer.slug}`)}
+							>
+								{writer.name}
+							</a>{/each}{stillWritten[1]}
+					{/if}
+				</Toast>
 			{/if}
 		</div>
 	</div>
@@ -930,6 +1277,78 @@
 	}
 	.entry-head {
 		order: 1;
+		container: entry-head / inline-size;
+	}
+	/* The picture beside the name and the row under it, as tall as the two; the other names on a
+	 * line of their own below. On a phone the row has the whole width, and who can see the entry
+	 * takes a line of its own under the kind and Write. */
+	.entry-top {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr);
+		grid-template-areas:
+			'cover name'
+			'row row'
+			'also also';
+		align-items: center;
+		gap: 0.25rem 1rem;
+		padding: 1.25rem 1.25rem 0.25rem;
+	}
+	.entry-top-plain {
+		display: block;
+	}
+	.entry-cover {
+		grid-area: cover;
+		align-self: start;
+		width: 4.5rem;
+		height: 5.625rem;
+	}
+	.entry-name {
+		grid-area: name;
+	}
+	/* With no picture, the kind's shape takes its own width and stands at the left, by the name. */
+	.entry-cover[data-empty] {
+		align-self: center;
+		justify-items: start;
+		width: 3rem;
+		height: 3rem;
+	}
+	.entry-row {
+		grid-area: row;
+		display: flex;
+		min-width: 0;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.25rem;
+	}
+	.entry-also {
+		grid-area: also;
+		min-width: 0;
+	}
+	@container entry-head (min-width: 30rem) {
+		.entry-top {
+			grid-template-areas:
+				'cover name'
+				'cover row'
+				'also also';
+			padding: 1.25rem 2.375rem 0.25rem;
+		}
+		/* Whatever height the picture has over the two goes above and below them. */
+		.entry-name {
+			align-self: end;
+		}
+		.entry-row {
+			align-self: start;
+			flex-wrap: nowrap;
+		}
+	}
+	@container entry-head (min-width: 38rem) {
+		.entry-top {
+			padding-top: 1.875rem;
+		}
+		.entry-cover:not([data-empty]) {
+			width: 6.25rem;
+			height: 7.5rem;
+		}
 	}
 	.entry-map {
 		order: 2;

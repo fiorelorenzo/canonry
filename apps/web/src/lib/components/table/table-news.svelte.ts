@@ -12,6 +12,7 @@ interface Place {
 	placeEntityId: string | null;
 	placeRevealed: boolean;
 	placePartial: boolean;
+	placeNamesHeld: number;
 	placePlot: string[];
 }
 
@@ -52,13 +53,16 @@ export class TableNews<C extends Place> {
 
 	markRevealed(entityId: string): void {
 		this.pins = this.pins.map((pin) =>
-			pin.entityId === entityId ? { ...pin, revealed: true, partial: false, plot: [] } : pin
+			pin.entityId === entityId
+				? { ...pin, revealed: true, partial: false, namesHeld: 0, plot: [] }
+				: pin
 		);
 		if (this.context && this.context.placeEntityId === entityId) {
 			this.context = {
 				...this.context,
 				placeRevealed: true,
 				placePartial: false,
+				placeNamesHeld: 0,
 				placePlot: []
 			};
 		}

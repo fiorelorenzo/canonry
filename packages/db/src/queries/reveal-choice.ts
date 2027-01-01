@@ -3,7 +3,9 @@
 import {
 	keptHeadings,
 	keptSentences,
+	mentionKey,
 	revealParts,
+	type EntityAlias,
 	type RevealHeading,
 	type RevealSentence
 } from '@canonry/lang';
@@ -51,6 +53,10 @@ export interface RevealOfferClaim {
 
 export interface RevealOffer {
 	entity: { id: string; slug: string; name: string };
+	/** LOR-2263: the names that go with the entry's text when it is revealed, and whether players
+	 * have been given each: a name changed in secret stays as another name. */
+	nameSeen: boolean;
+	otherNames: (EntityAlias & { seen: boolean })[];
 	/** The GM keeps the entry to themselves, so nothing of it can be revealed. */
 	kept: boolean;
 	revealed: 'none' | 'part' | 'whole';
@@ -193,6 +199,7 @@ export async function revealOffer(
 			id: entity.id,
 			slug: entity.slug,
 			name: entity.name,
+			aliases: entity.aliases,
 			body: entity.body,
 			visibility: entity.visibility
 		})
@@ -222,6 +229,9 @@ export async function revealOffer(
 	const session = sessions.find((s) => s.ordinal === running) ?? sessions.at(-1);
 
 	const copy = await readCopy(db, entityId);
+	const given = new Set(
+		(copy ? [copy.name, ...copy.aliases.map((alias) => alias.text)] : []).map(mentionKey)
+	);
 	const read = copy ? keptSentences(row.body, new Set(), copy.body) : new Set<number>();
 	const titles = copy ? keptHeadings(row.body, new Set(), copy.body) : new Set<number>();
 	const first = copy ? await firstReveal(db, entityId) : undefined;
@@ -278,6 +288,8 @@ export async function revealOffer(
 
 	return {
 		entity: { id: row.id, slug: row.slug, name: row.name },
+		nameSeen: given.has(mentionKey(row.name)),
+		otherNames: row.aliases.map((alias) => ({ ...alias, seen: given.has(mentionKey(alias.text)) })),
 		kept,
 		revealed: !copy ? 'none' : copy.told === null ? 'whole' : 'part',
 		parts,

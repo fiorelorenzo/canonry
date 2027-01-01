@@ -31,7 +31,7 @@ export interface RevealPreview {
 }
 
 /** When something was revealed differs between a preview and the reveal, and is not content. */
-const fingerprintOf = (shown: Omit<RevealPreview, 'fingerprint'>): string =>
+const fingerprintOf = (shown: Omit<RevealPreview, 'fingerprint'> & { names: string[] }): string =>
 	createHash('sha256')
 		.update(JSON.stringify(shown, (key, value) => (key === 'revealedAt' ? undefined : value)))
 		.digest('hex');
@@ -64,7 +64,10 @@ async function reveal(
 				view: view!,
 				claims: offer!.claims.filter((claim) => ticked.has(claim.claimId))
 			};
-			done = { outcome, preview: { ...shown, fingerprint: fingerprintOf(shown) } };
+			// The other names go with the text and stand on no page: a name changed since the GM
+			// read the list makes this another reveal.
+			const names = offer!.otherNames.map((alias) => alias.text);
+			done = { outcome, preview: { ...shown, fingerprint: fingerprintOf({ ...shown, names }) } };
 			if (!keep(outcome, done.preview.fingerprint)) throw new Undone();
 		});
 	} catch (error) {

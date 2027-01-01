@@ -926,6 +926,19 @@ export const it: Messages = {
 		immediate: 'Visibile subito a chiunque abbia l’indirizzo della wiki.',
 		reveal: 'Rivela al gruppo',
 		revealWhole: 'Rivela tutta la voce',
+		names: {
+			heading: 'Nomi che vanno con la voce',
+			why: 'Partono solo da questa pagina, con ciò che riveli. Se uno deve restare tuo, toglilo: sparisce dalla voce.',
+			title: 'il titolo',
+			unseen: 'i giocatori non l’hanno mai visto',
+			remove: 'Togli',
+			removeNamed: (name) => `Togli "${name}" dai nomi della voce`,
+			removed: (name) => `"${name}" non è più un nome di questa voce.`,
+			undo: 'Annulla',
+			undoNamed: (name) => `Rimetti "${name}"`,
+			failed: 'Non è andata. Riprova.'
+		},
+		pickOne: 'Spunta almeno una frase.',
 		done: 'Rivelato.',
 		see: 'Guarda come lo leggono',
 		back: 'Torna ai giocatori',
@@ -1013,7 +1026,6 @@ export const it: Messages = {
 				'Un’importazione potrebbe modificare questa voce. Attendi o fermala, poi elimina.'
 		},
 		page: {
-			aliasesLabel: (aliases) => `anche: ${aliases}`,
 			write: 'Scrivi',
 			cancel: 'Annulla',
 			saved: 'Salvata',
@@ -1035,11 +1047,62 @@ export const it: Messages = {
 			known: 'I giocatori la conoscono',
 			knownInPart: 'I giocatori la conoscono in parte',
 			about: 'Su questa voce',
-			otherNames: 'Altri nomi',
 			players: 'Giocatori',
 			seeAsPlayers: 'Vedi come loro',
 			whatWasRead: 'Cosa è stato letto',
-			toDecide: (count) => `${count} da decidere`
+			toDecide: (count) => `${count} da decidere`,
+			citedIn: 'Citata in'
+		},
+
+		identity: {
+			rename: (name) => `Rinomina ${name}`,
+			nameLabel: 'Nome della voce',
+			renamed: 'Rinominata.',
+			renamedKept: (old) => `Rinominata. "${old}" resta tra gli altri nomi.`,
+			dropOld: 'Non tenerlo',
+			dropped: (old) => `"${old}" non è più un nome di questa voce.`,
+			stillWritten: (names) => `Resta scritto in: ${names}.`,
+			changed: 'La voce è cambiata nel frattempo.',
+			undone: 'Annullato.',
+			kindChange: (kind) => `Tipo: ${kind}. Cambia`,
+			kindNow: (kind) => `Tipo cambiato: ${kind}.`,
+			kindConfirmTitle: (kind) => `Cambiare il tipo in ${kind}?`,
+			kindStays: 'Resta, e compare nei Controlli.',
+			kindGoes: 'Dedotto: sparisce.',
+			kindConfirm: (kind) => `Cambia in ${kind}`,
+			kindRefused: 'Questo tipo non si può usare qui.',
+			otherName: 'Altro nome',
+			also: 'anche',
+			editName: (name) => `Modifica il nome ${name}`
+		},
+
+		links: {
+			add: 'Aggiungi un legame',
+			withWhom: 'Con chi',
+			search: 'Cerca una voce',
+			noMatch: 'Nessuna voce.',
+			verb: 'Legame',
+			notFitting: 'Non valgono tra questi tipi',
+			submit: 'Aggiungi',
+			correct: 'Correggi',
+			cancel: 'Annulla',
+			correctFor: (link) => `Correggi: ${link}`,
+			remove: (link) => `Togli: ${link}`,
+			removed: (link) => `Tolto: ${link}.`,
+			removedRead: (link) => `Tolto: ${link}. Il prossimo salvataggio non lo riscrive.`,
+			added: (link) => `Aggiunto: ${link}.`,
+			corrected: (link) => `Corretto: ${link}.`,
+			keptToYou: 'Resta solo per te.',
+			wasHidden: 'Quello che correggi è nascosto ai giocatori.',
+			exists: 'Questo legame c’è già.',
+			refused: 'Questo legame non vale tra queste due voci.',
+			incomplete: 'Scegli una voce e un legame.',
+			failed: 'Non riuscito. Riprova.',
+			derivedFrom: (links) => `Deriva da: ${links}`,
+			undoRefused: {
+				textChanged: 'Il testo è cambiato: il legame non si può rimettere.',
+				gone: 'Il legame è cambiato nel frattempo.'
+			}
 		},
 
 		review: {
@@ -1075,7 +1138,6 @@ export const it: Messages = {
 		},
 
 		aliases: {
-			editButton: 'Modifica altri nomi',
 			addButton: 'Aggiungi un nome',
 			formLabel: 'Altri nomi di questa voce',
 			textLabel: 'Nome',
@@ -1163,8 +1225,7 @@ export const it: Messages = {
 		},
 
 		cover: {
-			placeholderAction: 'Aggiungi una copertina',
-			placeholderNoStyleLink: 'Imposta uno stile immagine nelle impostazioni'
+			placeholderAction: 'Aggiungi una copertina'
 		},
 
 		complete: {
@@ -1221,7 +1282,7 @@ export const it: Messages = {
 		},
 		relations: {
 			empty: 'Ancora nessun legame.',
-			explanation: 'Un legame compare quando accetti una proposta che lo aggiunge.',
+			explanation: 'Aggiungine uno, o accetta una proposta che lo aggiunge.',
 			intervalFrom: (ordinal) => `dalla sessione ${ordinal}`,
 			intervalUntil: (ordinal) => `fino alla sessione ${ordinal}`,
 			intervalFromUntil: (from, until) => `dalla sessione ${from} alla sessione ${until}`,
@@ -1328,7 +1389,6 @@ export const it: Messages = {
 			leftAsIs: 'Segnalazione chiusa: la voce resta com’è.',
 			readingRemoved: 'Lettura tolta. La frase non verrà più letta così.',
 			disclaimer: 'Da controllare, non necessariamente sbagliato.',
-			toCheck: (count) => (count === 1 ? '1 da controllare' : `${count} da controllare`),
 			ruleKicker: 'Da una regola',
 			ruleNote: 'Segnalata da una regola, senza IA.',
 			readingWrong: 'La lettura \u00e8 sbagliata',
@@ -1459,10 +1519,9 @@ export const it: Messages = {
 				badge: 'Copertina',
 				useLabel: 'Usa come copertina',
 				removeLabel: 'Rimuovi da copertina',
-				replaceLabel: 'Sostituisci copertina',
 				saving: 'Salvataggio in corso\u2026',
 				explanation:
-					'La copertina compare sopra il titolo. I giocatori la vedono con la voce, se non è Solo GM.',
+					'La copertina sta accanto al nome. I giocatori la vedono con la voce, se non è Solo GM.',
 				mediaAssetIdMustBeStringOrNull: 'mediaAssetId deve essere una stringa oppure null',
 				mustBeAnImage: 'Solo un\u2019immagine può essere una copertina',
 				genericCoverFailedWithStatus: (status) =>
@@ -1480,9 +1539,7 @@ export const it: Messages = {
 			},
 			gallery: {
 				dialogTitle: (entityName) => `Immagini: ${entityName}`,
-				closeLabel: 'Chiudi',
-				openLabel: 'Apri la galleria',
-				count: (n) => (n === 1 ? '1 immagine' : `${n} immagini`)
+				closeLabel: 'Chiudi'
 			}
 		},
 
@@ -2529,6 +2586,8 @@ export const it: Messages = {
 			revealedInPart: 'I giocatori ne conoscono una parte',
 			known: (name) => `I giocatori conoscono già ${name}`,
 			keptFromPlayers: (name) => `Solo tu vedi ${name}`,
+			namesHeld: (count) =>
+				count === 1 ? 'Un altro nome resta a te.' : 'Altri nomi restano a te.',
 			confirmRevealRest: (name) =>
 				`I giocatori conoscono una parte ${withArticle('di', name)}. Così ricevono anche tutto ciò che avevi lasciato fuori. Rivelare tutto?`,
 			diaryKept: 'La sessione \u00e8 solo tua: il diario non ne mostra niente.',

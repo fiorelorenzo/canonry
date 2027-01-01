@@ -141,57 +141,108 @@ export async function markReadingWrong(db: Db, input: MarkReadingWrongInput): Pr
 				decidedBy: input.decidedBy ?? null
 			})
 			.where(eq(proposal.id, flag.id));
-		// Every sentence of that entry that was read into the same triple goes with it.
-		const retracted = await tx
-			.update(claim)
-			.set({ status: 'retracted', updatedAt: now })
-			.where(
-				and(
-					eq(claim.status, 'active'),
-					eq(claim.sourceKind, 'reading'),
-					inArray(
-						claim.sourceRevisionId,
-						tx
-							.select({ id: revision.id })
-							.from(revision)
-							.where(eq(revision.entityId, source.entityId))
-					),
-					eq(claim.subjectEntityId, row.subjectEntityId),
-					eq(claim.predicateId, row.predicateId),
-					row.objectEntityId === null
-						? sql`${claim.objectLiteral} -> 'value' = ${JSON.stringify(row.objectLiteral?.value)}::text::jsonb`
-						: eq(claim.objectEntityId, row.objectEntityId)
-				)
-			)
-			.returning({ revisionId: claim.sourceRevisionId, spanStart: claim.spanStart });
-		const sentences = await claimSentenceHashes(tx, retracted);
-		const known = await findCorrection(tx, source.entityId, row);
-		if (known) {
-			await setCorrection(
-				tx,
-				known.id,
-				[...parseSentences(known.sentenceHash).sentences, ...sentences],
-				false
-			);
-		} else {
-			await tx.insert(readingCorrection).values({
-				universeId: input.universeId,
-				entityId: source.entityId,
-				subjectEntityId: row.subjectEntityId,
-				predicateId: row.predicateId,
-				objectEntityId: row.objectEntityId,
-				objectLiteral: row.objectLiteral,
-				sentenceHash: formatSentences(sentences, false),
-				flagProposalId: flag.id,
-				createdBy: input.decidedBy ?? null
-			});
-		}
+		await correctReading(tx, {
+			row,
+			entityId: source.entityId,
+			flagProposalId: flag.id,
+			decidedBy: input.decidedBy ?? null,
+			now
+		});
 		await refreshDerivedClaims(tx, input.universeId, {
 			entityIds: row.objectEntityId
 				? [row.subjectEntityId, row.objectEntityId]
 				: [row.subjectEntityId]
 		});
 	});
+}
+
+/**
+ * Retracts every reading of the triple `row` says that was read from the text of `entityId`, and
+ * writes the correction that keeps a later reading from writing it again. Returns the ids it
+ * retracted, all stamped `now`. The caller holds the derivation lock and derives again.
+ */
+export async function correctReading(
+	tx: Pick<Db, 'select' | 'insert' | 'update'>,
+	input: {
+		row: typeof claim.$inferSelect;
+		entityId: string;
+		flagProposalId: string | null;
+		decidedBy: string | null;
+		now: Date;
+	}
+): Promise<string[]> {
+	const { row, entityId, now } = input;
+	// Every sentence of that entry that was read into the same triple goes with it.
+	const retracted = await tx
+		.update(claim)
+		.set({ status: 'retracted', updatedAt: now })
+		.where(
+			and(
+				eq(claim.status, 'active'),
+				eq(claim.sourceKind, 'reading'),
+				inArray(
+					claim.sourceRevisionId,
+					tx.select({ id: revision.id }).from(revision).where(eq(revision.entityId, entityId))
+				),
+				eq(claim.subjectEntityId, row.subjectEntityId),
+				eq(claim.predicateId, row.predicateId),
+				row.objectEntityId === null
+					? sql`${claim.objectLiteral} -> 'value' = ${JSON.stringify(row.objectLiteral?.value)}::text::jsonb`
+					: eq(claim.objectEntityId, row.objectEntityId)
+			)
+		)
+		.returning({
+			id: claim.id,
+			revisionId: claim.sourceRevisionId,
+			spanStart: claim.spanStart
+		});
+	const sentences = await claimSentenceHashes(tx, retracted);
+	const known = await findCorrection(tx, entityId, row);
+	if (known) {
+		await setCorrection(
+			tx,
+			known.id,
+			[...parseSentences(known.sentenceHash).sentences, ...sentences],
+			false
+		);
+	} else {
+		await tx.insert(readingCorrection).values({
+			universeId: row.universeId,
+			entityId,
+			subjectEntityId: row.subjectEntityId,
+			predicateId: row.predicateId,
+			objectEntityId: row.objectEntityId,
+			objectLiteral: row.objectLiteral,
+			sentenceHash: formatSentences(sentences, false),
+			flagProposalId: input.flagProposalId,
+			createdBy: input.decidedBy
+		});
+	}
+	return retracted.map((each) => each.id);
+}
+
+/** Takes the sentences of `restored`, claims of one triple read from `entityId`, out of that
+ * triple's correction, which goes once it covers none. */
+export async function liftCorrection(
+	tx: Pick<Db, 'select' | 'update' | 'delete'>,
+	entityId: string,
+	restored: readonly (typeof claim.$inferSelect)[]
+): Promise<void> {
+	const known = await findCorrection(tx, entityId, restored[0]!);
+	if (!known) return;
+	const back = new Set(
+		await claimSentenceHashes(
+			tx,
+			restored.map((c) => ({ revisionId: c.sourceRevisionId, spanStart: c.spanStart }))
+		)
+	);
+	const stored = parseSentences(known.sentenceHash);
+	const sentences = stored.sentences.filter((hash) => !back.has(hash));
+	if (sentences.length > 0) {
+		await setCorrection(tx, known.id, sentences, stored.lapsed);
+	} else {
+		await tx.delete(readingCorrection).where(eq(readingCorrection.id, known.id));
+	}
 }
 
 /** The hashes of the sentences these claims were read from. */
@@ -293,22 +344,7 @@ export async function unmarkReadingWrong(
 			throw new ReadingCorrectionError('textChanged', 'The entry has been saved since.');
 		}
 
-		const known = await findCorrection(tx, source!.entityId, restored[0]!);
-		if (known) {
-			const back = new Set(
-				await claimSentenceHashes(
-					tx,
-					restored.map((c) => ({ revisionId: c.sourceRevisionId, spanStart: c.spanStart }))
-				)
-			);
-			const stored = parseSentences(known.sentenceHash);
-			const sentences = stored.sentences.filter((hash) => !back.has(hash));
-			if (sentences.length > 0) {
-				await setCorrection(tx, known.id, sentences, stored.lapsed);
-			} else {
-				await tx.delete(readingCorrection).where(eq(readingCorrection.id, known.id));
-			}
-		}
+		await liftCorrection(tx, source!.entityId, restored);
 		await tx
 			.update(proposal)
 			.set({ outcome: 'pending', rejectReason: null, decidedAt: null, decidedBy: null })

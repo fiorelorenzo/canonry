@@ -47,9 +47,14 @@ export function wholeMentions(
 
 /** Every name a text mentions with `[[Name]]`, trimmed, each once. */
 export function mentionNames(text: string): string[] {
-	return [
-		...new Set([...text.matchAll(/\[\[([^\]\n]+)\]\]/g)].map((match) => match[1]!.trim()))
-	].filter((name) => name.length > 0);
+	const names = new Set<string>();
+	// A `[[` that does not close as one is taken with what ends it, so that a long run of brackets
+	// is read once and not again from each of them.
+	for (const [, inner, end] of text.matchAll(/\[\[([^\]\n]*)(\]\]|[\]\n]|$)/g)) {
+		const name = end === ']]' ? inner!.trim() : '';
+		if (name) names.add(name);
+	}
+	return [...names];
 }
 
 /** The slice of an entity a mention needs to resolve and link to it. Deliberately not the

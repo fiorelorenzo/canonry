@@ -18,6 +18,9 @@ import { revision } from '../schema/revision.js';
 import { entitySourceRef } from '../schema/source.js';
 import { keptLinkIds } from './link-marks.js';
 
+/** What these queries ask of a connection, so that a transaction can ask them too. */
+type Reading = Pick<Db, 'select' | 'execute'>;
+
 /** The ids as one parameter, however many there are. */
 export const uuidArray = (ids: Iterable<string>): SQL => sql`${sql.param([...ids])}::uuid[]`;
 
@@ -30,7 +33,7 @@ const keepsSomething = (): SQL =>
  * Claims read from a sentence: kept off when the sentence is inside a fence, or has been fenced
  * off since, or stands in a GM-only entry. Each text is fetched and parsed once.
  */
-async function readClaimsOff(db: Db, universeId: string): Promise<string[]> {
+async function readClaimsOff(db: Reading, universeId: string): Promise<string[]> {
 	const readFrom = and(
 		eq(claim.universeId, universeId),
 		eq(claim.status, 'active'),
@@ -130,7 +133,7 @@ interface Text {
  * unanswered: nobody has said whether it is secret, and it stays off too (LOR-1895).
  */
 async function unsourcedClaims(
-	db: Db,
+	db: Reading,
 	universeId: string,
 	/** Judge these claims alone, from the entries they name. */
 	only?: readonly string[]
@@ -264,7 +267,7 @@ export async function unansweredClaimIds(
  * from, or accepted on the strength of, a kept sentence, one nobody has answered for, and any a
  * rule derived from those.
  */
-export async function offScreenClaimIds(db: Db, universeId: string): Promise<Set<string>> {
+export async function offScreenClaimIds(db: Reading, universeId: string): Promise<Set<string>> {
 	const [read, unsourced, marked] = await Promise.all([
 		readClaimsOff(db, universeId),
 		unsourcedClaims(db, universeId),

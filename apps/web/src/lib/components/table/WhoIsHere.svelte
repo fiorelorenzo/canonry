@@ -184,6 +184,9 @@
 									{pin.partial ? t.confirmRevealRest(pin.name) : t.confirmReveal(pin.name)}
 								</p>
 								<p class="mt-1">{sessionKept ? t.diaryKept : t.diaryName}</p>
+								{#if pin.namesHeld > 0}
+									<p class="mt-1">{t.namesHeld(pin.namesHeld)}</p>
+								{/if}
 								<PlotWarning sentences={pin.plot} {locale} />
 								<div class="mt-2 flex flex-wrap gap-2">
 									<Button

@@ -499,9 +499,34 @@ export {
 } from './queries/off-screen.js';
 export { keptLinkIds, setLinkMark } from './queries/link-marks.js';
 export {
+	renameEntity,
+	setEntityKind,
+	EntryChangedError,
+	EntryKindFixedError,
+	EntryKindUnconfirmedError,
+	EntryNameTakenError,
+	type EntryRename,
+	type MisfitClaim,
+	type RenameEntityInput,
+	type SetEntityKindInput
+} from './queries/entry-identity.js';
+export {
+	changeLinks,
+	linkTargets,
+	undoLinkChange,
+	LinkExistsError,
+	LinkRefusedError,
+	LinkUndoError,
+	type ChangeLinksInput,
+	type LinkChange,
+	type NewLink
+} from './queries/entry-links.js';
+export {
 	ClaimSentenceHiddenError,
 	EntryHiddenError,
+	EntryNamesChangedError,
 	EntryRevealedInPartError,
+	namesHeldBack,
 	revealAgain,
 	revealedDrift,
 	type PlayersFact,
