@@ -12,6 +12,7 @@
  * both judges refused outright without it). docs/models.md's `scene` section is the table.
  */
 import type { PictureFeature } from './generate.js';
+import type { Region } from './region.js';
 
 const MAX_DESCRIPTION_CHARS = 600;
 
@@ -53,8 +54,11 @@ function truncate(text: string, maxChars: number): string {
 	return (lastSpace > 0 ? slice.slice(0, lastSpace) : slice).trimEnd();
 }
 
+/** The part of an entry's text a picture is drawn from. */
+export const pictureDescription = (text: string): string => truncate(text, MAX_DESCRIPTION_CHARS);
+
 export function composePrompt(input: ComposePromptInput): string {
-	const description = truncate(input.description, MAX_DESCRIPTION_CHARS);
+	const description = pictureDescription(input.description);
 	const clauses = [description.length > 0 ? `${input.name}. ${description}` : input.name];
 	const framing = FRAMING_BY_FEATURE[input.feature];
 	if (framing) clauses.push(framing);
@@ -64,6 +68,11 @@ export function composePrompt(input: ComposePromptInput): string {
 }
 
 /** What a retouch asks the model, as measured (`docs/models.md`, 1 January 2027). */
-export function retouchPrompt(instruction: string): string {
-	return `Edit this picture. Change only this: ${instruction} Keep everything else exactly as it is: the same people and faces, the same drawing style, palette, framing and composition. Add no lettering, signature or border.`;
+export function retouchPrompt(instruction: string, region?: Region): string {
+	// The model sees no mark, so the marked box is told to it in words (LOR-2265).
+	const percent = (share: number) => Math.round(share * 100);
+	const where = region
+		? ` The change is inside the box from ${percent(region.x)}% to ${percent(region.x + region.w)}% of the width from the left, and from ${percent(region.y)}% to ${percent(region.y + region.h)}% of the height from the top.`
+		: '';
+	return `Edit this picture. Change only this: ${instruction}${where} Keep everything else exactly as it is: the same people and faces, the same drawing style, palette, framing and composition. Add no lettering, signature or border.`;
 }

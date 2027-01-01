@@ -274,6 +274,13 @@
       "when": 1798805655486,
       "tag": "0038_pictures",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1798809618381,
+      "tag": "0039_draft_of",
+      "breakpoints": true
     }
   ]
 }

@@ -47,6 +47,8 @@ export interface RetouchPictureInput {
 	instruction: string;
 	/** The marked box, in fractions of the picture; absent retouches the whole of it. */
 	region?: Region;
+	/** The entry it is retouched for, where the new version waits until the GM keeps it. */
+	draftFor?: string;
 }
 
 export interface RetouchPictureResult {
@@ -74,7 +76,7 @@ export async function retouchPicture(input: RetouchPictureInput): Promise<Retouc
 	// One decoded copy serves the model's input and the blend.
 	const original = await workingCopy(await input.storage.read(parent.path));
 	const source = await modelInput(original);
-	const prompt = retouchPrompt(instruction);
+	const prompt = retouchPrompt(instruction, region);
 
 	const { asset, drawnBy } = await input.images.generate(
 		{
@@ -98,6 +100,7 @@ export async function retouchPicture(input: RetouchPictureInput): Promise<Retouc
 					prompt,
 					parentId: parent.id,
 					instruction,
+					draftOf: input.draftFor ?? null,
 					// What was held from the players stays held in its new version.
 					gmOnly: parent.gmOnly
 				}
