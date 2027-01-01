@@ -53,7 +53,8 @@
 		aiEnabled,
 		askCredits,
 		periodEnd,
-		barOnPhone = true
+		barOnPhone = true,
+		bar = true
 	}: {
 		universeSlug: string;
 		universeName: string;
@@ -64,6 +65,8 @@
 		periodEnd: Date | null;
 		/** `false` on a page to write on: a phone keeps its height for the writing. */
 		barOnPhone?: boolean;
+		/** `false` where the page's own buttons stand at the foot: the pane opens from its key. */
+		bar?: boolean;
 	} = $props();
 
 	const t = $derived(messages(locale).shell.quickAsk);
@@ -345,7 +348,7 @@
 			/>
 		</div>
 	</aside>
-{:else}
+{:else if bar}
 	<div
 		data-ask-bar
 		bind:this={barEl}

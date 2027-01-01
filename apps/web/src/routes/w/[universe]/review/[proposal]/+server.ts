@@ -14,7 +14,12 @@
  */
 import { error, redirect } from '@sveltejs/kit';
 import {
+	editPendingProposal,
+	inArray,
 	markReadingWrong,
+	ProposalNameTakenError,
+	ProposalNotEditableError,
+	pendingLinkRows,
 	unmarkReadingWrong,
 	READING_WRONG_REASON,
 	ReadingCorrectionError,
@@ -26,8 +31,10 @@ import {
 	openKeptPassages,
 	settlePlot,
 	universeAccessBySlug,
-	type Db
+	type Db,
+	type ProposalRow
 } from '@canonry/db';
+import { proposal } from '@canonry/db/schema';
 import { leftOffNotice } from '@canonry/copilot';
 import { messages, type Locale } from '#lib/i18n/index.ts';
 import { db } from '#lib/server/db.ts';
@@ -66,7 +73,8 @@ const ACTIONS = [
 	'openKept',
 	'keepPlot',
 	'showPlot',
-	'sameAs'
+	'sameAs',
+	'edit'
 ] as const;
 type Action = (typeof ACTIONS)[number];
 
@@ -83,18 +91,31 @@ async function requireUniverse(locals: App.Locals, universeSlug: string) {
 	return { conn, access, userId: locals.user.id, t };
 }
 
-export const GET: RequestHandler = async ({ params, request, locals, url }) => {
+export const GET: RequestHandler = async ({ params, request, locals }) => {
 	if (request.headers.get('accept')?.includes('text/html')) {
 		redirect(303, `/w/${params.universe}/proposals?item=${encodeURIComponent(params.proposal)}`);
 	}
 	const { conn, access, t } = await requireUniverse(locals, params.universe);
 	if (!asUuid(params.proposal)) error(404, t.proposals.errors.proposalNotFound);
-	const card = await decisionCard(conn, access.universe.id, params.proposal, locals.locale, {
-		around: url?.searchParams.has('around') ?? false
-	});
+	const card = await decisionCard(conn, access.universe.id, params.proposal, locals.locale);
 	if (!card) error(404, t.proposals.errors.proposalNotFound);
 	return Response.json(card);
 };
+
+/** The links an accepted link type queued, with the ends that say which is which: the card of
+ * an entry accepts its own right after. */
+async function queuedLinks(conn: Db, accepted: ProposalRow) {
+	const applied = (accepted.patch as { applied?: { unblocked?: { id: string }[] } } | null)
+		?.applied;
+	const ids = applied?.unblocked?.map((one) => one.id) ?? [];
+	if (ids.length === 0) return [];
+	const rows = await conn.select().from(proposal).where(inArray(proposal.id, ids));
+	return rows.map((row) => ({
+		id: row.id,
+		fromEnd: row.targetEntityProposalId ?? row.targetEntityId,
+		toEnd: row.relatedEntityProposalId ?? row.relatedEntityId
+	}));
+}
 
 /** Issue #628: the type refused this pair of ends. Both ends are only known once accepted, so
  * this is the first moment the check can run; the card offers to widen what it admits. */
@@ -160,10 +181,12 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 		await scheduleIndexAfterAccept(conn, accepted, { userId, locale: locals.locale });
 		// LOR-2078: the card the GM read may have had a name this accept left off.
 		const notice = leftOffNotice(row.evidence, accepted.evidence, locals.locale);
+		const queued = await queuedLinks(conn, accepted);
 		return Response.json({
 			id: accepted.id,
 			outcome: accepted.outcome,
-			...(notice ? { notice } : {})
+			...(notice ? { notice } : {}),
+			...(queued.length > 0 ? { queued } : {})
 		});
 	};
 
@@ -183,13 +206,24 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 				// the refusal of a plain accept showed the GM (guardrail 1).
 				return await accept({ widen: true });
 			case 'reject': {
+				// The links that fall with a new entry, so the queue can take them off and say so.
+				const falling =
+					row.kind === 'create' || row.kind === 'draft_entity'
+						? (await pendingLinkRows(conn, universeId, proposalId))
+								.filter((link) => link.kind === 'relation')
+								.map((link) => link.id)
+						: [];
 				const rejected = await rejectProposal(conn, {
 					universeId,
 					proposalId,
 					reason: null,
 					decidedBy: userId
 				});
-				return Response.json({ id: rejected.id, outcome: rejected.outcome });
+				return Response.json({
+					id: rejected.id,
+					outcome: rejected.outcome,
+					...(falling.length > 0 ? { dropped: falling } : {})
+				});
 			}
 			case 'reason': {
 				const reason = body.reason;
@@ -202,6 +236,10 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 			}
 			case 'undo': {
 				// A "no" taken back too: a rejection, a dropped candidate, a corrected reading.
+				// Already waiting is what an undo asks for.
+				if (row.outcome === 'pending') {
+					return Response.json({ id: proposalId, outcome: 'pending' });
+				}
 				const decided = row.rejectReason === READING_WRONG_REASON ? 'readingWrong' : row.outcome;
 				if (decided !== (body.undoing ?? 'accepted')) error(409, t.proposals.errors.cannotUndo);
 				if (decided === 'readingWrong') {
@@ -223,9 +261,28 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 				});
 				return Response.json({ id: proposalId });
 			}
+			case 'edit': {
+				const text = (value: unknown) => (typeof value === 'string' ? value : undefined);
+				const type = text(body.type);
+				if (type !== undefined) {
+					const kinds = await kindCatalogueFor(conn, universeId, locals.locale);
+					if (!kinds.has(type)) error(400, t.proposals.errors.unknownAction);
+				}
+				await editPendingProposal(conn, {
+					universeId,
+					proposalId,
+					edit: { name: text(body.name), type, body: text(body.body) },
+					seenVersion: typeof body.version === 'number' ? body.version : 0
+				});
+				const card = await decisionCard(conn, universeId, proposalId, locals.locale);
+				return Response.json(card);
+			}
 			case 'drop':
-				await dropUndrafted(conn, universeId, proposalId);
-				return Response.json({ id: proposalId });
+				return Response.json({
+					id: proposalId,
+					// The candidates that went together, which an undo brings back one by one.
+					ids: await dropUndrafted(conn, universeId, proposalId)
+				});
 			case 'openKept':
 			case 'keepPlot':
 			case 'showPlot': {
@@ -258,7 +315,12 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 		if (err instanceof RelationTypeNotAdmittedError) {
 			return notAdmittedRefusal(conn, universeId, locals.locale, err);
 		}
-		if (err instanceof ProposalNotFoundError) error(404, err.message);
+		if (err instanceof ProposalNameTakenError) {
+			error(409, t.proposals.errors.nameTaken(err.takenBy));
+		}
+		if (err instanceof ProposalNotEditableError) error(409, t.proposals.errors.notEditable);
+		// Every message below is the reader's own: an error's own text is English and names ids.
+		if (err instanceof ProposalNotFoundError) error(404, t.proposals.errors.proposalNotFound);
 		if (err instanceof RelationEndpointNotAcceptedError) {
 			error(409, t.import.review.errors.relationEndpointNotAccepted);
 		}
@@ -288,14 +350,14 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 		}
 		if (err instanceof ProposalHasDiffError) error(409, t.entry.review.cannotDrop);
 		if (err instanceof SameAsNotOfferedError) error(409, t.proposals.errors.sameAsNotOffered);
-		if (
-			err instanceof ProposalAlreadyDecidedError ||
-			err instanceof ProposalCannotBeAcceptedError ||
-			err instanceof ProposalNotAcceptedError ||
-			err instanceof UndoNotPossibleError
-		) {
-			error(409, err.message);
+		if (err instanceof ProposalAlreadyDecidedError) {
+			error(409, t.proposals.errors.alreadyDecided);
 		}
+		if (err instanceof ProposalCannotBeAcceptedError) {
+			error(409, t.proposals.errors.cannotAccept);
+		}
+		if (err instanceof ProposalNotAcceptedError) error(409, t.proposals.errors.nothingToUndo);
+		if (err instanceof UndoNotPossibleError) error(409, t.proposals.errors.cannotUndo);
 		throw err;
 	}
 };

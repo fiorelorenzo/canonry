@@ -4,6 +4,8 @@
  * cannot be read.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { messages } from '#lib/i18n/index.ts';
+import type { EntryLink } from '#lib/server/entry-links.ts';
 import { Decisions, queueEnd, SETTLE_MS, type DecisionRow } from './decisions.svelte.ts';
 
 describe('Decisions', () => {
@@ -82,7 +84,10 @@ describe('Decisions', () => {
 		expect(posted).toEqual([]);
 		await decisions.decide('reject');
 		await decisions.decide('undo');
-		expect(posted).toEqual([{ url: '/w/world/review/f', action: 'reject' }]);
+		expect(posted).toEqual([
+			{ url: '/w/world/review/f', action: 'reject' },
+			{ url: '/w/world/review/f', action: 'undo' }
+		]);
 	});
 
 	it('neither accepts nor rejects a candidate nobody has drafted: it can only be dropped', async () => {
@@ -269,5 +274,209 @@ describe('Decisions', () => {
 		decisions.select('a');
 		decisions.follow([row('b', 'change'), row('c', 'change')]);
 		expect(decisions.currentId).toBe('c');
+	});
+
+	const link = (id: string, extra: Partial<EntryLink> = {}): EntryLink => ({
+		key: id,
+		id,
+		type: null,
+		from: 'a',
+		label: 'knows',
+		to: 'c',
+		fromEnd: 'a',
+		toEnd: 'c',
+		waitingFor: null,
+		version: 0,
+		inverse: null,
+		kinds: null,
+		traits: [],
+		rationale: '',
+		isFrom: true,
+		otherKind: null,
+		evidence: [],
+		caveat: null,
+		...extra
+	});
+
+	/** Answers each request with what `reply` says for it, recording it. */
+	const answers = (reply: (url: string, action: string) => Response | undefined) =>
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async (url: string, init?: { body?: string }) => {
+				if (!init?.body) return Response.json({ pending: 0, savePlanRunning: false });
+				const { action } = JSON.parse(init.body);
+				posted.push({ url, action });
+				return reply(url, action) ?? Response.json({});
+			})
+		);
+
+	it('takes back every decision of the page, newest first, however long ago', async () => {
+		vi.useFakeTimers();
+		try {
+			const decisions = controller([row('a', 'change'), row('b', 'change'), row('c', 'change')]);
+			await decisions.decide('reject');
+			await decisions.decide('accept');
+			await vi.advanceTimersByTimeAsync(600_000);
+			decisions.select('c');
+
+			await decisions.undoLast();
+			await decisions.undoLast();
+
+			expect(posted.slice(2)).toEqual([
+				{ url: '/w/world/review/b', action: 'undo' },
+				{ url: '/w/world/review/a', action: 'undo' }
+			]);
+			expect(decisions.rows.map((one) => one.outcome)).toEqual(['pending', 'pending', 'pending']);
+			expect(decisions.last).toBeNull();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('adds only the links turned on, after the entry, and takes them back first', async () => {
+		const typed = link('t', { type: 'new', to: 'd', fromEnd: 'a', toEnd: 'd' });
+		answers((url) =>
+			url.endsWith('/t')
+				? Response.json({ queued: [{ id: 'q', fromEnd: 'a', toEnd: 'd' }] })
+				: undefined
+		);
+		const decisions = new Decisions(
+			[row('a', 'change'), row('l', 'change', { outcome: 'pending' })],
+			{
+				universeSlug: () => 'world',
+				locale: () => 'en',
+				chosen: () => [link('l'), typed]
+			}
+		);
+
+		await decisions.decide('accept');
+
+		expect(posted.map((one) => one.url)).toEqual(
+			['a', 'l', 't', 'q'].map((id) => `/w/world/review/${id}`)
+		);
+		expect(decisions.last).toMatchObject({ added: 2 });
+		expect(decisions.rows.find((one) => one.id === 'l')!.outcome).toBe('accepted');
+
+		posted.length = 0;
+		await decisions.decide('undo');
+		expect(posted).toEqual(
+			['q', 't', 'l', 'a'].map((id) => ({ url: `/w/world/review/${id}`, action: 'undo' }))
+		);
+	});
+
+	it('takes the links that fall with a rejected entry off the list, and brings them back', async () => {
+		answers((url, action) => (action === 'reject' ? Response.json({ dropped: ['l'] }) : undefined));
+		const decisions = controller([
+			row('a', 'change'),
+			row('l', 'change', { kind: 'relation', within: ['a'] }),
+			row('b', 'change')
+		]);
+
+		await decisions.decide('reject');
+
+		expect(decisions.rows.find((one) => one.id === 'l')!.outcome).toBe('superseded');
+		expect(decisions.currentId).toBe('b');
+		expect(decisions.last).toMatchObject({ fallen: ['l'] });
+		await decisions.decide('undo');
+		expect(decisions.rows.map((one) => one.outcome)).toEqual(['pending', 'pending', 'pending']);
+	});
+
+	it('says a server failure in its own words, never the status line', async () => {
+		answers(() => Response.json({ message: 'Internal Error' }, { status: 500 }));
+		const decisions = new Decisions([row('a', 'change')], {
+			universeSlug: () => 'world',
+			locale: () => 'it'
+		});
+
+		await decisions.decide('accept');
+
+		expect(decisions.failure).toBe(messages('it').proposals.queue.serverError);
+	});
+
+	it('decides nothing on the card being rewritten', async () => {
+		const decisions = controller([row('a', 'change')]);
+		decisions.startEdit('a', { body: 'Drafted.' });
+
+		await decisions.decide('accept');
+		await decisions.decide('reject');
+
+		expect(posted).toEqual([]);
+		decisions.cancelEdit();
+		await decisions.decide('accept');
+		expect(posted).toHaveLength(1);
+	});
+
+	it('says a removal as a removal, and can take it back', async () => {
+		const decisions = controller([row('m', 'mention')]);
+
+		await decisions.decide('removeSentences');
+
+		expect(decisions.last).toMatchObject({
+			outcome: 'removed',
+			steps: [{ id: 'm', undoing: 'accepted' }]
+		});
+	});
+
+	it('brings back every candidate one drop took off', async () => {
+		answers((_url, action) => (action === 'drop' ? Response.json({ ids: ['u', 'v'] }) : undefined));
+		const decisions = controller([row('u', 'undrafted')]);
+
+		await decisions.decide('drop');
+		posted.length = 0;
+		await decisions.decide('undo');
+
+		expect(posted).toEqual(
+			['v', 'u'].map((id) => ({ url: `/w/world/review/${id}`, action: 'undo' }))
+		);
+	});
+
+	it('counts only the links it added', async () => {
+		answers((url) => (url.endsWith('/t') ? Response.json({}) : undefined));
+		const decisions = new Decisions([row('a', 'change')], {
+			universeSlug: () => 'world',
+			locale: () => 'en',
+			chosen: () => [link('t', { type: 'new' })]
+		});
+
+		await decisions.decide('accept');
+
+		expect(decisions.last).toMatchObject({ added: 0 });
+	});
+
+	it('sends the card it started from with an edit, and only-you with a link', async () => {
+		const bodies: Record<string, unknown>[] = [];
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async (_url: string, init?: { body?: string }) => {
+				if (init?.body) bodies.push(JSON.parse(init.body));
+				return Response.json({});
+			})
+		);
+		const decisions = new Decisions([row('a', 'change')], {
+			universeSlug: () => 'world',
+			locale: () => 'en',
+			chosen: () => [link('l')]
+		});
+		decisions.onlyYou.add('l');
+		await decisions.decide('accept');
+		await decisions.edit('a', { body: 'x', version: 3 });
+
+		expect(bodies[1]).toMatchObject({ action: 'accept', onlyYou: true });
+		expect(bodies[2]).toMatchObject({ action: 'edit', version: 3 });
+	});
+
+	it('keeps the words of an edit the card has moved past, beside what it says now', async () => {
+		answers(() => Response.json({ message: 'changed', cardChanged: true }, { status: 409 }));
+		const decisions = new Decisions([row('a', 'change')], {
+			universeSlug: () => 'world',
+			locale: () => 'en',
+			changed: async () => ({ type: 'change', editable: { body: 'Newer.', version: 2 } }) as never
+		});
+		decisions.startEdit('a', { body: 'Mine.', version: 1 });
+
+		await decisions.edit('a', decisions.drafts.get('a')!);
+
+		expect(decisions.drafts.get('a')).toMatchObject({ body: 'Mine.', newer: 'Newer.', version: 2 });
+		expect(decisions.failure).toBeNull();
 	});
 });

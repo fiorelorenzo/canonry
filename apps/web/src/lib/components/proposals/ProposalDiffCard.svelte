@@ -11,13 +11,14 @@
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Notice } from '#lib/components/ui/notice/index.ts';
+	import { KindSymbol } from '#lib/components/ui/kind-symbol/index.ts';
 	import { ProposalFrame } from '#lib/components/ui/proposal-frame/index.ts';
 	import { InlineLink } from '#lib/components/ui/link/index.ts';
 	import { EvidenceQuote } from '#lib/components/ui/evidence-quote/index.ts';
 	import { intervalSummary } from '#lib/components/entry/interval-summary.ts';
 	import EvidencePopover from './EvidencePopover.svelte';
 	import PredicateTraits from '#lib/components/relations/PredicateTraits.svelte';
-	import type { PredicateCharacteristics } from '#lib/predicates.ts';
+	import { characteristicFlags, type PredicateCharacteristics } from '#lib/predicates.ts';
 	import RejectChips from './RejectChips.svelte';
 	import { shippedForkQuery } from './forkLink';
 	import { shortChange } from './short-change.ts';
@@ -111,6 +112,10 @@
 		/** LOR-1313, guardrail 2: `proposal.origin`, who produced this ('loremaster', 'import',
 		 * 'session', 'mcp:<client name>', 'gm'). */
 		origin: string;
+		/** The GM rewrote what the card writes (LOR-2258). */
+		edited?: boolean;
+		ownText?: boolean;
+		sourceSkipped?: boolean;
 		/** A change to the mentions of a deleted entry (LOR-1319): the card asks which of two. */
 		mention?: {
 			deletedName: string;
@@ -159,7 +164,9 @@
 		onOnlyYou,
 		keys,
 		sentence,
-		why
+		why,
+		footless = false,
+		entryText
 
 		/** True right after this card's own reject fired - C7's chip picker appears here,
 		 * not blocking the queue (see `Decisions.decide`). */
@@ -208,6 +215,10 @@
 		sentence?: { quote: string; cite: string; entryName?: string; entryId?: string };
 		/** LV6: the queue's card says why in the open, with the way to each source entry. */
 		why?: { sources: Record<string, string> };
+		/** The surface draws accept, reject and undo itself, outside the card's scroll. */
+		footless?: boolean;
+		/** What the entry an update changes says now. */
+		entryText?: string;
 	} = $props();
 
 	const openEntry = (
@@ -264,9 +275,9 @@
 			candidate.relationLabel
 	);
 
-	/** No model wrote this: a predicate the GM typed (LOR-1231) or a note they took at the
-	 * table. It is not the Loremaster's, so nothing on the card is dashed amber (RD3). */
-	let writtenByGm = $derived(candidate.origin === 'gm');
+	/** No model wrote this: a predicate the GM typed (LOR-1231), a note they took at the table,
+	 * or a card they rewrote. It is not the Loremaster's, so nothing on it is dashed amber (RD3). */
+	let writtenByGm = $derived(candidate.origin === 'gm' || candidate.ownText === true);
 
 	// RD3: what the Loremaster proposes is dashed amber while it waits, the GM's own is a
 	// plain solid line; either is drawn solid once accepted and keeps no line once turned down.
@@ -290,13 +301,38 @@
 	let added = $derived(
 		candidate.outcome === 'pending'
 			? writtenByGm
-				? 'font-semibold text-ink'
+				? // Weight marks the GM's words inside an entry; a whole new one needs none.
+					candidate.kind === 'update'
+					? 'font-semibold text-ink'
+					: 'text-ink'
 				: 'line-proposed text-ink'
 			: candidate.outcome === 'accepted'
 				? 'text-ink underline decoration-1 underline-offset-4'
 				: 'text-ink'
 	);
 	let predicateT = $derived(messages(locale).universe.relations.predicate);
+	/** What the proposed predicate is besides its words; nothing to say for a plain one. */
+	let hasTraits = $derived.by(() => {
+		const value = candidate.relationVocab?.characteristics;
+		if (!value) return false;
+		return (
+			characteristicFlags(value).length > 0 ||
+			value.inverse?.kind === 'other' ||
+			value.objectKind === 'literal'
+		);
+	});
+	/** A change that only adds at the end: the queue shows what the entry says and what follows
+	 * it, not the added words alone. */
+	let appended = $derived.by(() => {
+		if (!entryText || candidate.outcome !== 'pending' || marked.length > 0) return null;
+		const rows = candidate.diff.rows;
+		const first = rows.findIndex((row) => row.kind === 'added');
+		if (first < 0 || !rows.slice(first).every((row) => row.kind === 'added')) return null;
+		if (!rows.slice(0, first).every((row) => row.kind === 'kept' || row.kind === 'gap')) {
+			return null;
+		}
+		return rows.slice(first).flatMap((row) => (row.kind === 'added' ? [row] : []));
+	});
 	/** LOR-1313: who produced this, said where a GM looks first. Null for the GM's own. */
 	let originLabel = $derived(t.diffCard.originLabel(candidate.origin));
 	/** "from session 3 until session 5 \u00b7 the third winter", or null for a claim that says nothing about when. */
@@ -323,6 +359,16 @@
 	);
 
 	/** The block a row is the first of, whose label goes above it. */
+	let lastMarked = $derived(
+		candidate.diff.rows.findLastIndex(
+			(row) =>
+				row.kind !== 'gap' &&
+				row.kind !== 'removed' &&
+				!row.heading &&
+				!row.secret &&
+				pointsAt(row.text, marked)
+		)
+	);
 	/** Every row of a kept passage is tinted, so where it ends shows: open text may follow it. */
 	const KEPT_ROW = 'bg-panel-2';
 
@@ -384,17 +430,26 @@
 				</svelte:element>
 			{/if}
 			<p class="mt-0.5 flex flex-wrap items-center gap-2 text-meta text-muted">
-				<Badge>
-					{candidate.mention ? t.diffCard.mention.badge : t.diffCard.kindLabel(candidate.kind)}
-				</Badge>
-				{#if originLabel}
+				<!-- The queue's list already says new and where from: the card says the kind. -->
+				{#if !footless || !candidate.targetType}
+					<Badge>
+						{candidate.mention ? t.diffCard.mention.badge : t.diffCard.kindLabel(candidate.kind)}
+					</Badge>
+				{/if}
+				{#if candidate.edited}
+					<Badge data-edited>{t.diffCard.edited}</Badge>
+				{/if}
+				{#if originLabel && (!footless || candidate.origin.startsWith('mcp:'))}
 					<!-- LOR-1313, guardrail 2 over MCP: who wrote this is the first thing a GM reads
 					     about a proposal, so it sits beside the kind and not in the evidence. The client
 					     name is the assistant's own word, shown as it gave it. -->
 					<Badge data-origin={candidate.origin}>{originLabel}</Badge>
 				{/if}
 				{#if candidate.targetType}
-					<Badge>{kindLabel(candidate.targetType)}</Badge>
+					<Badge>
+						<KindSymbol kind={kinds().root(candidate.targetType)} size="sm" />
+						{kindLabel(candidate.targetType)}
+					</Badge>
 				{/if}
 				{#if candidate.gmOnly}
 					<Badge>{t.diffCard.gmOnly}</Badge>
@@ -406,12 +461,12 @@
 					     waiting list further down the card. -->
 					<Badge>{t.relationVocab.unblocks(candidate.relationVocab.relations.length)}</Badge>
 				{/if}
-				{#if candidate.relationLabel && !candidate.relationVocab}
+				{#if candidate.relationLabel && !candidate.relationVocab && !footless}
 					<span>{relationLabel}</span>
 				{/if}
 				<!-- A link type's stored reason is the importer's English: the card says why below, in
 				     the reader's language, and shows a GM's own reason there as theirs. -->
-				{#if !candidate.relationVocab}
+				{#if !candidate.relationVocab && !(footless && (sentence || candidate.evidenceViews.length > 0))}
 					<span>{candidate.rationale}</span>
 				{/if}
 			</p>
@@ -438,6 +493,12 @@
 			<Badge variant="ok">{t.diffCard.sameAs.joined}</Badge>
 		{/if}
 	</header>
+
+	{#if candidate.sourceSkipped && candidate.outcome === 'pending'}
+		<p class="mb-3 text-meta text-warn" role="status" data-source-skipped>
+			{t.diffCard.sourceSkipped}
+		</p>
+	{/if}
 
 	{#if candidate.names}
 		<ul class="mb-3 space-y-1 text-body text-ink" data-names>
@@ -509,11 +570,6 @@
 				{:else}
 					<p class="font-semibold text-ink">{vocabLabel} / {vocabInverseLabel}</p>
 				{/if}
-				{#if vocab.cardinality}
-					<p class="mt-1 text-meta text-ink-2">
-						{t.relationVocab.cardinalityLabel(vocab.cardinality)}
-					</p>
-				{/if}
 				{#if vocab.kind === 'relation_type_widen'}
 					<p class="mt-1">
 						{t.relationVocab.admitsCurrently(pairsLabel(vocab.allowedFrom, vocab.allowedTo))}
@@ -536,13 +592,15 @@
 						{/if}
 					</p>
 				{/if}
-				<div class="mt-2">
-					<PredicateTraits
-						value={vocab.characteristics}
-						t={predicateT}
-						label={predicateT.traitsLabel(vocabLabel)}
-					/>
-				</div>
+				{#if hasTraits}
+					<div class="mt-2">
+						<PredicateTraits
+							value={vocab.characteristics}
+							t={predicateT}
+							label={predicateT.traitsLabel(vocabLabel)}
+						/>
+					</div>
+				{/if}
 			</div>
 			{#if writtenByGm}
 				<!-- Guardrail 3 for a predicate nobody's model proposed: who wrote it, and why. -->
@@ -632,6 +690,21 @@
 				/>
 			{/if}
 		</p>
+	{:else if appended}
+		<div class="mb-3 max-w-measure space-y-4" data-appended>
+			<div class="rounded-md bg-panel-2 px-4 py-3">
+				<p class="text-meta font-semibold text-ink-2">{t.queue.before}</p>
+				<p class="font-serif text-prose whitespace-pre-wrap text-ink-2">{entryText}</p>
+			</div>
+			<div class={['border-l-2 py-1 pr-2 pl-4', changeBar]}>
+				<p class="text-meta font-semibold text-ink-2">{t.queue.appended}</p>
+				<div class="font-serif text-prose text-ink" data-change>
+					{#each appended as row, i (i)}
+						<p class="mb-1.5"><span class={added}>{row.text}</span></p>
+					{/each}
+				</div>
+			</div>
+		</div>
 	{:else if short}
 		<div class="mb-3 max-w-measure space-y-4" data-short-change>
 			{#each short as change, i (i)}
@@ -757,9 +830,20 @@
 					</p>
 				{/if}
 				{#if row.kind !== 'gap' && row.kind !== 'removed' && !row.heading && !row.secret && pointsAt(row.text, marked)}
-					<p class="-mt-1 mb-2 pl-3 font-sans text-meta font-semibold text-warn" data-plot>
-						{tp.mark}
-					</p>
+					<!-- In the queue the question stands once, under the last marked sentence. -->
+					<div class="-mt-1 mb-3 pl-3 font-sans text-meta font-semibold text-warn" data-plot>
+						<p>{footless && i === lastMarked ? tp.note(marked.length) : tp.mark}</p>
+						{#if footless && i === lastMarked && onSettlePlot}
+							<div class="mt-1 flex flex-wrap gap-2">
+								<Button variant="secondary" size="sm" onclick={() => onSettlePlot('keep')}>
+									{tp.keep(marked.length)}
+								</Button>
+								<Button variant="ghost" size="sm" onclick={() => onSettlePlot('show')}>
+									{tp.show(marked.length)}
+								</Button>
+							</div>
+						{/if}
+					</div>
 				{/if}
 			{/each}
 		</div>
@@ -778,7 +862,8 @@
 		</div>
 	{/if}
 
-	{#if marked.length > 0 && onSettlePlot}
+	<!-- Where no sentence carries the question (a heading, say) it is asked here. -->
+	{#if marked.length > 0 && onSettlePlot && (!footless || lastMarked < 0)}
 		<Notice tone="warn" class="mb-3 max-w-measure">
 			<p>{tp.note(marked.length)}</p>
 			<div class="mt-2 flex flex-wrap gap-2">
@@ -863,12 +948,6 @@
 
 	{#if why && !candidate.mention && !candidate.relationVocab && (sentence || candidate.evidenceViews.length > 0)}
 		<section class="mb-4 max-w-measure" data-why>
-			<svelte:element
-				this={`h${blockHeadingLevel}`}
-				class="mb-1.5 text-body font-semibold text-ink"
-			>
-				{t.queue.why}
-			</svelte:element>
 			{#if sentence}
 				<div class="mb-2">
 					<EvidenceQuote quote={sentence.quote}>{sentence.cite}</EvidenceQuote>
@@ -936,8 +1015,8 @@
 	{#if candidate.mention && candidate.outcome === 'pending'}
 		{#if onAccept && onReject}
 			{@const mention = candidate.mention}
-			<div class="flex flex-col gap-2 sm:flex-row sm:flex-wrap" data-actions>
-				{#if mention.linked}
+			<div class="flex flex-col gap-2 sm:flex-row sm:flex-wrap" data-actions={!footless || null}>
+				{#if mention.linked && !footless}
 					<Button class="h-11 sm:h-10" hint={keys?.accept} onclick={onAccept}>
 						{t.diffCard.mention.keep}
 					</Button>
@@ -947,10 +1026,23 @@
 						{t.diffCard.mention.remove(mention.sentences.length)}
 					</Button>
 				{/if}
-				<Button variant="ghost" class="h-11 sm:h-10" hint={keys?.reject} onclick={onReject}>
-					{t.diffCard.mention.leave}
-				</Button>
+				{#if !footless}
+					<Button variant="ghost" class="h-11 sm:h-10" hint={keys?.reject} onclick={onReject}>
+						{t.diffCard.mention.leave}
+					</Button>
+				{/if}
 			</div>
+		{/if}
+	{:else if footless}
+		{#if candidate.outcome === 'pending' && candidate.notAdmitted && !candidate.notAdmitted.shipped && onWidenAndAccept}
+			<!-- Issue #628: widening the type is its own consent, named on its own button. -->
+			<Button
+				variant="secondary"
+				class="h-auto min-h-11 py-1 whitespace-normal"
+				onclick={onWidenAndAccept}
+			>
+				{t.diffCard.notAdmittedWidenButton}
+			</Button>
 		{/if}
 	{:else if candidate.outcome === 'pending' && (candidate.waitingOnEntries.length > 0 || candidate.currentText !== null) && onReject}
 		<Button variant="secondary" class="h-11 sm:h-10" hint={keys?.reject} onclick={onReject}>

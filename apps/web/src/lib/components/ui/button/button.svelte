@@ -81,7 +81,7 @@
 	{@render children?.()}
 	{#if hint}
 		<kbd
-			class="hidden min-w-5 rounded border border-current px-1 text-center font-sans text-meta leading-tight font-medium opacity-75 sm:inline-block"
+			class="hidden min-w-5 rounded border border-current px-1 text-center font-sans text-meta leading-tight font-medium opacity-75 sm:pointer-fine:inline-block"
 			aria-hidden="true"
 		>
 			{hint}

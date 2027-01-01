@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest';
 import {
 	swallowHeldDecision,
 	inView,
-	startsAbove,
 	swallowEarlyClick,
 	swallowRepeatClick
 } from './decision-keys.js';
@@ -78,14 +77,5 @@ describe('a card a key may decide', () => {
 		// Scrolled away to the list under it.
 		expect(inView({ top: -500, bottom: 40 }, 800)).toBe(false);
 		expect(inView({ top: 900, bottom: 1300 }, 800)).toBe(false);
-	});
-});
-
-describe('startsAbove', () => {
-	it('is true once the first line is under what covers the top, and not at rest there', () => {
-		expect(startsAbove({ top: -300 }, 0)).toBe(true);
-		expect(startsAbove({ top: 40 }, 72)).toBe(true);
-		expect(startsAbove({ top: 72 }, 72)).toBe(false);
-		expect(startsAbove({ top: 71.5 }, 72)).toBe(false);
 	});
 });

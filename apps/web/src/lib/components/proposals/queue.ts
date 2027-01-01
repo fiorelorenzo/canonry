@@ -55,6 +55,11 @@ export interface QueueItem {
 	/** D4's type chip: a shipped kind, `relation` or `relation_type`. */
 	filterType: string;
 	outcome: string;
+	/** A link or link type shown on the card of a new entry that still waits: those entries.
+	 * While one of them is pending it has no line of its own (LOR-2258). */
+	within?: string[];
+	/** How many links a new entry's card holds. */
+	links?: number;
 }
 
 /** What one waiting thing is, in the queue's words: the list and the overview say it alike. */
@@ -87,4 +92,27 @@ export interface QueueData {
 	groups: QueueGroup[];
 	items: QueueItem[];
 	jobs: QueueJob[];
+}
+
+/** Two pages stating one link state one link. */
+export const sameLink = (link: {
+	fromEnd: string | null;
+	toEnd: string | null;
+	label: string;
+	type: string | null;
+}): string => JSON.stringify([link.fromEnd, link.toEnd, link.label, link.type]);
+
+/**
+ * The rows with a line of their own (LOR-2258): a link whose new entry still waits is on that
+ * entry's card, and one that fell with a rejected entry is gone.
+ */
+export function listedRows<
+	Row extends Pick<QueueItem, 'id' | 'outcome' | 'within'> & { rejectReason?: string | null }
+>(rows: Row[]): Row[] {
+	const waiting = new Set(rows.filter((row) => row.outcome === 'pending').map((row) => row.id));
+	return rows.filter((row) =>
+		row.outcome === 'pending'
+			? !row.within?.some((id) => waiting.has(id))
+			: row.rejectReason !== 'endpoint_rejected'
+	);
 }

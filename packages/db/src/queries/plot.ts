@@ -16,7 +16,7 @@ import { entity } from '../schema/entity.js';
 import { proposal } from '../schema/proposal.js';
 import { revision } from '../schema/revision.js';
 import { revealedEntry } from '../schema/players.js';
-import { cardVersion, ProposalChangedError } from './proposals.js';
+import { ProposalChangedError, shownVersion } from './proposals.js';
 
 export interface PlotPatch {
 	plot?: string[];
@@ -178,7 +178,7 @@ export async function settlePlot(
 		universeId: string;
 		proposalId: string;
 		choice: 'keep' | 'show';
-		/** `cardVersion` of the card as the GM was shown it: a card changed since is refused. */
+		/** `shownVersion` of the card as the GM was shown it: a card changed since is refused. */
 		seenVersion?: number;
 	}
 ): Promise<void> {
@@ -198,7 +198,7 @@ export async function settlePlot(
 		if (
 			existing &&
 			input.seenVersion !== undefined &&
-			cardVersion(existing.evidence) !== input.seenVersion
+			shownVersion(existing) !== input.seenVersion
 		) {
 			throw new ProposalChangedError(input.proposalId);
 		}

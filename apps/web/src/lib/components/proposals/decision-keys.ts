@@ -37,12 +37,6 @@ export function inView(rect: { top: number; bottom: number }, windowHeight: numb
 	return seen > 0 && seen >= Math.min(rect.bottom - rect.top, windowHeight) / 2;
 }
 
-/** Whether a card's first line is above what can be read, `margin` being what covers the top of
- * the window. */
-export function startsAbove(rect: { top: number }, margin: number): boolean {
-	return rect.top < margin - 1;
-}
-
 /** The same for a pointer: the second press of a double click or double tap lands on the card
  * that has just taken the first one's place, so it is stopped before it reaches a button. */
 export function swallowRepeatClick(

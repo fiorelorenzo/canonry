@@ -183,7 +183,7 @@
 	<aside
 		id="app-rail"
 		data-rail={choice ?? 'auto'}
-		class="hidden h-screen w-58 flex-none flex-col gap-4 pt-5 pr-1 pb-4 pl-4 duration-change ease-arrive motion-safe:transition-[width] md:flex rail-closed:w-19 rail-closed:pl-3 [@media(max-height:50rem)]:gap-2 [@media(max-height:50rem)]:pt-3 [@media(max-height:50rem)]:pb-2"
+		class="hidden h-dvh w-58 flex-none flex-col gap-4 pt-5 pr-1 pb-4 pl-4 duration-change ease-arrive motion-safe:transition-[width] md:flex rail-closed:w-19 rail-closed:pl-3 [@media(max-height:50rem)]:gap-2 [@media(max-height:50rem)]:pt-3 [@media(max-height:50rem)]:pb-2"
 		aria-label={mode === 'universe' ? t.sidebar.navAriaLabel : shellT.sidebar.accountNavAriaLabel}
 	>
 		<div class="flex flex-col gap-2">

@@ -13,9 +13,16 @@ import {
 	waitingRows,
 	type Db,
 	type ProposalRow,
+	type RelationTypeVocabPatch,
 	type WaitingRow
 } from '@canonry/db';
-import { entity, importJob, isShippedEntityKind, type ProposalKind } from '@canonry/db/schema';
+import {
+	entity,
+	importJob,
+	isShippedEntityKind,
+	proposal,
+	type ProposalKind
+} from '@canonry/db/schema';
 import { importJobDocumentsSettled, importJobMatches } from '@canonry/import';
 import {
 	SOURCE_ORDER,
@@ -188,6 +195,63 @@ function filterTypeOf(
 	return rootKey(entryKind ?? 'character');
 }
 
+/**
+ * Puts each link, and each link type, on the cards of the new entries it names that still wait
+ * (LOR-2258): it is decided there, and has no line of its own until they are.
+ */
+async function holdLinks(db: Db, items: QueueItem[]): Promise<void> {
+	const entries = new Map(
+		items
+			.filter(
+				(item) => item.card === 'change' && (item.kind === 'create' || item.kind === 'draft_entity')
+			)
+			.map((item) => [item.id, item])
+	);
+	const links = items.filter(
+		(item) => item.kind === 'relation' || isRelationTypeProposalKind(item.kind)
+	);
+	if (entries.size === 0 || links.length === 0) return;
+	const rows = await db
+		.select({
+			id: proposal.id,
+			kind: proposal.kind,
+			patch: proposal.patch,
+			from: proposal.targetEntityId,
+			to: proposal.relatedEntityId,
+			fromProposal: proposal.targetEntityProposalId,
+			toProposal: proposal.relatedEntityProposalId
+		})
+		.from(proposal)
+		.where(
+			inArray(
+				proposal.id,
+				links.map((item) => item.id)
+			)
+		);
+	const byId = new Map(rows.map((row) => [row.id, row]));
+	for (const item of links) {
+		const row = byId.get(item.id);
+		if (!row) continue;
+		const waiting =
+			row.kind === 'relation'
+				? [[row.from ? null : row.fromProposal, row.to ? null : row.toProposal]]
+				: (row.patch as RelationTypeVocabPatch).relations.map((r) => [
+						r.fromProposalId,
+						r.toProposalId
+					]);
+		const held = waiting.map((ends) => ends.filter((id): id is string => !!id && entries.has(id)));
+		// A type with a link between two entries already written keeps a line of its own.
+		if (held.length === 0 || held.some((ends) => ends.length === 0)) continue;
+		item.within = [...new Set(held.flat())];
+		for (const ends of held) {
+			for (const id of ends) {
+				const entry = entries.get(id)!;
+				entry.links = (entry.links ?? 0) + 1;
+			}
+		}
+	}
+}
+
 /** LOR-1678: a skipped note, or one with nothing to add, raises no proposal, so without this the
  * GM cannot tell it was read. */
 async function matchedNotes(
@@ -288,6 +352,7 @@ export async function decisionQueue(
 	);
 	const place = new Map(sorted.map((group, index) => [group.key, index]));
 	items.sort((a, b) => place.get(a.group)! - place.get(b.group)!);
+	await holdLinks(db, items);
 	return {
 		groups: sorted,
 		items,

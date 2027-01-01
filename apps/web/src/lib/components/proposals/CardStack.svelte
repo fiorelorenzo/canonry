@@ -2,7 +2,8 @@
 	/**
 	 * LV6: the card in view on top of the ones that wait, drawn large. It leaves to the side of
 	 * its decision, the next rises from the stack into its place, and on a touch screen it can
-	 * be dragged there.
+	 * be dragged there. It takes the height it is given (LOR-2258): its content scrolls inside
+	 * it, and its foot does not move.
 	 */
 	import type { Snippet } from 'svelte';
 	import type { Side } from './decisions.svelte.ts';
@@ -19,7 +20,9 @@
 		words,
 		settled,
 		onSwipe,
-		onHeight,
+		frame,
+		foot,
+		view,
 		children
 	}: {
 		/** The proposal on top: another one is another card. */
@@ -35,15 +38,18 @@
 		words: { accept: string; reject: string };
 		settled: () => boolean;
 		onSwipe: (side: Side) => void;
-		/** The height of the card on top, for what stands beside it. */
-		onHeight?: (height: number) => void;
+		/** The card's line: dashed amber while proposed, ink once decided (RD3). */
+		frame: string;
+		/** The buttons under the scroll. */
+		foot?: Snippet;
+		/** What the card shows besides which card it is: each is read from its top. */
+		view: string;
 		children: Snippet;
 	} = $props();
 
 	const swipe = new Swipe();
 	let drag = $state<number | null>(null);
 	let width = $state(0);
-	let height = $state(0);
 
 	const side = $derived(drag === null ? null : drag > 0 ? 'right' : 'left');
 	const offered = $derived(side === 'right' ? can.accept : side === 'left' ? can.reject : false);
@@ -56,10 +62,6 @@
 		void id;
 		swipe.cancel();
 		drag = null;
-	});
-
-	$effect(() => {
-		if (height > 0) onHeight?.(height);
 	});
 
 	function down(event: PointerEvent) {
@@ -85,7 +87,11 @@
 	}
 </script>
 
-<div class="relative isolate" style:padding-bottom="{edges * 0.875}rem">
+<!-- A short card is short: the foot below keeps its place whatever the card holds. -->
+<div
+	class="relative isolate flex min-h-0 flex-initial flex-col"
+	style:padding-bottom="{edges * 0.875}rem"
+>
 	{#each Array.from({ length: edges }, (_, i) => i) as i (i)}
 		<div
 			aria-hidden="true"
@@ -100,14 +106,16 @@
 			data-top-card
 			data-from={returned}
 			data-leaving={leaving}
-			class="card relative touch-pan-y rounded-surface bg-panel focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+			class={[
+				'card relative flex min-h-0 flex-initial touch-pan-y flex-col rounded-surface border-[1.5px] bg-panel focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus',
+				frame
+			]}
 			class:dragged={drag !== null}
 			style:--drag={drag === null ? undefined : `${offered ? drag : drag * 0.2}px`}
 			tabindex="-1"
 			role="group"
 			aria-label={title}
 			bind:clientWidth={width}
-			bind:clientHeight={height}
 			onpointerdown={down}
 			onpointermove={move}
 			onpointerup={up}
@@ -128,12 +136,32 @@
 					{side === 'right' ? words.accept : words.reject}
 				</span>
 			{/if}
-			{@render children()}
+			<!-- The card scrolls under its foot: a tab stop, so a keyboard can scroll it. -->
+			{#key view}
+				<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+				<div
+					class="relative my-3 mr-1.5 min-h-0 flex-initial touch-pan-y overflow-y-auto overscroll-contain rounded-surface focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus"
+					tabindex="0"
+					role="group"
+					aria-label={title}
+					data-card-scroll
+				>
+					{@render children()}
+				</div>
+			{/key}
 		</div>
 	{/key}
 </div>
 {#if behind > 0}
-	<p class="mt-2 text-center text-meta font-semibold text-ink-2" data-behind>{behindLabel}</p>
+	<!-- A phone gives the card the height: the list's button above says how many wait. -->
+	<p class="mt-1 shrink-0 text-center text-meta font-semibold text-ink-2 max-md:hidden" data-behind>
+		{behindLabel}
+	</p>
+{/if}
+{#if foot}
+	<div class="mt-auto shrink-0 px-1 pt-2" data-card-foot>
+		{@render foot()}
+	</div>
 {/if}
 
 <style>
@@ -167,11 +195,13 @@
 		transform: translateX(-115%) rotate(-7deg);
 		opacity: 0;
 	}
-	/* The card is what the page is for: a large title, the change at reading size, two large
-	   buttons. Every kind of card takes the same measure. */
+	/* The card is what the page is for: a large title, the change at reading size. Every kind of
+	   card takes the same measure, and its line is the top card's, not the frame's inside it. */
 	.card :global([data-slot='proposal-frame']),
 	.card :global([data-flag-id]) {
-		padding: 1.5rem;
+		border: 0;
+		background: transparent;
+		padding: 0.75rem 1.25rem;
 	}
 	.card :global([data-title]),
 	.card :global(header > div > h2),
@@ -193,45 +223,14 @@
 		margin-bottom: 0.5rem;
 	}
 	.card :global([data-change]) {
-		font-size: 1.1875rem;
-		line-height: 1.9rem;
+		font-size: var(--text-entry);
+		line-height: var(--text-entry--line-height);
 		color: var(--color-ink);
-	}
-	.card :global([data-actions]) {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.75rem;
-		margin-top: 1.5rem;
-	}
-	.card :global([data-actions] > button) {
-		flex: 1 0 auto;
-		min-width: 10rem;
-		height: auto;
-		min-height: 3.5rem;
-		white-space: normal;
-		font-size: var(--text-title);
-	}
-	/* Under the two columns a long card keeps its decision in reach while its text scrolls. */
-	@media (width < 64rem) {
-		.card :global([data-actions]) {
-			position: sticky;
-			bottom: 0;
-			z-index: 20;
-			gap: 0.5rem;
-			margin-inline: -0.75rem;
-			padding: 1.5rem 0.75rem 0.75rem;
-			/* The text fades out under the buttons: nothing here casts a shadow. */
-			background: linear-gradient(to bottom, transparent, var(--color-panel) 1.25rem);
-		}
-		.card :global([data-actions] > button) {
-			min-width: 8rem;
-			min-height: 3rem;
-		}
 	}
 	@media (min-width: 48rem) {
 		.card :global([data-slot='proposal-frame']),
 		.card :global([data-flag-id]) {
-			padding: 2.25rem;
+			padding: 1.25rem 2.25rem;
 		}
 	}
 	@media (prefers-reduced-motion: no-preference) {

@@ -1,7 +1,7 @@
 <script lang="ts">
 	/**
-	 * LOR-1895: the links nobody has answered for, under the queue. Not urgent, so it carries no
-	 * count in the navigation. One answer per link, or one for all an entry shows.
+	 * LOR-1895: the links nobody has answered for, in a sheet the queue opens. Not urgent, so it
+	 * carries no count in the navigation. One answer per link, or one for all an entry shows.
 	 */
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
@@ -76,7 +76,7 @@
 {/snippet}
 
 {#if groups.length > 0}
-	<section class="mt-10 border-t border-line pt-6" aria-labelledby="unanswered-links-heading">
+	<section aria-labelledby="unanswered-links-heading">
 		<h2 id="unanswered-links-heading" class="font-display text-title text-ink">
 			{t.listHeading}
 		</h2>

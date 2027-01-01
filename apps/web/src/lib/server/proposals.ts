@@ -49,7 +49,8 @@ import {
 	ProposalStaleError,
 	ProposalChangedError,
 	PlotNotKeptError,
-	cardVersion,
+	gmEdits,
+	shownVersion,
 	applyDraft,
 	draftBase,
 	deletedMentionMatch,
@@ -752,6 +753,12 @@ export interface DiffCandidate {
 	/** LOR-1313, guardrail 2: who produced the proposal (`proposal.origin`): 'loremaster',
 	 * 'import', 'session', 'mcp:<client name>', or 'gm' for a predicate the GM typed. */
 	origin: string;
+	/** The GM rewrote what the card writes, so accepting it writes their words. */
+	edited: boolean;
+	/** The text itself is the GM's. */
+	ownText: boolean;
+	/** A file changed after the GM's rewrite and was not written into the card. */
+	sourceSkipped: boolean;
 	/** LOR-1319: this change is about the mentions of a deleted entry, and the card asks which of
 	 * two computed changes to make. Null for every other proposal. */
 	mention: MentionView | null;
@@ -909,7 +916,7 @@ export function enrichCandidate(candidate: ProposalCandidate): DiffCandidate {
 		rank: p.rank,
 		rationale: p.rationale,
 		rejectReason: p.rejectReason,
-		version: cardVersion(p.evidence),
+		version: shownVersion(p),
 		credits: p.credits,
 		targetName: candidate.targetEntity?.name ?? candidate.targetPendingName ?? patchName(p.patch),
 		targetType: candidate.targetEntity?.type ?? patchType(p.patch),
@@ -932,6 +939,10 @@ export function enrichCandidate(candidate: ProposalCandidate): DiffCandidate {
 		evidenceCaveat: caveat,
 		relationVocab,
 		origin: authoredOrigin(p.origin, p.modelId),
+		// LOR-2258: a card the GM rewrote before accepting is theirs (guardrail 2).
+		edited: gmEdits(p) > 0,
+		ownText: p.authorKind === 'human' && p.origin !== 'gm',
+		sourceSkipped: (p.evidence as { sourceSkipped?: boolean } | null)?.sourceSkipped === true,
 		mention: candidate.mention,
 		currentText,
 		names,

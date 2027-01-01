@@ -160,6 +160,8 @@
 	const hasPane = $derived(!isTableMode && !page.route.id?.startsWith('/w/[universe]/ask'));
 	// A page to write on keeps a phone's height for the writing: the Loremaster's bar leaves it.
 	const isWriting = $derived(/\/(new|edit)$/.test(page.route.id ?? ''));
+	// LOR-2258: the queue's buttons stand at the foot of the page, so his bar does not.
+	const barless = $derived(page.route.id === '/w/[universe]/proposals');
 
 	/** LOR-2234: the map is the page. It runs to every edge of `main`, under the Loremaster's
 	 * launcher, and keeps its own controls clear of it. */
@@ -181,7 +183,7 @@
 	});
 	const assumedReserve = $derived.by(() => {
 		if (!data.current) return 'mb-16 md:mb-0';
-		if (!hasPane || bleeds) return 'mb-16 md:mb-0';
+		if (!hasPane || bleeds || barless) return 'mb-16 md:mb-0';
 		return isWriting ? 'mb-16 md:mb-23' : 'mb-37 md:mb-23';
 	});
 </script>
@@ -191,7 +193,8 @@
 {#if isPublicReader || isAuth || !data.user}
 	{@render children()}
 {:else}
-	<div class="flex h-screen bg-paper">
+	<!-- `dvh`: what a phone's own bars leave of the window. -->
+	<div class="flex h-dvh bg-paper">
 		<Sidebar
 			open={railOpen}
 			choice={railChoice}
@@ -322,6 +325,7 @@
 						askCredits={data.askCredits ?? 0}
 						periodEnd={data.shellQuota?.periodEnd ?? null}
 						barOnPhone={!isWriting}
+						bar={!barless}
 					/>
 				{/key}
 			</div>

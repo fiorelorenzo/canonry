@@ -54,7 +54,8 @@
 			settled = settled.filter((other) => other.id !== id);
 			await refreshAll();
 		} catch (err) {
-			undoFailure = err instanceof InlineReviewError ? err.message : String(err);
+			undoFailure =
+				(err instanceof InlineReviewError && err.message) || t.proposals.queue.serverError;
 		} finally {
 			undoing = false;
 		}
