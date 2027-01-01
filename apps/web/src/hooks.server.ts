@@ -69,6 +69,7 @@ import { eq } from '@canonry/db';
 import { user as userTable } from '@canonry/db/schema';
 import { svelteKitHandler } from 'better-auth/svelte-kit';
 import { env } from '#lib/server/runtime-env.ts';
+import { startRecordingWorker } from '#lib/server/recordings.ts';
 import { isMailTransportConfigured } from '#lib/server/mail/transport.ts';
 import { guardMailSendingRequest, mailSendingAuthPaths } from '#lib/server/mail/send-guard.ts';
 
@@ -77,6 +78,7 @@ if (!building) {
 	startPreparationWorker();
 	startRulesIndexer();
 	startWithdrawalSweep();
+	startRecordingWorker();
 }
 
 /** Runs as the built server starts, before it listens, so a throw here ends the process. */

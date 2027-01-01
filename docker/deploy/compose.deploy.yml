@@ -74,6 +74,9 @@ services:
       # used at all. Empty means nobody can save a key and no text key is used.
       BYO_KEY_ENCRYPTION_KEY: ${BYO_KEY_ENCRYPTION_KEY:-}
       BYO_TEXT_KEYS: ${BYO_TEXT_KEYS:-}
+      # LOR-1263: recording played sessions. Empty, as shipped, is off.
+      SESSION_RECORDING: ${SESSION_RECORDING:-}
+      RECORDINGS_ENCRYPTION_KEY: ${RECORDINGS_ENCRYPTION_KEY:-}
       GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID}
       GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}

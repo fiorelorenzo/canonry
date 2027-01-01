@@ -4,7 +4,7 @@
  * route is held here, by counting the bytes that arrive: a chunked body carries no
  * `Content-Length` to judge it by.
  */
-import { MAX_RULES_PAGE_CHARS } from '@canonry/import';
+import { MAX_RULES_PAGE_CHARS, sessionLimits } from '@canonry/import';
 import { error, json, type RequestEvent } from '@sveltejs/kit';
 import { messages } from '#lib/i18n/index.ts';
 import {
@@ -36,6 +36,8 @@ const RULES_ROUTES = new Set(['/w/[universe]/rules/new', '/w/[universe]/rules/[i
 
 const IMPORT_ROUTES = new Set(['/onboarding', '/w/[universe]/import']);
 const IMAGE_ROUTE = '/w/[universe]/e/[slug]/media/upload';
+/** One chunk of a recording, or one slice of an uploaded file (LOR-1265). */
+const CHUNK_ROUTE = '/w/[universe]/recordings/[id]/chunks/[track]/[segment]/[seq]';
 
 /** The raised limit of an upload route, for a signed-in caller only. */
 function uploadRoute(event: RequestEvent): { bytes: number; refusal: string } | null {
@@ -50,6 +52,9 @@ function uploadRoute(event: RequestEvent): { bytes: number; refusal: string } | 
 			bytes: MAX_IMPORT_UPLOAD_BYTES,
 			refusal: t.import.upload.errors.tooLarge(MAX_IMPORT_UPLOAD_MB)
 		};
+	}
+	if (id === CHUNK_ROUTE) {
+		return { bytes: sessionLimits.MAX_CHUNK_BYTES, refusal: t.errorPage.requestTooLarge };
 	}
 	if (id === IMAGE_ROUTE) {
 		return {

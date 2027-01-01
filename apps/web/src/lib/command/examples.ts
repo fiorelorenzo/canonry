@@ -212,10 +212,9 @@ export const EXAMPLES: readonly (readonly [typed: string, expected: string])[] =
 	['open the map', 'go:nav-map'],
 	['vai alle impostazioni', 'go:nav-settings'],
 	['apri Mara', 'open:mara'],
-	['nuovo personaggio', 'go:new-entry'],
+	['nuovo personaggio', 'go:new-character'],
 	['aggiungi voce', 'go:new-entry'],
 	['nuovo mondo', 'go:new-universe'],
-	['dark mode', 'go:settings-appearance'],
 	['abbonamento', 'go:settings-billing'],
 	['sig. Wrenn', 'open:iselde'],
 	// The first set written without seeing the rules (46 of 60 then), tuned on since.
@@ -278,5 +277,13 @@ export const EXAMPLES: readonly (readonly [typed: string, expected: string])[] =
 	['give me a rumour to hear at the gilded rat', 'ask'],
 	['what happened during the sable winter', 'ask'],
 	["add a secret to mara's past", 'ask'],
-	['the harbour has been closed since midwinter', 'ask']
+	['the harbour has been closed since midwinter', 'ask'],
+	// Commands act (LOR-2256, second walk): a kind of entry, and the theme in place.
+	['nuovo luogo', 'go:new-place'],
+	['new character', 'go:new-character'],
+	['nuova fazione', 'go:new-faction'],
+	['tema scuro', 'go:theme-dark'],
+	['dark mode', 'go:theme-dark'],
+	['tema chiaro', 'go:theme-light'],
+	['tema', 'go:settings-appearance']
 ];

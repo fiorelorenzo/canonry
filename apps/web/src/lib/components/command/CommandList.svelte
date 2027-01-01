@@ -6,6 +6,7 @@
 	import CornerDownLeftIcon from '@lucide/svelte/icons/corner-down-left';
 	import MessageCircleQuestionIcon from '@lucide/svelte/icons/message-circle-question-mark';
 	import PlusIcon from '@lucide/svelte/icons/plus';
+	import PowerOffIcon from '@lucide/svelte/icons/power-off';
 	import ScrollTextIcon from '@lucide/svelte/icons/scroll-text';
 	import GlobeIcon from '@lucide/svelte/icons/globe';
 	import Cost from '#lib/components/credits/Cost.svelte';
@@ -48,16 +49,23 @@
 		<KindSymbol kind={kinds().root(line.entryKind)} size="sm" />
 	{:else if line.kind === 'ask'}
 		<MessageCircleQuestionIcon class="size-6 text-muted" aria-hidden="true" />
+	{:else if line.kind === 'off'}
+		<PowerOffIcon class="size-6 text-muted" aria-hidden="true" />
 	{:else if line.kind === 'create'}
 		<PlusIcon class="size-6 text-muted" aria-hidden="true" />
-	{:else if line.kind === 'rules'}
+	{:else if line.kind === 'text'}
 		<ScrollTextIcon class="size-6 text-muted" aria-hidden="true" />
 	{:else if line.icon}
 		<line.icon class="size-6 text-muted" aria-hidden="true" />
 	{:else}
 		<GlobeIcon class="size-6 text-muted" aria-hidden="true" />
 	{/if}
-	<span class="min-w-0 truncate">{line.words}</span>
+	<span class="min-w-0">
+		<span class="block truncate">{line.words}</span>
+		{#if line.sentence}
+			<span class="line-clamp-2 text-meta font-normal text-muted">{line.sentence}</span>
+		{/if}
+	</span>
 	{#if line.onlyYou}
 		<OnlyYou {locale} />
 	{/if}
@@ -94,6 +102,11 @@
 	data-command-list
 >
 	{#each lines as line, index (line.key)}
+		{#if line.kind === 'text' && lines[index - 1]?.kind !== 'text'}
+			<div role="presentation" class="px-3 pt-2 pb-0.5 text-meta font-semibold text-muted">
+				{messages(locale).shell.command.inText}
+			</div>
+		{/if}
 		{@const props = {
 			id: `${id}-${index}`,
 			role: 'option',

@@ -82,6 +82,8 @@ RUN CI=true pnpm --filter @canonry/db deploy --prod --legacy /deploy-db
 
 # ---- runtime: the shipped image -------------------------------------------
 FROM node:${NODE_VERSION}-alpine AS runtime
+# Decodes and encodes the sound of recorded sessions (LOR-1265).
+RUN apk add --no-cache ffmpeg
 RUN addgroup -S canonry && adduser -S canonry -G canonry
 WORKDIR /app
 

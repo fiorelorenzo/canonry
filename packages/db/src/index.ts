@@ -945,3 +945,4 @@ export {
 	withdrawalFrom,
 	type Withdrawal
 } from './queries/withdrawals.js';
+export { findInText } from './queries/text-search.js';

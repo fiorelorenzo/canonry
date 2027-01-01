@@ -38,6 +38,7 @@
 		"scene-images": "tsx src/media/scene.ts",
 		"image-bench": "tsx src/media/image-bench/run.ts",
 		"audio-throttle": "tsx src/media/elevenlabs-throttle.ts",
+		"speech-bench": "tsx src/media/speech-bench/run.ts",
 		"search-quiet-sweep": "tsx src/search-quiet-sweep.ts"
 	},
 	"dependencies": {

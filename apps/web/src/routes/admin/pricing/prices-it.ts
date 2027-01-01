@@ -80,6 +80,14 @@ export const PRICES_IT: Record<string, { label: string; note: string }> = {
 		label: 'Ricerca per significato',
 		note: 'Leggere è gratis: far pagare la ricerca renderebbe caro cercare nel proprio canone.'
 	},
+	'session.recap': {
+		label: 'Riassunto di una sessione registrata, per ora iniziata',
+		note: 'Provvisorio, in attesa di una decisione (LOR-1322): 45 crediti l’ora con la trascrizione.'
+	},
+	'session.transcribe': {
+		label: 'Trascrizione di una sessione registrata, per ora iniziata',
+		note: 'Provvisorio, in attesa di una decisione (LOR-1322): 45 crediti l’ora con il riassunto.'
+	},
 	'warm.brief': {
 		label: 'Scheda di scena pronta',
 		note: '1 credito, una breve scheda calcolata in anticipo.'
