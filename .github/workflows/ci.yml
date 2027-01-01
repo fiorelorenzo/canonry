@@ -234,6 +234,11 @@ jobs:
           echo "full=false" >> "$GITHUB_OUTPUT"
           echo "scoped to:$filter"
 
+      # The session pipeline's tests decode and encode real sound (LOR-1265).
+      - name: Install ffmpeg
+        if: steps.scope.outputs.full == 'true' || needs.changes.outputs.import == 'true'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+
       # `src/playbooks.generated.ts` is committed so that every build path has it, including
       # the Docker image (which builds apps/web directly and never runs this package's own
       # build) and a bare `pnpm dev`. Committed codegen can go stale, so this is the guard:

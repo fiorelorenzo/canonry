@@ -24,6 +24,9 @@ export const variables = defineEnvVars({
 	PRE_INDEXED_BASE_UNIVERSE_SLUG: { schema: (input) => input },
 	IMPORT_ROOT: { schema: (input) => input },
 	MEDIA_ROOT: { schema: (input) => input },
+	// LOR-1263: recording played sessions, off unless exactly `on`, and the key that encrypts it.
+	SESSION_RECORDING: { schema: (input) => input },
+	RECORDINGS_ENCRYPTION_KEY: { schema: (input) => input },
 	AI_GATEWAY_API_KEY: { schema: (input) => input },
 	AI_GATEWAY_BASE_URL: { schema: (input) => input },
 	REPLICATE_API_TOKEN: { schema: (input) => input },

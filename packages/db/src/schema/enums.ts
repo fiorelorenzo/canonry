@@ -45,7 +45,9 @@ export const modelPurposeEnum = pgEnum('model_purpose', [
 	'image',
 	'rerank',
 	// LOR-1792: reading imported documents, apart from the cheap work of a save.
-	'import'
+	'import',
+	// LOR-1321: writing out what was said at a played session.
+	'transcription'
 ]);
 export type ModelPurpose = (typeof modelPurposeEnum.enumValues)[number];
 
@@ -66,7 +68,9 @@ export const modelCallAgentEnum = pgEnum('model_call_agent', [
 	'warm',
 	'indexing',
 	'media',
-	'import'
+	'import',
+	// LOR-1321: a played session's transcription and recap.
+	'session'
 ]);
 export type ModelCallAgent = (typeof modelCallAgentEnum.enumValues)[number];
 
@@ -342,3 +346,47 @@ export const mcpCallOutcomeEnum = pgEnum('mcp_call_outcome', [
 	'error'
 ]);
 export type McpCallOutcome = (typeof mcpCallOutcomeEnum.enumValues)[number];
+
+// LOR-1263: where a recording's words come from: a device recording now, a whole sound file, one
+// file per voice (a Craig zip), or a transcript somebody else's tool wrote.
+export const recordingSourceEnum = pgEnum('recording_source', [
+	'live',
+	'audio',
+	'tracks',
+	'transcript'
+]);
+export type RecordingSource = (typeof recordingSourceEnum.enumValues)[number];
+
+// LOR-1263: the states of a recording. `draft` and `awaiting_consent` come before any sound;
+// `queued` to `in_review` are the server's work and the GM's; the sound is deleted on entering
+// `naming_speakers`, `proposing`, `discarded`, `expired` or `deleted`, whichever comes first.
+export const recordingStateEnum = pgEnum('recording_state', [
+	'draft',
+	'awaiting_consent',
+	'recording',
+	'paused',
+	'interrupted',
+	'finishing',
+	'waiting_for_device',
+	'queued',
+	'transcribing',
+	'naming_speakers',
+	'proposing',
+	'in_review',
+	'done',
+	'failed',
+	'discarded',
+	'expired',
+	'deleted'
+]);
+export type RecordingState = (typeof recordingStateEnum.enumValues)[number];
+
+export const recordingConsentHowEnum = pgEnum('recording_consent_how', [
+	'own_device',
+	'said_aloud',
+	'gm_attests'
+]);
+export type RecordingConsentHow = (typeof recordingConsentHowEnum.enumValues)[number];
+
+export const recordingWithdrawEnum = pgEnum('recording_withdraw', ['remove_lines', 'delete_all']);
+export type RecordingWithdraw = (typeof recordingWithdrawEnum.enumValues)[number];

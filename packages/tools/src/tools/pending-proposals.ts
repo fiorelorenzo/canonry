@@ -79,6 +79,9 @@ export const pendingProposals = defineTool({
 		const rows = await pendingProposalRows(ctx.db, {
 			universeId: ctx.universe.id,
 			flags: false,
+			// A recorded session's recap and quotes are words said at the table: never to an
+			// assistant connected over MCP (LOR-1263).
+			withoutOrigin: ctx.origin.startsWith('mcp:') ? 'session' : undefined,
 			entryId,
 			kinds: input.kind ? [input.kind] : undefined,
 			offset: input.offset,

@@ -27,4 +27,5 @@ export * from './narration.js';
 export * from './oauth.js';
 export * from './vector.js';
 export * from './rules-page.js';
+export * from './recording.js';
 export * from './ended-answer.js';

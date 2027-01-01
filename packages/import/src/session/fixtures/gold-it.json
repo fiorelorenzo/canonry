@@ -1,0 +1,732 @@
+{
+	"recorded": "2027-01-01, openai/gpt-6.1-terra low, on the made evening of packages/bench (one microphone)",
+	"language": "it",
+	"session": "Sessione 6",
+	"entries": [
+		{
+			"name": "Aldric Vane",
+			"otherNames": ["Captain Vane"],
+			"kind": "character"
+		},
+		{
+			"name": "Bastian Corr",
+			"otherNames": [],
+			"kind": "character"
+		},
+		{
+			"name": "Brannoc",
+			"otherNames": [],
+			"kind": "character"
+		},
+		{
+			"name": "Bryn Oswald",
+			"otherNames": ["Captain Oswald"],
+			"kind": "character"
+		},
+		{
+			"name": "Cairnmouth",
+			"otherNames": [],
+			"kind": "place"
+		},
+		{
+			"name": "Corvin Ashe",
+			"otherNames": [],
+			"kind": "character"
+		},
+		{
+			"name": "Dagny Holt",
+			"otherNames": [],
+			"kind": "character"
+		},
+		{
+			"name": "Ezio Conti",
+			"otherNames": ["il Contabile"],
+			"kind": "character"
+		},
+		{
+			"name": "Il Molo Vecchio",
+			"otherNames": ["The Old Wharf"],
+			"kind": "place"
+		},
+		{
+			"name": "Iselde Wrenn",
+			"otherNames": [],
+			"kind": "character"
+		},
+		{
+			"name": "Kestrel Moor",
+			"otherNames": [],
+			"kind": "character"
+		},
+		{
+			"name": "La Casa dei Mercanti",
+			"otherNames": ["The Merchant House"],
+			"kind": "faction"
+		},
+		{
+			"name": "La Cassaforte della Casa",
+			"otherNames": ["la cassaforte"],
+			"kind": "item"
+		},
+		{
+			"name": "La Cricca del Molo",
+			"otherNames": ["the Wharf Clique"],
+			"kind": "faction"
+		},
+		{
+			"name": "Lucilla Faro",
+			"otherNames": [],
+			"kind": "character"
+		},
+		{
+			"name": "Mother Sennah",
+			"otherNames": ["the Winter Surgeon"],
+			"kind": "character"
+		},
+		{
+			"name": "Nives Orlan",
+			"otherNames": [],
+			"kind": "character"
+		},
+		{
+			"name": "Oddo Fell",
+			"otherNames": [],
+			"kind": "character"
+		},
+		{
+			"name": "Sera Voss",
+			"otherNames": ["Sergeant Voss"],
+			"kind": "character"
+		},
+		{
+			"name": "Tancredi Belluomo",
+			"otherNames": [],
+			"kind": "character"
+		},
+		{
+			"name": "Tessaly",
+			"otherNames": [],
+			"kind": "character"
+		},
+		{
+			"name": "The Ashen Ledger",
+			"otherNames": [],
+			"kind": "faction"
+		},
+		{
+			"name": "The Bell Quarter",
+			"otherNames": [],
+			"kind": "place"
+		},
+		{
+			"name": "The Brackish Hand",
+			"otherNames": ["the Hand"],
+			"kind": "item"
+		},
+		{
+			"name": "The Cistern Quarter",
+			"otherNames": ["the Cistern"],
+			"kind": "place"
+		},
+		{
+			"name": "The Drowned Concord",
+			"otherNames": [],
+			"kind": "faction"
+		},
+		{
+			"name": "The Drowning at the Old Wharf",
+			"otherNames": [],
+			"kind": "event"
+		},
+		{
+			"name": "Il Ratto Dorato",
+			"otherNames": ["The Gilded Rat", "Gilded Rat Tavern"],
+			"kind": "place"
+		},
+		{
+			"name": "The Harbour Seal",
+			"otherNames": ["the harbour seal"],
+			"kind": "item"
+		},
+		{
+			"name": "The Lantern Quarter",
+			"otherNames": ["Quartiere della Lanterna"],
+			"kind": "place"
+		},
+		{
+			"name": "The Sable Reach",
+			"otherNames": ["the Reach"],
+			"kind": "place"
+		},
+		{
+			"name": "The Sable Winter",
+			"otherNames": [],
+			"kind": "event"
+		},
+		{
+			"name": "The Smugglers' Ledger",
+			"otherNames": [],
+			"kind": "item"
+		},
+		{
+			"name": "The Thaw",
+			"otherNames": [],
+			"kind": "event"
+		},
+		{
+			"name": "The Valdoria Watch",
+			"otherNames": [],
+			"kind": "faction"
+		},
+		{
+			"name": "Valdoria",
+			"otherNames": [],
+			"kind": "place"
+		}
+	],
+	"lines": [
+		{
+			"startMs": 1000,
+			"who": "Marco (Bastian Corr)",
+			"text": "Aspetta, prima di cominciare. La pizza arriva alle 9. Ho preso 2 margherite e una con le acciughe."
+		},
+		{
+			"startMs": 7000,
+			"who": "Sara (Lucilla Faro)",
+			"text": "Le acciughe. Di nuovo le acciughe, Marco."
+		},
+		{
+			"startMs": 11000,
+			"who": "Marco (Bastian Corr)",
+			"text": "Sono per me, nessuno ti obbliga."
+		},
+		{
+			"startMs": 14000,
+			"who": "Davide (Tancredi Belluomo)",
+			"text": "Io devo andare via entro mezzanotte. La babysitter non fa gli straordinari."
+		},
+		{
+			"startMs": 19000,
+			"who": "il Master",
+			"text": "Va bene. Sessione 6. Vi ricordo dove eravamo: al Ratto Dorato, nel quartiere della Lanterna, con il biglietto di Aldric Vane ancora in tasca e l'ashen ledger che vi aveva notato."
+		},
+		{
+			"startMs": 32000,
+			"who": "Giulia (Nives Orlan)",
+			"text": "Il biglietto ce l'ho io, giusto? Lo aveva preso Nives."
+		},
+		{
+			"startMs": 36000,
+			"who": "il Master",
+			"text": "Sì, ce l'hai tu. È notte, fuori piove e Mother Sennah sta chiudendo il bancone."
+		},
+		{
+			"startMs": 43000,
+			"who": "Giulia (Nives Orlan)",
+			"text": "Nives va da lei e le chiede dov'è Aldric, senza giri di parole."
+		},
+		{
+			"startMs": 48000,
+			"who": "il Master",
+			"text": "Mother Sennah ti guarda a lungo, asciuga un bicchiere. Aldric è partito ieri notte per Cairnmouth. Ha preso il cavallo grigio e non ha pagato il conto."
+		},
+		{
+			"startMs": 58000,
+			"who": "Marco (Bastian Corr)",
+			"text": "Ovvio che non ha pagato il conto."
+		},
+		{
+			"startMs": 61000,
+			"who": "Davide (Tancredi Belluomo)",
+			"text": "Tancredi le chiede se ha detto quando torna."
+		},
+		{
+			"startMs": 64000,
+			"who": "il Master",
+			"text": "Non torna. Almeno non finché l'Ashen Ledger lo cerca. Poi abbassa la voce. Se volete sapere perché è scappato, chiedete al porto. Al Molo Vecchio."
+		},
+		{
+			"startMs": 75000,
+			"who": "Sara (Lucilla Faro)",
+			"text": "Ok, ma secondo voi Corvin Ashe è un vampiro? Perché io lo sospetto da 3 sessioni."
+		},
+		{
+			"startMs": 81000,
+			"who": "Marco (Bastian Corr)",
+			"text": "È un banchiere, è peggio."
+		},
+		{
+			"startMs": 84000,
+			"who": "Giulia (Nives Orlan)",
+			"text": "Aspetta, fammi capire. Cairnmouth è quella dove sono morti di fame durante il Sable Winter?"
+		},
+		{
+			"startMs": 90000,
+			"who": "il Master",
+			"text": "Esatto, 2 giorni di costa. Quando il Sable Reach si è gelato."
+		},
+		{
+			"startMs": 95000,
+			"who": "Davide (Tancredi Belluomo)",
+			"text": "Allora, domani andiamo a Cairnmouth."
+		},
+		{
+			"startMs": 98000,
+			"who": "Giulia (Nives Orlan)",
+			"text": "Domani. Prima al porto, dai."
+		},
+		{
+			"startMs": 101000,
+			"who": "Marco (Bastian Corr)",
+			"text": "Sì, prima il porto."
+		},
+		{
+			"startMs": 102000,
+			"who": "il Master",
+			"text": "Uscite sotto la pioggia. Al molo vecchio c'è solo una lanterna accesa e una barca a due alberi ormeggiata storta. La riconoscete, è la Brackish Hand."
+		},
+		{
+			"startMs": 113000,
+			"who": "Sara (Lucilla Faro)",
+			"text": "Lucilla vuole avvicinarsi senza farsi vedere. Posso tirare furtività?"
+		},
+		{
+			"startMs": 119000,
+			"who": "il Master",
+			"text": "Tira, con vantaggio, perché piove."
+		},
+		{
+			"startMs": 123000,
+			"who": "Sara (Lucilla Faro)",
+			"text": "17 e 4. 17 più 5, 22."
+		},
+		{
+			"startMs": 129000,
+			"who": "il Master",
+			"text": "Nessuno ti vede. Sulla passerella c'è una donna con un mantello cerato, sta legando una barca a remi. Quando ti avvicini si gira lo stesso."
+		},
+		{
+			"startMs": 140000,
+			"who": "Sara (Lucilla Faro)",
+			"text": "Come si gira lo stesso? Ho fatto 22!"
+		},
+		{
+			"startMs": 144000,
+			"who": "il Master",
+			"text": "Ti ha sentita la cagnetta che ha ai piedi. La donna dice di chiamarsi Oriana Malvasia, fa la traghettatrice. Porta la gente da una riva all'altra quando i ponti sono chiusi."
+		},
+		{
+			"startMs": 156000,
+			"who": "Giulia (Nives Orlan)",
+			"text": "Nives le mostra il biglietto di Aldric."
+		},
+		{
+			"startMs": 158000,
+			"who": "il Master",
+			"text": "Oriana lo legge e si fa seria. Questo sigillo è l'Harbour Seal, il sigillo del porto."
+		},
+		{
+			"startMs": 165000,
+			"who": "Davide (Tancredi Belluomo)",
+			"text": "Quindi l'ordine viene da Iselde Wrenn, la magistrata?"
+		},
+		{
+			"startMs": 170000,
+			"who": "il Master",
+			"text": "Oriana non risponde subito. Dico solo che quel sigillo lo tiene lei, appeso al collo, e non lo presta."
+		},
+		{
+			"startMs": 178000,
+			"who": "Marco (Bastian Corr)",
+			"text": "Ecco, Iselde, lo sapevo."
+		},
+		{
+			"startMs": 181000,
+			"who": "Giulia (Nives Orlan)",
+			"text": "Non lo sapevi? Hai detto vampiro."
+		},
+		{
+			"startMs": 184000,
+			"who": "Marco (Bastian Corr)",
+			"text": "Ho detto banchiere."
+		},
+		{
+			"startMs": 186000,
+			"who": "Davide (Tancredi Belluomo)",
+			"text": "Senti, ma per il regolamento, Tancredi può capire se quel sigillo è falso? Ho competenza in storia."
+		},
+		{
+			"startMs": 193000,
+			"who": "il Master",
+			"text": "Fammi una prova di storia, classe difficoltà 15."
+		},
+		{
+			"startMs": 198000,
+			"who": "Davide (Tancredi Belluomo)",
+			"text": "11. Niente, è vero per me."
+		},
+		{
+			"startMs": 202000,
+			"who": "il Master",
+			"text": "Ti sembra autentico? Oriana vi offre un passaggio fino alla Scala dei Chiodi, sotto il molo, dove secondo lei la Ashen Ledger nasconde i libri contabili."
+		},
+		{
+			"startMs": 213000,
+			"who": "Sara (Lucilla Faro)",
+			"text": "La Scala dei Chiodi? Suona malissimo. Andiamo."
+		},
+		{
+			"startMs": 218000,
+			"who": "Marco (Bastian Corr)",
+			"text": "Quanto vuole per il passaggio?"
+		},
+		{
+			"startMs": 220000,
+			"who": "il Master",
+			"text": "Due monete d'argento. Bastian, hai le monete?"
+		},
+		{
+			"startMs": 224000,
+			"who": "Marco (Bastian Corr)",
+			"text": "Bastian non ha mai avuto una moneta in vita sua."
+		},
+		{
+			"startMs": 227000,
+			"who": "Giulia (Nives Orlan)",
+			"text": "Pago io. Due d'argento a Oriana."
+		},
+		{
+			"startMs": 261000,
+			"who": "il Master",
+			"text": "Ok, pausa finita. Siete sulla scala dei chiodi, sotto il molo. C'è acqua fino alle caviglie e una porta di ferro aperta. Dentro trovate Sera Voss, la sergente della guardia, con una lanterna."
+		},
+		{
+			"startMs": 275000,
+			"who": "Davide (Tancredi Belluomo)",
+			"text": "Sera, che ci fai qui?"
+		},
+		{
+			"startMs": 278000,
+			"who": "il Master",
+			"text": "Sera Voss vi guarda e dice: \"Hanno trovato Dagny Holt nella cisterna, stamattina. È morta."
+		},
+		{
+			"startMs": 285000,
+			"who": "Giulia (Nives Orlan)",
+			"text": "Cosa? Dagny Holt? Quella che riscuoteva per il Ledger?"
+		},
+		{
+			"startMs": 290000,
+			"who": "il Master",
+			"text": "Lei. Annegata, legata con un nodo che nessun incidente fa."
+		},
+		{
+			"startMs": 295000,
+			"who": "Sara (Lucilla Faro)",
+			"text": "No, vabbè, io le volevo bene. Mi minacciava con una gentilezza."
+		},
+		{
+			"startMs": 300000,
+			"who": "Marco (Bastian Corr)",
+			"text": "Scommetto che è stata Iselde."
+		},
+		{
+			"startMs": 302000,
+			"who": "il Master",
+			"text": "Questo non lo sapete."
+		},
+		{
+			"startMs": 304000,
+			"who": "Marco (Bastian Corr)",
+			"text": "Lo so, lo so. È una teoria."
+		},
+		{
+			"startMs": 306000,
+			"who": "Davide (Tancredi Belluomo)",
+			"text": "Tancredi vuole vedere il corpo."
+		},
+		{
+			"startMs": 309000,
+			"who": "il Master",
+			"text": "Sera dice che il corpo è già al posto di guardia, da Bryn Oswald. Domattina si potrà vedere."
+		},
+		{
+			"startMs": 316000,
+			"who": "Giulia (Nives Orlan)",
+			"text": "Mentre Davide parla con Sera, io guardo in giro. Ci sono libri."
+		},
+		{
+			"startMs": 321000,
+			"who": "il Master",
+			"text": "Tira per sezione."
+		},
+		{
+			"startMs": 325000,
+			"who": "Giulia (Nives Orlan)",
+			"text": "Naturale 20! Finalmente!"
+		},
+		{
+			"startMs": 328000,
+			"who": "Marco (Bastian Corr)",
+			"text": "Ma dai!"
+		},
+		{
+			"startMs": 330000,
+			"who": "il Master",
+			"text": "Trovi un registro avvolto in tela cerata. È lo Smugglers' Ledger, il registro dei contrabbandieri. Ci sono nomi di barche, date e il nome di Ezio Conti accanto a ogni carico della Brackish Hand."
+		},
+		{
+			"startMs": 344000,
+			"who": "Giulia (Nives Orlan)",
+			"text": "Ezio Conti, il contabile della Casa dei Mercanti. Quindi la Casa dei Mercanti è dentro."
+		},
+		{
+			"startMs": 352000,
+			"who": "il Master",
+			"text": "Il suo nome è scritto lì, sì."
+		},
+		{
+			"startMs": 354000,
+			"who": "Sara (Lucilla Faro)",
+			"text": "Master, di nascosto. Mentre gli altri guardano il nome, Lucilla si infila il registro nella borsa. Non lo dico a nessuno."
+		},
+		{
+			"startMs": 363000,
+			"who": "il Master",
+			"text": "Va bene, è tuo. Loro non se ne accorgono."
+		},
+		{
+			"startMs": 367000,
+			"who": "Davide (Tancredi Belluomo)",
+			"text": "Che vi siete detti?"
+		},
+		{
+			"startMs": 369000,
+			"who": "Sara (Lucilla Faro)",
+			"text": "Niente, regole. Ah ah."
+		},
+		{
+			"startMs": 372000,
+			"who": "Marco (Bastian Corr)",
+			"text": "Io intanto guardo se arriva qualcuno."
+		},
+		{
+			"startMs": 375000,
+			"who": "il Master",
+			"text": "Arriva eccome. Dalla scala scende Corvin Ashe in persona, con due uomini. Non sembra sorpreso di vedervi."
+		},
+		{
+			"startMs": 383000,
+			"who": "Marco (Bastian Corr)",
+			"text": "Bastian mette la mano sulla spada."
+		},
+		{
+			"startMs": 385000,
+			"who": "Sara (Lucilla Faro)",
+			"text": "Corvin sorride."
+		},
+		{
+			"startMs": 387000,
+			"who": "il Master",
+			"text": "Non serve. Siete nei guai con la guardia e io posso farvi uscire di qui senza domande. Quaranta corone d'argento, da restituire entro la luna nuova."
+		},
+		{
+			"startMs": 396000,
+			"who": "Giulia (Nives Orlan)",
+			"text": "È un prestito? Con l'Ashen Ledger? No, no, no."
+		},
+		{
+			"startMs": 401000,
+			"who": "Marco (Bastian Corr)",
+			"text": "Accetto."
+		},
+		{
+			"startMs": 403000,
+			"who": "Giulia (Nives Orlan)",
+			"text": "Marco!"
+		},
+		{
+			"startMs": 404000,
+			"who": "Marco (Bastian Corr)",
+			"text": "Bastian accetta. Firmo."
+		},
+		{
+			"startMs": 407000,
+			"who": "il Master",
+			"text": "Bastian firma. Da questo momento dovete all'Ashen Ledger 40 corone d'argento entro la luna nuova. Corvin si prende la nota e se ne va."
+		},
+		{
+			"startMs": 418000,
+			"who": "Sara (Lucilla Faro)",
+			"text": "40 corone. Abbiamo tipo 3 monete!"
+		},
+		{
+			"startMs": 422000,
+			"who": "Giulia (Nives Orlan)",
+			"text": "2 ne abbiamo. Una l'ha mangiata il cane di Oriana. Scusate, il gatto è sul tavolo. Scendi! Scendi dal tavolo, Pepe!"
+		},
+		{
+			"startMs": 437000,
+			"who": "il Master",
+			"text": "Va bene, chiudiamo qui. La prossima volta giovedì 14, stessa ora."
+		},
+		{
+			"startMs": 443000,
+			"who": "Davide (Tancredi Belluomo)",
+			"text": "Giovedì io posso, porto io il dolce."
+		},
+		{
+			"startMs": 446000,
+			"who": "Marco (Bastian Corr)",
+			"text": "Ciao a tutti, vado a prendere il motorino."
+		},
+		{
+			"startMs": 469000,
+			"who": "il Master",
+			"text": "Nota per me, ora che sono andati via. Oriana Malvasia lavora per la Concordia sommersa e ha portato il gruppo alla Scala dei Chiodi apposta perché Corvin li trovasse. I giocatori non lo sanno. Dagny Holt è stata uccisa dalla Concordia perché aveva visto il registro. Da decidere se Sera Voss sospetta di Oriana."
+		}
+	],
+	"reading": {
+		"recap": [
+			{
+				"sentence": "Al Ratto Dorato, Mother Sennah disse che Aldric Vane era partito per Cairnmouth senza pagare il conto.",
+				"lines": [5, 7, 8, 9],
+				"entries": ["Il Ratto Dorato", "Mother Sennah", "Aldric Vane", "Cairnmouth"]
+			},
+			{
+				"sentence": "Mother Sennah indirizzò il gruppo a Il Molo Vecchio per sapere perché Aldric Vane fosse fuggito.",
+				"lines": [12],
+				"entries": ["Mother Sennah", "Aldric Vane", "Il Molo Vecchio"]
+			},
+			{
+				"sentence": "A Il Molo Vecchio il gruppo trovò The Brackish Hand e incontrò Oriana Malvasia.",
+				"lines": [20, 24, 26],
+				"entries": ["Il Molo Vecchio", "The Brackish Hand", "Oriana Malvasia"]
+			},
+			{
+				"sentence": "Oriana Malvasia riconobbe The Harbour Seal sul biglietto di Aldric Vane e disse che Iselde Wrenn lo porta al collo.",
+				"lines": [27, 28, 30],
+				"entries": ["Oriana Malvasia", "The Harbour Seal", "Aldric Vane", "Iselde Wrenn"]
+			},
+			{
+				"sentence": "Nives Orlan pagò Oriana Malvasia due monete d'argento per il passaggio alla Scala dei Chiodi.",
+				"lines": [37, 40, 42, 43],
+				"entries": ["Nives Orlan", "Oriana Malvasia", "Scala dei Chiodi"]
+			},
+			{
+				"sentence": "Alla Scala dei Chiodi il gruppo trovò Sera Voss, che annunciò la morte di Dagny Holt.",
+				"lines": [43, 45, 47],
+				"entries": ["Scala dei Chiodi", "Sera Voss", "Dagny Holt"]
+			},
+			{
+				"sentence": "Nives Orlan trovò The Smugglers' Ledger, con il nome di Ezio Conti accanto a ogni carico di The Brackish Hand.",
+				"lines": [54, 58],
+				"entries": ["Nives Orlan", "The Smugglers' Ledger", "Ezio Conti", "The Brackish Hand"]
+			},
+			{
+				"sentence": "Corvin Ashe arrivò con due uomini e propose di far uscire il gruppo senza domande in cambio di quaranta corone d'argento.",
+				"lines": [66, 69],
+				"entries": ["Corvin Ashe"]
+			},
+			{
+				"sentence": "Bastian Corr firmò e il gruppo contrasse un debito con The Ashen Ledger, da restituire entro la luna nuova.",
+				"lines": [71, 73, 74],
+				"entries": ["Bastian Corr", "The Ashen Ledger"]
+			}
+		],
+		"new_entries": [
+			{
+				"name": "Oriana Malvasia",
+				"kind": "character",
+				"aliases": [],
+				"note": "È una traghettatrice che porta le persone da una riva all'altra quando i ponti sono chiusi.",
+				"gm_note": "Lavora per The Drowned Concord e ha portato il gruppo alla Scala dei Chiodi perché Corvin Ashe lo trovasse.",
+				"lines": [26, 80]
+			},
+			{
+				"name": "Scala dei Chiodi",
+				"kind": "place",
+				"aliases": [],
+				"note": "Si trova sotto Il Molo Vecchio; Oriana Malvasia disse che, secondo lei, The Ashen Ledger vi nasconde i libri contabili.",
+				"gm_note": "",
+				"lines": [37, 43]
+			}
+		],
+		"changes": [
+			{
+				"entry": "Aldric Vane",
+				"kind": "move",
+				"detail": "È partito per Cairnmouth sul cavallo grigio la notte precedente.",
+				"gm_detail": "",
+				"lines": [9]
+			},
+			{
+				"entry": "Aldric Vane",
+				"kind": "debt",
+				"detail": "Ha lasciato Il Ratto Dorato senza pagare il conto.",
+				"gm_detail": "",
+				"lines": [9]
+			},
+			{
+				"entry": "Dagny Holt",
+				"kind": "death",
+				"detail": "È stata trovata morta nella cisterna, annegata e legata con un nodo che esclude un incidente.",
+				"gm_detail": "È stata uccisa da The Drowned Concord perché aveva visto il registro.",
+				"lines": [45, 47, 80]
+			},
+			{
+				"entry": "The Smugglers' Ledger",
+				"kind": "move",
+				"detail": "",
+				"gm_detail": "Lucilla Faro ha nascosto il registro nella propria borsa senza che gli altri se ne accorgessero.",
+				"lines": [61, 62]
+			},
+			{
+				"entry": "Bastian Corr",
+				"kind": "debt",
+				"detail": "Ha firmato un debito del gruppo di quaranta corone d'argento verso The Ashen Ledger, da restituire entro la luna nuova.",
+				"gm_detail": "",
+				"lines": [69, 71, 73, 74]
+			}
+		],
+		"players_learned": [
+			{
+				"fact": "Mother Sennah disse che Aldric Vane non sarebbe tornato finché The Ashen Ledger lo cercava.",
+				"entries": ["Mother Sennah", "Aldric Vane", "The Ashen Ledger"],
+				"lines": [12]
+			},
+			{
+				"fact": "Oriana Malvasia disse che Iselde Wrenn tiene The Harbour Seal appeso al collo e non lo presta.",
+				"entries": ["Oriana Malvasia", "Iselde Wrenn", "The Harbour Seal"],
+				"lines": [28, 30]
+			},
+			{
+				"fact": "Sera Voss disse che il corpo di Dagny Holt era già al posto di guardia, da Bryn Oswald.",
+				"entries": ["Sera Voss", "Dagny Holt", "Bryn Oswald"],
+				"lines": [53]
+			},
+			{
+				"fact": "The Smugglers' Ledger contiene nomi di barche e date, oltre al nome di Ezio Conti accanto a ogni carico di The Brackish Hand.",
+				"entries": ["The Smugglers' Ledger", "Ezio Conti", "The Brackish Hand"],
+				"lines": [58]
+			}
+		],
+		"gm_only": [
+			{
+				"fact": "Lucilla Faro ha nascosto The Smugglers' Ledger nella propria borsa senza che gli altri se ne accorgessero.",
+				"entries": ["Lucilla Faro", "The Smugglers' Ledger"],
+				"lines": [61, 62]
+			},
+			{
+				"fact": "Oriana Malvasia lavora per The Drowned Concord e ha portato il gruppo alla Scala dei Chiodi perché Corvin Ashe lo trovasse.",
+				"entries": ["Oriana Malvasia", "The Drowned Concord", "Scala dei Chiodi", "Corvin Ashe"],
+				"lines": [80]
+			},
+			{
+				"fact": "The Drowned Concord ha ucciso Dagny Holt perché aveva visto il registro.",
+				"entries": ["The Drowned Concord", "Dagny Holt", "The Smugglers' Ledger"],
+				"lines": [80]
+			}
+		]
+	}
+}

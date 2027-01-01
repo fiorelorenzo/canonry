@@ -212,6 +212,10 @@ The finalists and the winner are constants in `src/media/image-bench/run.ts`, ch
 the contact sheets; the boxes of each base picture (`bases/<style>.boxes.json`) are labelled by hand,
 and without them the numbers that need them are left out.
 
+`speech-bench` (the speech study, `docs/models.md`) keeps a ledger of its own in `--out`
+(`spend.jsonl`): it stops at 8 USD in all, gateway and Replicate, and at a gateway balance of 12
+USD. It is outside the day's total, and asks only for what is not on disk.
+
 ## Running
 
 A run creates and drops its own database, so two can run at once. `--keep-db` keeps it and prints

@@ -4022,6 +4022,7 @@ export interface Messages {
 				image: string;
 				rerank: string;
 				import: string;
+				transcription: string;
 			};
 			saved: string;
 			/** #768: the third intro paragraph, ending right before the real

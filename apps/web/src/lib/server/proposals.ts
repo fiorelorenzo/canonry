@@ -43,6 +43,7 @@ import {
 	RelationEndpointNotAcceptedError,
 	ProposalCannotBeAcceptedError,
 	acceptSameAs,
+	sameAsOptions,
 	ProposalNotAcceptedError,
 	ProposalHasDiffError,
 	UndoNotPossibleError,
@@ -196,9 +197,15 @@ export async function acceptAnyProposalForUniverse(
 				: acceptSameAs(db, { ...input, universeId, sameAsId: choice.sameAsId });
 		}
 	}
-	// Only an import asks what a new entry is the same as.
-	if (choice.sameAsId !== undefined) throw new ProposalCannotBeAcceptedError(proposalId, row.kind);
-	return acceptProposal(db, { proposalId, decidedBy: userId, ...choice });
+	const { sameAsId, ...accept } = choice;
+	if (sameAsId === undefined) {
+		return acceptProposal(db, { proposalId, decidedBy: userId, ...accept });
+	}
+	// A played session asks it too (LOR-1321), of entries only: "the same" is an accept that lands
+	// on that entry, which keeps the name heard as an alias, so it is not asked again.
+	const option = (await sameAsOptions(db, row)).find((one) => one.id === sameAsId);
+	if (!option?.entityId) throw new ProposalCannotBeAcceptedError(proposalId, row.kind);
+	return acceptProposal(db, { proposalId, decidedBy: userId, ...accept, onto: option.entityId });
 }
 
 // ---------------------------------------------------------------------------
