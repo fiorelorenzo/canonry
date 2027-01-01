@@ -374,7 +374,7 @@ describe('loadPublicEntity body image resolution (#254)', () => {
 			`![the gm-only one](/w/${universeSlug}/e/${entrySlug}/media/${heldBack.id})\n\n` +
 			`After the image.`;
 		await db.update(entity).set({ body }).where(eq(entity.id, row.id));
-		await revealEntityLive(db, { universeId, entityId: row.id, sessionEntityId });
+		await revealEntityLive(db, { universeId, entityId: row.id, sessionEntityId, pictures: true });
 		// Held back after the reveal: it leaves the page at once.
 		await setMediaAssetGmOnly(db, universeId, heldBack.id, true);
 

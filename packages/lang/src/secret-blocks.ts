@@ -223,3 +223,17 @@ export function isPlayerVisibleSpan(source: string, spanStart: number, spanEnd: 
 		(segment) => segment.kind === 'body' && spanStart >= segment.start && spanEnd <= segment.end
 	);
 }
+
+/** `text` inside a secret block of its own. A line of it that would open or close a block is
+ * escaped, so nothing of it ever falls outside. */
+export function asSecretBlock(text: string): string {
+	const inside = text
+		.split('\n')
+		.map((line) =>
+			OPEN_FENCE.test(line.trim()) || CLOSE_FENCE.test(line.trim())
+				? line.replace(':::', '\\:::')
+				: line
+		)
+		.join('\n');
+	return `:::secret\n${inside}\n:::`;
+}

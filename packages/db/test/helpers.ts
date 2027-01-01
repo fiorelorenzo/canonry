@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { and, eq, isNull } from 'drizzle-orm';
-import { createDb, sql, type Db } from '../src/index.js';
+import { createDb, newText, revealChosen, revealOffer, sql, type Db } from '../src/index.js';
 import { user } from '../src/schema/auth.js';
 import { claim } from '../src/schema/claim.js';
 import { relationType } from '../src/schema/relation.js';
@@ -9,6 +9,25 @@ import { TEST_DATABASE_URL } from './env.js';
 
 export function testDb(): Db {
 	return createDb(TEST_DATABASE_URL, { max: 5 });
+}
+
+/** The reveal page as "See what changes" opens it, pressed with everything new of the entry
+ * ticked too, its pictures and its new name, and no other name. */
+export async function revealUpdate(
+	db: Db,
+	{ universeId, entityId }: { universeId: string; entityId: string }
+) {
+	const offer = (await revealOffer(db, universeId, entityId))!;
+	return revealChosen(db, {
+		universeId,
+		entityId,
+		sessionEntityId: null,
+		...newText(offer),
+		claimIds: [],
+		imageIds: offer.pictures.filter((picture) => !picture.known).map((picture) => picture.id),
+		title: offer.formerName !== null,
+		update: true
+	});
 }
 
 /**

@@ -13,16 +13,16 @@
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import UserPlusIcon from '@lucide/svelte/icons/user-plus';
 	import type { Snippet } from 'svelte';
-	import { revealTap } from '#lib/components/table/reveal-tap.ts';
-	import PlotWarning from '#lib/components/table/PlotWarning.svelte';
+	import RevealConfirm from '#lib/components/table/RevealConfirm.svelte';
 	import LoremasterFace from '#lib/components/loremaster/LoremasterFace.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
-	import { Notice } from '#lib/components/ui/notice/index.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 
 	let {
+		universeSlug,
 		placeId,
+		placeSlug,
 		placeName,
 		locale,
 		canReveal,
@@ -31,7 +31,6 @@
 		placeKnown,
 		placeOnlyYou,
 		placePartial,
-		placeNamesHeld,
 		placePlot,
 		npcPending,
 		npcPrice,
@@ -47,7 +46,9 @@
 		onCreateLocation,
 		onToggleNote
 	}: {
+		universeSlug: string;
 		placeId: string | null;
+		placeSlug: string | null;
 		placeName: string;
 		locale: Locale;
 		canReveal: boolean;
@@ -58,11 +59,9 @@
 		placeKnown: boolean;
 		/** The place is the GM's alone, so it is never revealed. */
 		placeOnlyYou: boolean;
-		/** The players know part of the place, so a tap asks before giving them the rest. */
+		/** The players know part of the place. */
 		placePartial: boolean;
-		/** Other names of the place a reveal from here would keep back (LOR-2263). */
-		placeNamesHeld: number;
-		/** LOR-2085: a tap also asks when the reveal would show what may give the plot away. */
+		/** LOR-2085: what the reveal would show that may give the plot away. */
 		placePlot: string[];
 		npcPending: boolean;
 		/** What "NPC here" costs, 0 when it costs nothing. */
@@ -79,7 +78,8 @@
 		note: Snippet;
 		onWhoIsThis: () => void;
 		onNpcHere: () => void;
-		onReveal: (confirmed: boolean) => void;
+		/** `confirmed` is the GM's yes to giving the rest of an entry known in part. */
+		onReveal: (confirmed: boolean, ticked: { pictures: boolean; marked: boolean }) => void;
 		/** `false` when it was refused, which keeps the typed name. */
 		onCreateLocation: (label: string) => Promise<boolean>;
 		onToggleNote: () => void;
@@ -93,8 +93,6 @@
 		void askedAbout;
 		return false;
 	});
-	const tap = $derived(revealTap(placePartial, placePlot, placeNamesHeld));
-
 	let locationOpen = $state(false);
 	let locationLabel = $state('');
 
@@ -105,11 +103,6 @@
 		if (!(await onCreateLocation(label))) return;
 		locationLabel = '';
 		locationOpen = false;
-	}
-
-	/** The question takes the keyboard, on the answer that changes nothing. */
-	function focusCancel(node: HTMLElement) {
-		node.querySelector<HTMLElement>('[data-cancel]')?.focus();
 	}
 
 	/** A form opened by a tap takes the keyboard with it. */
@@ -129,42 +122,24 @@
 		{@render feedback()}
 	</div>
 
-	{#if locationOpen || noteOpen || (askingPlace && tap.asks)}
+	{#if locationOpen || noteOpen || askingPlace}
 		<div class="flex max-h-[60vh] flex-col gap-2 overflow-y-auto md:order-last md:max-h-none">
-			{#if askingPlace && tap.asks}
-				<div use:focusCancel>
-					<Notice tone="warn" role="alert">
-						<p>
-							{placePartial ? t.who.confirmRevealRest(placeName) : t.who.confirmReveal(placeName)}
-						</p>
-						<p class="mt-1">{sessionKept ? t.who.diaryKept : t.who.diaryName}</p>
-						{#if placeNamesHeld > 0}
-							<p class="mt-1">{t.who.namesHeld(placeNamesHeld)}</p>
-						{/if}
-						<PlotWarning sentences={placePlot} {locale} />
-						<div class="mt-2 flex flex-wrap gap-2">
-							<Button
-								type="button"
-								class="h-11"
-								onclick={() => {
-									askingPlace = false;
-									onReveal(tap.confirmed);
-								}}
-							>
-								{t.who.confirm}
-							</Button>
-							<Button
-								type="button"
-								variant="secondary"
-								class="h-11"
-								data-cancel
-								onclick={() => (askingPlace = false)}
-							>
-								{t.who.cancel}
-							</Button>
-						</div>
-					</Notice>
-				</div>
+			{#if askingPlace && placeId}
+				<RevealConfirm
+					{universeSlug}
+					entityId={placeId}
+					slug={placeSlug}
+					name={placeName}
+					partial={placePartial}
+					{sessionKept}
+					plot={placePlot}
+					{locale}
+					onConfirm={(ticked) => {
+						askingPlace = false;
+						onReveal(placePartial, ticked);
+					}}
+					onCancel={() => (askingPlace = false)}
+				/>
 			{/if}
 			{#if locationOpen}
 				<form
@@ -246,8 +221,8 @@
 					? t.who.known(placeName)
 					: undefined}
 			aria-busy={revealing || undefined}
-			aria-expanded={tap.asks ? askingPlace : undefined}
-			onclick={() => (tap.asks ? (askingPlace = !askingPlace) : onReveal(tap.confirmed))}
+			aria-expanded={askingPlace}
+			onclick={() => (askingPlace = !askingPlace)}
 		>
 			<EyeIcon aria-hidden="true" />
 			{t.dock.revealPlace}

@@ -22,19 +22,31 @@ export async function revealContext(
 	return { conn, universe, entry: entry!, place, userId: locals.user!.id };
 }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const strings = (value: unknown): value is string[] =>
 	Array.isArray(value) && value.every((item) => typeof item === 'string');
 
-/** The choice a request names, or null when it is malformed. An empty session is none. */
+const ids = (value: unknown): value is string[] =>
+	strings(value) && value.every((id) => UUID.test(id));
+
+/** The choice a request names, or null when it is malformed. An empty session is none. What
+ * players already read is brought up to date with it: the page lists what that changes. */
 export function choiceFrom(
 	context: { universe: { id: string }; entry: { id: string }; userId: string },
-	choice: { sessionId: unknown; sentences: unknown; headings: unknown; claimIds: unknown }
+	choice: {
+		sessionId: unknown;
+		sentences: unknown;
+		headings: unknown;
+		claimIds: unknown;
+		imageIds: unknown;
+		names: unknown;
+		title: unknown;
+	}
 ): RevealChosenInput | null {
-	const { sessionId, sentences, headings, claimIds } = choice;
+	const { sessionId, sentences, headings, claimIds, imageIds, names, title } = choice;
 	if (typeof sessionId !== 'string' || (sessionId !== '' && !UUID.test(sessionId))) return null;
-	if (!strings(sentences) || !strings(headings)) return null;
-	if (!strings(claimIds) || !claimIds.every((id) => UUID.test(id))) return null;
+	if (!strings(sentences) || !strings(headings) || !strings(names)) return null;
+	if (!ids(claimIds) || !ids(imageIds) || typeof title !== 'boolean') return null;
 	return {
 		universeId: context.universe.id,
 		entityId: context.entry.id,
@@ -42,6 +54,10 @@ export function choiceFrom(
 		sentences,
 		headings,
 		claimIds,
+		imageIds,
+		names,
+		title,
+		update: true,
 		confirmedBy: context.userId
 	};
 }

@@ -15,8 +15,8 @@
  * `/p/[universe]` - it shows the GM the same facts that route would eventually show a
  * player, not that route's own prose.
  *
- * What this page writes is an older version revealed again (LOR-1583) and an entry's
- * visibility (LOR-1679); choosing what players learn has its own page (LOR-1601).
+ * What this page writes is an entry's visibility (LOR-1679); revealing, an older version
+ * included, has its own page (LOR-1601, LOR-2272).
  *
  * Issue #492: every entry name in the log links somewhere, and `statusBySlug` below is
  * how a row decides whether to also offer the player's own view of that entry - `entities`
@@ -34,9 +34,9 @@
  */
 import { error, fail } from '@sveltejs/kit';
 import {
+	entriesWithOpenNotes,
 	knownEntries,
 	listPublicEntities,
-	revealAgain,
 	revealedDrift,
 	setEntityVisibility,
 	type Db,
@@ -109,11 +109,12 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 	const access = await universeAccessBySlug(conn, params.universe, locals.user.id);
 	if (!access) error(404, `No world named "${params.universe}"`);
 
-	const [entities, log, older, known] = await Promise.all([
+	const [entities, log, older, known, openNotes] = await Promise.all([
 		listPublicEntities(conn, access.universe.id),
 		revelationLogForUniverse(conn, access.universe.id, { locale: locals.locale }),
 		revealedDrift(conn, access.universe.id),
-		knownEntries(conn, access.universe.id)
+		knownEntries(conn, access.universe.id),
+		entriesWithOpenNotes(conn, access.universe.id)
 	]);
 
 	const statusBySlug = new Map(entities.map((item) => [item.slug, item.status]));
@@ -178,7 +179,8 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		entries: entities.length,
 		hidden,
 		older,
-		known
+		known,
+		openNotes
 	};
 };
 
@@ -197,21 +199,6 @@ async function writableUniverse(
 }
 
 export const actions: Actions = {
-	/** LOR-1583: the GM reveals an entry again, from this page or from the entry's own. The
-	 * posted fingerprint names the version they were shown, and anything else is refused. */
-	revealAgain: async ({ request, params, locals }) => {
-		const { conn, universeId } = await writableUniverse(params.universe, locals);
-		const data = await request.formData();
-		const entityId = data.get('entityId');
-		const fingerprint = data.get('fingerprint');
-		if (typeof entityId !== 'string' || !UUID.test(entityId) || typeof fingerprint !== 'string') {
-			return fail(400, { revealAgain: 'changed' as const });
-		}
-		const outcome = await revealAgain(conn, { universeId, entityId, fingerprint });
-		if (outcome !== 'revealed') return fail(409, { revealAgain: outcome });
-		return { revealAgain: outcome };
-	},
-
 	/** LOR-1679: keeps an entry to the GM, or lets it be revealed again, from the entry's page
 	 * (`EntryVisibilityControl.svelte`). */
 	setVisibility: async ({ request, params, locals }) => {

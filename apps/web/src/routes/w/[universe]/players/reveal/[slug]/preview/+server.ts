@@ -8,15 +8,16 @@ import type { RequestHandler } from './$types';
 export const POST: RequestHandler = async ({ request, params, locals }) => {
 	const context = await revealContext(params, locals);
 	const body: unknown = await request.json().catch(() => null);
-	const choice =
-		body && typeof body === 'object' && 'sessionId' in body
-			? choiceFrom(context, {
-					sessionId: body.sessionId,
-					sentences: 'sentences' in body ? body.sentences : null,
-					headings: 'headings' in body ? body.headings : null,
-					claimIds: 'claimIds' in body ? body.claimIds : null
-				})
-			: null;
+	const posted = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
+	const choice = choiceFrom(context, {
+		sessionId: posted.sessionId,
+		sentences: posted.sentences,
+		headings: posted.headings,
+		claimIds: posted.claimIds,
+		imageIds: posted.imageIds,
+		names: posted.names,
+		title: posted.title
+	});
 	if (!choice) error(400, 'Malformed choice');
 	try {
 		const { outcome, preview } = await previewReveal(
