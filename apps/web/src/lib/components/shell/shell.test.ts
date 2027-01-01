@@ -49,7 +49,7 @@ describe('the places without a world', () => {
 	it('calls the person’s pages Account and opens them, once', () => {
 		for (const locale of ['en', 'it'] as const) {
 			const actions = appCommands(null, locale);
-			const hrefs = actions.map((action) => action.href);
+			const hrefs = actions.flatMap((action) => action.href ?? []);
 			expect(new Set(hrefs).size).toBe(hrefs.length);
 		}
 		const account = ACCOUNT_NAV_ITEMS.find((item) => item.href === '/settings/account')!;

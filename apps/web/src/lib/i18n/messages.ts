@@ -278,23 +278,17 @@ export interface Messages {
 			count: (n: number) => string;
 			akaHint: (alias: string) => string;
 			pill: string;
-			/** What the closed pill says of him, in the room of its own words: never cut. */
-			states: {
-				reading: string;
-				readingSave: string;
-				searching: string;
-				thinking: string;
-				drafting: string;
-				waiting: (count: number) => string;
-				sorry: string;
-				offline: string;
-				aiOff: string;
-			};
 			pillSearch: string;
 			open: (name: string) => string;
-			go: (place: string) => string;
 			create: (name: string) => string;
 			ask: string;
+			/** Above what was found in the entries' and rules pages' text. */
+			inText: string;
+			themeSet: (theme: string) => string;
+			newKind: Record<'character' | 'place' | 'faction' | 'item' | 'event', string>;
+			theme: Record<'dark' | 'light', string>;
+			/** Enter on a sentence while the Loremaster is off. */
+			off: { title: string; action: string };
 			results: string;
 			newSession: string;
 			account: string;
@@ -2494,9 +2488,12 @@ export interface Messages {
 		};
 		/** LOR-2259: the sign of an import on every page of its world. */
 		sign: {
+			/** Said once when an import finishes, with the way to what it left. */
+			ended: string;
+			decide: string;
+			see: string;
 			running: (read: number, total: number) => string;
 			waiting: string;
-			finished: (pending: number) => string;
 			stopped: string;
 			open: string;
 		};
