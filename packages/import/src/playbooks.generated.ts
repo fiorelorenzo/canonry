@@ -8,7 +8,7 @@
 export const BUILTIN_PLAYBOOK_SOURCES: Readonly<Record<string, string>> = {
 	"docx": `---
 id: docx
-version: 5
+version: 6
 name: DOCX document
 description: Imports a Word document, keeping its structure and dropping its visual styling.
 modelPurpose: import
@@ -56,7 +56,6 @@ job's unpacked export are given to you in the first user message.
 ## Tools
 
 - \`source_read\` - read the document's structured text by path: headings prefixed by level (\`#\` for Heading 1, \`##\` for Heading 2, and so on), paragraphs as plain text, list items as \`- \` bullets, table rows flattened to \`|\`-separated cells.
-- \`image_store\` - store an image embedded in the document and get back an asset id to attach.
 - \`entity_propose\` - emit a candidate entity, with the source reference and the evidence span that produced it.
 - \`relation_propose\` - emit a candidate relation between two entities you already proposed in this document.
 - \`checkpoint\` - record progress on this document so a resumed run does not redo it.
@@ -81,13 +80,9 @@ job's unpacked export are given to you in the first user message.
    	"aliases": [],
    	"summary": "Keeper of the eastern gate. Answers only to the Council, not to the garrison commander.",
    	"sourceRef": { "documentId": "<this document's id>" },
-   	"evidenceSpan": { "start": 512, "end": 700 },
-   	"images": []
+   	"evidenceSpan": { "start": 512, "end": 700 }
    }
    \`\`\`
-
-   If a section carries an embedded image (a map, a portrait), call \`image_store\` on
-   its extracted path and put the returned \`assetId\` in \`images\`.
 
 3. **Propose relations** for what the prose itself states connects two entities you
    have proposed in this document (a table row pairing a name with a role, a sentence
@@ -118,7 +113,7 @@ job's unpacked export are given to you in the first user message.
 `,
 	"generic": `---
 id: generic
-version: 6
+version: 7
 name: Generic fallback
 description: Handles any export a source-specific playbook does not recognise yet, one document at a time.
 modelPurpose: import
@@ -164,7 +159,6 @@ which document to work on and you cannot switch to another one.
 - \`source_list\` - list files under a path in the unpacked export.
 - \`source_read\` - read one file's text by path.
 - \`page_image\` - render one page of a PDF to an image, for a scanned page you have to look at.
-- \`image_store\` - store an image found in the export and get back an asset id to attach.
 - \`entity_propose\` - emit a candidate entity, with the source reference and the evidence span that produced it.
 - \`relation_propose\` - emit a candidate relation between two entities you already proposed in this document.
 - \`checkpoint\` - record progress on this document so a resumed run does not redo it.
@@ -173,7 +167,7 @@ which document to work on and you cannot switch to another one.
 ## Steps
 
 1. **Read the document.** Call \`source_read\` with the path you were given. If the
-   document references other files in the same export (an image, a linked note) and
+   document references other files in the same export (a linked note, say) and
    they matter, use \`source_list\` and \`source_read\` to follow them. Do not try to read
    paths outside this job's own export; there is nothing there for you.
 
@@ -235,7 +229,7 @@ which document to work on and you cannot switch to another one.
 `,
 	"kanka": `---
 id: kanka
-version: 6
+version: 7
 name: Kanka campaign export
 description: Imports a Kanka campaign export, one entry at a time, with its relations.
 modelPurpose: import
@@ -271,7 +265,6 @@ You are bound to one file, which is one Kanka entry. \`source_read\` gives it to
 read, as plain text:
 
 - \`Name:\` and \`Kind:\` first: the entry's name, and its Kanka kind with the GM's own subtype.
-- \`Image:\` when the export holds a picture of it.
 - One line per thing Kanka records about it, \`Label: value\`: a title, an age, a status, an
   attribute, or a tie to another entry written \`Label: Target (kind)\`, with a role after a
   comma where there is one.
@@ -285,7 +278,6 @@ proposal itself as a GM note. Do not guess at it.
 
 - \`source_list\` - list files under a path in the export.
 - \`source_read\` - read one file as text.
-- \`image_store\` - store the entry's picture and get back an asset id to attach.
 - \`entity_propose\` - emit a candidate entity, with the source reference and the evidence span that produced it.
 - \`relation_propose\` - emit a candidate relation between two entities you already proposed in this document.
 - \`checkpoint\` - record progress on this document so a resumed run does not redo it.
@@ -310,9 +302,7 @@ what it says about this entry into this entry's \`summary\`. Never invent anothe
 ## Steps
 
 1. Call \`source_read\` on the path you were given.
-2. When there is an \`Image:\` line, call \`image_store\` with that path and put the returned
-   \`assetId\` in this entry's \`images\`.
-3. \`entity_propose\` the entry itself, \`name\` exactly as written, \`type\` from the table, and a
+2. \`entity_propose\` the entry itself, \`name\` exactly as written, \`type\` from the table, and a
    \`summary\` grounded in its text and lines. An entry with little to say gets a short summary,
    never a padded one. The evidence span covers the passage of the text the summary rests on.
 
@@ -324,12 +314,11 @@ what it says about this entry into this entry's \`summary\`. Never invent anothe
    	"aliases": [],
    	"summary": "A ranger who has patrolled Duskwood Vale for a decade and knows every trail in it.",
    	"sourceRef": { "documentId": "<this document's id>" },
-   	"evidenceSpan": { "start": 0, "end": 180 },
-   	"images": []
+   	"evidenceSpan": { "start": 0, "end": 180 }
    }
    \`\`\`
 
-4. For every line that ties it to another entry of a kind in the table, \`entity_propose\` that
+3. For every line that ties it to another entry of a kind in the table, \`entity_propose\` that
    entry with its name exactly as written, the matching type and a one-sentence summary saying
    only what this document says about it, then \`relation_propose\` the tie. Kanka's own entries
    for those targets are read separately and take the place of your short summary.
@@ -345,13 +334,13 @@ what it says about this entry into this entry's \`summary\`. Never invent anothe
      case, with a reasoned inverse (\`rival\`/\`rival\`, \`reports to\`/\`commands\`).
      Quote the line in the relation's evidence span. A tie the text states in prose and no line
      carries is a candidate relation too.
-5. \`job_finish\` with outcome \`completed\`, or \`skipped\` when there was nothing to propose.
+4. \`job_finish\` with outcome \`completed\`, or \`skipped\` when there was nothing to propose.
    \`job_finish\` takes no counts: the loop knows what you proposed. If you are running out of
    steps, stop and call \`job_finish\` with what you have.
 `,
 	"obsidian": `---
 id: obsidian
-version: 7
+version: 8
 name: Obsidian vault
 description: Imports a folder or zip of an Obsidian vault, treating every wikilink as a candidate relation.
 modelPurpose: import
@@ -405,7 +394,6 @@ need to read other notes it links to, in the same export, to make sense of a lin
 
 - \`source_list\` - list files under a path in the unpacked vault, to find a linked note by filename when its exact path is not obvious.
 - \`source_read\` - read one file's text by path, including a linked note or an attachment's presence.
-- \`image_store\` - store an image embed found in the note and get back an asset id to attach.
 - \`entity_propose\` - emit a candidate entity, with the source reference and the evidence span that produced it.
 - \`relation_propose\` - emit a candidate relation between two entities you already proposed in this document.
 - \`checkpoint\` - record progress on this document so a resumed run does not redo it.
@@ -453,15 +441,15 @@ A wikilink has one of these shapes, and the part before any \`#\` or \`|\` is al
 first; if no exact path matches, list the vault and match by filename, since Obsidian
 itself resolves a bare name to whichever file has it, its "shortest path" default):
 
-| Syntax                            | Meaning                                                                                                                                                                                                                       |
-| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| \`[[Note Name]]\`                   | plain link - candidate relation to \`Note Name\`                                                                                                                                                                                |
-| \`[[Note Name\\|Display Text]]\`     | aliased link - same target, \`Display Text\` is how this note refers to it (worth adding as an alias when you propose the target)                                                                                               |
-| \`[[Note Name#Heading]]\`           | heading link - candidate relation to \`Note Name\`, \`Heading\` says which part is relevant; do not treat the heading as a separate entity                                                                                        |
-| \`[[Note Name#^blockid]]\`          | block link - same as a heading link, still targets \`Note Name\` as a whole                                                                                                                                                     |
-| \`[[#Heading]]\` or \`[[#^blockid]]\` | link within this same note - not a relation, ignore it                                                                                                                                                                        |
-| \`![[Note Name]]\`                  | embed (transclusion) of another note - treat as a link, but it signals a tighter relation than a bare mention                                                                                                                 |
-| \`![[picture.png]]\`                | image embed - not a relation. Read the bytes with \`source_read\`'s sibling for binary content by calling \`image_store\` on the path, and pass the returned \`assetId\` in this note's own \`images\` when you call \`entity_propose\` |
+| Syntax                            | Meaning                                                                                                                                |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| \`[[Note Name]]\`                   | plain link - candidate relation to \`Note Name\`                                                                                         |
+| \`[[Note Name\\|Display Text]]\`     | aliased link - same target, \`Display Text\` is how this note refers to it (worth adding as an alias when you propose the target)        |
+| \`[[Note Name#Heading]]\`           | heading link - candidate relation to \`Note Name\`, \`Heading\` says which part is relevant; do not treat the heading as a separate entity |
+| \`[[Note Name#^blockid]]\`          | block link - same as a heading link, still targets \`Note Name\` as a whole                                                              |
+| \`[[#Heading]]\` or \`[[#^blockid]]\` | link within this same note - not a relation, ignore it                                                                                 |
+| \`![[Note Name]]\`                  | embed (transclusion) of another note - treat as a link, but it signals a tighter relation than a bare mention                          |
+| \`![[picture.png]]\`                | image embed - not a relation and not yours to handle: the picture is attached without you                                              |
 
 Before proposing a relation, resolve the target note with \`source_list\`/\`source_read\`.
 
@@ -533,18 +521,8 @@ and leave the entity to the note that actually describes it.
    	"aliases": ["the Grey Captain", "Captain Voss"],
    	"summary": "Commands the harbour watch in Port Verity. Rank: Captain.",
    	"sourceRef": { "documentId": "<this document's id>" },
-   	"evidenceSpan": { "start": 0, "end": 40 },
-   	"images": []
+   	"evidenceSpan": { "start": 0, "end": 40 }
    }
-   \`\`\`
-
-   If the note embeds an image of itself (\`![[picture.png]]\`), call \`image_store\`
-   first and put the returned \`assetId\` in \`images\` here, rather than as a separate
-   call afterwards - \`entity_propose\` is the only place an image attaches to an
-   entity.
-
-   \`\`\`json
-   { "path": "images/aldric-portrait.png" }
    \`\`\`
 
 3. **Follow every wikilink and Dataview link target.** For each one: resolve the target
@@ -583,7 +561,7 @@ and leave the entity to the note that actually describes it.
 `,
 	"onenote": `---
 id: onenote
-version: 8
+version: 9
 name: OneNote page export
 description: Imports one page from a folder tree of exported OneNote pages, trusting the folder hierarchy for parent/subpage relations.
 modelPurpose: import
@@ -680,7 +658,6 @@ to make sense of the hierarchy or a link.
 
 - \`source_list\` - list files under a path in the unpacked export, to find this page's parent (or a linked page) among its siblings.
 - \`source_read\` - read one page's raw HTML by path, including a parent or linked page.
-- \`image_store\` - store an image embedded in this page and get back an asset id to attach.
 - \`entity_propose\` - emit a candidate entity, with the source reference and the evidence span that produced it.
 - \`relation_propose\` - emit a candidate relation between two entities you already proposed in this document.
 - \`checkpoint\` - record progress on this document so a resumed run does not redo it.
@@ -701,9 +678,6 @@ stripped them for you first.
 - **The body's prose is what you propose entities and relations from**, exactly as
   \`generic.md\` does for any other document: every character, place, faction, item,
   event or session you can ground in the text.
-- **An \`<img>\` tag pointing into this page's own \`<page>_files/\` folder is an embedded
-  attachment.** Call \`image_store\` on that path and put the returned \`assetId\` in the
-  entity's \`images\` when you propose it, the same as \`docx.md\`/\`obsidian.md\`.
 - **An \`<a href="...">\` tag pointing at another \`.htm\`/\`.html\` file in this same
   export is a candidate relation**, the same as \`world-anvil.md\`'s inter-article
   links: resolve the target path (relative to this page's own folder, following \`../\`
@@ -771,14 +745,9 @@ its own children.
    	"aliases": [],
    	"summary": "The lower archive floods every spring tide; the lowest shelves stay permanently underwater.",
    	"sourceRef": { "documentId": "<this document's id>" },
-   	"evidenceSpan": { "start": 40, "end": 220 },
-   	"images": []
+   	"evidenceSpan": { "start": 40, "end": 220 }
    }
    \`\`\`
-
-   If the page embeds an image, call \`image_store\` first and put the returned
-   \`assetId\` in \`images\` here rather than as a separate call afterwards -
-   \`entity_propose\` is the only place an image attaches to an entity.
 
 3. **Resolve this page's parent**, following the folder-tree rule above, and propose
    the relation:
@@ -820,7 +789,7 @@ its own children.
 `,
 	"pdf": `---
 id: pdf
-version: 7
+version: 8
 name: PDF document
 description: Imports a PDF, reading its text layer first and looking at any page that has none.
 modelPurpose: import
@@ -875,7 +844,6 @@ job's unpacked export are given to you in the first user message.
 
 - \`source_read\` - read the PDF's extracted text by path. The text of every page is concatenated with a \`--- page N ---\` marker between pages, so you always know which physical page a passage (or its absence) came from.
 - \`page_image\` - render one page to an image and look at it, for a page whose text came back empty or clearly too short to be the whole page.
-- \`image_store\` - store an image extracted from the PDF (a diagram, a portrait) and get back an asset id to attach.
 - \`entity_propose\` - emit a candidate entity, with the source reference and the evidence span that produced it.
 - \`relation_propose\` - emit a candidate relation between two entities you already proposed in this document.
 - \`checkpoint\` - record progress on this document so a resumed run does not redo it.
@@ -915,8 +883,7 @@ job's unpacked export are given to you in the first user message.
    	"sourceRef": { "documentId": "<this document's id>" },
    	"evidenceSpan": { "start": 0, "end": 1 },
    	"page": 3,
-   	"quote": "The lower level floods, and can be reached only at low tide.",
-   	"images": []
+   	"quote": "The lower level floods, and can be reached only at low tide."
    }
    \`\`\`
 
@@ -927,10 +894,6 @@ job's unpacked export are given to you in the first user message.
    never rephrased, never a description, never a marker line. The words are found in
    the document for you, so \`evidenceSpan\` is not used in a PDF: send
    \`{ "start": 0, "end": 1 }\`.
-
-   If a page carries a diagram or portrait worth keeping as its own image (not just
-   as something you looked at to read text off it), call \`image_store\` on the
-   extracted image's path and put the returned \`assetId\` in \`images\`.
 
 4. **Propose relations** once two entities exist as proposals in this document:
 
@@ -964,7 +927,7 @@ job's unpacked export are given to you in the first user message.
 `,
 	"world-anvil": `---
 id: world-anvil
-version: 7
+version: 8
 name: World Anvil Full World Export
 description: Imports a World Anvil Full World Export zip (JSON plus HTML), mapping article templates onto entity types.
 modelPurpose: import
@@ -1028,7 +991,6 @@ refused when it runs past the end.
 
 - \`source_list\` - list files under a path in the unpacked export, to find an article's HTML body or a linked article's JSON.
 - \`source_read\` - read one file's text (JSON metadata or HTML body) by path.
-- \`image_store\` - store an article's cover or gallery image and get back an asset id to attach.
 - \`entity_propose\` - emit a candidate entity, with the source reference and the evidence span that produced it.
 - \`relation_propose\` - emit a candidate relation between two entities you already proposed in this document.
 - \`checkpoint\` - record progress on this document so a resumed run does not redo it.
@@ -1086,13 +1048,9 @@ a relation when the sentence, heading or list says how the two are tied, with on
    	"aliases": [],
    	"summary": "A forested vale on the western border. Governed informally by whoever holds Ashenreach keep.",
    	"sourceRef": { "documentId": "<this document's id>" },
-   	"evidenceSpan": { "start": 0, "end": 220 },
-   	"images": []
+   	"evidenceSpan": { "start": 0, "end": 220 }
    }
    \`\`\`
-
-   If the article carries a cover image or gallery image, call \`image_store\` on its
-   path in the export and put the returned \`assetId\` in \`images\`.
 
 3. **Follow every inter-article link** in the HTML body, resolving and proposing the
    target as described above, then call \`relation_propose\` if the article says how the two

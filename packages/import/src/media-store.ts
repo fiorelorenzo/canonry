@@ -8,10 +8,9 @@
  *
  * Two guardrails from SPEC.md §9 apply here even though this is an import path, not a
  * generation path:
- * - `gm_only` stays at its schema default of `false` (guardrail 6, issue #382) - this
- *   module never sets it, the same way `@canonry/db`'s `createMediaAsset` never accepts
- *   it as an input. An imported image only ever reaches players once a GM attaches it
- *   to an entry and that entry is revealed - the default alone never leaks it.
+ * - `gm_only` stays false (guardrail 6, issue #382) unless the page shows the picture only
+ *   where players do not read. An imported image only ever reaches players once its card is
+ *   accepted and that entry is revealed.
  * - `generated` is explicitly `false` - an imported image is not a generation, and
  *   nothing else about the row (`prompt`, `provider`, `modelId`) applies to it.
  *
@@ -21,12 +20,13 @@
  * job with the universe id already fixed in.
  */
 import { randomUUID } from 'node:crypto';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import type { Db } from '@canonry/db';
-import { mediaAsset } from '@canonry/db/schema';
+import { and, eq, inArray, readCardPictures, setMediaAssetGmOnly, type Db } from '@canonry/db';
+import { mediaAsset, proposal } from '@canonry/db/schema';
 import {
 	describeRefusedFormat,
+	ImageDecodeError,
 	sniffSupportedMimeType,
 	UnsupportedImageFormatError,
 	DEFAULT_MEDIA_STORE_LIMITS,
@@ -34,15 +34,9 @@ import {
 	ImageTooLargeError,
 	type MediaStoreLimits,
 	type ImageStore,
+	type PictureHolder,
 	type SupportedImportImageMimeType
 } from './images.js';
-
-export class ImageDecodeError extends Error {
-	constructor(sourcePath: string, format: string) {
-		super(`"${sourcePath}" claims to be a ${format} image but its header could not be read`);
-		this.name = 'ImageDecodeError';
-	}
-}
 
 interface SniffedImage {
 	format: 'png' | 'jpeg';
@@ -94,7 +88,7 @@ function sniffJpeg(bytes: Uint8Array): SniffedImage | undefined {
 	return undefined;
 }
 
-/** The format contract lives on the seam in `images.ts`, not here, so that `tools.ts` can
+/** The format contract lives on the seam in `images.ts`, not here, so that the job can
  * recognise a refusal and the in-memory double can refuse exactly what this store does
  * without either of them importing a Postgres-backed implementation (#623). The
  * magic-byte table this module used to keep for the same purpose went with it: once
@@ -132,10 +126,45 @@ export class MediaAssetImageStore implements ImageStore {
 		this.limits = options.limits ?? DEFAULT_MEDIA_STORE_LIMITS;
 	}
 
+	async holds(owner: PictureHolder, base64: string): Promise<string | null> {
+		const bytes = Buffer.from(base64, 'base64');
+		let among;
+		if ('entityId' in owner) among = eq(mediaAsset.entityId, owner.entityId);
+		else {
+			const [card] = await this.db
+				.select({ patch: proposal.patch })
+				.from(proposal)
+				.where(and(eq(proposal.universeId, this.universeId), eq(proposal.id, owner.proposalId)));
+			const ids = readCardPictures(card?.patch).map((one) => one.assetId);
+			if (ids.length === 0) return null;
+			among = inArray(mediaAsset.id, ids);
+		}
+		const held = await this.db
+			.select({ id: mediaAsset.id, path: mediaAsset.path })
+			.from(mediaAsset)
+			.where(
+				and(
+					eq(mediaAsset.universeId, this.universeId),
+					among,
+					eq(mediaAsset.bytes, bytes.byteLength)
+				)
+			);
+		for (const { id, path: relativePath } of held) {
+			const stored = await readFile(path.join(this.mediaRoot, relativePath)).catch(() => null);
+			if (stored?.equals(bytes)) return id;
+		}
+		return null;
+	}
+
+	async hide(assetId: string): Promise<void> {
+		await setMediaAssetGmOnly(this.db, this.universeId, assetId, true);
+	}
+
 	async store(input: {
 		sourcePath: string;
 		mimeType: string;
 		base64: string;
+		gmOnly?: boolean;
 	}): Promise<{ assetId: string }> {
 		const bytes = Buffer.from(input.base64, 'base64');
 		if (bytes.byteLength > this.limits.maxBytes) {
@@ -194,11 +223,12 @@ export class MediaAssetImageStore implements ImageStore {
 				// upload route refuses outright (#623).
 				mimeType,
 				bytes: bytes.byteLength,
-				generated: false
-				// gmOnly, prompt, provider, modelId, similarityKey and credits are all left at
-				// their schema defaults (false / null / null / null / null / 0) - an imported
-				// image is not a generation, and it starts unattached (entityId: null above),
-				// same as @canonry/db's own createMediaAsset never accepting gmOnly as input.
+				generated: false,
+				// Guardrail 6: a picture only hidden passages show is held back from players
+				// from the start. Prompt, provider, modelId, similarityKey and credits stay at
+				// their defaults: an imported image is not a generation, and it starts
+				// unattached (entityId: null above) until its card is accepted.
+				gmOnly: input.gmOnly === true
 			})
 			.returning();
 		if (!inserted) throw new Error('MediaAssetImageStore: insert returned no row');

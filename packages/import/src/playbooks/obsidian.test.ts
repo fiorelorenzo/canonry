@@ -12,10 +12,9 @@ describe('obsidian playbook (issue #41, SPEC.md §6.6)', () => {
 		const playbook = await loadBuiltinPlaybook('obsidian');
 		expect(playbook.id).toBe('obsidian');
 		expect(playbook.tools).toContain('relation_propose');
-		expect(playbook.tools).toContain('image_store');
 	});
 
-	it('turns wikilinks, a Dataview field and an image embed into proposals over the fixture vault', async () => {
+	it('turns wikilinks, a Dataview field and an image embed it leaves to the job into proposals over the fixture vault', async () => {
 		const playbook = await loadBuiltinPlaybook('obsidian');
 		const sources = await loadFixtureSourceReader(VAULT_ROOT);
 		const aldric = await sources.read(ALDRIC_PATH);
@@ -35,11 +34,7 @@ describe('obsidian playbook (issue #41, SPEC.md §6.6)', () => {
 			steps: [
 				// 1. read the primary note
 				toolCallStep([{ id: 't1', name: 'source_read', input: { path: ALDRIC_PATH } }]),
-				// 2. store the embedded portrait before referencing it
-				toolCallStep([
-					{ id: 't2', name: 'image_store', input: { path: 'images/aldric-portrait.png' } }
-				]),
-				// 3. propose Aldric himself, aliases from frontmatter, image attached
+				// 3. propose Aldric himself, aliases from frontmatter
 				toolCallStep([
 					{
 						id: 't3',
@@ -51,8 +46,7 @@ describe('obsidian playbook (issue #41, SPEC.md §6.6)', () => {
 							aliases: ['the Grey Captain', 'Captain Voss'],
 							summary: 'Commands the harbour watch in Port Verity, rank Captain.',
 							sourceRef: { documentId: 'doc-1' },
-							evidenceSpan: portraitSpan,
-							images: ['asset-1']
+							evidenceSpan: portraitSpan
 						}
 					}
 				]),
@@ -74,8 +68,7 @@ describe('obsidian playbook (issue #41, SPEC.md §6.6)', () => {
 							aliases: [],
 							summary: 'A tidal port city.',
 							sourceRef: { documentId: 'doc-1' },
-							evidenceSpan: { start: 0, end: 20 },
-							images: []
+							evidenceSpan: { start: 0, end: 20 }
 						}
 					},
 					{
@@ -88,8 +81,7 @@ describe('obsidian playbook (issue #41, SPEC.md §6.6)', () => {
 							aliases: ['the Hand'],
 							summary: "A merchants' guild that funds harbour security.",
 							sourceRef: { documentId: 'doc-1' },
-							evidenceSpan: { start: 0, end: 20 },
-							images: []
+							evidenceSpan: { start: 0, end: 20 }
 						}
 					},
 					{
@@ -102,8 +94,7 @@ describe('obsidian playbook (issue #41, SPEC.md §6.6)', () => {
 							aliases: [],
 							summary: 'Holds a seat on the Silver Hand council.',
 							sourceRef: { documentId: 'doc-1' },
-							evidenceSpan: { start: 0, end: 20 },
-							images: []
+							evidenceSpan: { start: 0, end: 20 }
 						}
 					}
 				]),
@@ -177,7 +168,7 @@ describe('obsidian playbook (issue #41, SPEC.md §6.6)', () => {
 				e.type === 'proposal' && e.proposal.kind === 'entity' && e.proposal.payload.localId === 'e1'
 		);
 		expect(aldricProposal).toMatchObject({
-			proposal: { kind: 'entity', payload: { name: 'Aldric Voss', images: ['asset-1'] } }
+			proposal: { kind: 'entity', payload: { name: 'Aldric Voss' } }
 		});
 
 		const relationLabels = relationProposals

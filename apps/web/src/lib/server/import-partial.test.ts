@@ -27,7 +27,7 @@ import {
 } from '@canonry/import';
 import { zipSync } from 'fflate';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { actions, load } from '../../routes/onboarding/import/[job]/+page.server.ts';
+import { actions, load } from '../../routes/w/[universe]/import/[job]/+page.server.ts';
 import { previewUpload, startImport, type ImportPreview } from './import-flow.ts';
 import { runningImports } from './onboarding.ts';
 import { createOwnDatabase } from '../../test-own-database.ts';
@@ -224,6 +224,8 @@ async function settled(jobId: string) {
 
 const event = (who: Account, jobId: string) => ({
 	params: { job: jobId },
+	cookies: { set: () => {} },
+	url: new URL('http://localhost'),
 	locals: { user: { id: who.userId }, locale: 'en' as const }
 });
 

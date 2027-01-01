@@ -304,9 +304,11 @@ describe('/w/[universe]/settings load: setupItems (issue #379 R4, issue #406 S1)
 		slug: string,
 		locals: App.Locals
 	): Promise<{ setupItems: UniverseSetupItem[] }> {
-		const result = await layoutLoad({ params: { universe: slug }, locals } as Parameters<
-			typeof layoutLoad
-		>[0]);
+		const result = await layoutLoad({
+			params: { universe: slug },
+			locals,
+			cookies: { get: () => undefined }
+		} as unknown as Parameters<typeof layoutLoad>[0]);
 		return result as { setupItems: UniverseSetupItem[] };
 	}
 

@@ -1,9 +1,9 @@
 /**
- * The `image_store` half of the tool surface (SPEC.md §6.3): "store an image found in
- * the export, returns an asset id to attach. Images are stored, not referenced: a
- * source that disappears must not take the pictures with it." The real implementation -
- * writing to the app's media storage and returning a stable `media_asset` id - is issue
- * #40. This module defines the seam and an in-memory double for tests.
+ * Where the pictures of an upload are kept (SPEC.md §6.3): "images are stored, not
+ * referenced: a source that disappears must not take the pictures with it." The job, not a
+ * model, stores them (`pictures.ts`). The real implementation - writing to the app's media
+ * storage and returning a stable `media_asset` id - is `media-store.ts`. This module defines
+ * the seam and an in-memory double for tests.
  */
 
 export class ImageTooLargeError extends Error {
@@ -62,12 +62,12 @@ function matchesMagic(bytes: Uint8Array, signature: readonly number[], offset = 
  * script-execution surface, so widening to it is a security decision rather than a format
  * decision, and the answer to that would be to rasterise on ingest or to serve it from a
  * separate origin, never to store and serve it as-is. Narrowing costs a GM a picture out
- * of an export they did not choose to lose, which is why a refused image is reported to
- * them (`image_skipped`, carried into `outcome_note`) rather than dropped in silence, and
+ * of an export they did not choose to lose, which is why a refused image is named in the
+ * import's result rather than dropped in silence, and
  * it is reversible in a way that opening that surface is not.
  *
  * This lives on the seam rather than in `media-store.ts` for two reasons: `tools.ts` has
- * to recognise a refusal in order to report it, and `InMemoryImageStore` below has to
+ * recognises a refusal in order to report it, and `InMemoryImageStore` below has to
  * refuse exactly what the real store refuses, or every test that runs against the double
  * is exercising a policy production does not have. Neither should need to import a
  * Postgres-backed implementation to get there. */
@@ -130,32 +130,48 @@ export class UnsupportedImageFormatError extends Error {
 	}
 }
 
+export class ImageDecodeError extends Error {
+	constructor(sourcePath: string, format: string) {
+		super(`"${sourcePath}" claims to be a ${format} image but its header could not be read`);
+		this.name = 'ImageDecodeError';
+	}
+}
+
 export interface StoredImage {
 	assetId: string;
 	mimeType: string;
 	base64: string;
+	gmOnly: boolean;
 }
+
+export type PictureHolder = { entityId: string } | { proposalId: string };
 
 export interface ImageStore {
 	store(input: {
 		sourcePath: string;
 		mimeType: string;
 		base64: string;
+		/** The page shows it only where players do not read (guardrail 6). */
+		gmOnly?: boolean;
 	}): Promise<{ assetId: string }>;
+	/** The asset of this very picture that the entry, or the waiting card, already has, as a
+	 * re-import finds it. */
+	holds(owner: PictureHolder, base64: string): Promise<string | null>;
+	/** Keeps a picture stored before from players, once its page does (guardrail 6). */
+	hide(assetId: string): Promise<void>;
 }
 
 /** In-memory test double (issue #40 stands in for the real media store). It applies the
  * same format refusal and records the same sniffed mime type as `MediaAssetImageStore`,
- * so a test that drives the tool surface against this double sees production's behaviour
+ * so a test that drives the import against this double sees production's behaviour
  * rather than a permissive stand-in (#623). */
 export class InMemoryImageStore implements ImageStore {
 	private readonly stored: StoredImage[] = [];
-	private nextId = 1;
-
 	async store(input: {
 		sourcePath: string;
 		mimeType: string;
 		base64: string;
+		gmOnly?: boolean;
 	}): Promise<{ assetId: string }> {
 		const bytes = new Uint8Array(Buffer.from(input.base64, 'base64'));
 		const mimeType = sniffSupportedMimeType(bytes);
@@ -165,9 +181,18 @@ export class InMemoryImageStore implements ImageStore {
 				describeRefusedFormat(bytes) ?? input.mimeType
 			);
 		}
-		const assetId = `asset-${this.nextId++}`;
-		this.stored.push({ assetId, mimeType, base64: input.base64 });
+		const assetId = crypto.randomUUID();
+		this.stored.push({ assetId, mimeType, base64: input.base64, gmOnly: input.gmOnly === true });
 		return { assetId };
+	}
+
+	async holds(): Promise<string | null> {
+		return null;
+	}
+
+	async hide(assetId: string): Promise<void> {
+		const held = this.stored.find((one) => one.assetId === assetId);
+		if (held) held.gmOnly = true;
 	}
 
 	all(): readonly StoredImage[] {

@@ -296,6 +296,12 @@ export {
 	type EntityCreatePatchShape
 } from './queries/proposals.js';
 export {
+	addCardPictures,
+	readCardPictures,
+	removeAbandonedImportPictures,
+	type CardPicture
+} from './queries/card-pictures.js';
+export {
 	editPendingProposal,
 	pendingLinkRows,
 	ProposalNotEditableError,

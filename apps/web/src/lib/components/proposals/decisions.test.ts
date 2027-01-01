@@ -6,7 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { messages } from '#lib/i18n/index.ts';
 import type { EntryLink } from '#lib/server/entry-links.ts';
-import { Decisions, queueEnd, SETTLE_MS, type DecisionRow } from './decisions.svelte.ts';
+import { Decisions, linkOnKey, queueEnd, SETTLE_MS, type DecisionRow } from './decisions.svelte.ts';
 
 describe('Decisions', () => {
 	const posted: { url: string; action: string }[] = [];
@@ -45,6 +45,19 @@ describe('Decisions', () => {
 		expect(decisions.currentId).toBe('b');
 	});
 
+	it('accepts without the pictures unticked on that card alone (LOR-2259)', async () => {
+		const sent: unknown[] = [];
+		vi.mocked(fetch).mockImplementation(async (_, init) => {
+			if (init?.body) sent.push(JSON.parse(init.body as string));
+			return Response.json({ pending: 0, savePlanRunning: false });
+		});
+		const decisions = controller([row('a', 'change'), row('b', 'change')]);
+		decisions.picturesOff.add(linkOnKey('a', 'face'));
+		decisions.picturesOff.add(linkOnKey('b', 'map'));
+		await decisions.decide('accept');
+		expect(sent).toEqual([{ action: 'accept', leftPictures: ['face'] }]);
+	});
+
 	it('leaves the keys to a sheet that stands over the queue', async () => {
 		const decisions = controller([row('a', 'change')]);
 		const press = (inDialog: boolean) =>
@@ -64,6 +77,27 @@ describe('Decisions', () => {
 		press(true);
 		expect(posted).toEqual([]);
 		press(false);
+		await vi.waitFor(() =>
+			expect(posted).toEqual([{ url: '/w/world/review/a', action: 'accept' }])
+		);
+	});
+
+	it('takes the card’s keys from a tick box, and none from where text is typed', async () => {
+		const decisions = controller([row('a', 'change'), row('b', 'change')]);
+		const press = (type: string) =>
+			decisions.onKeydown({
+				key: 'a',
+				ctrlKey: false,
+				metaKey: false,
+				shiftKey: false,
+				altKey: false,
+				repeat: false,
+				target: { tagName: 'INPUT', type, closest: () => null },
+				preventDefault: () => {}
+			} as unknown as KeyboardEvent);
+		press('text');
+		expect(posted).toEqual([]);
+		press('checkbox');
 		await vi.waitFor(() =>
 			expect(posted).toEqual([{ url: '/w/world/review/a', action: 'accept' }])
 		);

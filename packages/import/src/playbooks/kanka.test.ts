@@ -22,8 +22,7 @@ describe('kanka playbook (issue #38, SPEC.md §6.9)', () => {
 				aliases: [],
 				summary: `${name}, as the export says.`,
 				sourceRef: { documentId: 'doc-1' },
-				evidenceSpan: findSpan(content, needle),
-				images: localId === 'e1' ? ['asset-1'] : []
+				evidenceSpan: findSpan(content, needle)
 			}
 		});
 		const tie = (toLocalId: string, label: string, inverseLabel: string, needle: string) => ({
@@ -46,7 +45,6 @@ describe('kanka playbook (issue #38, SPEC.md §6.9)', () => {
 			sources,
 			steps: [
 				toolCallStep([{ id: 't1', name: 'source_read', input: { path: PATH } }]),
-				toolCallStep([{ id: 't2', name: 'image_store', input: { path: 'entities/elenya.png' } }]),
 				toolCallStep([
 					entry('e1', 'character', 'Elenya Duskwalker', 'A ranger who has patrolled'),
 					entry('e2', 'place', 'Duskwood Vale', 'Located in: Duskwood Vale'),
@@ -66,6 +64,5 @@ describe('kanka playbook (issue #38, SPEC.md §6.9)', () => {
 			entityCount: 3,
 			relationCount: 2
 		});
-		expect(events.find((e) => e.type === 'image_skipped')).toBeUndefined();
 	});
 });

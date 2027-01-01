@@ -1621,6 +1621,10 @@ export const en: Messages = {
 			acceptWith: (count) => (count === 1 ? 'Accept with 1 link' : `Accept with ${count} links`),
 			links: (count) => (count === 1 ? 'One link of this entry' : `${count} links of this entry`),
 			linksHint: 'Ticked ones come with the entry. The others stay to decide.',
+			pictures: (count) => (count === 1 ? '1 picture' : `${count} pictures`),
+			picturesHint: 'Untick the ones to leave out.',
+			pictureCover: 'Cover',
+			pictureHidden: 'Hidden from players',
 			linkCount: (count) => (count === 1 ? '1 link' : `${count} links`),
 			linkType: (type, label) =>
 				type === 'new'
@@ -1899,7 +1903,7 @@ export const en: Messages = {
 				failed: (note) => (note ? `Import failed: ${note}` : 'Import failed.')
 			},
 			documentsProgress: (settled, total) =>
-				`${settled} of ${total} document${total === 1 ? '' : 's'} processed`,
+				`${settled} of ${total} page${total === 1 ? '' : 's'} read`,
 			matched: {
 				heading: (count) =>
 					count === 1
@@ -1928,29 +1932,30 @@ export const en: Messages = {
 
 		outcomeNote: {
 			finished: (documents, proposals) =>
-				`${documents} document${documents === 1 ? '' : 's'} processed, ${proposals} proposal${proposals === 1 ? '' : 's'} emitted`,
-			noDocuments: 'No documents to process.',
-			rulesOnly: 'No document needed reading by a model.',
+				`${documents} page${documents === 1 ? '' : 's'} read, ${proposals} proposal${proposals === 1 ? '' : 's'}`,
+			noDocuments: 'No page to read.',
+			rulesOnly: 'No page needed reading.',
 			notRead: (count) =>
 				count === 1
-					? 'Generation is off, so 1 document was not read.'
-					: `Generation is off, so ${count} documents were not read.`,
+					? 'Generation is off, so 1 page was not read.'
+					: `Generation is off, so ${count} pages were not read.`,
 			interrupted:
 				'The import stopped early. Decide its proposals before restarting, so none is proposed twice.',
-			noCredits:
-				'Not enough credits to finish. What was read is kept: continue when you have more credits.',
+			noCredits: 'Not enough credits to finish. Continue when you have more credits.',
 			waiting: (documents, pages) => {
-				const size = pages === 0 ? '' : `, ${pages} page${pages === 1 ? '' : 's'},`;
-				return `${documents} document${documents === 1 ? '' : 's'}${size} still to read. Continue the import when you have more credits.`;
+				const size = pages === 0 || pages === documents ? '' : ` (${pages} to pay for)`;
+				return `${documents} page${documents === 1 ? '' : 's'}${size} still to read. Continue when you have more credits.`;
 			},
 			unchanged: (documents) =>
-				`Nothing changed: all ${documents} document${documents === 1 ? '' : 's'} matched what was already imported.`,
+				documents === 1
+					? 'The page is the same as at the last import.'
+					: `All ${documents} pages are the same as at the last import.`,
 			stoppedNoOffender: (documents, proposals) =>
-				`Stopped before finishing: ${documents} document${documents === 1 ? '' : 's'} settled, ${proposals} proposal${proposals === 1 ? '' : 's'} emitted`,
+				`Stopped before finishing: ${documents} page${documents === 1 ? '' : 's'} read, ${proposals} proposal${proposals === 1 ? '' : 's'}`,
 			embeds: (path, count) =>
 				count === 1
-					? `1 embedded file was left out, pictures and sound are not read: ${path}`
-					: `${count} embedded files were left out, pictures and sound are not read, ${path} among them`,
+					? `1 embedded file was not imported: ${path}`
+					: `${count} embedded files were not imported, ${path} among them`,
 			tooLong: (path, count) =>
 				count === 1
 					? `${path} was not proposed: its text is too long for the editor to save`
@@ -1961,12 +1966,12 @@ export const en: Messages = {
 					: `${count} pages are long, ${path} among them: their ends were not checked for mentions of other entries`,
 			readSince: (path, count) =>
 				count === 1
-					? `1 document was not read, since a later import had already read it: ${path}`
-					: `${count} documents were not read, since a later import had already read them, the first being ${path}`,
+					? `${path} was not read: a later import had already read it`
+					: `${count} pages were not read, a later import had already read them, ${path} among them`,
 			passedOver: (path, count) =>
 				count === 1
-					? `1 document was not read, since it does not fit your plan: ${path}`
-					: `${count} documents were not read, since they do not fit your plan, the first being ${path}`,
+					? `${path} was not read: it takes more than your plan’s credits`
+					: `${count} pages were not read: they take more than your plan’s credits, ${path} among them`,
 			crowdedPages: (path, count) =>
 				count === 1
 					? `${path} names many entries: only the most named were checked`
@@ -1977,8 +1982,8 @@ export const en: Messages = {
 					: `${count} pages could not be checked for spoilers, ${path} among them: read them before you reveal them`,
 			uncarried: (path, count) =>
 				count === 1
-					? `some passages of ${path} were not found on a card`
-					: `some passages of ${count} pages were not found on a card, ${path} among them`,
+					? `some sentences of ${path} are in no proposal`
+					: `some sentences of ${count} pages are in no proposal, ${path} among them`,
 			pagesLeft: (path, count, others) => {
 				const pages = count === 1 ? '1 scanned page has' : `${count} scanned pages have`;
 				const where =
@@ -1987,12 +1992,12 @@ export const en: Messages = {
 			},
 			unlisted: (path, count) =>
 				count === 1
-					? `the passages of ${path} were not checked against the cards: read the page yourself`
-					: `the passages of ${count} pages were not checked against the cards, ${path} among them: read those pages yourself`,
+					? `the sentences of ${path} were not checked against the proposals: read the page`
+					: `the sentences of ${count} pages were not checked against the proposals, ${path} among them: read them`,
 			generationOff: (documents, proposals) =>
-				`Generation was switched off, so nothing more was read: ${documents} document${documents === 1 ? '' : 's'} done, ${proposals} proposal${proposals === 1 ? '' : 's'} emitted`,
+				`Generation was switched off: ${documents} page${documents === 1 ? '' : 's'} read, ${proposals} proposal${proposals === 1 ? '' : 's'}`,
 			offenderReason: {
-				step_ceiling: 'step limit reached for this document',
+				step_ceiling: 'the page is too long to read in one go',
 				cancelled_before_step: 'cancelled before this step started',
 				cancelled_mid_step: 'cancelled mid-step',
 				tool_calls_unparseable: 'the model’s answer could not be read, probably cut off',
@@ -2002,20 +2007,16 @@ export const en: Messages = {
 				never_started: 'never started',
 				model_call_failed: (errorName) => `model call failed: ${errorName}`,
 				loop_guard: (toolName, count) =>
-					`stuck in a loop: ${toolName} ran ${count} time${count === 1 ? '' : 's'} with the same input, so the document was stopped`,
+					`stuck in a loop: ${toolName} ran ${count} time${count === 1 ? '' : 's'} with the same input`,
 				other: (text) => text
 			},
 			offender: (path, reasonText) => `${path}: ${reasonText}`,
 			offenderWithOthers: (base, othersCount) =>
-				`${base} (and ${othersCount} other document${othersCount === 1 ? '' : 's'} that did not finish cleanly)`,
+				`${base} (and ${othersCount} other page${othersCount === 1 ? '' : 's'} that did not finish)`,
 			lossy: (path, count) =>
 				`${path} lost ${count} change${count === 1 ? '' : 's'}, probably because an answer was cut off`,
 			lossyWithOthers: (base, othersCount) =>
-				`${base} (and ${othersCount} other document${othersCount === 1 ? '' : 's'} that lost some too)`,
-			skippedImages: (path, format, count) =>
-				count === 1
-					? `1 image was not stored because Canonry does not keep that format: ${path} (${format})`
-					: `${count} images were not stored because Canonry does not keep those formats: ${path} (${format}) and ${count - 1} other${count - 1 === 1 ? '' : 's'}`
+				`${base} (and ${othersCount} other page${othersCount === 1 ? '' : 's'})`
 		},
 
 		start: {
@@ -2050,9 +2051,7 @@ export const en: Messages = {
 		},
 
 		upload: {
-			heading: 'Import your world',
-			description:
-				'Upload an export from Obsidian, Kanka, World Anvil or OneNote, or a PDF or DOCX. You confirm before anything runs.',
+			heading: 'Import your notes',
 			noLiveModelNotice:
 				'No live model is configured here: only Obsidian, Kanka and plain-text exports can run.',
 			turnOn: 'Turn generation on',
@@ -2088,36 +2087,31 @@ export const en: Messages = {
 				left: (count) => (count === 1 ? '1 page is left out.' : `${count} pages are left out.`),
 				unread: (count) =>
 					count === 1
-						? 'Generation is off, so this import keeps the rules pages and does not read the other document.'
-						: `Generation is off, so this import keeps the rules pages and does not read the other ${count} documents.`
+						? 'Generation is off, so this import keeps the rules pages and does not read the other page.'
+						: `Generation is off, so this import keeps the rules pages and does not read the other ${count} pages.`
 			},
 			uploadButton: 'Upload',
 			uploading: 'Uploading…',
 			confirm: {
-				otherFormat: 'Something else',
+				otherFormat: 'Text files',
 				uploadedSummary: (fileName, kilobytes) => `${fileName} uploaded, ${kilobytes} KB`,
-				detected: (label) => `Detected: ${label}`,
-				notDetected: (label) => `Couldn't confidently detect a format: ${label}`,
-				detail: (d) => {
-					switch (d.kind) {
-						case 'obsidian':
-							return `${d.notes} note${d.notes === 1 ? '' : 's'}, .obsidian folder found`;
-						case 'obsidian-unsure':
-							return `${d.markdownFiles} Markdown file${d.markdownFiles === 1 ? '' : 's'}, no .obsidian folder found`;
-						case 'kanka':
-							return `${d.entries} ${d.entries === 1 ? 'entry' : 'entries'} of a Kanka export`;
-						case 'world-anvil':
-							return 'json/ and html/ folders found, matching a Full World Export';
-						case 'onenote':
-							return `${d.pages} exported page${d.pages === 1 ? '' : 's'}, sibling _files/ folder found`;
-						case 'pdf':
-							return 'one PDF file';
-						case 'docx':
-							return 'one DOCX file';
-						case 'generic':
-							return `${d.files} file${d.files === 1 ? '' : 's'}, no known export schema`;
-					}
+				recognised: (kind, pages, pictures) => {
+					const what = {
+						markdown: 'A folder of Markdown notes',
+						kanka: 'A Kanka export',
+						'world-anvil': 'A World Anvil export',
+						onenote: 'OneNote notes',
+						pdf: 'A PDF',
+						docx: 'A Word document',
+						text: 'Text files'
+					}[kind];
+					const count = [
+						`${pages} page${pages === 1 ? '' : 's'}`,
+						...(pictures > 0 ? [`${pictures} picture${pictures === 1 ? '' : 's'}`] : [])
+					].join(', ');
+					return `${what}: ${count}`;
 				},
+				wrong: 'Not right?',
 				notice: (n) => {
 					switch (n) {
 						case 'printed-notebook':
@@ -2138,11 +2132,10 @@ export const en: Messages = {
 							);
 					}
 				},
-				playbookLabel: 'Playbook to run'
+				playbookLabel: 'Read as'
 			},
 			estimate: {
-				sizeLabel: 'Size',
-				documentCount: (count) => `${count} document${count === 1 ? '' : 's'}`,
+				documentCount: (count) => `${count} page${count === 1 ? '' : 's'}`,
 				timeLabel: 'Time',
 				estimatedMinutes: (minutes) => `about ${minutes} minute${minutes === 1 ? '' : 's'}`,
 				costLabel: 'Cost',
@@ -2161,8 +2154,8 @@ export const en: Messages = {
 				pageRule: 'A page is up to 10,000 characters; a scanned page counts 2,500.',
 				unchangedDocuments: (count) =>
 					count === 1
-						? '1 document has not changed since the last import and is not read again.'
-						: `${count} documents have not changed since the last import and are not read again.`,
+						? '1 page is the same as at the last import and is not read again.'
+						: `${count} pages are the same as at the last import and are not read again.`,
 				start: 'Start the import',
 				startFor: (credits) => `Start the import, ${credits}`,
 				startFree: 'Start the import, no credits',
@@ -2191,7 +2184,7 @@ export const en: Messages = {
 					`A ${playbookLabel} import needs a live model, and none is configured here. Obsidian, Kanka and text imports do not need one.`,
 				generationOff: (label) =>
 					`Generation is off in this world, and reading ${label} needs a model.`,
-				noDocumentsFound: 'No readable document was found in the file.',
+				noDocumentsFound: 'There is nothing to read in the file.',
 				unreadableFormat: (format, path) => {
 					const what = {
 						mhtml:
@@ -2206,7 +2199,7 @@ export const en: Messages = {
 				},
 				refused: {
 					jobsQuota: 'You have reached your import limit.',
-					documentsQuota: 'Too many documents for your plan.',
+					documentsQuota: 'Too many pages for your plan.',
 					insufficientCredits: 'Not enough credits for this import.'
 				}
 			},
@@ -2214,26 +2207,30 @@ export const en: Messages = {
 				over: (cost, left) => `Reading all of it takes ${cost}, and you have ${left} left.`,
 				canRead: (pages, total) => `${pages} of the ${total} pages can be read now.`,
 				waits: (pages, documents) =>
-					`Left waiting until you continue the import: ${pages} page${pages === 1 ? '' : 's'}, in ${documents} document${documents === 1 ? '' : 's'}.`,
+					`Waiting until you continue: ${documents} page${documents === 1 ? '' : 's'}, ${pages} to pay for.`,
 				passed: (names, count, more) =>
 					count === 1
 						? `${names} needs more credits than your plan gives in a month, so it is not read.`
-						: `${count} documents each need more credits than your plan gives in a month, so they are not read: ${names}${more > 0 ? ` and ${more} more` : ''}.`,
+						: `${count} pages each need more credits than your plan gives in a month, so they are not read: ${names}${more > 0 ? ` and ${more} more` : ''}.`,
 				rest: (credits) => `Reading what waits takes ${credits} more.`,
-				none: 'Your credits do not cover the first document.',
+				none: 'Your credits do not cover the first page.',
 				restarts: (date) => `Included credits renew on ${date}.`,
 				read: (pages, credits) => `Read ${pages} page${pages === 1 ? '' : 's'}, ${credits}`,
 				readFree: (pages) => `Read ${pages} page${pages === 1 ? '' : 's'}, no credits`
 			},
 			sizeLimit: (maxMegabytes) => `Up to ${maxMegabytes} MB.`,
+			skipped: {
+				heading: (count) =>
+					count === 1 ? '1 file is not imported' : `${count} files are not imported`,
+				why: { empty: 'empty', unreadable: 'cannot be read' }
+			},
 			dropzone: {
-				heading: 'Drop your export here',
+				heading: 'Drop your notes here',
 				hint: 'or click to choose a file',
-				formats:
-					'Obsidian, Kanka, World Anvil, OneNote, PDF, DOCX, or a folder of Markdown or plain text.'
+				formats: 'Markdown or Obsidian in a .zip, Kanka, World Anvil, OneNote, PDF, Word.'
 			},
 			preview: {
-				useFormat: 'Use this format instead',
+				useFormat: 'Change format',
 				cancel: 'Cancel'
 			}
 		},
@@ -2267,9 +2264,9 @@ export const en: Messages = {
 				stops: 'The import was interrupted too often and is about to stop. Its proposals are kept.'
 			},
 			reload: 'Reload',
-			processed: (done, total) => `${done} of ${total} document${total === 1 ? '' : 's'} read`,
-			reading: 'Reading your notes. You can leave this page.',
-			progressLabel: 'Documents read',
+			processed: (done, total) => `${done} of ${total} page${total === 1 ? '' : 's'} read`,
+			reading: 'You can leave this page.',
+			progressLabel: 'Pages read',
 			cancel: 'Cancel the import',
 			cancelAsk: 'Stop now? Proposals are kept, but the import cannot be continued.',
 			cancelConfirm: 'Stop the import',
@@ -2281,7 +2278,44 @@ export const en: Messages = {
 			resuming: 'Continuing…',
 			startAgain: 'Start the import again',
 			startAgainHint: 'Starting again reads the file from the beginning.',
-			reviewNow: (count) => `Review ${count} now`,
+			reviewNow: (count) => `Decide ${count}`,
+			tally: {
+				entries: (kind, label, count) => {
+					const words = {
+						character: ['character', 'characters'],
+						place: ['place', 'places'],
+						faction: ['faction', 'factions'],
+						item: ['item', 'items'],
+						event: ['event', 'events'],
+						session: ['session', 'sessions']
+					}[kind];
+					return words ? `${count} ${words[count === 1 ? 0 : 1]}` : `${count} ${label}`;
+				},
+				updates: (count) => `${count} edit${count === 1 ? '' : 's'}`,
+				links: (count) => `${count} link${count === 1 ? '' : 's'}`,
+				tieTypes: (count) => `${count} link type${count === 1 ? '' : 's'}`,
+				pictures: (count) => `${count} picture${count === 1 ? '' : 's'}`
+			},
+			found: 'Found',
+			nothingIn: 'Nothing enters your world until you accept it.',
+			notKept: 'Not imported',
+			pictureWhy: {
+				format: 'format not supported: use PNG, JPEG or WebP',
+				too_large: 'too large',
+				damaged: 'the file is damaged',
+				missing: 'a page shows it, but the file is not in the upload',
+				web: 'a page shows it from a web address: save it in the folder',
+				no_entry: 'its page made no entry',
+				unclear: 'the page has several entries and it is not clear whose it is',
+				entry_exists: 'the entry is already there: add it from the entry',
+				unshown: 'no page shows it',
+				not_read: 'its page was not read',
+				rules_page: 'it is in a rules page, which keeps no pictures',
+				in_pdf: 'pictures inside a PDF are not imported: add them from the entries'
+			},
+			embeddedPicture: 'picture written inside the page',
+			keptPictures: 'Where the pictures go',
+			pictureOn: (entry) => `with ${entry}`,
 			goToUniverse: (universeName) => `Go to ${universeName}`,
 			rules: {
 				heading: 'Rules pages',
@@ -2294,20 +2328,16 @@ export const en: Messages = {
 				left: (count) => (count === 1 ? '1 left out' : `${count} left out`),
 				unread: (count) =>
 					count === 1
-						? '1 document was not read, since generation is off.'
-						: `${count} documents were not read, since generation is off.`
+						? '1 page was not read: generation is off.'
+						: `${count} pages were not read: generation is off.`
 			},
 			uncarried: {
-				heading: 'Passages not found on a card',
-				explanation:
-					'No card carries these passages, at least not in these words. Read them and note what you need. Others may be missing.',
-				count: (count) => (count === 1 ? '1 passage' : `${count} passages`),
-				more: (count) =>
-					count === 1
-						? '1 more in this page is not shown.'
-						: `${count} more in this page are not shown.`,
+				heading: 'Sentences left out',
+				explanation: 'They are in no proposal: copy them if you need them.',
+				count: (count) => (count === 1 ? '1 sentence' : `${count} sentences`),
+				more: (count) => (count === 1 ? 'And one more.' : `And ${count} more.`),
 				gmOnly: 'Kept from players',
-				entries: 'Entries this page matched:'
+				entries: 'Entries of this page:'
 			},
 			errors: {
 				generationOff:
@@ -2324,23 +2354,13 @@ export const en: Messages = {
 			}
 		},
 
-		liveFeed: {
-			empty: 'No proposals yet.',
-			badge: {
-				create: 'new',
-				update: 'update',
-				relation: 'link',
-				draft_entity: 'draft',
-				flag: 'flag',
-				relation_type_reuse: 'reuse type',
-				relation_type_widen: 'widen type',
-				relation_type_new: 'new type',
-				value_claim: 'fact'
-			},
-			untitledProposal: 'Untitled proposal',
-			accepted: 'accepted',
-			from: (path, page) => `from ${path}${page ? `, page ${page}` : ''}`,
-			outcome: { rejected: 'rejected', superseded: 'superseded' }
+		sign: {
+			running: (read, total) => `Importing ${read}/${total}`,
+			waiting: 'Import queued',
+			finished: (pending) =>
+				pending === 0 ? 'Import finished' : `Import finished: ${pending} to decide`,
+			stopped: 'Import stopped',
+			open: 'Open the import'
 		},
 		existing: {
 			fileInputLabel: 'Export file',

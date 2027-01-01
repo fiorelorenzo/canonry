@@ -82,8 +82,7 @@ function model(
 							aliases: [],
 							...page.entry,
 							sourceRef: { documentId: page.id },
-							evidenceSpan: { start: 0, end: 5 },
-							images: []
+							evidenceSpan: { start: 0, end: 5 }
 						}
 					}
 				]

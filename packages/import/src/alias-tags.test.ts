@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { aliasLanguagesFromFrontmatter, tagAliasesFromSource } from './alias-tags.js';
+import {
+	aliasLanguagesFromFrontmatter,
+	tagAliasesFromSource,
+	withoutFiling
+} from './alias-tags.js';
 
 const exported = (frontmatter: string) => `---\n${frontmatter}\n---\n\n# Body\n`;
 
@@ -44,5 +48,23 @@ describe('tagAliasesFromSource', () => {
 			'the Rat'
 		]);
 		expect(tagAliasesFromSource(['the Rat'], new Map())).toEqual(['the Rat']);
+	});
+});
+
+describe('withoutFiling (LOR-2259)', () => {
+	const page = '---\ntags: ["tavern", "watch-haunt"]\ntype: place\n---\n# The Gilded Rat\n';
+
+	it('drops a sentence that only says how the page is tagged', () => {
+		expect(withoutFiling('An inn in the Lantern Quarter.\n\nTagged as a watch haunt.', page)).toBe(
+			'An inn in the Lantern Quarter.'
+		);
+	});
+
+	it('keeps a sentence that says more than the tags, and a page with none', () => {
+		const said = 'The guard tagged the tavern with red paint.';
+		expect(withoutFiling(said, page)).toBe(said);
+		expect(withoutFiling('Tagged as a watch haunt.', '# No frontmatter\n')).toBe(
+			'Tagged as a watch haunt.'
+		);
 	});
 });

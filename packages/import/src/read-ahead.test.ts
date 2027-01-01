@@ -8,7 +8,6 @@ import { describe, expect, it } from 'vitest';
 import type { ImportJob, JobEvent } from './driver.js';
 import { GatewayDriver } from './gateway-driver.js';
 import { readAhead } from './read-ahead.js';
-import { InMemoryImageStore } from './images.js';
 import { loadBuiltinPlaybook } from './playbook.js';
 import { InMemorySourceReader } from './sources.js';
 
@@ -115,8 +114,7 @@ async function run(
 		budget: { maxCredits: options.maxCredits ?? 1000 },
 		sources: new InMemorySourceReader({
 			files: Object.fromEntries(ids.map((id) => [`${id}.md`, 'A note.']))
-		}),
-		images: new InMemoryImageStore()
+		})
 	};
 	const events: JobEvent[] = [];
 	const done = (async () => {

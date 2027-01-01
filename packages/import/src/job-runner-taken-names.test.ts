@@ -75,8 +75,7 @@ function scripted(pages: Page[]) {
 				aliases: entry.aliases ?? [],
 				summary: `${entry.name} keeps the harbour ledger of Port Verity.`,
 				sourceRef: { documentId: `doc-${at}` },
-				evidenceSpan: { start: 0, end: 20 },
-				images: []
+				evidenceSpan: { start: 0, end: 20 }
 			}
 		})),
 		{ name: 'job_finish', input: { outcome: 'completed', summary: '' } },

@@ -180,8 +180,6 @@ describe("OneNote's own Single File Web Page is read as a page tree (issue #592)
 			expect(await refuseUnreadableUpload(reader)).toBeNull();
 			const detected = await detectSource(reader);
 			expect(detected.playbookId).toBe('onenote');
-			expect(detected.confident).toBe(true);
-			expect(detected.detail).toEqual({ kind: 'onenote', pages });
 			expect(await documentsForPlaybook('onenote', reader)).toHaveLength(pages);
 		});
 
@@ -254,7 +252,6 @@ describe('a format we do read is routed to the playbook that fits (issue #591)',
 			const reader = uploaded(name);
 			const detected = await detectSource(reader);
 			expect(detected.playbookId).toBe(playbookId);
-			expect(detected.confident).toBe(true);
 			expect(await refuseUnreadableUpload(reader)).toBeNull();
 			expect(await documentsForPlaybook(playbookId, reader)).toHaveLength(documentCount);
 		});
@@ -313,7 +310,6 @@ describe('a format we do read is routed to the playbook that fits (issue #591)',
 		);
 		const detected = await detectSource(tree);
 		expect(detected.playbookId).toBe('onenote');
-		expect(detected.detail).toEqual({ kind: 'onenote', pages: 2 });
 		expect(detected.notices).toEqual([]);
 	});
 });

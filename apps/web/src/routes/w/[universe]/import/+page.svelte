@@ -7,7 +7,6 @@
 	import { resolve } from '$app/paths';
 	import { dateFormat, messages } from '#lib/i18n/index.ts';
 	import { Page } from '#lib/components/ui/page/index.ts';
-	import { EmptyState } from '#lib/components/ui/empty-state/index.ts';
 	import ImportIntake from '#lib/components/import/ImportIntake.svelte';
 	import type { ImportPreview } from '#lib/server/import-flow.ts';
 	import type { PageProps } from './$types';
@@ -26,7 +25,7 @@
 	<title>{tabTitle(t.upload.heading, data.universe.name)}</title>
 </svelte:head>
 
-<Page width="working" title={t.upload.heading} description={t.upload.description}>
+<Page width="reading" eyebrow={data.universe.name} title={t.upload.heading}>
 	<div class="flex flex-col gap-8">
 		<ImportIntake
 			locale={data.locale}
@@ -43,37 +42,23 @@
 				<h2 class="mb-3 font-display text-head text-ink">
 					{t.existing.jobsHeading}
 				</h2>
-
-				{#if data.jobs.length === 0}
-					<EmptyState kind="cold" message={t.existing.jobsEmpty} />
-				{:else}
-					<ul class="flex flex-col gap-3">
-						{#each data.jobs as job (job.id)}
-							<li>
-								<a
-									href={resolve(`onboarding/import/${job.id}`)}
-									class="flex items-center justify-between gap-3 rounded-surface bg-panel p-5 transition-all hover:bg-frame-2 active:scale-[0.99]"
-								>
-									<div class="min-w-0">
-										<p class="font-serif text-title font-semibold text-ink">
-											{job.generic ? t.upload.confirm.otherFormat : job.playbookLabel}
-										</p>
-										<p class="text-meta text-ink-2">
-											{t.job.statusWord[job.status]} &middot; {t.upload.estimate.documentCount(
-												job.documentCount
-											)} &middot; {t.existing.proposals(job.proposalsEmitted)} &middot; {formatWhen(
-												job.createdAt
-											)}
-										</p>
-									</div>
-									<span class="flex-none rounded-full bg-control px-3 py-1 text-meta text-ink-2">
-										{t.existing.openLink}
-									</span>
-								</a>
-							</li>
-						{/each}
-					</ul>
-				{/if}
+				<ul class="flex flex-col gap-2">
+					{#each data.jobs as job (job.id)}
+						<li>
+							<a
+								href={resolve(`w/${data.universe.slug}/import/${job.id}`)}
+								class="grid min-h-11 gap-0.5 rounded-surface bg-panel px-5 py-3 transition-all hover:bg-frame-2 active:scale-[0.99]"
+							>
+								<span class="text-body font-semibold text-ink">{formatWhen(job.createdAt)}</span>
+								<span class="text-meta text-ink-2">
+									{t.job.statusWord[job.status]} &middot; {t.upload.estimate.documentCount(
+										job.documentCount
+									)} &middot; {t.existing.proposals(job.proposalsEmitted)}
+								</span>
+							</a>
+						</li>
+					{/each}
+				</ul>
 			</div>
 		{/if}
 	</div>

@@ -37,7 +37,8 @@ import {
 	GatewayDriver,
 	ImportJobRunner,
 	ImportQuotaExceededError,
-	InMemoryImageStore,
+	isPicturePath,
+	MediaAssetImageStore,
 	documentsForPlaybook,
 	importJobWorkLeft,
 	importScanGoesOn,
@@ -81,7 +82,8 @@ import {
 	type ResolvedModel
 } from '@canonry/ai';
 import { detectLanguage, stripMentionSyntax, type Locale } from '@canonry/lang';
-import type { DetectedDetail, DetectedNotice } from '#lib/i18n/index.ts';
+import { readMediaRoot } from '@canonry/media';
+import type { DetectedNotice } from '#lib/i18n/index.ts';
 import type { OutcomeNotePayload } from '@canonry/import/outcome-note';
 import {
 	eq,
@@ -368,8 +370,6 @@ export const FAKE_DRIVER_SUPPORTED_PLAYBOOKS: ReadonlySet<KnownPlaybookId> = new
 
 export interface DetectedSource {
 	playbookId: KnownPlaybookId;
-	confident: boolean;
-	detail: DetectedDetail;
 	/** What the upload is readable as, but not as the thing the GM thinks they exported.
 	 * Empty for most uploads, and a list rather than one value because a printed notebook
 	 * can be two things at once: one long document instead of a hierarchy, and a scope that
@@ -451,11 +451,8 @@ export async function detectSource(reader: SourceReader): Promise<DetectedSource
 	const lower = paths.map((p) => p.toLowerCase());
 
 	if (lower.some((p) => p.split('/').includes('.obsidian'))) {
-		const notes = lower.filter((p) => p.endsWith('.md')).length;
 		return {
 			playbookId: 'obsidian',
-			confident: true,
-			detail: { kind: 'obsidian', notes },
 			notices: []
 		};
 	}
@@ -464,8 +461,6 @@ export async function detectSource(reader: SourceReader): Promise<DetectedSource
 	if (kanka) {
 		return {
 			playbookId: 'kanka',
-			confident: true,
-			detail: { kind: 'kanka', entries: kanka.documentPaths().length },
 			notices: []
 		};
 	}
@@ -475,8 +470,6 @@ export async function detectSource(reader: SourceReader): Promise<DetectedSource
 	if (hasJsonFolder && hasHtmlFolder) {
 		return {
 			playbookId: 'world-anvil',
-			confident: true,
-			detail: { kind: 'world-anvil' },
 			notices: []
 		};
 	}
@@ -525,8 +518,6 @@ export async function detectSource(reader: SourceReader): Promise<DetectedSource
 			const fromEnvelope = (reader.oneNoteEnvelopes ?? 0) > 0;
 			return {
 				playbookId: 'onenote',
-				confident: true,
-				detail: { kind: 'onenote', pages: htmlPaths.length },
 				notices: fromEnvelope ? ['onenote-scope-unknown'] : []
 			};
 		}
@@ -553,29 +544,23 @@ export async function detectSource(reader: SourceReader): Promise<DetectedSource
 		}
 		return {
 			playbookId: 'pdf',
-			confident: true,
-			detail: { kind: 'pdf' },
 			notices
 		};
 	}
 	if (sole?.format === 'docx') {
-		return { playbookId: 'docx', confident: true, detail: { kind: 'docx' }, notices: [] };
+		return { playbookId: 'docx', notices: [] };
 	}
 
 	const mdPaths = paths.filter((p) => p.toLowerCase().endsWith('.md'));
 	if (paths.length > 0 && mdPaths.length === paths.length) {
 		return {
 			playbookId: 'obsidian',
-			confident: false,
-			detail: { kind: 'obsidian-unsure', markdownFiles: mdPaths.length },
 			notices: []
 		};
 	}
 
 	return {
 		playbookId: 'generic',
-		confident: false,
-		detail: { kind: 'generic', files: paths.length },
 		notices: []
 	};
 }
@@ -901,7 +886,6 @@ function extractKankaDocument(
 		summary,
 		sourceRef,
 		evidenceSpan,
-		images: [],
 		language
 	});
 	// The first two lines are the name and Kanka's own kind, which the entry already has.
@@ -978,7 +962,10 @@ function extractFreeTextDocument(
 	const parsed = markdown
 		? readParsedNote(withoutFrontmatter)
 		: { text: withoutFrontmatter.trim(), embeds: [] };
-	const leftOut = parsed.embeds.map((path) => ({ reason: 'embed' as const, path }));
+	// Pictures are the job's to keep or to name (LOR-2259); the rest is not read.
+	const leftOut = parsed.embeds
+		.filter((path) => !isPicturePath(path))
+		.map((path) => ({ reason: 'embed' as const, path }));
 	const note = parsed.text;
 	if (!note) return { entities: [], relations: [], leftOut };
 	const lines = note.split('\n');
@@ -1010,7 +997,6 @@ function extractFreeTextDocument(
 				summary,
 				sourceRef: { documentId, path: sourcePath },
 				evidenceSpan: { start, end: Math.min(start + summary.length, start + 400) },
-				images: [],
 				language: documentLanguage
 			}
 		],
@@ -1075,7 +1061,6 @@ async function extractWorldAnvilDocument(
 				summary,
 				sourceRef: { documentId, path: jsonPath },
 				evidenceSpan: { start: 0, end: Math.min(summary.length, 400) },
-				images: [],
 				language: documentLanguage
 			}
 		],
@@ -1413,7 +1398,11 @@ export async function startImportRun(database: Db, job: ImportJobRow): Promise<v
 			playbook: await loadBuiltinPlaybook(playbookId),
 			documents,
 			sources,
-			images: new InMemoryImageStore(),
+			images: new MediaAssetImageStore({
+				db: database,
+				universeId: job.universeId,
+				mediaRoot: readMediaRoot()
+			}),
 			reading: byModel ? 'model' : 'rules',
 			// The ceiling is the job's, so what an earlier run of it spent counts against it.
 			budget: { maxCredits: job.budgetCredits - job.spentCredits },

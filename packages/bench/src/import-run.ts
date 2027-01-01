@@ -18,7 +18,6 @@ import {
 	DbModelSelector,
 	DEFAULT_ARCHIVE_LIMITS,
 	GatewayDriver,
-	InMemoryImageStore,
 	createLoopLogger,
 	loadBuiltinPlaybook,
 	type EntityProposalPayload,
@@ -66,7 +65,6 @@ export interface RunImportDocumentsInput {
 export async function runImportDocuments(input: RunImportDocumentsInput): Promise<ImportRunResult> {
 	const playbook: LoadedPlaybook = await loadBuiltinPlaybook(input.playbookId);
 	const reader = ArchiveSourceReader.open(readFileSync(input.archive), DEFAULT_ARCHIVE_LIMITS);
-	const images = new InMemoryImageStore();
 	const loopLog: Array<Record<string, unknown>> = [];
 	const stepProfile: StepSample[] = [];
 	const driver = new GatewayDriver({
@@ -104,8 +102,7 @@ export async function runImportDocuments(input: RunImportDocumentsInput): Promis
 		playbook,
 		documents: input.documents,
 		budget: { maxCredits: input.maxCredits ?? 500 },
-		sources: reader,
-		images
+		sources: reader
 	});
 
 	for await (const event of stream) {

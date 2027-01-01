@@ -1,6 +1,6 @@
 ---
 id: generic
-version: 6
+version: 7
 name: Generic fallback
 description: Handles any export a source-specific playbook does not recognise yet, one document at a time.
 modelPurpose: import
@@ -46,7 +46,6 @@ which document to work on and you cannot switch to another one.
 - `source_list` - list files under a path in the unpacked export.
 - `source_read` - read one file's text by path.
 - `page_image` - render one page of a PDF to an image, for a scanned page you have to look at.
-- `image_store` - store an image found in the export and get back an asset id to attach.
 - `entity_propose` - emit a candidate entity, with the source reference and the evidence span that produced it.
 - `relation_propose` - emit a candidate relation between two entities you already proposed in this document.
 - `checkpoint` - record progress on this document so a resumed run does not redo it.
@@ -55,7 +54,7 @@ which document to work on and you cannot switch to another one.
 ## Steps
 
 1. **Read the document.** Call `source_read` with the path you were given. If the
-   document references other files in the same export (an image, a linked note) and
+   document references other files in the same export (a linked note, say) and
    they matter, use `source_list` and `source_read` to follow them. Do not try to read
    paths outside this job's own export; there is nothing there for you.
 

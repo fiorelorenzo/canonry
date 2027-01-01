@@ -134,8 +134,7 @@ function propose(payload: {
 			aliases: [],
 			summary: payload.summary,
 			sourceRef: { documentId: 'doc-1' },
-			evidenceSpan: payload.span,
-			images: []
+			evidenceSpan: payload.span
 		}
 	};
 }
@@ -236,8 +235,7 @@ describe('LOR-1232: aliases with a language in the import', () => {
 					aliases: input.propose.aliases,
 					summary: input.propose.summary,
 					sourceRef: { documentId: 'doc-1' },
-					evidenceSpan: { start: 0, end: Math.min(120, input.text.length) },
-					images: []
+					evidenceSpan: { start: 0, end: Math.min(120, input.text.length) }
 				}
 			},
 			finish('completed')

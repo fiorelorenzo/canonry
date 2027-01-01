@@ -261,7 +261,7 @@ export const IMPORT_GUIDES: readonly ImportGuide[] = [
 						'Every file that reads as text is one document, with its own cost in the estimate: text, Markdown, HTML, RTF, CSV, JSON, and PDF or Word files.'
 					),
 					p(
-						'Skipped: images, audio, video, archives and other non-text files; files and folders starting with a dot; empty files; and scanned PDFs inside a folder. Upload a scanned PDF on its own.'
+						'Skipped: audio, video, archives and other non-text files; files and folders starting with a dot; empty files; and scanned PDFs inside a folder. Upload a scanned PDF on its own.'
 					),
 					warn('If nothing reads as text, Canonry says so before you spend anything.')
 				]
@@ -270,7 +270,7 @@ export const IMPORT_GUIDES: readonly ImportGuide[] = [
 				heading: 'What to expect',
 				blocks: [
 					p(
-						'Canonry proposes entries from the text it finds and can attach images referenced by a document. HTML, RTF and CSV are read as they are, markup included.'
+						'Canonry proposes entries from the text it finds. A PNG, JPEG or WebP picture a file shows goes to that file’s entry when you accept it; the result names every picture that is not kept. HTML, RTF and CSV are read as they are, markup included.'
 					),
 					p(
 						'This is slower and less precise than reading a known source. If yours is listed, follow its guide, or pick it on the confirmation screen.'

@@ -94,7 +94,6 @@ function scriptedDriver(
 								summary: body,
 								sourceRef: { documentId: document.id, path: document.sourcePath },
 								evidenceSpan: { start: 0, end: text.length },
-								images: [],
 								language: 'en'
 							}
 						}
@@ -115,7 +114,6 @@ function scriptedDriver(
 									summary: body,
 									sourceRef: { documentId: document.id, path: document.sourcePath },
 									evidenceSpan: { start: 0, end: text.length },
-									images: [],
 									language: 'en'
 								}
 							}

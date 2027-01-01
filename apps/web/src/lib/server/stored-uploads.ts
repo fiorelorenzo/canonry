@@ -5,7 +5,8 @@
  */
 import { readdir, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
-import { importArtefactsInUse, type Db } from '@canonry/db';
+import { importArtefactsInUse, removeAbandonedImportPictures, type Db } from '@canonry/db';
+import { mediaStorage } from '#lib/server/media.ts';
 import { env } from '#lib/server/runtime-env.ts';
 
 /** A documented env override, a default under the process cwd's .data/ directory, the same
@@ -58,4 +59,17 @@ export async function sweepStoredUploads(db: Db): Promise<number> {
 		deleted += 1;
 	}
 	return deleted;
+}
+
+/** How long a picture of a card rejected or replaced is kept: as long as an ended upload. */
+export const ABANDONED_PICTURE_KEPT_MS = ENDED_JOB_UPLOAD_KEPT_MS;
+
+/** Deletes the imported pictures no card may still attach, and answers how many went. */
+export async function sweepImportPictures(db: Db): Promise<number> {
+	const files = await removeAbandonedImportPictures(
+		db,
+		new Date(Date.now() - ABANDONED_PICTURE_KEPT_MS)
+	);
+	for (const file of files) await mediaStorage().delete(file);
+	return files.length;
 }

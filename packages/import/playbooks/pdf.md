@@ -1,6 +1,6 @@
 ---
 id: pdf
-version: 7
+version: 8
 name: PDF document
 description: Imports a PDF, reading its text layer first and looking at any page that has none.
 modelPurpose: import
@@ -55,7 +55,6 @@ job's unpacked export are given to you in the first user message.
 
 - `source_read` - read the PDF's extracted text by path. The text of every page is concatenated with a `--- page N ---` marker between pages, so you always know which physical page a passage (or its absence) came from.
 - `page_image` - render one page to an image and look at it, for a page whose text came back empty or clearly too short to be the whole page.
-- `image_store` - store an image extracted from the PDF (a diagram, a portrait) and get back an asset id to attach.
 - `entity_propose` - emit a candidate entity, with the source reference and the evidence span that produced it.
 - `relation_propose` - emit a candidate relation between two entities you already proposed in this document.
 - `checkpoint` - record progress on this document so a resumed run does not redo it.
@@ -95,8 +94,7 @@ job's unpacked export are given to you in the first user message.
    	"sourceRef": { "documentId": "<this document's id>" },
    	"evidenceSpan": { "start": 0, "end": 1 },
    	"page": 3,
-   	"quote": "The lower level floods, and can be reached only at low tide.",
-   	"images": []
+   	"quote": "The lower level floods, and can be reached only at low tide."
    }
    ```
 
@@ -107,10 +105,6 @@ job's unpacked export are given to you in the first user message.
    never rephrased, never a description, never a marker line. The words are found in
    the document for you, so `evidenceSpan` is not used in a PDF: send
    `{ "start": 0, "end": 1 }`.
-
-   If a page carries a diagram or portrait worth keeping as its own image (not just
-   as something you looked at to read text off it), call `image_store` on the
-   extracted image's path and put the returned `assetId` in `images`.
 
 4. **Propose relations** once two entities exist as proposals in this document:
 

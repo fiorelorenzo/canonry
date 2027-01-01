@@ -17,7 +17,6 @@ import {
 import type { ImportJob, JobBudget, JobDocument, JobEvent } from '../driver.js';
 import type { LoadedPlaybook } from '../playbook.js';
 import type { SourceReader } from '../sources.js';
-import { InMemoryImageStore } from '../images.js';
 
 function usage(inputTotal: number, outputTotal: number) {
 	return {
@@ -78,7 +77,6 @@ export function buildJob(input: {
 	playbook: LoadedPlaybook;
 	documents: JobDocument[];
 	sources: SourceReader;
-	images?: InMemoryImageStore;
 	budget?: JobBudget;
 }): ImportJob {
 	return {
@@ -86,8 +84,7 @@ export function buildJob(input: {
 		playbook: input.playbook,
 		documents: input.documents,
 		budget: input.budget ?? { maxCredits: 1000 },
-		sources: input.sources,
-		images: input.images ?? new InMemoryImageStore()
+		sources: input.sources
 	};
 }
 
@@ -98,7 +95,6 @@ export async function runScriptedDocument(input: {
 	playbook: LoadedPlaybook;
 	document: JobDocument;
 	sources: SourceReader;
-	images?: InMemoryImageStore;
 	steps: ReturnType<typeof toolCallStep>[];
 }): Promise<{ events: JobEvent[]; model: MockLanguageModelV4 }> {
 	const model = scriptedModel(input.steps);
@@ -110,8 +106,7 @@ export async function runScriptedDocument(input: {
 		id: 'job-1',
 		playbook: input.playbook,
 		documents: [input.document],
-		sources: input.sources,
-		...(input.images ? { images: input.images } : {})
+		sources: input.sources
 	});
 	const { events } = await collect(job, driver);
 	return { events, model };

@@ -81,7 +81,7 @@ import {
 	type ProposalRow
 } from '@canonry/db';
 import { db } from '#lib/server/db.ts';
-import { sweepStoredUploads } from '#lib/server/stored-uploads.ts';
+import { sweepImportPictures, sweepStoredUploads } from '#lib/server/stored-uploads.ts';
 import { tendImportQueue } from '#lib/server/import-queue.ts';
 import { identityGateway, modelFactory } from '#lib/server/copilot.ts';
 import { DurableJobPoller, type DurableQueueHandlers } from './queue.js';
@@ -530,7 +530,10 @@ function getProductionQueue(): CanonSaveJobQueue {
 			// `runIndexEngine` like any other embedding failure rather than crashing the worker.
 			embeddingModelFactory: (resolved) =>
 				createEmbeddingModel(resolved.provider, resolved.modelId),
-			sweepStoredUploads: () => sweepStoredUploads(db()),
+			sweepStoredUploads: async () => {
+				await sweepStoredUploads(db());
+				await sweepImportPictures(db());
+			},
 			tendImports: () => tendImportQueue(db()),
 			pruneMcpCalls: () => pruneMcpCalls(db())
 		});

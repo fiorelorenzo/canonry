@@ -82,8 +82,6 @@ describe('onenote export detection and enumeration (issue #162)', () => {
 	it('detectSource recognises a tree of .htm pages with a sibling _files/ folder as onenote', async () => {
 		const detected = await detectSource(ONENOTE_EXPORT);
 		expect(detected.playbookId).toBe('onenote');
-		expect(detected.confident).toBe(true);
-		expect(detected.detail).toEqual({ kind: 'onenote', pages: 4 });
 	});
 
 	it('documentsForPlaybook enumerates exactly the three real pages, not the attachment folders', async () => {

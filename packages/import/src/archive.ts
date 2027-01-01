@@ -231,6 +231,8 @@ function normalizeEntryPath(rawName: string): string {
 	return segments.join('/');
 }
 
+const MAX_PICTURES_INSIDE = 1000;
+
 const EXTENSION_MIME_TYPES: Record<string, string> = {
 	png: 'image/png',
 	jpg: 'image/jpeg',
@@ -1158,9 +1160,74 @@ export class ArchiveSourceReader implements SourceReader {
 
 	async readBinary(path: string): Promise<BinaryAsset> {
 		await this.unpack();
+		const content = this.entries.get(path)?.content ?? this.insideDocument(path);
+		if (!content) throw new SourceNotFoundError(path);
+		return { mimeType: guessMimeType(path), base64: Buffer.from(content).toString('base64') };
+	}
+
+	/** The pictures inflated already, which are not charged to the allowance again. */
+	private readonly inflated = new Set<string>();
+
+	/** A picture a Word document holds, by the path `picturesInside` gave it; inflated alone,
+	 * only when no larger than an image may be, and out of the upload's allowance (LOR-1971). */
+	private insideDocument(path: string): Uint8Array | undefined {
+		const at = path.toLowerCase().indexOf('.docx/word/media/');
+		if (at === -1) return undefined;
+		const document = this.entries.get(path.slice(0, at + '.docx'.length));
+		if (!document) return undefined;
+		const member = path.slice(at + '.docx/'.length);
+		const max = this.limits.maxRenderedBytes;
+		const { budget, inflated } = this;
+		return unzipSync(document.content, {
+			filter(file: UnzipFileInfo): boolean {
+				if (file.name !== member) return false;
+				if (file.originalSize > max) {
+					throw new ImageTooLargeError(path, file.originalSize, max);
+				}
+				if (!inflated.has(path)) {
+					if (!budget.take('unpackedBytes', file.originalSize)) {
+						throw new ImageTooLargeError(path, file.originalSize, budget.left('unpackedBytes'));
+					}
+					inflated.add(path);
+				}
+				return true;
+			}
+		})[member];
+	}
+
+	/** Lists a Word document's pictures off its directory, inflating none, and says whether a
+	 * PDF holds any: an image is a stream of its own, so its dictionary is never compressed. */
+	async picturesInside(path: string): Promise<{ files: string[]; unkept: boolean }> {
+		await this.unpack();
+		await yieldToOthers();
 		const entry = this.entries.get(path);
 		if (!entry) throw new SourceNotFoundError(path);
-		return { mimeType: guessMimeType(path), base64: Buffer.from(entry.content).toString('base64') };
+		const files: string[] = [];
+		if (path.toLowerCase().endsWith('.docx')) {
+			try {
+				unzipSync(entry.content, {
+					filter(file: UnzipFileInfo): boolean {
+						if (files.length < MAX_PICTURES_INSIDE && /^word\/media\/[^/]+$/.test(file.name)) {
+							files.push(`${path}/${file.name}`);
+						}
+						return false;
+					}
+				});
+			} catch {
+				// Not a zip at all: reading the document says so.
+			}
+			return { files, unkept: false };
+		}
+		if (!path.toLowerCase().endsWith('.pdf')) return { files, unkept: false };
+		const bytes = Buffer.from(
+			entry.content.buffer,
+			entry.content.byteOffset,
+			entry.content.byteLength
+		);
+		return {
+			files,
+			unkept: bytes.includes('/Subtype/Image') || bytes.includes('/Subtype /Image')
+		};
 	}
 
 	async printedOverManySections(path: string): Promise<boolean> {

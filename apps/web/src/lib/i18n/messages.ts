@@ -1,28 +1,19 @@
 import type {
 	OutcomeNoteOffenderReason,
+	PictureWhy,
+	SkippedFile,
 	UnreadableUploadFormat,
 	UploadRefusalReason
 } from '@canonry/import';
 import type { UniverseKind } from '@canonry/db/schema';
 
-/** `detectSource`'s (`#lib/server/onboarding.ts`) per-request detection detail, issue
- * #263: composed server-side but never stored, so it travels as data rather than as an
- * already-English sentence and is rendered in the reader's locale here, exactly like
- * every other string on the upload/confirm screen. One variant per `detectSource`
- * branch. */
-export type DetectedDetail =
-	| { kind: 'obsidian'; notes: number }
-	| { kind: 'obsidian-unsure'; markdownFiles: number }
-	| { kind: 'kanka'; entries: number }
-	| { kind: 'world-anvil' }
-	| { kind: 'onenote'; pages: number }
-	| { kind: 'pdf' }
-	| { kind: 'docx' }
-	| { kind: 'generic'; files: number };
+/** LOR-2259: what an upload is, as the screen before the import words it. */
+export type RecognisedKind =
+	'markdown' | 'kanka' | 'world-anvil' | 'onenote' | 'pdf' | 'docx' | 'text';
 
 /** Issue #591: the confirm screen's honesty line, for an upload we can read but not as
  * the thing the GM believes they exported. Travels as data for the same reason
- * `DetectedDetail` does: the sentence is written in the reader's locale, not composed on
+ * the rest of the screen does: the sentence is written in the reader's locale, not composed on
  * the server. A detection can produce more than one of these at once, so the confirm
  * screen takes a list.
  *
@@ -1789,6 +1780,10 @@ export interface Messages {
 			acceptWith: (count: number) => string;
 			links: (count: number) => string;
 			linksHint: string;
+			pictures: (count: number) => string;
+			picturesHint: string;
+			pictureCover: string;
+			pictureHidden: string;
 			linkCount: (count: number) => string;
 			linkType: (type: 'new' | 'widen' | 'reuse', label: string) => string;
 			linkTypeSummary: (type: 'new' | 'widen' | 'reuse') => string;
@@ -2161,9 +2156,6 @@ export interface Messages {
 			offenderWithOthers: (base: string, othersCount: number) => string;
 			lossy: (path: string, count: number) => string;
 			lossyWithOthers: (base: string, othersCount: number) => string;
-			/** issue #623: one sentence, not two, because `count` reads as "and N others"
-			 * inside it rather than needing a `WithOthers` companion the way `lossy` does. */
-			skippedImages: (path: string, format: string, count: number) => string;
 		};
 		start: {
 			headTitle: string;
@@ -2195,7 +2187,6 @@ export interface Messages {
 		};
 		upload: {
 			heading: string;
-			description: string;
 			noLiveModelNotice: string;
 			turnOn: string;
 			rulesOnly: string;
@@ -2228,11 +2219,10 @@ export interface Messages {
 			confirm: {
 				uploadedSummary: (fileName: string, kilobytes: string) => string;
 				otherFormat: string;
-				detected: (label: string) => string;
-				notDetected: (label: string) => string;
-				/** Renders `DetectedDetail` above - the confirm screen's secondary line under
-				 * "Detected: <playbook>". */
-				detail: (detail: DetectedDetail) => string;
+				/** LOR-2259: what the upload holds, in plain words. */
+				recognised: (kind: RecognisedKind, pages: number, pictures: number) => string;
+				/** What opens the choice of another format. */
+				wrong: string;
 				/** Renders one `DetectedNotice` above - the confirm screen paints one line per
 				 * notice under the detail line, when what was uploaded is readable but not the
 				 * export the GM thinks it is. */
@@ -2240,7 +2230,6 @@ export interface Messages {
 				playbookLabel: string;
 			};
 			estimate: {
-				sizeLabel: string;
 				documentCount: (count: number) => string;
 				timeLabel: string;
 				estimatedMinutes: (minutes: number) => string;
@@ -2283,6 +2272,11 @@ export interface Messages {
 					documentsQuota: string;
 					insufficientCredits: string;
 				};
+			};
+			/** LOR-2259: the files of the upload that are left alone, by name with why. */
+			skipped: {
+				heading: (count: number) => string;
+				why: Record<SkippedFile['why'], string>;
 			};
 			/** Issue #790: the empty-state drop zone on `/w/[universe]/import` - the file-first
 			 * surface that replaced the old bare "start an import" button. Onboarding's own
@@ -2360,6 +2354,26 @@ export interface Messages {
 			startAgain: string;
 			startAgainHint: string;
 			reviewNow: (count: number) => string;
+			/** LOR-2259: what an import found, counted in plain words. `kind` is the entry kind's
+			 * key and `label` what the world calls it. */
+			tally: {
+				entries: (kind: string, label: string, count: number) => string;
+				updates: (count: number) => string;
+				links: (count: number) => string;
+				tieTypes: (count: number) => string;
+				pictures: (count: number) => string;
+			};
+			/** Over what waits for the GM, and what it says of it (guardrail 1). */
+			found: string;
+			nothingIn: string;
+			/** What the import did not keep. */
+			notKept: string;
+			pictureWhy: Record<PictureWhy, string>;
+			/** A picture written inside a page, which has no name. */
+			embeddedPicture: string;
+			/** The pictures that are on a proposal, each with its entry. */
+			keptPictures: string;
+			pictureOn: (entry: string) => string;
 			goToUniverse: (universeName: string) => string;
 			/** LOR-2091: what the import did with the pages it recognised as rules. Each names
 			 * how many, and the titles follow. */
@@ -2391,24 +2405,13 @@ export interface Messages {
 				signInRequired: string;
 			};
 		};
-		liveFeed: {
-			empty: string;
-			badge: Record<
-				| 'create'
-				| 'update'
-				| 'relation'
-				| 'draft_entity'
-				| 'flag'
-				| 'relation_type_reuse'
-				| 'relation_type_widen'
-				| 'relation_type_new'
-				| 'value_claim',
-				string
-			>;
-			untitledProposal: string;
-			accepted: string;
-			from: (path: string, page: number | null) => string;
-			outcome: { rejected: string; superseded: string };
+		/** LOR-2259: the sign of an import on every page of its world. */
+		sign: {
+			running: (read: number, total: number) => string;
+			waiting: string;
+			finished: (pending: number) => string;
+			stopped: string;
+			open: string;
 		};
 		/** Issue R11 (round thirteen, DECISIONS.md): the door for a world that already
 		 * exists, at `/w/[universe]/import` - the same D1/D2 upload flow above (`upload`),

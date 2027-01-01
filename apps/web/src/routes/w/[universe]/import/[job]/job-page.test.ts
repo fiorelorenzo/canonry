@@ -16,8 +16,7 @@ const page = (outcomeNote: string) =>
 					documentCount: 2,
 					outcomeNote,
 					interrupted: null,
-					matched: [],
-					missing: [],
+					upload: { kept: [], dropped: [], skipped: [] },
 					left: [],
 					rulesPages: {
 						kept: [{ title: 'Harbour market' }],
@@ -27,7 +26,8 @@ const page = (outcomeNote: string) =>
 						unread: 2
 					}
 				},
-				proposals: [],
+				tallies: { entries: [], updates: 0, links: 0, tieTypes: 0 },
+				pending: 0,
 				byParser: false,
 				resume: null
 			},

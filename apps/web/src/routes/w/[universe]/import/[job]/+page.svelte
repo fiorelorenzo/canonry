@@ -1,10 +1,9 @@
 <script lang="ts">
 	/**
-	 * An import's progress (LOR-1598). The job runs on the server whatever becomes of this
-	 * page, which says so and asks again every second while it runs. What it offers depends on
-	 * where the job is: cancel while it runs (asked twice, since it cannot be undone), continue
-	 * from a credit ceiling with the price on the button, start again after a stop, and the
-	 * queue whenever something waits there.
+	 * An import's progress and its result (LOR-1598, LOR-2259): one column, inside its world. While
+	 * it runs, how many pages are read and what has been found, counted; the job runs on the server
+	 * whatever becomes of this page, which asks again every second. Once ended, what is kept, what
+	 * is not and why, and one thing to do next.
 	 */
 	import { tabTitle } from '#lib/tab-title.ts';
 	import { untrack } from 'svelte';
@@ -20,7 +19,6 @@
 	} from '#lib/import/outcome-note.ts';
 	import { pollEvery, pollNext } from '#lib/components/onboarding/poll.ts';
 	import ImportShortfall from '#lib/components/import/ImportShortfall.svelte';
-	import LiveProposalFeed from '#lib/components/onboarding/LiveProposalFeed.svelte';
 	import LoremasterFace from '#lib/components/loremaster/LoremasterFace.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Card } from '#lib/components/ui/card/index.ts';
@@ -34,11 +32,13 @@
 	let t = $derived(messages(data.locale).import);
 
 	// What the server last said, replaced by each poll and by every reload of the page's data.
-	let job = $state(untrack(() => data.job));
-	let proposals = $state.raw(untrack(() => data.proposals));
+	let job = $state.raw(untrack(() => data.job));
+	let tallies = $state.raw(untrack(() => data.tallies));
+	let pending = $state(untrack(() => data.pending));
 	$effect(() => {
 		job = data.job;
-		proposals = data.proposals;
+		tallies = data.tallies;
+		pending = data.pending;
 	});
 
 	const running = $derived(job.status === 'queued' || job.status === 'running');
@@ -51,17 +51,21 @@
 		if (!running || lost) return;
 		let stopped = false;
 		const stop = pollEvery(1000, async () => {
-			const res = await fetch(resolve(`onboarding/import/${data.job.id}/status`)).catch(() => null);
+			const res = await fetch(
+				resolve(`w/${data.universe.slug}/import/${data.job.id}/status`)
+			).catch(() => null);
 			if (stopped) return;
 			const next = pollNext(res?.status ?? null);
 			if (next === 'stop') lost = true;
 			unanswered = next === 'retry' ? unanswered + 1 : 0;
 			if (next !== 'read') return;
 			const body = await res!.json();
-			job = { ...job, ...body.job };
-			proposals = body.proposals;
-			// What continuing takes is the page's own to say, and it was read while this ran.
-			if (job.status === 'stopped_at_ceiling') await refreshAll();
+			job = body.job;
+			tallies = body.tallies;
+			pending = body.pending;
+			// Ended: what continuing takes is the page's own to say, and the world's counts and
+			// sign are the shell's to read again.
+			if (job.status !== 'queued' && job.status !== 'running') await refreshAll();
 		});
 		return () => {
 			stopped = true;
@@ -69,11 +73,23 @@
 		};
 	});
 
-	const pending = $derived(proposals.filter((p) => p.outcome === 'pending').length);
 	const percent = $derived(
 		job.documentCount > 0 ? Math.round((job.processed / job.documentCount) * 100) : 0
 	);
-	const note = $derived(renderOutcomeNote(data.locale, job.outcomeNote));
+	// A finished import counts and lists what it found itself: its note adds only what went wrong.
+	const note = $derived(
+		renderOutcomeNote(data.locale, job.outcomeNote, { warningsOnly: job.status === 'finished' })
+	);
+	/** What was found, each count in words. */
+	const found = $derived(
+		[
+			...tallies.entries.map((one) => t.job.tally.entries(one.kind, one.label, one.count)),
+			tallies.updates > 0 ? t.job.tally.updates(tallies.updates) : null,
+			tallies.links > 0 ? t.job.tally.links(tallies.links) : null,
+			tallies.tieTypes > 0 ? t.job.tally.tieTypes(tallies.tieTypes) : null,
+			job.upload.kept.length > 0 ? t.job.tally.pictures(job.upload.kept.length) : null
+		].filter((line) => line !== null)
+	);
 	// LOR-2091: what became of the pages recognised as rules, by name.
 	const rules = $derived(
 		(['kept', 'updated', 'edited', 'left'] as const).flatMap((did) => {
@@ -83,6 +99,8 @@
 	);
 	// The documents left unread, unless the note above already says so.
 	const unread = $derived(saysNotRead(job.outcomeNote) ? 0 : job.rulesPages.unread);
+	// What the upload held that is not in the world: known once the run has ended.
+	const notKept = $derived(running ? 0 : job.upload.dropped.length + job.upload.skipped.length);
 	const heading = $derived(
 		job.status === 'queued'
 			? t.job.headingQueued
@@ -104,6 +122,10 @@
 	const part = $derived(short?.part ?? null);
 	const credits = (value: number) => t.upload.estimate.estimatedCredits(value);
 
+	const canResume = $derived(
+		!!data.resume && !data.resume.generationOff && job.status === 'stopped_at_ceiling'
+	);
+
 	// Cancelling swaps the button for its question, and back: the focus goes with it.
 	let confirming = $state(false);
 	let returned = false;
@@ -121,13 +143,15 @@
 			confirming = false;
 		};
 	};
+
+	const pictureName = (path: string) => (path === 'data:' ? t.job.embeddedPicture : path);
 </script>
 
 <svelte:head>
 	<title>{tabTitle(heading, data.universe.name)}</title>
 </svelte:head>
 
-<Page width="working" eyebrow={data.universe.name} title={heading}>
+<Page width="reading" eyebrow={data.universe.name} title={heading}>
 	<div class="flex flex-col gap-6">
 		{#if form && 'error' in form && form.error}
 			<Notice tone="danger" role="alert">{form.error}</Notice>
@@ -141,44 +165,87 @@
 			</Notice>
 		{/if}
 
-		<Card class="grid gap-4 p-5 md:p-8">
-			{#if running && unanswered >= 3}
-				<p class="text-body text-ink-2" role="status">{t.job.unreachable}</p>
-			{:else if job.status === 'queued'}
-				<p class="text-body text-ink-2" role="status">{t.job.waiting}</p>
-			{:else if running && job.interrupted}
-				<p class="text-body text-ink-2" role="status">{t.job.interrupted[job.interrupted]}</p>
-			{:else if running && data.byParser}
-				<p class="text-body text-ink-2" role="status">{t.job.reading}</p>
-			{:else if running}
-				<LoremasterFace face="reading" size={120} sentence={t.job.reading} announce />
-			{/if}
-			<div
-				class="h-3 overflow-hidden rounded-full bg-frame-2"
-				role="progressbar"
-				aria-label={t.job.progressLabel}
-				aria-valuenow={percent}
-				aria-valuemin={0}
-				aria-valuemax={100}
-			>
-				<div class="h-full bg-primary transition-[width]" style:width="{percent}%"></div>
-			</div>
-			<!-- The note of a finished job counts the same things in its own words. -->
-			{#if running || !note}
-				<p
-					class="flex flex-wrap justify-between gap-x-4 text-title font-semibold text-ink tabular-nums"
-				>
-					<span>{t.job.processed(job.processed, job.documentCount)}</span>
-					<span>{t.existing.proposals(proposals.length)}</span>
+		{#if running}
+			<Card class="grid gap-5 p-5 md:p-8">
+				<p class="font-display text-display text-ink tabular-nums">
+					{t.job.processed(job.processed, job.documentCount)}
 				</p>
-			{/if}
-			{#if note}
-				<p class="text-body text-ink-2">{note}</p>
-			{/if}
-			{#if job.status === 'cancelled' || job.status === 'failed'}
-				<p class="text-body text-ink-2">{t.job.startAgainHint}</p>
-			{/if}
-		</Card>
+				<div
+					class="h-3 overflow-hidden rounded-full bg-frame-2"
+					role="progressbar"
+					aria-label={t.job.progressLabel}
+					aria-valuenow={percent}
+					aria-valuemin={0}
+					aria-valuemax={100}
+				>
+					<div class="h-full bg-primary transition-[width]" style:width="{percent}%"></div>
+				</div>
+				{#if unanswered >= 3}
+					<p class="text-body text-ink-2" role="status">{t.job.unreachable}</p>
+				{:else if job.status === 'queued'}
+					<p class="text-body text-ink-2" role="status">{t.job.waiting}</p>
+				{:else if job.interrupted}
+					<p class="text-body text-ink-2" role="status">{t.job.interrupted[job.interrupted]}</p>
+				{:else if data.byParser}
+					<p class="text-body text-ink-2" role="status">{t.job.reading}</p>
+				{:else}
+					<LoremasterFace face="reading" size={96} sentence={t.job.reading} announce />
+				{/if}
+			</Card>
+		{/if}
+
+		{#if found.length > 0}
+			<section class="grid gap-3 rounded-surface bg-panel p-5 md:p-6" data-testid="import-found">
+				<h2 class="font-display text-head text-ink">{t.job.found}</h2>
+				<ul class="flex flex-wrap gap-2">
+					{#each found as line (line)}
+						<li class="rounded-full bg-panel-2 px-4 py-2 text-title font-semibold text-ink">
+							{line}
+						</li>
+					{/each}
+				</ul>
+				<p class="text-meta text-ink-2">{t.job.nothingIn}</p>
+				{#if job.upload.kept.length > 0}
+					<details>
+						<summary class="min-h-11 cursor-pointer py-2.5 text-body text-ink">
+							{t.job.keptPictures}
+						</summary>
+						<ul class="grid gap-1 text-meta text-ink-2">
+							{#each job.upload.kept as picture (picture.path)}
+								<li class="break-all">{picture.path}: {t.job.pictureOn(picture.entry)}</li>
+							{/each}
+						</ul>
+					</details>
+				{/if}
+			</section>
+		{/if}
+
+		{#if note}
+			<p class="text-body text-ink-2">{note}</p>
+		{/if}
+		{#if job.status === 'cancelled' || job.status === 'failed'}
+			<p class="text-body text-ink-2">{t.job.startAgainHint}</p>
+		{/if}
+
+		{#if notKept > 0}
+			<section class="grid gap-3 rounded-surface bg-panel p-5 md:p-6" data-testid="import-not-kept">
+				<h2 class="font-display text-head text-ink">{t.job.notKept}</h2>
+				<ul class="grid gap-2 text-body text-ink">
+					{#each job.upload.dropped as picture (picture.path)}
+						<li>
+							<span class="break-all">{pictureName(picture.path)}</span>
+							<span class="block text-meta text-ink-2">{t.job.pictureWhy[picture.why]}</span>
+						</li>
+					{/each}
+					{#each job.upload.skipped as file (file.path)}
+						<li>
+							<span class="break-all">{file.path}</span>
+							<span class="block text-meta text-ink-2">{t.upload.skipped.why[file.why]}</span>
+						</li>
+					{/each}
+				</ul>
+			</section>
+		{/if}
 
 		{#if rules.length > 0 || unread > 0}
 			<div class="grid gap-3 rounded-surface bg-panel p-5 md:p-6" data-testid="import-rules-report">
@@ -222,7 +289,7 @@
 				{#each job.left as page, index (index)}
 					<details>
 						<summary
-							class="cursor-pointer text-body break-words text-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+							class="min-h-11 cursor-pointer py-2.5 text-body break-words text-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
 						>
 							{page.title}
 							<span class="text-meta text-ink-2">
@@ -277,48 +344,50 @@
 			/>
 		{/if}
 
-		<div class="flex flex-wrap items-center gap-3">
-			{#if pending > 0}
-				<Button
-					class="min-h-13 px-6"
-					variant={data.resume ? 'secondary' : 'default'}
-					href={resolve(`w/${data.universe.slug}/proposals`)}
-				>
-					{t.job.reviewNow(pending)}
-				</Button>
-			{/if}
-			{#if data.resume && !data.resume.generationOff && job.status === 'stopped_at_ceiling'}
-				<form method="POST" action="?/resume" use:enhance={submit}>
-					<input type="hidden" name="quoted" value={data.resume.credits} />
+		<!-- One thing to do next; what else there is stays quiet beside it. -->
+		<div class="flex flex-wrap items-center gap-3 max-sm:flex-col max-sm:items-stretch">
+			{#if canResume}
+				<form method="POST" action="?/resume" class="grid" use:enhance={submit}>
+					<input type="hidden" name="quoted" value={data.resume!.credits} />
 					{#if part}
 						<input type="hidden" name="partial" value="1" />
 						<input type="hidden" name="pages" value={part.pages} />
 					{/if}
 					<Button type="submit" class="min-h-13 px-6" busy={submitting} busyLabel={t.job.resuming}>
 						{#if part}
-							{data.resume.credits === 0
+							{data.resume!.credits === 0
 								? t.upload.short.readFree(part.pages)
-								: t.upload.short.read(part.pages, credits(data.resume.credits))}
+								: t.upload.short.read(part.pages, credits(data.resume!.credits))}
 						{:else}
-							{data.resume.credits === 0
+							{data.resume!.credits === 0
 								? t.job.resumeFree
-								: t.job.resumeFor(credits(data.resume.credits))}
+								: t.job.resumeFor(credits(data.resume!.credits))}
 						{/if}
 					</Button>
 				</form>
 			{/if}
-			{#if !running && job.status !== 'finished'}
+			{#if pending > 0}
 				<Button
-					variant="secondary"
+					class="min-h-13 px-6"
+					variant={canResume || running ? 'secondary' : 'default'}
+					href={resolve(`w/${data.universe.slug}/proposals`)}
+				>
+					{t.job.reviewNow(pending)}
+				</Button>
+			{/if}
+			{#if !running && !canResume && job.status !== 'finished'}
+				<Button
+					variant={pending > 0 ? 'secondary' : 'default'}
 					class="min-h-13 px-6"
 					href={resolve(`w/${data.universe.slug}/import`)}
 				>
 					{t.job.startAgain}
 				</Button>
+			{:else if job.status === 'finished' && pending === 0}
+				<Button class="min-h-13 px-6" href={resolve(`w/${data.universe.slug}`)}>
+					{t.job.goToUniverse(data.universe.name)}
+				</Button>
 			{/if}
-			<Button variant="ghost" class="min-h-13 px-6" href={resolve(`w/${data.universe.slug}`)}>
-				{t.job.goToUniverse(data.universe.name)}
-			</Button>
 		</div>
 
 		{#if running}
@@ -360,7 +429,5 @@
 				</Button>
 			{/if}
 		{/if}
-
-		<LiveProposalFeed {proposals} locale={data.locale} />
 	</div>
 </Page>

@@ -7,7 +7,6 @@ import { describe, expect, it } from 'vitest';
 import type { ImportJob, JobEvent } from './driver.js';
 import { ITALIAN_NAMED, ITALIAN_PAGE, type Named } from './dense-pages.fixtures.js';
 import { EXTRA_CALLS, GatewayDriver, type ImportModel } from './gateway-driver.js';
-import { InMemoryImageStore } from './images.js';
 import { loadBuiltinPlaybook } from './playbook.js';
 import { InMemorySourceReader } from './sources.js';
 
@@ -51,8 +50,7 @@ const propose = (named: Named[], from = 1): Call[] =>
 			aliases: [],
 			summary: said,
 			sourceRef: { documentId: 'doc-1' },
-			evidenceSpan: { start: 0, end: 20 },
-			images: []
+			evidenceSpan: { start: 0, end: 20 }
 		}
 	}));
 
@@ -96,8 +94,7 @@ async function read(
 		playbook: await loadBuiltinPlaybook('onenote'),
 		documents: [{ id: 'doc-1', sourcePath: path }],
 		budget: { maxCredits: options.maxCredits ?? 1000 },
-		sources: new InMemorySourceReader({ files: { [path]: options.page ?? ITALIAN_PAGE } }),
-		images: new InMemoryImageStore()
+		sources: new InMemorySourceReader({ files: { [path]: options.page ?? ITALIAN_PAGE } })
 	};
 	const events: JobEvent[] = [];
 	for await (const event of driver.startJob(job)) {

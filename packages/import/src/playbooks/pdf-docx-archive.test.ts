@@ -118,8 +118,7 @@ describe('ArchiveSourceReader wired to real PDF/DOCX extraction, run through Gat
 						sourceRef: { documentId: 'doc-1' },
 						evidenceSpan: { start: 0, end: 1 },
 						page: 1,
-						quote: 'The Sunken Archive is a flooded lower level',
-						images: []
+						quote: 'The Sunken Archive is a flooded lower level'
 					}
 				},
 				{
@@ -134,8 +133,7 @@ describe('ArchiveSourceReader wired to real PDF/DOCX extraction, run through Gat
 						sourceRef: { documentId: 'doc-1' },
 						evidenceSpan: { start: 0, end: 1 },
 						page: 2,
-						quote: 'Warden Iset Nour keeps the eastern gate.',
-						images: []
+						quote: 'Warden Iset Nour keeps the eastern gate.'
 					}
 				}
 			]),
@@ -223,8 +221,7 @@ describe('ArchiveSourceReader wired to real PDF/DOCX extraction, run through Gat
 						aliases: [],
 						summary: 'Keeper of the eastern gate. Answers only to the Council.',
 						sourceRef: { documentId: 'doc-1' },
-						evidenceSpan: wardenSpan,
-						images: []
+						evidenceSpan: wardenSpan
 					}
 				},
 				{
@@ -237,8 +234,7 @@ describe('ArchiveSourceReader wired to real PDF/DOCX extraction, run through Gat
 						aliases: [],
 						summary: 'Reports to the Council, per the chain of command table.',
 						sourceRef: { documentId: 'doc-1' },
-						evidenceSpan: veySpan,
-						images: []
+						evidenceSpan: veySpan
 					}
 				}
 			]),

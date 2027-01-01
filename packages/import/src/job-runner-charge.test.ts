@@ -575,8 +575,7 @@ describe('what an import costs (LOR-1972)', () => {
 								sourceRef: { documentId: 'scan' },
 								evidenceSpan: { start: 0, end: 14 },
 								page: next - 1,
-								quote: summary,
-								images: []
+								quote: summary
 							}
 						]);
 					}
@@ -688,7 +687,6 @@ describe('what an import costs (LOR-1972)', () => {
 										summary,
 										sourceRef: { documentId: 'scan', path: 'mixed.pdf' },
 										evidenceSpan: { start, end: start + 10 },
-										images: [],
 										language: null
 									}
 								}

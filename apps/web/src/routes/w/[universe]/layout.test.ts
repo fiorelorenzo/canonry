@@ -74,7 +74,11 @@ describe('/w/[universe] layout setupItems (issue #379, decision R4)', () => {
 		slug: string,
 		locals: App.Locals
 	): Promise<{ setupItems: UniverseSetupItem[] }> {
-		const result = await load({ params: { universe: slug }, locals } as Parameters<typeof load>[0]);
+		const result = await load({
+			params: { universe: slug },
+			locals,
+			cookies: { get: () => undefined }
+		} as unknown as Parameters<typeof load>[0]);
 		return result as { setupItems: UniverseSetupItem[] };
 	}
 

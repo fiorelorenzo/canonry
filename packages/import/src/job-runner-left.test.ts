@@ -100,8 +100,7 @@ describe('what an import does not carry is said (LOR-2093)', () => {
 							aliases: [],
 							summary,
 							sourceRef: { documentId },
-							evidenceSpan: { start: 0, end: 20 },
-							images: []
+							evidenceSpan: { start: 0, end: 20 }
 						}
 					})),
 					{ toolName: 'job_finish', input: { outcome: 'completed', summary: '' } }

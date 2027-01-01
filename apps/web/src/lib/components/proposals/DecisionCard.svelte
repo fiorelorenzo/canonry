@@ -26,6 +26,7 @@
 	import { Notice } from '#lib/components/ui/notice/index.ts';
 	import { ProposalFrame } from '#lib/components/ui/proposal-frame/index.ts';
 	import FlagCard from '#lib/components/audit/FlagCard.svelte';
+	import CardPictures from './CardPictures.svelte';
 	import CardStack from './CardStack.svelte';
 	import Cost from './Cost.svelte';
 	import { sameLink } from './queue.js';
@@ -303,6 +304,22 @@
 						footless={stack}
 						entryText={card.entryText}
 					/>
+					{#if card.pictures}
+						<CardPictures
+							pictures={card.pictures}
+							isOn={(id) => !decisions.picturesOff.has(linkOnKey(row!.id, id))}
+							onToggle={open && decides
+								? (id, on) =>
+										on
+											? decisions.picturesOff.delete(linkOnKey(row!.id, id))
+											: decisions.picturesOff.add(linkOnKey(row!.id, id))
+								: undefined}
+							proposalId={row.id}
+							{universeSlug}
+							{locale}
+							{headingLevel}
+						/>
+					{/if}
 					{#if stack && links.length > 0}
 						<LinkRows
 							{links}
