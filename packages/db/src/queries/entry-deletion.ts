@@ -107,6 +107,10 @@ export interface EntryDeletionImpact {
 	importRunning: boolean;
 }
 
+/** The entry's pictures, kept and not: both go with it. */
+const picturesOf = (entityId: string) =>
+	or(eq(mediaAsset.entityId, entityId), eq(mediaAsset.draftOf, entityId));
+
 /** What deleting an entry would take with it, for the GM to read before deciding. */
 export async function entryDeletionImpact(
 	db: Db,
@@ -120,7 +124,7 @@ export async function entryDeletionImpact(
 				.select({ id: claim.id })
 				.from(claim)
 				.where(and(ne(claim.sourceKind, 'derived'), claimsOf(entityId))),
-			db.select({ id: mediaAsset.id }).from(mediaAsset).where(eq(mediaAsset.entityId, entityId)),
+			db.select({ id: mediaAsset.id }).from(mediaAsset).where(picturesOf(entityId)),
 			db
 				.select({ id: workNodeEntity.nodeId })
 				.from(workNodeEntity)
@@ -217,7 +221,7 @@ export async function deleteEntry(
 		const media = await tx
 			.select({ path: mediaAsset.path })
 			.from(mediaAsset)
-			.where(eq(mediaAsset.entityId, entityId));
+			.where(picturesOf(entityId));
 		// Everything else keyed on the entry goes by cascade.
 		await tx.delete(entity).where(eq(entity.id, entityId));
 		const kept =

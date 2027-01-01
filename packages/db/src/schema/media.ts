@@ -116,6 +116,9 @@ export const mediaAsset = pgTable(
 			.notNull()
 			.references(() => universe.id, { onDelete: 'cascade' }),
 		entityId: uuid('entity_id').references(() => entity.id, { onDelete: 'cascade' }),
+		// The entry an unattached picture was drawn for (LOR-2265), so the GM finds it there
+		// after leaving. It publishes nothing: only `entity_id` does.
+		draftOf: uuid('draft_of').references(() => entity.id, { onDelete: 'cascade' }),
 		kind: mediaKindEnum('kind').notNull(),
 		// Path under the media root, not a URL: the file is served by the app behind Caddy.
 		path: text('path').notNull(),
@@ -147,6 +150,7 @@ export const mediaAsset = pgTable(
 	},
 	(t) => [
 		index('media_asset_entity_idx').on(t.entityId),
+		index('media_asset_draft_idx').on(t.draftOf),
 		index('media_asset_universe_kind_idx').on(t.universeId, t.kind),
 		index('media_asset_similarity_idx').on(t.similarityKey),
 		index('media_asset_parent_idx').on(t.parentId)

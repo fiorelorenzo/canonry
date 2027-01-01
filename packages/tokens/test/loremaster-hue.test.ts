@@ -31,6 +31,7 @@ const ALLOWED: Record<string, string> = {
 		'the gallery of his face, on its own ground (RD5)',
 	'web/src/lib/components/map/LineMark.svelte': 'the line of a proposed link (RD3)',
 	'web/src/lib/components/players/EntryProseWithSecrets.svelte': 'a proposal waiting on a block',
+	'web/src/lib/components/media/Studio.svelte': 'the buttons that ask it to draw and retouch',
 	'web/src/lib/components/proposals/DecisionCard.svelte': 'the button that asks it to draft',
 	'web/src/lib/components/proposals/DecisionQueue.svelte': 'the button that asks it to draft',
 	'web/src/lib/components/proposals/ImportJobNotice.svelte': 'the extraction at work',

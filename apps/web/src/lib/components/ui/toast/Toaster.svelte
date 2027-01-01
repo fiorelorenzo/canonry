@@ -15,7 +15,9 @@
 		const shown = toasts.current;
 		if (!shown || held) return;
 		const timer = setTimeout(() => {
-			if (toasts.current?.id === shown.id) toasts.current = null;
+			if (toasts.current?.id !== shown.id) return;
+			toasts.current = null;
+			shown.gone?.();
 		}, STAYS_MS);
 		return () => clearTimeout(timer);
 	});
@@ -37,9 +39,11 @@
 					? {
 							label: t.undo,
 							onclick: () => {
+								// `shown` follows the store, so the act is read before it is cleared.
+								const { undo } = shown;
 								toasts.current = null;
 								held = false;
-								shown.undo?.();
+								undo?.();
 							}
 						}
 					: undefined}

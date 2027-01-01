@@ -1402,25 +1402,11 @@ export const en: Messages = {
 
 		media: {
 			aiOffBanner: 'Generation is off in this world.',
-			empty: 'No images yet.',
-			explanation: 'You confirm the cost before an image is generated.',
 			generatedBadge: 'Generated',
-			generateButton: 'Generate image',
 			noStyle: {
-				notice: 'This world has no image style.',
-				link: 'Set one in settings'
+				notice: 'This world has no picture style.'
 			},
-			candidatesSummary: (reusedFromCache) =>
-				reusedFromCache ? 'Reused, not charged.' : 'Generated.',
-			insert: 'Insert',
-			inserting: 'Inserting\u2026',
-			discard: 'Discard',
 			cancel: 'Cancel',
-			genericGenerationFailedWithStatus: (status) => `Generation failed (${status})`,
-			genericGenerationFailed: 'Generation failed',
-			genericInsertFailedWithStatus: (status) => `Insert failed (${status})`,
-			genericInsertFailed: 'Insert failed',
-			dialogTitle: (entityName) => `Generate image: ${entityName}`,
 			notConfigured: 'No picture model is set up.',
 			pictureRefused:
 				'The picture model declined this. Change the words and try again. No credits were spent.',
@@ -1428,13 +1414,86 @@ export const en: Messages = {
 				'The picture model did not answer in time. Try again. No credits were spent.',
 			pictureTooLarge: 'This picture is too large to retouch. No credits were spent.',
 			pictureFailed: 'The picture did not come out. Try again. No credits were spent.',
-			privateHint: 'Players see nothing until you insert it.',
-			generateAction: 'Generate',
-			generating: 'Generating\u2026',
+			studio: {
+				title: (entityName) => `Pictures of ${entityName}`,
+				close: 'Back to the entry',
+				newHeading: 'A new picture',
+				changeHeading: 'What should change?',
+				emptyHeading: 'Pictures',
+				look: 'What is in it',
+				lookPlaceholder: 'For example: an old innkeeper at her counter',
+				style: 'Style',
+				styleSame: 'The same for the whole world',
+				styleNone: 'No style',
+				styleOwn: 'Your earlier words',
+				styleChoose: 'Choose the world’s style',
+				draw: 'Draw',
+				retouch: 'Retouch',
+				mark: 'Mark it on the picture',
+				unmark: 'Clear the mark',
+				markHeading: 'Only one part',
+				markArea: 'Mark the part to change',
+				markHint: 'Drag over the part to change.',
+				markKeys: 'Arrows move it, Shift and arrows resize it, Delete clears it.',
+				markBox: 'Marked part',
+				markCorner: 'Resize',
+				onlyMarked: 'Only the marked part changes.',
+				rest: 'The rest stays.',
+				pickOne: 'Choose a change or write it.',
+				words: 'Or say it in words',
+				wordsPlaceholder: 'For example: add a scar',
+				removeMarked: 'Remove what I marked',
+				suggestions: {
+					character: ['At night', 'Looking at us', 'A stern face', 'Older', 'Plain background'],
+					place: ['At night', 'In the rain', 'In snow', 'Full of people', 'No people'],
+					item: ['Plain background', 'More worn', 'By candlelight', 'Closer', 'With an engraving'],
+					faction: ['Darker colours', 'More worn', 'Plain background', 'Simpler shapes'],
+					event: ['At night', 'In the rain', 'From further away', 'Closer', 'Darker light'],
+					session: ['At night', 'In the rain', 'From further away', 'Closer', 'Darker light']
+				},
+				drawing: 'The Loremaster is drawing. You can leave, it will be here.',
+				ready: (entityName) => `The picture of ${entityName} is ready.`,
+				lost: 'No answer came back. Reload the page before trying again.',
+				tryAgain: 'Try again',
+				dismiss: 'Close',
+				keep: 'Keep',
+				backToBefore: 'Back to before',
+				another: 'Another try',
+				compare: 'Compare',
+				stopCompare: 'Stop comparing',
+				before: 'Before',
+				after: 'After',
+				slider: 'How much of before and after shows',
+				tools: 'Picture actions',
+				useCover: 'Use as cover',
+				isCover: 'It is the cover',
+				coverBadge: 'Cover',
+				onlyYou: 'Only you',
+				delete: 'Delete',
+				deleted: 'Picture deleted.',
+				deleteFailed: 'The picture was not deleted.',
+				draftBadge: 'Draft',
+				uploadedBadge: 'Uploaded',
+				status: {
+					draft: 'Draft: only you see it.',
+					hidden: 'Only you see it.',
+					seen: 'Players see it.',
+					later: 'Players will see it when you reveal the entry.',
+					next: 'Players get it with the next reveal.'
+				},
+				reveal: 'Reveal',
+				reused: 'It was already drawn. No credits were spent.',
+				versions: 'Versions',
+				original: 'Original',
+				empty: 'No pictures.',
+				dropHint: 'You can drop or paste a file.',
+				dropHere: 'Drop the file here',
+				failed: (status) => `That did not work (${status}).`,
+				offline: 'That did not work. Check the connection and try again.'
+			},
 			upload: {
 				button: 'Upload image',
 				uploading: 'Uploading\u2026',
-				uploadedBadge: 'Uploaded',
 				noFile: 'Choose a file to upload.',
 				tooLarge: (maxMegabytes) => `Image is larger than the ${maxMegabytes} MB limit.`,
 				limit: (maxMegabytes) => `PNG, JPEG or WebP, up to ${maxMegabytes} MB.`,
@@ -1456,6 +1515,9 @@ export const en: Messages = {
 				generateFailed: 'Could not generate an image',
 				attachFailedWithStatus: (status) => `Could not attach the generated image (${status})`,
 				attachFailed: 'Could not attach the generated image',
+				generating: 'Generating\u2026',
+				discard: 'Discard',
+				inserting: 'Inserting\u2026',
 				width: {
 					heading: 'Width',
 					ariaLabel: 'Image width in the body',
@@ -1465,52 +1527,18 @@ export const en: Messages = {
 				}
 			},
 			retouch: {
-				trigger: 'Retouch',
-				dialogTitle: (entityName) => `Retouch: ${entityName}`,
-				hint: 'Starts from this picture and changes only what you ask.',
-				instructionLabel: 'What should change?',
-				instructionPlaceholder: 'older, and lose the helmet',
-				action: 'Retouch',
-				retouching: 'Retouching\u2026',
 				invalid: 'Choose a picture and say what to change.'
 			},
-			// Issue #382/#385, decision R7/R10: an image's audience follows its entry, and
-			// attaching is the accept - this block is down to the one exception a GM can
-			// still set, `gm_only`, plus the sentence below the grid explaining the default.
 			publish: {
-				gmOnlyBadge: 'GM only',
-				label: 'GM only',
-				ariaLabel: 'Who can see this image',
-				explanation:
-					'Players see these images once the entry is revealed, except those marked GM only.',
-				gmOnlyMustBeBoolean: 'gmOnly must be a boolean',
-				genericUpdateFailedWithStatus: (status) => `Updating failed (${status})`,
-				genericUpdateFailed: 'Updating failed'
+				gmOnlyMustBeBoolean: 'gmOnly must be a boolean'
 			},
-
 			cover: {
-				badge: 'Cover',
-				useLabel: 'Use as cover',
-				removeLabel: 'Remove as cover',
-				saving: 'Saving\u2026',
-				explanation: 'Shown beside the name. Players see it with the entry, unless marked GM only.',
 				mediaAssetIdMustBeStringOrNull: 'mediaAssetId must be a string or null',
-				mustBeAnImage: 'Only an image can be a cover',
-				genericCoverFailedWithStatus: (status) => `Setting the cover failed (${status})`,
-				genericCoverFailed: 'Setting the cover failed'
+				mustBeAnImage: 'Only an image can be a cover'
 			},
 			delete: {
-				label: 'Delete',
-				confirmLabel: 'Confirm delete',
-				deleting: 'Deleting\u2026',
 				refusedCover: 'This image is the cover. Remove it as cover, then delete it.',
-				refusedInBody: 'This image is in the text. Remove it there, then delete it.',
-				genericDeleteFailedWithStatus: (status) => `Delete failed (${status})`,
-				genericDeleteFailed: 'Delete failed'
-			},
-			gallery: {
-				dialogTitle: (entityName) => `Images: ${entityName}`,
-				closeLabel: 'Close'
+				refusedInBody: 'This image is in the text. Remove it there, then delete it.'
 			}
 		},
 
@@ -3411,7 +3439,7 @@ export const en: Messages = {
 				heading: 'Entries per save',
 				description: (universeName, ownTextKeys) =>
 					`How many entries one save may propose in ${universeName}. Each drafted change is paid${ownTextKeys ? ', unless your own key runs it' : ''}:`,
-				capLabel: 'At most',
+				capLabel: 'Cap',
 				noLimitLabel: 'No limit',
 				save: 'Save',
 				capNotice: (cap) => {

@@ -18,7 +18,7 @@ export const POST: RequestHandler = async ({ request, params, locals }) => {
 		error(400, messages(locals.locale).entry.errors.mediaAssetIdMustBeString);
 
 	const existing = await mediaAssetById(context.conn, context.universe.id, mediaAssetId);
-	if (!existing) {
+	if (!existing || (existing.draftOf !== null && existing.draftOf !== context.entity.id)) {
 		error(404, messages(locals.locale).entry.errors.noSuchGeneratedImage);
 	}
 

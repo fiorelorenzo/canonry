@@ -51,6 +51,10 @@ export interface GeneratePictureInput {
 	/** The shape this one picture wants, a cover's by its entry's kind (#366); the model row's
 	 * `params.aspectRatio` otherwise. */
 	aspectRatio?: string;
+	/** The entry it is drawn for, where it waits until the GM keeps it. */
+	draftFor?: string;
+	/** Draw even if the same words were drawn before: the GM asked for another. */
+	again?: boolean;
 }
 
 export interface GeneratePictureResult {
@@ -79,16 +83,23 @@ export async function generatePicture(input: GeneratePictureInput): Promise<Gene
 	});
 
 	const vector = await input.embeddings.embed(prompt);
-	const hit = await findSimilarMedia(input.similarity, {
-		vector,
-		universeId: input.universeId,
-		feature: input.feature,
-		aspectRatio
-	});
+	const hit = input.again
+		? undefined
+		: await findSimilarMedia(input.similarity, {
+				vector,
+				universeId: input.universeId,
+				feature: input.feature,
+				aspectRatio
+			});
 	if (hit) {
 		// A stale hit whose files were since deleted is drawn again.
 		const [asset] = await mediaAssetsByIds(input.db, hit.mediaAssetIds);
-		if (asset) return { asset, reusedFromCache: true, model, prompt };
+		// Another entry's picture is never this one's, kept or not.
+		const theirs =
+			input.draftFor !== undefined &&
+			asset !== undefined &&
+			(asset.entityId ?? asset.draftOf) !== input.draftFor;
+		if (asset && !theirs) return { asset, reusedFromCache: true, model, prompt };
 	}
 
 	const fallback = fallbackModel(params);
@@ -107,7 +118,8 @@ export async function generatePicture(input: GeneratePictureInput): Promise<Gene
 			asset: await keepPicture(input, picture, {
 				universeId: input.universeId,
 				prompt,
-				similarityKey: pointId
+				similarityKey: pointId,
+				draftOf: input.draftFor ?? null
 			}),
 			drawnBy: picture.model
 		})

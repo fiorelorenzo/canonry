@@ -7,12 +7,15 @@ export interface Notification {
 	id: number;
 	text: string;
 	undo?: () => void;
+	/** Runs once Undo can no longer be pressed: the toast left, or another took its place. */
+	gone?: () => void;
 }
 
 export const toasts = $state<{ current: Notification | null }>({ current: null });
 
 let next = 0;
 
-export function toast(text: string, undo?: () => void): void {
-	toasts.current = { id: ++next, text, undo };
+export function toast(text: string, undo?: () => void, gone?: () => void): void {
+	toasts.current?.gone?.();
+	toasts.current = { id: ++next, text, undo, gone };
 }
