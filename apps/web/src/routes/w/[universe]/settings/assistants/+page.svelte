@@ -45,7 +45,7 @@
 
 <div class="flex items-start justify-between gap-4 rounded-surface bg-panel p-5">
 	<div>
-		<h3 id="assistants-switch" class="text-body font-semibold text-ink">
+		<h3 id="assistants-switch" class="font-display text-title text-ink">
 			{t.switchLabel(data.current.name)}
 		</h3>
 		<p id="assistants-state" class="mt-1 max-w-measure text-body text-ink-2">
@@ -91,7 +91,7 @@
 
 {#if data.allowed}
 	<section class="mt-6">
-		<h3 class="text-body font-semibold text-ink">{t.addressLabel}</h3>
+		<h3 class="font-display text-title text-ink">{t.addressLabel}</h3>
 		<div class="mt-2 flex flex-wrap items-center gap-3 rounded-lg bg-panel py-2 pr-2 pl-4">
 			<code class="min-w-0 flex-1 font-mono text-meta break-all text-ink">{data.address}</code>
 			<Button type="button" variant="secondary" size="sm" onclick={copyAddress}>
@@ -108,7 +108,7 @@
 {/if}
 
 <section class="mt-8">
-	<h3 class="text-body font-semibold text-ink">{t.connectedHeading}</h3>
+	<h3 class="font-display text-title text-ink">{t.connectedHeading}</h3>
 	{#if !data.allowed && data.assistants.length > 0}
 		<p class="mt-1 max-w-measure text-body text-ink-2">{t.refusedWhileOff}</p>
 	{/if}
@@ -117,10 +117,10 @@
 			{data.allowed ? t.none : t.noneWhileOff}
 		</p>
 	{:else}
-		<ul class="mt-2">
+		<ul class="mt-3 grid gap-3">
 			{#each data.assistants as assistant (`${assistant.userId} ${assistant.clientId}`)}
 				{@const name = assistant.name ?? assistant.host}
-				<li class="border-b border-line py-3" data-assistant={assistant.clientId}>
+				<li class="rounded-surface bg-panel p-5" data-assistant={assistant.clientId}>
 					<div class="flex flex-wrap items-start gap-x-4 gap-y-2">
 						<PlugIcon aria-hidden="true" class="mt-1 size-4 shrink-0 text-ink-2" />
 						<div class="min-w-0 flex-1 basis-48">
@@ -187,9 +187,9 @@
 	</p>
 </section>
 
-<section class="mt-8 grid gap-6 border-t border-line pt-4 sm:grid-cols-2">
-	<div>
-		<h3 class="text-body font-semibold text-ink">{t.canHeading}</h3>
+<section class="mt-8 grid gap-3 sm:grid-cols-2">
+	<div class="rounded-surface bg-panel p-5">
+		<h3 class="font-display text-title text-ink">{t.canHeading}</h3>
 		<ul class="mt-2 grid gap-1.5">
 			{#each t.can as line (line)}
 				<li class="flex items-start gap-2 text-body text-ink-2">
@@ -199,8 +199,8 @@
 			{/each}
 		</ul>
 	</div>
-	<div>
-		<h3 class="text-body font-semibold text-ink">{t.cannotHeading}</h3>
+	<div class="rounded-surface bg-panel p-5">
+		<h3 class="font-display text-title text-ink">{t.cannotHeading}</h3>
 		<ul class="mt-2 grid gap-1.5">
 			{#each t.cannot as line (line)}
 				<li class="flex items-start gap-2 text-body text-ink-2">

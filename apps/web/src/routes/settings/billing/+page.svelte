@@ -170,8 +170,8 @@
 		</div>
 	{/if}
 
-	<section class="mt-6 rounded-surface bg-panel p-6">
-		<h2 class="font-display text-head text-ink">
+	<section class="mt-6 rounded-surface bg-panel p-5 md:p-8">
+		<h2 class="font-display text-page-title text-balance text-ink">
 			{t.currentPlan(data.plan?.name ?? data.balance.plan)}
 		</h2>
 		<!-- A payment that is failing renews nothing: the notice below says what happens. -->
@@ -197,7 +197,7 @@
 		{#if failing}
 			<p
 				role="status"
-				class="mt-3 max-w-measure rounded-lg bg-panel px-4 py-3 text-body text-danger"
+				class="mt-3 max-w-measure rounded-lg bg-danger-bg px-4 py-3 text-body text-ink"
 			>
 				{failing === 'past_due' ? sub.pastDue : sub.incomplete}
 			</p>
@@ -243,7 +243,7 @@
 		</p>
 
 		{#if subscription && data.onSale && !data.withdrawing}
-			<div class="mt-4 flex flex-col gap-4 border-t border-line pt-4">
+			<div class="mt-8 flex flex-col gap-6">
 				<form method="POST" action="?/portal" use:enhance={waitFor('portal')}>
 					<p class="max-w-measure text-meta text-ink-2">{sub.portalNote}</p>
 					{#if pending && !failing}
@@ -332,7 +332,7 @@
 		{/if}
 	</section>
 
-	<section class="mt-8" aria-labelledby="preparation-heading">
+	<section class="mt-4 rounded-surface bg-panel p-5 md:p-7" aria-labelledby="preparation-heading">
 		<h2 id="preparation-heading" class="font-display text-head text-ink">
 			{t.preparation.heading}
 		</h2>
@@ -355,9 +355,11 @@
 		{#if data.preparationSpend.length === 0}
 			<p class="mt-1 text-body text-muted">{t.preparation.nothingSpent}</p>
 		{:else}
-			<ul class="mt-1 max-w-measure">
+			<ul class="mt-2 grid max-w-measure gap-2">
 				{#each data.preparationSpend as world, index (index)}
-					<li class="flex justify-between gap-4 border-b border-line py-2 text-body text-ink-2">
+					<li
+						class="flex justify-between gap-4 rounded-lg bg-panel-2 px-3 py-2 text-body text-ink-2"
+					>
 						<span class="min-w-0 break-words">
 							{world.universeName ?? t.preparation.deletedWorld}
 						</span>
@@ -379,18 +381,18 @@
 			{#each data.plans as plan (plan.id)}
 				{@const current = plan.id === data.balance.plan}
 				<div
-					class="flex flex-col rounded-surface p-5 data-current:forced-colors:outline-2"
+					class="flex flex-col rounded-surface p-5 md:p-6 data-current:forced-colors:outline-2"
 					data-current={current || undefined}
 					class:bg-selected={current}
 					class:bg-panel={!current}
 				>
-					<h3 class="text-body font-semibold text-ink">{plan.name}</h3>
+					<h3 class="font-display text-title text-ink">{plan.name}</h3>
 					<p class="mt-1 font-sans text-head text-ink">
 						{eurFormat.format(plan.priceEurPerMonth)}<span class="text-body font-normal text-ink-2">
 							{t.perMonth}
 						</span>
 					</p>
-					<p class="mt-2 flex-1 text-meta text-ink-2">
+					<p class="mt-2 flex-1 text-body text-ink-2">
 						{t.planCeiling(
 							plan.id === 'free',
 							plan.subscriptionCreditsPerPeriod,

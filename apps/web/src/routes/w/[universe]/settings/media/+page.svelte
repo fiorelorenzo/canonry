@@ -63,7 +63,7 @@
 </script>
 
 <section id="setup-image-style">
-	<h3 class="text-body font-semibold text-ink">{t.imageStyle.heading}</h3>
+	<h3 class="font-display text-title text-ink">{t.imageStyle.heading}</h3>
 	<p class="mt-1 max-w-measure text-body text-ink-2">
 		{t.imageStyle.description(data.current.name)}
 	</p>
@@ -162,7 +162,7 @@
 					<span class="sr-only">{t.imageStyle.selectedLabel}</span>
 				{/if}
 			</summary>
-			<div class="border-t border-line px-3 py-3">
+			<div class="px-3 pb-3">
 				<p class="text-meta text-ink-2">{t.imageStyle.customCard.hint}</p>
 				<form
 					method="POST"
@@ -208,8 +208,8 @@
 	{/if}
 </section>
 
-<section class="mt-8 border-t border-line pt-4">
-	<h3 class="text-body font-semibold text-ink">{t.sounds.heading}</h3>
+<section class="mt-4 rounded-surface bg-panel p-5 md:p-6">
+	<h3 class="font-display text-title text-ink">{t.sounds.heading}</h3>
 	<p class="mt-1 max-w-measure text-body text-ink-2">{t.sounds.text}</p>
 	<InlineLink href={resolve(`w/${data.current.slug}/table`)} class="mt-2 inline-block text-body">
 		{t.sounds.openTable}

@@ -25,12 +25,7 @@
 	<title>{t.upload.headTitle(data.universe.name)}</title>
 </svelte:head>
 
-<Page
-	width="working"
-	eyebrow={data.universe.name}
-	title={t.upload.heading}
-	description={t.upload.description}
->
+<Page width="working" title={t.upload.heading} description={t.upload.description}>
 	<div class="flex flex-col gap-8">
 		<ImportIntake
 			locale={data.locale}
@@ -44,25 +39,25 @@
 
 		{#if data.jobs.length > 0}
 			<div>
-				<h2 class="mb-3 text-body font-semibold text-ink">
+				<h2 class="mb-3 font-display text-head text-ink">
 					{t.existing.jobsHeading}
 				</h2>
 
 				{#if data.jobs.length === 0}
 					<EmptyState kind="cold" message={t.existing.jobsEmpty} />
 				{:else}
-					<ul class="flex flex-col gap-2">
+					<ul class="flex flex-col gap-3">
 						{#each data.jobs as job (job.id)}
 							<li>
 								<a
 									href={resolve(`onboarding/import/${job.id}`)}
-									class="flex items-center justify-between gap-3 rounded-surface bg-panel px-5 py-4 transition-colors hover:bg-panel-2"
+									class="flex items-center justify-between gap-3 rounded-surface bg-panel p-5 transition-all hover:bg-frame-2 active:scale-[0.99]"
 								>
 									<div class="min-w-0">
-										<p class="font-medium text-ink">
+										<p class="font-serif text-title font-semibold text-ink">
 											{job.generic ? t.upload.confirm.otherFormat : job.playbookLabel}
 										</p>
-										<p class="text-meta text-muted">
+										<p class="text-meta text-ink-2">
 											{t.job.statusWord[job.status]} &middot; {t.upload.estimate.documentCount(
 												job.documentCount
 											)} &middot; {t.existing.proposals(job.proposalsEmitted)} &middot; {formatWhen(

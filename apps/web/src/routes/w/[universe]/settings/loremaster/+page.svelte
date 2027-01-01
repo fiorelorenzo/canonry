@@ -82,8 +82,8 @@
 </script>
 
 <div id="setup-loremaster-voice" class="flex flex-col gap-4">
-	<div class="border-t border-line pt-4">
-		<h3 class="text-body font-semibold text-ink">{t.narration.heading}</h3>
+	<div>
+		<h3 class="font-display text-title text-ink">{t.narration.heading}</h3>
 		<p class="mt-1 max-w-measure text-body text-ink-2">
 			{t.narration.description(data.current.name)}
 		</p>
@@ -173,7 +173,7 @@
 						<span class="sr-only">{t.narration.selectedLabel}</span>
 					{/if}
 				</summary>
-				<div class="border-t border-line px-3 py-3">
+				<div class="px-3 pb-3">
 					<p class="text-meta text-ink-2">{t.narration.customCard.hint}</p>
 					<form
 						method="POST"
@@ -225,17 +225,17 @@
 	     Loremaster does to the conversation list where the stored record actually
 	     lives (`shell.quickAsk.disclosure`, read in the panel itself before
 	     anything is asked, is the primary disclosure). -->
-	<div class="border-t border-line pt-4">
+	<div class="rounded-surface bg-panel p-5 md:p-6">
 		<p class="max-w-measure text-body text-ink-2">{t.loremasterConversations.text}</p>
 		<InlineLink href={resolve(`w/${data.current.slug}/ask`)} class="mt-2 inline-block text-body">
 			{t.loremasterConversations.link}
 		</InlineLink>
 	</div>
 
-	<div class="border-t border-line pt-4">
-		<div class="flex items-center justify-between gap-4">
+	<div class="rounded-surface bg-panel p-5 md:p-6">
+		<div class="flex flex-col items-start gap-4 sm:flex-row sm:items-center sm:justify-between">
 			<div>
-				<h3 class="text-body font-semibold text-ink">{t.aiToggle.heading}</h3>
+				<h3 class="font-display text-title text-ink">{t.aiToggle.heading}</h3>
 				<p class="mt-1 max-w-measure text-body text-ink-2">
 					{t.aiToggle.description(data.current.name)}
 				</p>
@@ -255,7 +255,7 @@
 				<Button
 					type="submit"
 					variant="secondary"
-					class={aiEnabled ? 'border-line-2 text-ink-2' : 'border-ink bg-selected text-ink'}
+					class={aiEnabled ? 'min-h-12' : 'min-h-12 bg-selected'}
 					busy={settingAiEnabled}
 					busyLabel={aiEnabled ? t.aiToggle.stoppingWriting : t.aiToggle.resumingWriting}
 				>
@@ -272,7 +272,7 @@
 			<!-- Round eleven P2 (#344), and guardrail 4 more than P2: the copilot's hue is
 			     the last thing that should announce that the copilot is off. This notice is
 			     the theme's own panel and line. -->
-			<p class="mt-3 rounded-lg bg-panel px-4 py-3">
+			<p class="mt-3 rounded-lg bg-panel-2 px-4 py-3">
 				<LoremasterFace
 					face="asleep"
 					sentence={t.aiToggle.offNotice(data.current.name)}
@@ -282,8 +282,8 @@
 		{/if}
 	</div>
 
-	<div class="border-t border-line pt-4">
-		<h3 class="text-body font-semibold text-ink">{t.propagationCap.heading}</h3>
+	<div class="rounded-surface bg-panel p-5 md:p-6">
+		<h3 class="font-display text-title text-ink">{t.propagationCap.heading}</h3>
 		<p class="mt-1 max-w-measure text-body text-ink-2">
 			{t.propagationCap.description(data.current.name, data.ownTextKeys)}
 		</p>

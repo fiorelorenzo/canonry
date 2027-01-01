@@ -21,8 +21,9 @@
 
 	const unset = (id: 'imageStyle' | 'loremasterVoice') =>
 		data.setupItems.some((item) => item.id === id && !item.done);
-	const row = 'grid gap-x-6 gap-y-1 py-4 sm:grid-cols-[11rem_minmax(0,1fr)]';
-	const label = 'text-meta font-semibold text-muted sm:pt-0.5';
+	const row =
+		'grid gap-x-6 gap-y-2 rounded-surface bg-panel p-5 sm:grid-cols-[11rem_minmax(0,1fr)] md:p-6';
+	const label = 'font-display text-title text-ink';
 </script>
 
 {#if unset('loremasterVoice')}
@@ -47,7 +48,7 @@
 	</Notice>
 {/if}
 
-<dl class="divide-y divide-line rounded-surface bg-panel px-5">
+<dl class="grid gap-3">
 	<div class={row}>
 		<dt class={label}>{t.worldLabel}</dt>
 		<dd class="grid gap-2">

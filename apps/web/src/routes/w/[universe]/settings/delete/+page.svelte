@@ -39,9 +39,11 @@
 <p class="text-body text-ink-2">{t.intro}</p>
 
 {#if !data.isOwner}
-	<p class="mt-4 text-body text-ink">{t.ownerOnly}</p>
+	<p class="mt-4 rounded-surface bg-panel p-5 text-body text-ink">{t.ownerOnly}</p>
 {:else if data.derived.length > 0}
-	<p class="mt-4 text-body text-ink">{t.derived(data.derived.join(', '))}</p>
+	<p class="mt-4 rounded-surface bg-panel p-5 text-body text-ink">
+		{t.derived(data.derived.join(', '))}
+	</p>
 {:else}
 	<div class="mt-4 rounded-surface bg-panel p-6">
 		<p class="text-body font-semibold text-ink">{t.goes(world.name)}</p>

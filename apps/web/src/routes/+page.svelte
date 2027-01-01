@@ -57,19 +57,21 @@
 		<p class="text-body text-muted">{t.shell.door.exportNote}</p>
 	</AuthShell>
 {:else}
-	<Page width="working" title={t.universe.list.heading}>
+	<Page width="working" title={t.universe.list.heading} bodyClass="@container">
 		{#snippet actions()}
-			<Button href={resolve('onboarding')}>{t.universe.list.newUniverse}</Button>
+			<Button class="min-h-13 px-6" href={resolve('onboarding')}>
+				{t.universe.list.newUniverse}
+			</Button>
 		{/snippet}
 
-		<ul class="grid gap-3">
+		<ul class="grid gap-3 @2xl:grid-cols-2">
 			{#each data.universes as universe (universe.id)}
 				<li>
 					<a
 						href={resolve(`w/${universe.slug}`)}
-						class="flex items-center gap-4 rounded-surface bg-panel px-5 py-4 transition-all hover:bg-panel-2 active:scale-[0.99]"
+						class="flex h-full items-center gap-4 rounded-surface bg-panel p-5 transition-all hover:bg-frame-2 active:scale-[0.99] md:p-7"
 					>
-						<WorldRow {universe} locale={data.locale} />
+						<WorldRow {universe} locale={data.locale} large />
 						<ChevronRightIcon class="size-4.5 shrink-0 text-ink-2" aria-hidden="true" />
 					</a>
 				</li>
