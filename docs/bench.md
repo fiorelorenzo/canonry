@@ -129,7 +129,7 @@ billed 1.65 USD in all: half of it is the critics reading the 107 GM-only passag
 
 | Suite     | Covers a change to                         | `standard` cost | Time   | `--budget` |
 | --------- | ------------------------------------------ | --------------- | ------ | ---------- |
-| `reading` | the reading prompt, the `cheap` model      | 0.12 USD        | 5 min  | 0.25       |
+| `reading` | the reading prompt, the `cheap` model      | 0.19 USD        | 7 min  | 0.35       |
 | `search`  | retrieval, reranking, embeddings           | 0.17 USD        | 13 min | 0.35       |
 | `ask`     | Ask's prompt or tools, the `premium` model | 0.6 USD         | 28 min | 1.0        |
 | `import`  | an import playbook, the `import` model     | 1.6 USD         | 65 min | 2.0        |
@@ -238,7 +238,9 @@ tokens `model_call` did not record (a bug), `unpriced` that the budget did not s
 ## What the numbers mean
 
 **`reading`** reads labelled sentences: `exact` (claims all right), `precision`, `recall`,
-`flagRecall` (contradictions the rules should raise), `noExtraFlag`.
+`flagRecall` (contradictions the rules should raise), `noExtraFlag`. The `tense` world
+(`src/reading-tense.ts`) holds sentences that state something now or in the past beside ones
+that only announce or plan it, are on the way to it or say it is over.
 
 **`search`** asks Ask's retriever and the table's search: `recall` (share of what answers it among
 the sources), `rank` (1 divided by the first right one's position), `quiet` (a query nothing answers

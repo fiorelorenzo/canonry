@@ -498,7 +498,8 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 									quote: 'joined the Valdoria Watch',
 									subject: '@self',
 									predicate: 'member_of',
-									object: 'the Valdoria Watch'
+									object: 'the Valdoria Watch',
+									holds: 'now'
 								}
 							],
 							names: []

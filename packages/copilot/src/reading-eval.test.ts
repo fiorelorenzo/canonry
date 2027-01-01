@@ -21,6 +21,7 @@ import { insertHomebrewUniverse, insertModelConfig } from './test-helpers.js';
 import { openTestDb } from './test-db.js';
 
 const part = (object: string) => ({
+	holds: 'now',
 	sentence: 1,
 	quote: object,
 	subject: '@self',
@@ -38,7 +39,8 @@ const MISTAKES: Record<string, { claims: unknown[]; names: unknown[] }> = {
 				quote: 'keeps it',
 				subject: 'Mother Sennah',
 				predicate: 'owns',
-				object: '@self'
+				object: '@self',
+				holds: 'now'
 			},
 			// A quote that is not there, and a subject the sentence does not name.
 			{
@@ -46,9 +48,17 @@ const MISTAKES: Record<string, { claims: unknown[]; names: unknown[] }> = {
 				quote: 'runs it',
 				subject: 'Mother Sennah',
 				predicate: 'owns',
-				object: '@self'
+				object: '@self',
+				holds: 'now'
 			},
-			{ sentence: 2, quote: 'keeps it', subject: 'Aldric Vane', predicate: 'owns', object: '@self' }
+			{
+				sentence: 2,
+				quote: 'keeps it',
+				subject: 'Aldric Vane',
+				predicate: 'owns',
+				object: '@self',
+				holds: 'now'
+			}
 		],
 		names: [
 			{ name: 'Lantern Quarter', kind: 'place' },
@@ -82,7 +92,8 @@ function faithful(world: ReadingWorld, entry: ReadingCase) {
 			predicate: reading.predicate,
 			object: world.entities.some((e) => e.name === reading.object)
 				? written(reading.object, reading.sentence)
-				: reading.object
+				: reading.object,
+			holds: 'now'
 		})),
 		names: entry.drafts.map((name) => ({ name, kind: 'character' }))
 	};

@@ -91,7 +91,8 @@ describe('switching writing back on (LOR-1303)', () => {
 									quote: 'joined the Watch',
 									subject: '@self',
 									predicate: 'member_of',
-									object: 'the Watch'
+									object: 'the Watch',
+									holds: 'now'
 								}
 							],
 							names: []
