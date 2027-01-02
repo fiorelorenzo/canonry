@@ -32,6 +32,7 @@ import {
 	readableKeys,
 	refuseKept,
 	replaceCopy,
+	asStored,
 	sameCopy,
 	updateClaimCopies,
 	type ClaimVersion
@@ -611,7 +612,7 @@ export async function revealChosen(db: Db, input: RevealChosenInput): Promise<Re
 								)
 					};
 					// A copy written again with nothing new would lose which pictures are new.
-					if (!copy || !sameCopy(copy, next)) {
+					if (!copy || !sameCopy(copy, asStored(next))) {
 						await replaceCopy(tx, next);
 						wrote = true;
 						if (more) {

@@ -180,7 +180,10 @@ describe('a covered screen', () => {
 
 	it('draws no secret word on its cards, its log or where the party stopped', () => {
 		const cards = covered.entries.map(
-			(one) => `${one.name} ${lineOf(one, true)} ${hiddenSentences(one).join(' ')}`
+			(one) =>
+				`${one.name} ${lineOf(one, true)} ${hiddenSentences(one)
+					.map((hidden) => hidden.sentence)
+					.join(' ')}`
 		);
 		const log = evening.done.map((one) => logLine(one, words, ''));
 		const last = lastLines(

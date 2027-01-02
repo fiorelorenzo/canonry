@@ -16,6 +16,7 @@ import {
 	sentenceKey,
 	spanWithdrawn,
 	stripSecretsForPlayers,
+	hiddenBlocks,
 	type EntityAlias,
 	mentionKey
 } from '@canonry/lang';
@@ -42,12 +43,23 @@ const object = alias(entity, 'revealed_object');
  * choice, not the entry's. */
 export type EntryVersion = Omit<
 	typeof revealedEntry.$inferSelect,
-	'revealedAt' | 'secretsPending' | 'told'
+	'revealedAt' | 'secretsPending' | 'told' | 'withheld'
 >;
 export type ClaimVersion = Omit<
 	typeof revealedClaim.$inferSelect,
 	'revealedAt' | 'secretsPending' | 'successorClaimId' | 'kept'
 >;
+
+/** A version as a copy stores it (LOR-2291): nothing hidden in its text, and what was hidden
+ * beside it for the GM's side. */
+export const asStored = <T extends { body: string }>(version: T) => ({
+	...version,
+	body: stripSecretsForPlayers(version.body),
+	withheld: hiddenBlocks(version.body)
+});
+
+/** A copy's text with what it left out, as it compares with a later text of the entry. */
+const whole = (body: string, withheld: string) => (withheld ? `${body}\n\n${withheld}` : body);
 
 /** The GM keeps this entry to themselves (`gm_only`), so it, and nothing about it, can be
  * revealed: a record made meanwhile would publish it the moment they allowed it again. */
@@ -268,20 +280,22 @@ export async function currentClaimVersions(
 			versions.set(row.claimId, 'hidden');
 			continue;
 		}
-		let source: Pick<ClaimVersion, 'sourceBody' | 'spanStart' | 'spanEnd'> = {
+		let source: Pick<ClaimVersion, 'sourceBody' | 'withheld' | 'spanStart' | 'spanEnd'> = {
 			sourceBody: null,
+			withheld: '',
 			spanStart: null,
 			spanEnd: null
 		};
 		if (sourceRevisionId !== null) {
 			// The sentence has to stand in the entry as it reads now, whole and outside every fence,
 			// and the copy is of that text.
-			const at = locateVisibleSentence(revisionBody!, spanStart!, spanEnd!, sourceLiveBody!);
+			const { body: read, withheld } = asStored({ body: sourceLiveBody! });
+			const at = locateVisibleSentence(revisionBody!, spanStart!, spanEnd!, read);
 			if (!at) {
 				versions.set(row.claimId, 'hidden');
 				continue;
 			}
-			source = { sourceBody: sourceLiveBody!, spanStart: at.start, spanEnd: at.end };
+			source = { sourceBody: read, withheld, spanStart: at.start, spanEnd: at.end };
 		}
 		versions.set(row.claimId, {
 			...rest,
@@ -374,13 +388,14 @@ export async function replaceCopy(
 	tx: Tx,
 	version: EntryVersion & { told: Record<string, string | null> | null }
 ): Promise<void> {
+	const copy = asStored(version);
 	await tx
 		.insert(revealedEntry)
-		.values(version)
+		.values(copy)
 		.onConflictDoUpdate({
 			target: revealedEntry.entityId,
 			// The database's clock, as a picture's own: which one is newer says what is new.
-			set: { ...version, revealedAt: sql`now()`, secretsPending: false }
+			set: { ...copy, revealedAt: sql`now()`, secretsPending: false }
 		});
 	await dropStaleClaims(tx, version.entityId);
 }
@@ -560,20 +575,22 @@ export async function noteClaimSuccessor(
  * were taken. Every writer of an entry's body calls it in its own transaction. */
 export async function withdrawHiddenText(tx: Tx, entityId: string, body: string): Promise<void> {
 	const [version] = await tx
-		.select({ body: revealedEntry.body })
+		.select({ body: revealedEntry.body, withheld: revealedEntry.withheld })
 		.from(revealedEntry)
 		.where(eq(revealedEntry.entityId, entityId))
 		.for('update');
 	if (version) {
+		const kept = redactWithdrawn(whole(version.body, version.withheld), body);
 		await tx
 			.update(revealedEntry)
-			.set({ body: redactWithdrawn(version.body, body), secretsPending: false })
+			.set({ body: stripSecretsForPlayers(kept), secretsPending: false })
 			.where(eq(revealedEntry.entityId, entityId));
 	}
 	const claims = await tx
 		.select({
 			claimId: revealedClaim.claimId,
 			sourceBody: revealedClaim.sourceBody,
+			withheld: revealedClaim.withheld,
 			spanStart: revealedClaim.spanStart,
 			spanEnd: revealedClaim.spanEnd
 		})
@@ -582,7 +599,8 @@ export async function withdrawHiddenText(tx: Tx, entityId: string, body: string)
 	const gone = claims
 		.filter(
 			(row) =>
-				row.sourceBody !== null && spanWithdrawn(row.sourceBody, row.spanStart!, row.spanEnd!, body)
+				row.sourceBody !== null &&
+				spanWithdrawn(whole(row.sourceBody, row.withheld), row.spanStart!, row.spanEnd!, body)
 		)
 		.map((row) => row.claimId);
 	if (gone.length > 0) {
@@ -1021,7 +1039,7 @@ async function driftStates(
 
 	const state = (
 		entry: { id: string; slug: string; name: string },
-		copy: EntryVersion | null,
+		copy: (EntryVersion & { withheld: string }) | null,
 		next: EntryVersion,
 		liveBody: string,
 		partial = false
@@ -1072,13 +1090,13 @@ async function driftStates(
 			partial: partial,
 			fencedSince:
 				(copy !== null &&
-					newlyFenced(copy.body, liveBody).length > 0 &&
+					newlyFenced(whole(copy.body, copy.withheld), liveBody).length > 0 &&
 					saysMore(copy.body, liveBody)) ||
 				own.some((row) => {
 					if (row.sourceBody === null) return false;
 					const live = sourceBodies.get(row.sourceEntityId!)!;
 					return (
-						newlyFenced(row.sourceBody, live).length > 0 &&
+						newlyFenced(whole(row.sourceBody, row.withheld), live).length > 0 &&
 						saysMore(row.sourceBody.slice(row.spanStart!, row.spanEnd!), live)
 					);
 				}),

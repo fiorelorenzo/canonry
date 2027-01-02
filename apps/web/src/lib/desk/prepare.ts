@@ -13,6 +13,7 @@ export interface LastEvening {
 }
 
 export interface LineWords {
+	sentenceOf: (name: string) => string;
 	revealed: (names: string) => string;
 	note: (text: string) => string;
 }
@@ -46,7 +47,9 @@ export function lastLines(
 		const first = opening(recap);
 		if (first) lines.push(first);
 	}
-	const revealed = evening.reveals.map((one) => one.name);
+	const revealed = evening.reveals.map((one) =>
+		one.sentence ? words.sentenceOf(one.name) : one.name
+	);
 	if (revealed.length) lines.push(words.revealed([...new Set(revealed)].join(', ')));
 	if (!safe) {
 		for (const note of evening.notes) {

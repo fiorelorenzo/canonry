@@ -537,7 +537,7 @@ function hiddenSaying(index: WorldIndex, text: string, scene: DeskScene): Intent
 	for (const entry of order) {
 		const named = entry.labelWords.join('');
 		if (!words.some((word) => entry.textWords.includes(` ${word}`))) continue;
-		for (const sentence of hiddenSentences(entry)) {
+		for (const { sentence } of hiddenSentences(entry)) {
 			const said = wordsOf(sentence);
 			const hits = words.filter((word) => said.includes(` ${word}`)).length;
 			const all = words.every((word) => said.includes(` ${word}`) || named.includes(` ${word}`));

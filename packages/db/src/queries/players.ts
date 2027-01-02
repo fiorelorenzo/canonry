@@ -442,6 +442,10 @@ export interface PublicFullEntity {
 
 export type PublicEntity = PublicFullEntity | PublicGapEntity;
 
+/** A copy's columns as a player's page reads them: never what it withholds (LOR-2291). */
+const { withheld: _hiddenThen, ...entryCopy } = getTableColumns(revealedEntry);
+const { withheld: _hiddenFrom, ...claimCopy } = getTableColumns(revealedClaim);
+
 const otherEntity = alias(entity, 'players_other_entity');
 const claimSubject = alias(entity, 'players_claim_subject');
 const otherCopy = alias(revealedEntry, 'players_other_copy');
@@ -452,7 +456,7 @@ const claimSourceEntity = alias(entity, 'players_claim_source');
 /** An entry's copy, unless a change to its text has not been checked for new fences. */
 async function copyOf(db: Db, entityId: string) {
 	const [copy] = await db
-		.select()
+		.select(entryCopy)
 		.from(revealedEntry)
 		.where(and(eq(revealedEntry.entityId, entityId), not(revealedEntry.secretsPending)));
 	return copy;
@@ -558,7 +562,7 @@ export async function namesPlayersHaveSeen(
 	}
 
 	const claimed = await db
-		.select(getTableColumns(revealedClaim))
+		.select(claimCopy)
 		.from(revealedClaim)
 		.innerJoin(otherEntity, eq(otherEntity.id, revealedClaim.objectEntityId))
 		.innerJoin(claimSubject, eq(claimSubject.id, revealedClaim.subjectEntityId))
@@ -690,7 +694,7 @@ export async function publicEntityBySlug(
 	const addressOf = await playerAddresses(db, universeId);
 
 	const factRows = await db
-		.select(getTableColumns(revealedClaim))
+		.select(claimCopy)
 		.from(revealedClaim)
 		.leftJoin(claimSourceEntity, eq(claimSourceEntity.id, revealedClaim.sourceEntityId))
 		.where(and(eq(revealedClaim.subjectEntityId, row.id), isNotNull(revealedClaim.value), shown))
@@ -712,7 +716,7 @@ export async function publicEntityBySlug(
 
 	const edgeRows = await db
 		.select({
-			edge: getTableColumns(revealedClaim),
+			edge: claimCopy,
 			other: { id: otherEntity.id },
 			copy: {
 				name: otherCopy.name,
@@ -1000,7 +1004,7 @@ export async function sessionDiscoveries(
 			id: revelation.id,
 			sessionId: revelation.sessionEntityId,
 			confirmedAt: revelation.confirmedAt,
-			fact: getTableColumns(revealedClaim),
+			fact: claimCopy,
 			entityId: diaryEntityRef.id,
 			slug: diaryEntityRef.slug,
 			name: diaryCopy.name
@@ -1032,7 +1036,7 @@ export async function sessionDiscoveries(
 			id: revelation.id,
 			sessionId: revelation.sessionEntityId,
 			confirmedAt: revelation.confirmedAt,
-			edge: getTableColumns(revealedClaim),
+			edge: claimCopy,
 			fromSlug: diaryRelFrom.slug,
 			fromName: diaryFromCopy.name,
 			fromDiscovered: entityRevealedExists(diaryRelFrom.id),
@@ -1169,7 +1173,7 @@ export async function publicSessionDiary(
 	const copies = new Map(
 		(
 			await db
-				.select()
+				.select(entryCopy)
 				.from(revealedEntry)
 				.where(and(inArray(revealedEntry.entityId, sessionIds), not(revealedEntry.secretsPending)))
 		).map((row) => [row.entityId, row])
@@ -1591,7 +1595,7 @@ export async function playersKnowledge(
 	locale?: string
 ): Promise<{ entries: KnownEntryRow[]; links: KnownLinkRow[] }> {
 	const discovered = await db
-		.select({ id: entity.id, copy: getTableColumns(revealedEntry) })
+		.select({ id: entity.id, copy: entryCopy })
 		.from(revealedEntry)
 		.innerJoin(entity, eq(entity.id, revealedEntry.entityId))
 		.where(
@@ -1659,7 +1663,7 @@ export async function playersKnowledge(
 	}
 
 	const claims = await db
-		.select({ ...getTableColumns(revealedClaim), toldInASession })
+		.select({ ...claimCopy, toldInASession })
 		.from(revealedClaim)
 		.leftJoin(claimSourceEntity, eq(claimSourceEntity.id, revealedClaim.sourceEntityId))
 		.where(and(eq(revealedClaim.universeId, universeId), await claimsShown(db, universeId)))

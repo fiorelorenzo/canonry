@@ -153,21 +153,29 @@ describe('players wiki: no read of the live entry (LOR-1583)', () => {
 			`create role "${ROLE}" nologin`,
 			`grant usage on schema public to "${ROLE}"`,
 			`grant select on all tables in schema public to "${ROLE}"`,
-			`revoke select on entity, entity_kind, entity_kind_label, claim, revision, relation_type, relation_type_label from "${ROLE}"`
+			`revoke select on entity, entity_kind, entity_kind_label, claim, revision, relation_type, relation_type_label, revealed_entry, revealed_claim from "${ROLE}"`
 		]) {
 			await admin.execute(sql.raw(statement));
 		}
-		// Every column of an entry but the ones a player must only ever read from the copy.
-		const columns = await admin.execute<{ name: string }>(
-			sql`select column_name as name from information_schema.columns
-				where table_schema = 'public' and table_name = 'entity'
-				and column_name not in ('name', 'body', 'aliases', 'cover_asset_id', 'kind_id', 'language')`
-		);
-		await admin.execute(
-			sql.raw(
-				`grant select (${columns.map((column) => `"${column.name}"`).join(', ')}) on entity to "${ROLE}"`
-			)
-		);
+		// Every column but the ones a player must only ever read from the copy, and what a copy
+		// withholds of the entry (LOR-2291).
+		const hidden = {
+			entity: ['name', 'body', 'aliases', 'cover_asset_id', 'kind_id', 'language'],
+			revealed_entry: ['withheld'],
+			revealed_claim: ['withheld']
+		};
+		for (const [table, withheld] of Object.entries(hidden)) {
+			const columns = await admin.execute<{ name: string }>(
+				sql`select column_name as name from information_schema.columns
+					where table_schema = 'public' and table_name = ${table}`
+			);
+			const readable = columns.filter((column) => !withheld.includes(column.name));
+			await admin.execute(
+				sql.raw(
+					`grant select (${readable.map((column) => `"${column.name}"`).join(', ')}) on "${table}" to "${ROLE}"`
+				)
+			);
+		}
 		// One connection, so the role set here is the role every read below runs as.
 		players = createDb(DATABASE_URL, { max: 1 });
 		await players.execute(sql.raw(`set role "${ROLE}"`));

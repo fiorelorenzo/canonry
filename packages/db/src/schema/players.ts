@@ -77,13 +77,20 @@ export interface RevealedLink {
 	kind: string;
 }
 
+/** A line that opens a secret or GM-note block (`OPEN_FENCE`). */
+const HIDDEN_BLOCK = sql.raw(
+	String.raw`'(^|\n)[ \t\r]*:::(secret|gmnote)[ \t\r]*(\n|$)'`
+);
+
 /**
  * LOR-1583: an entry as its players read it, copied at the reveal and replaced only when the GM
  * reveals it again. The players' wiki takes every word from here, never from `entity`. The one
  * write that needs no reveal takes text away: a sentence the GM has since fenced off
  * (`withdrawHiddenText`).
  */
-export const revealedEntry = pgTable('revealed_entry', {
+export const revealedEntry = pgTable(
+	'revealed_entry',
+	{
 	entityId: uuid('entity_id')
 		.primaryKey()
 		.references(() => entity.id, { onDelete: 'cascade' }),
@@ -99,8 +106,12 @@ export const revealedEntry = pgTable('revealed_entry', {
 	 * interface's, with its readings per locale. */
 	kindLabel: text('kind_label'),
 	kindTranslations: jsonb('kind_translations').$type<Record<string, string>>().notNull(),
-	/** The stored markdown, fences included, stripped on the way to a player. */
+	/** The markdown players read: nothing hidden is in it (LOR-2291), and every reader strips it
+	 * again on the way to a player. */
 	body: text('body').notNull(),
+	/** What the entry hid when the copy was taken, for the GM's side to compare with. No read a
+	 * player's page makes may select it. */
+	withheld: text('withheld').notNull().default(''),
 	links: jsonb('links').$type<RevealedLink[]>().notNull(),
 	/** LOR-1601: for a copy holding only some of the entry's sentences, each one's session (null
 	 * outside one) by its `revealParts` key. Null when the whole entry was revealed. */
@@ -112,7 +123,9 @@ export const revealedEntry = pgTable('revealed_entry', {
 	 * `withdrawHiddenText`: a writer of bodies that skips it hides the copy instead of leaving
 	 * text the GM has fenced off on the wiki. */
 	secretsPending: boolean('secrets_pending').notNull().default(false)
-});
+	},
+	(t) => [check('revealed_entry_holds_nothing_hidden', sql`${t.body} !~ ${HIDDEN_BLOCK}`)]
+);
 
 /**
  * LOR-1583: a claim as its players read it, one fact or relation. `claimId` is no foreign key,
@@ -153,6 +166,8 @@ export const revealedClaim = pgTable(
 		 * the sentence sits in it. Null for a claim with no sentence. */
 		sourceEntityId: uuid('source_entity_id').references(() => entity.id, { onDelete: 'cascade' }),
 		sourceBody: text('source_body'),
+		/** As `revealed_entry.withheld`, for `sourceBody`. */
+		withheld: text('withheld').notNull().default(''),
 		spanStart: integer('span_start'),
 		spanEnd: integer('span_end'),
 		revealedAt: timestamp('revealed_at', { withTimezone: true }).notNull().defaultNow(),
@@ -164,7 +179,8 @@ export const revealedClaim = pgTable(
 	(t) => [
 		index('revealed_claim_subject_idx').on(t.subjectEntityId),
 		index('revealed_claim_object_idx').on(t.objectEntityId),
-		index('revealed_claim_source_idx').on(t.sourceEntityId)
+		index('revealed_claim_source_idx').on(t.sourceEntityId),
+		check('revealed_claim_holds_nothing_hidden', sql`${t.sourceBody} !~ ${HIDDEN_BLOCK}`)
 	]
 );
 

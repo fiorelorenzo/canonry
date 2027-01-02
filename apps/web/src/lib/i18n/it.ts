@@ -2746,6 +2746,8 @@ export const it: Messages = {
 			recap: 'Apri il riepilogo',
 			next: (date) => `Prossima sessione: ${date}`,
 			note: (text) => `Nota: ${text}`,
+			secret: 'Segreto',
+			sentenceOf: (name) => `una frase di ${name}`,
 			revealed: (names) => `Hai rivelato ${names}`
 		},
 		header: {

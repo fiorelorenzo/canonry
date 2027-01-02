@@ -2,9 +2,8 @@
 	/**
 	 * The foot of the rail (#143, I5 = B; LOR-2287): the person's name with their credits, and the
 	 * menu of what is theirs or rarely wanted: credits, the world's settings, the account, the
-	 * theme, the guide and the way out. The name opens the menu anywhere but on the credits, which
-	 * lead to their page and say what they are on hover (LOR-2268). Language, keys and export are
-	 * sections of the account.
+	 * theme, the guide and the way out. The whole row opens the menu, whose first line leads to the
+	 * credits (LOR-2291). Language, keys and export are sections of the account.
 	 *
 	 * Built on `dropdown-menu` (I9 = C), so focus, Escape and the outside click come from bits-ui.
 	 * Privacy and terms stay a line of the menu: guardrail 5's "stated plainly" holds from every
@@ -18,7 +17,6 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { keepTheme } from '#lib/command/set-theme.ts';
-	import Balance from '#lib/components/credits/Balance.svelte';
 	import CreditIcon from '#lib/components/credits/CreditIcon.svelte';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
 	import { messages, numberFormat, type Locale } from '#lib/i18n/index.ts';
@@ -87,7 +85,7 @@
 	<DropdownMenu.Root bind:open={menuOpen}>
 		<RailTip label={user.name} disabled={!compact || menuOpen}>
 			{#snippet control(props)}
-				<!-- The whole row opens the menu; the credits stand above it. -->
+				<!-- The whole row opens the menu. -->
 				<DropdownMenu.Trigger
 					{...props}
 					class="absolute inset-0 rounded-lg"
@@ -96,7 +94,7 @@
 				/>
 			{/snippet}
 		</RailTip>
-		<DropdownMenu.Content align="start" class="w-64">
+		<DropdownMenu.Content align="start" class="w-72">
 			<DropdownMenu.Item>
 				{#snippet child({ props })}
 					<a href={resolve('settings/billing')} {...props}>
@@ -199,7 +197,17 @@
 	<span class="pointer-events-none relative flex min-w-0 flex-1 flex-col rail-closed:hidden">
 		<span class="truncate text-body font-semibold text-ink">{user.name}</span>
 		{#if quota}
-			<Balance {quota} {locale} class="pointer-events-auto min-h-0 self-start px-0! text-meta" />
+			{@const remaining = Math.floor(quota.remaining)}
+			<span
+				class={[
+					'flex items-center gap-1 text-meta font-semibold tabular-nums',
+					nearlySpent(quota).length ? 'text-warn' : 'text-ink'
+				]}
+			>
+				<CreditIcon />
+				{numberFormat(locale, { useGrouping: 'always' }).format(remaining)}
+				{messages(locale).credits.unit(remaining)}
+			</span>
 		{/if}
 	</span>
 </div>

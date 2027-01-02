@@ -20,6 +20,7 @@
 	import type { TableDraft } from '#lib/components/table/types.ts';
 	import Avatar from './Avatar.svelte';
 	import { lineOf } from './words.ts';
+	import HiddenRow from './HiddenRow.svelte';
 
 	let {
 		slug,
@@ -65,7 +66,7 @@
 			? []
 			: here.flatMap((id) => {
 					const entry = index.byId.get(id);
-					return entry ? hiddenSentences(entry).map((sentence) => ({ entry, sentence })) : [];
+					return entry ? hiddenSentences(entry).map((one) => ({ entry, ...one })) : [];
 				})
 	);
 	const linked = $derived.by(() => {
@@ -187,18 +188,9 @@
 				/>
 			</button>
 			{#if showHidden}
-				<ul class="animate-in pb-2 duration-change fade-in-0">
+				<ul class="-mx-3 animate-in pb-2 duration-change fade-in-0">
 					{#each hidden as one, i (i)}
-						<li>
-							<button
-								type="button"
-								class="w-full rounded-md py-2 text-left hover:bg-control"
-								onclick={() => onreveal(one.entry.id, one.sentence)}
-							>
-								<span class="block text-prose text-ink">{one.sentence}</span>
-								<span class="text-meta text-muted">{one.entry.name}</span>
-							</button>
-						</li>
+						<HiddenRow {...one} {locale} onpress={() => onreveal(one.entry.id, one.sentence)} />
 					{/each}
 				</ul>
 			{/if}

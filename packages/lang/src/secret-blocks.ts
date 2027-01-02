@@ -602,6 +602,14 @@ export function isPlayerVisibleSpan(source: string, spanStart: number, spanEnd: 
 	);
 }
 
+/** What of `source` no player may read, each in a block of its own: kept beside a player's copy,
+ * which holds none of it, so a later change can be compared with what was hidden (LOR-2291). */
+export const hiddenBlocks = (source: string): string =>
+	splitSecretBlocks(source)
+		.filter((segment) => segment.kind !== 'body')
+		.map((segment) => asSecretBlock(segment.text))
+		.join('\n\n');
+
 /** `text` inside a secret block of its own. A line of it that would open or close a block is
  * escaped, so nothing of it ever falls outside. */
 export function asSecretBlock(text: string): string {

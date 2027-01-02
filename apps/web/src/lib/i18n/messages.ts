@@ -2661,6 +2661,10 @@ export interface Messages {
 			recap: string;
 			next: (date: string) => string;
 			note: (text: string) => string;
+			/** What a sentence not yet given says of itself where it is a secret. */
+			secret: string;
+			/** What was given, where it was one sentence of an entry. */
+			sentenceOf: (name: string) => string;
 			revealed: (names: string) => string;
 		};
 		header: {

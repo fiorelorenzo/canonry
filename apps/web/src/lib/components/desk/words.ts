@@ -275,7 +275,7 @@ export function logLine(action: Action | Deed, words: Words, made?: string): str
 		case 'mark':
 			return action.label && !words.safe ? t.mark(action.label) : t.marked;
 		case 'reveal':
-			return t.reveal(action.name);
+			return t.reveal(action.sentence ? words.t.prepare.sentenceOf(action.name) : action.name);
 		case 'hide':
 			return t.hide(name(action.entityId));
 		case 'made':

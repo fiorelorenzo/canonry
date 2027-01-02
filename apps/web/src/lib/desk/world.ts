@@ -161,10 +161,11 @@ export function indexWorld(world: DeskWorld): WorldIndex {
 	};
 }
 
-/** The sentences of an entry, outside every fence, that the players do not have. */
-export function hiddenSentences(entry: DeskEntry): string[] {
+/** The sentences of an entry, outside every fence, that the players do not have, and whether
+ * each is written as a secret. */
+export function hiddenSentences(entry: DeskEntry): { sentence: string; secret: boolean }[] {
 	if (entry.onlyYou) return [];
-	const found: string[] = [];
+	const found: { sentence: string; secret: boolean }[] = [];
 	// Of one players know whole only a secret is still kept from them.
 	if (entry.players !== 'whole') {
 		const told = entry.playersText ? wordsOf(plainWords(entry.playersText)) : '';
@@ -173,11 +174,15 @@ export function hiddenSentences(entry: DeskEntry): string[] {
 			if (!line || line.startsWith('#') || line.startsWith('![')) continue;
 			for (const sentence of splitIntoSentences(line)) {
 				const plain = plainWords(sentence).replace(/^[-*]\s+/, '');
-				if (plain && !told.includes(wordsOf(plain).trim())) found.push(plain);
+				if (plain && !told.includes(wordsOf(plain).trim())) {
+					found.push({ sentence: plain, secret: false });
+				}
 			}
 		}
 	}
-	for (const secret of secretSentences(entry.body)) found.push(plainWords(secret.text));
+	for (const secret of secretSentences(entry.body)) {
+		found.push({ sentence: plainWords(secret.text), secret: true });
+	}
 	return found;
 }
 

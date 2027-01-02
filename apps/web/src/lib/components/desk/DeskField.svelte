@@ -35,6 +35,7 @@
 	import type { Panel, Question } from './desk.svelte.ts';
 	import Status from './Status.svelte';
 	import { lineOf, rowView, type Words } from './words.ts';
+	import HiddenRow from './HiddenRow.svelte';
 
 	let {
 		slug,
@@ -386,6 +387,30 @@
 		}
 	}
 
+	/** A card never stops halfway across the row that adds somebody (LOR-2291): it reaches over
+	 * the whole of it. */
+	function coverRow(card: HTMLElement) {
+		// Its duration would ease the edges too, and be measured halfway.
+		card.style.transitionProperty = 'none';
+		const fit = () => {
+			card.style.left = card.style.minHeight = '';
+			const row = document.querySelector('[data-add-row]')?.getBoundingClientRect();
+			const field = card.parentElement!.getBoundingClientRect();
+			const box = card.getBoundingClientRect();
+			if (!row || box.top >= row.bottom) return;
+			if (box.left > row.left) card.style.left = `${row.left - field.left}px`;
+			if (box.top > row.top) card.style.minHeight = `${box.bottom - row.top}px`;
+		};
+		const sizes = new ResizeObserver(fit);
+		sizes.observe(card);
+		// Its arrival moves it a few pixels: measured again once it stands.
+		card.addEventListener('animationend', fit);
+		return () => {
+			sizes.disconnect();
+			card.removeEventListener('animationend', fit);
+		};
+	}
+
 	function outside(event: PointerEvent) {
 		if (!root || root.contains(event.target as Node)) return;
 		// A press elsewhere leaves a question standing: it is answered on purpose.
@@ -408,7 +433,7 @@
 		const near = [...scene.present, ...(scene.placeId ? [scene.placeId] : [])];
 		return near.flatMap((id) => {
 			const entry = index.byId.get(id);
-			return entry ? hiddenSentences(entry).map((sentence) => ({ entry, sentence })) : [];
+			return entry ? hiddenSentences(entry).map((one) => ({ entry, ...one })) : [];
 		});
 	});
 
@@ -428,6 +453,7 @@
 				!panel && !typed ? 'left-0 w-max max-w-full' : 'inset-x-0'
 			)}
 			data-field-panel
+			{@attach panel ? coverRow : undefined}
 		>
 			{#if panel?.kind === 'reveal' && panelEntry}
 				{#key `${panel.id}:${panel.sentence}`}
@@ -568,17 +594,7 @@
 						{/if}
 						<ul class="flex flex-col gap-1">
 							{#each hiddenHere as one, i (i)}
-								<li>
-									<Button
-										type="button"
-										variant="ghost"
-										class="h-auto min-h-11 w-full flex-col items-start px-3 py-2 text-left font-normal whitespace-normal"
-										onclick={() => reveal(one.entry.id, one.sentence)}
-									>
-										<span class="font-serif text-prose">{one.sentence}</span>
-										<span class="text-meta text-muted">{one.entry.name}</span>
-									</Button>
-								</li>
+								<HiddenRow {...one} {locale} onpress={() => reveal(one.entry.id, one.sentence)} />
 							{/each}
 						</ul>
 					{:else}

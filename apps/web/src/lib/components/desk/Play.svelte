@@ -679,7 +679,7 @@
 						)}
 				/>
 			{/if}
-			<div class={['mt-3 grid gap-3', asking && anyoneElse ? '' : 'grid-cols-2']}>
+			<div class={['mt-3 grid gap-3', asking && anyoneElse ? '' : 'grid-cols-2']} data-add-row>
 				<!-- While the room asks who is there, its own chips add somebody. -->
 				{#if !(asking && anyoneElse)}
 					<Button

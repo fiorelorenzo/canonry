@@ -19,6 +19,7 @@
 	import { ownSessionName } from '#lib/sessions/own-name.ts';
 	import Avatar from './Avatar.svelte';
 	import Peek from './Peek.svelte';
+	import HiddenRow from './HiddenRow.svelte';
 
 	let {
 		slug,
@@ -95,7 +96,7 @@
 		safe
 			? []
 			: [...people, ...brought.filter((entry) => entry.kind === 'place')]
-					.flatMap((entry) => hiddenSentences(entry).map((sentence) => ({ entry, sentence })))
+					.flatMap((entry) => hiddenSentences(entry).map((one) => ({ entry, ...one })))
 					.slice(0, 6)
 	);
 	const empty = $derived(index.entries.every((entry) => entry.kind === 'session'));
@@ -257,20 +258,15 @@
 			{#if !safe}
 				<section class="rounded-surface bg-panel p-5" aria-labelledby="prepare-hidden">
 					<h2 id="prepare-hidden" class="mb-2 font-display text-head text-ink">{t.hidden}</h2>
-					<ul class="flex flex-col">
+					<ul class="-mx-3 flex flex-col">
 						{#each hidden as one, i (i)}
-							<li>
-								<button
-									type="button"
-									class="w-full rounded-md py-2 text-left hover:bg-control"
-									onclick={() => (peek = { entry: one.entry.id, page: null })}
-								>
-									<span class="block text-prose text-ink">{one.sentence}</span>
-									<span class="text-meta text-muted">{one.entry.name}</span>
-								</button>
-							</li>
+							<HiddenRow
+								{...one}
+								{locale}
+								onpress={() => (peek = { entry: one.entry.id, page: null })}
+							/>
 						{:else}
-							<li class="text-prose text-muted">{t.noHidden}</li>
+							<li class="px-3 text-prose text-muted">{t.noHidden}</li>
 						{/each}
 					</ul>
 				</section>

@@ -2657,6 +2657,8 @@ export const en: Messages = {
 			recap: 'Open the recap',
 			next: (date) => `Next session: ${date}`,
 			note: (text) => `Note: ${text}`,
+			secret: 'Secret',
+			sentenceOf: (name) => `a sentence of ${name}`,
 			revealed: (names) => `Revealed: ${names}`
 		},
 		header: {
