@@ -275,6 +275,7 @@ export const it: Messages = {
 			remaining: (count) => `${numberFormat('it').format(count)} rimasti`,
 			costs: {
 				heading: 'Quanto costa',
+				rule: 'Paghi quando qualcosa entra nel mondo. Un discorso o un’idea che resta nella conversazione è gratis; una voce, una modifica, un’immagine, un suono e un’importazione si pagano.',
 				answer: 'Una risposta',
 				completedEntry: 'Una voce completata',
 				save: 'Salvare una voce',
@@ -336,7 +337,7 @@ export const it: Messages = {
 			planCeiling: (free, credits, tablePrep) => {
 				const n = (value: number) => value.toLocaleString('it', { useGrouping: 'always' });
 				return free
-					? `${n(credits)} crediti al mese, più ${n(tablePrep)} per la preparazione al tavolo. Leggere e cercare è gratis.`
+					? `${n(credits)} crediti al mese, più ${n(tablePrep)} per la preparazione al tavolo. Leggere, cercare e chiedere è gratis.`
 					: `${n(credits)} crediti al mese, più ${n(tablePrep)} per la preparazione al tavolo. Finiti i crediti, la generazione si ferma fino al periodo successivo.`;
 			},
 			perMonth: '/mese',
@@ -1268,8 +1269,6 @@ export const it: Messages = {
 			failed: 'Controllo delle voci collegate non riuscito.',
 			stillReading: 'Ci vuole più del solito. Ricarica la pagina più tardi.',
 			cannotDraft: 'Il modello di scrittura non è disponibile. Nessun addebito.',
-			unchecked: 'Crediti finiti: la modifica non è stata controllata.',
-			partlyChecked: 'Crediti finiti: la modifica è stata controllata solo in parte.',
 			outOfCredits:
 				'Sono finiti i crediti. Le modifiche pronte sono qui sotto, le altre restano in elenco.',
 			noChange: (count) =>
@@ -3802,6 +3801,14 @@ export const it: Messages = {
 			ask: 'Chiedi',
 			asking: 'Invio della domanda…',
 			askFailed: 'Richiesta non riuscita.',
+			busyMinutes: (minutes) =>
+				minutes === 1
+					? 'Hai fatto molte domande di fila. Il Loremaster risponde di nuovo tra un minuto.'
+					: `Hai fatto molte domande di fila. Il Loremaster risponde di nuovo tra ${minutes} minuti.`,
+			busyHours: (hours) =>
+				hours === 1
+					? 'Hai fatto molte domande oggi. Il Loremaster risponde di nuovo tra un’ora.'
+					: `Hai fatto molte domande oggi. Il Loremaster risponde di nuovo tra ${hours} ore.`,
 			questionRequired: 'Serve una domanda.',
 			methodNotAllowed: 'Invia una domanda con POST.',
 			noLiveModel: 'Il Loremaster è spento: queste sono frasi del tuo canone, senza costi.',

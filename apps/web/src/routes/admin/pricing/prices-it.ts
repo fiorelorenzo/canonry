@@ -6,11 +6,11 @@
 export const PRICES_IT: Record<string, { label: string; note: string }> = {
 	'ask.answer': {
 		label: 'Risposta generata del Loremaster',
-		note: '2 crediti, come una voce redatta: in entrambi i casi è un passo di prosa generato.'
+		note: 'Chiedere è gratis (LOR-2285), con un limite silenzioso per account.'
 	},
 	'ask.retrieval': {
 		label: 'Ricerca dietro una risposta',
-		note: 'Leggere è gratis: trovare le frasi è una ricerca, si paga solo la chiamata che scrive la risposta.'
+		note: 'Leggere è gratis: trovare le frasi di una risposta è una ricerca.'
 	},
 	'audio.layer': {
 		label: 'Suono d’ambiente, per livello',
@@ -22,7 +22,7 @@ export const PRICES_IT: Record<string, { label: string; note: string }> = {
 	},
 	'audit.flag': {
 		label: 'Segnalazione di una contraddizione',
-		note: '1 credito: un breve avviso con il suo motivo, non un passo di prosa intero.'
+		note: 'Gratis (LOR-2285): cercare contraddizioni in una modifica salvata è solo lettura.'
 	},
 	'entry.complete': {
 		label: 'Voce redatta',
@@ -66,7 +66,7 @@ export const PRICES_IT: Record<string, { label: string; note: string }> = {
 	},
 	'propagate.plan': {
 		label: 'Piano di propagazione',
-		note: '1 credito per trovare le voci toccate. Con il prezzo per voce, un piano da dieci voci costa 11 crediti.'
+		note: 'Gratis (LOR-2285): capire cosa tocca una modifica salvata è solo lettura.'
 	},
 	'reading.extract': {
 		label: 'Lettura di una voce salvata',

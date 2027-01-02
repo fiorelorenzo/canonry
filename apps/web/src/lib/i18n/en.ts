@@ -263,6 +263,7 @@ export const en: Messages = {
 			remaining: (count) => `${numberFormat('en').format(count)} left`,
 			costs: {
 				heading: 'What things cost',
+				rule: 'You pay when something enters the world. A speech or an idea that stays in the conversation is free; an entry, a change, a picture, a sound and an import are paid.',
 				answer: 'An answer',
 				completedEntry: 'A completed entry',
 				save: 'Saving an entry',
@@ -331,7 +332,7 @@ export const en: Messages = {
 			planCeiling: (free, credits, tablePrep) => {
 				const n = (value: number) => value.toLocaleString('en');
 				return free
-					? `${n(credits)} credits a month, plus ${n(tablePrep)} for table prep. Reading and search are free.`
+					? `${n(credits)} credits a month, plus ${n(tablePrep)} for table prep. Reading, search and questions are free.`
 					: `${n(credits)} credits a month, plus ${n(tablePrep)} for table prep. When they run out, generation stops until the next period.`;
 			},
 			perMonth: '/month',
@@ -1250,8 +1251,6 @@ export const en: Messages = {
 			failed: 'Could not find what this change touches.',
 			stillReading: 'This is taking a while. Reload the page later.',
 			cannotDraft: 'The writing model is unavailable. Nothing was charged.',
-			unchecked: 'Out of credits: the change was not checked.',
-			partlyChecked: 'Out of credits: the change was only checked in part.',
 			outOfCredits: 'Credits ran out. The drafted changes are below; the rest are still listed.',
 			noChange: (count) =>
 				count === 1 ? '1 entry needed no change.' : `${count} entries needed no change.`,
@@ -3711,6 +3710,14 @@ export const en: Messages = {
 			ask: 'Ask',
 			asking: 'Asking…',
 			askFailed: 'Ask failed.',
+			busyMinutes: (minutes) =>
+				minutes === 1
+					? 'That is a lot of questions in a row. The Loremaster answers again in a minute.'
+					: `That is a lot of questions in a row. The Loremaster answers again in ${minutes} minutes.`,
+			busyHours: (hours) =>
+				hours === 1
+					? 'That is a lot of questions for one day. The Loremaster answers again in an hour.'
+					: `That is a lot of questions for one day. The Loremaster answers again in ${hours} hours.`,
 			questionRequired: 'A question is required.',
 			methodNotAllowed: 'POST a question to ask.',
 			noLiveModel:

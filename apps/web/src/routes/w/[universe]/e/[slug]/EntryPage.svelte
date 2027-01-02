@@ -932,7 +932,6 @@
 							{saved}
 							locale={data.locale}
 							onThisEntryChanged={() => void refreshAll()}
-							checkPrice={data.savePrice}
 						/>
 					{/key}
 					<div class="mt-4 empty:hidden">

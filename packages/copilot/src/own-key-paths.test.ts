@@ -318,13 +318,12 @@ describe('the copilot on the key of who is billed (LOR-1695)', () => {
 		});
 
 		expect(carried.slice(at)).toEqual([null, OWN, OWN, OWN]);
-		expect(answer.credits).toBe(2);
+		expect(answer.credits).toBe(0);
 		const spent = await db
 			.select()
 			.from(creditTransaction)
 			.where(eq(creditTransaction.userId, gm.id));
 		expect(spent.map((row) => `${row.operation} ${row.credits}`).sort()).toEqual([
-			'ask.answer -2',
 			'entry.complete -2',
 			'propagate.diff -1'
 		]);

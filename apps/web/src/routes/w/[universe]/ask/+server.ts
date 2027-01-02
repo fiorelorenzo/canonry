@@ -32,6 +32,7 @@ import {
 	rerankerFor
 } from '#lib/server/copilot.ts';
 import { keepTurn } from '#lib/server/ask/keep-turn.ts';
+import { claimQuestion } from '#lib/server/ask/limit.ts';
 import { memberMay } from '#lib/server/member-limit.ts';
 import { MAX_CONTEXT_CHARS, MAX_QUESTION_CHARS } from '#lib/bounds.ts';
 import type { RequestHandler } from './$types';
@@ -143,6 +144,13 @@ export function _askFailure(
 	return { reason: 'failed', message: t.askFailed };
 }
 
+/** The sentence for the quiet limit: how long until the next question. */
+function askBusy(locale: Locale, waitMs: number): string {
+	const t = messages(locale).universe.ask;
+	const minutes = Math.max(1, Math.ceil(waitMs / 60_000));
+	return minutes < 60 ? t.busyMinutes(minutes) : t.busyHours(Math.ceil(minutes / 60));
+}
+
 export const POST: RequestHandler = async ({ request, params, locals }) => {
 	if (!locals.user) error(404, `no world called "${params.universe}"`);
 	const conn = db();
@@ -163,6 +171,10 @@ export const POST: RequestHandler = async ({ request, params, locals }) => {
 				? limits.tooFast
 				: null;
 
+	// A question costs the account nothing, so the quiet limit is what bounds it.
+	const claim = refusal ? null : await claimQuestion(conn, locals.user.id);
+	const full = claim?.reopens && askBusy(locals.locale, claim.reopens.getTime() - Date.now());
+
 	const encoder = new TextEncoder();
 	/** The reader closed the stream: nothing more can be written to it. */
 	let gone = false;
@@ -180,8 +192,8 @@ export const POST: RequestHandler = async ({ request, params, locals }) => {
 			gone = true;
 		},
 		async start(controller) {
-			if (refusal) {
-				send(controller, 'error', { reason: 'failed', message: refusal });
+			if (refusal || full) {
+				send(controller, 'error', { reason: 'failed', message: refusal ?? full });
 				controller.close();
 				return;
 			}
@@ -253,6 +265,7 @@ export const POST: RequestHandler = async ({ request, params, locals }) => {
 				if (failure.reason === 'failed') console.error('ask failed', err);
 				send(controller, 'error', failure);
 			} finally {
+				if (claim && !claim.reopens) claim.release();
 				if (!gone) controller.close();
 			}
 		}

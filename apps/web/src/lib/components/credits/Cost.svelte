@@ -18,6 +18,7 @@
 		upTo = false,
 		gate = !upTo,
 		needs = credits,
+		balance = false,
 		class: className = ''
 	}: {
 		credits: number;
@@ -29,6 +30,8 @@
 		/** The least the balance must hold for the press to do something: one of several drafts,
 		 * where the server keeps what it managed. */
 		needs?: number;
+		/** An amount held rather than a price: shown even at zero. A price of zero shows nothing. */
+		balance?: boolean;
 		class?: string;
 	} = $props();
 
@@ -49,26 +52,28 @@
 	let tip: HTMLElement | undefined = $state();
 </script>
 
-<span
-	class={[
-		'inline-flex items-center gap-1 font-semibold whitespace-nowrap tabular-nums',
-		short ? 'rounded-md bg-warn-bg px-1.5 text-warn' : className
-	]}
-	data-cost
-	data-short={short || undefined}
-	{@attach tip && tipped({ tip })}
->
-	{#if upTo}<span class="font-normal" aria-hidden="true">{t.upToShort}</span>{/if}
-	<CreditIcon />
-	<span aria-hidden="true">{number}</span>
-	<span class="sr-only">
-		{upTo ? t.upTo(credits) : t.amount(credits)}{short ? `. ${t.notEnough}` : ''}
+{#if credits !== 0 || balance}
+	<span
+		class={[
+			'inline-flex items-center gap-1 font-semibold whitespace-nowrap tabular-nums',
+			short ? 'rounded-md bg-warn-bg px-1.5 text-warn' : className
+		]}
+		data-cost
+		data-short={short || undefined}
+		{@attach tip && tipped({ tip })}
+	>
+		{#if upTo}<span class="font-normal" aria-hidden="true">{t.upToShort}</span>{/if}
+		<CreditIcon />
+		<span aria-hidden="true">{number}</span>
+		<span class="sr-only">
+			{upTo ? t.upTo(credits) : t.amount(credits)}{short ? `. ${t.notEnough}` : ''}
+		</span>
 	</span>
-</span>
-<Tip id="{uid}-tip" bind:ref={tip}>
-	<span class="mb-0.5 flex items-center gap-1 text-body font-semibold tabular-nums">
-		{#if upTo}<span class="font-normal">{t.upToShort}</span>{/if}
-		<CreditIcon />{number}
-	</span>
-	{short ? t.notEnough : what}
-</Tip>
+	<Tip id="{uid}-tip" bind:ref={tip}>
+		<span class="mb-0.5 flex items-center gap-1 text-body font-semibold tabular-nums">
+			{#if upTo}<span class="font-normal">{t.upToShort}</span>{/if}
+			<CreditIcon />{number}
+		</span>
+		{short ? t.notEnough : what}
+	</Tip>
+{/if}

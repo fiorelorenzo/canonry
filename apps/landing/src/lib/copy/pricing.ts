@@ -39,7 +39,7 @@ const en = {
 	description:
 		'Free, Plus and Pro: the credits each month, what each thing costs, and what never costs anything.',
 	heading: 'Pricing',
-	lead: 'Reading is free, generating is paid in credits. Every plan has a fixed number of them each month, never “unlimited”.',
+	lead: 'You pay when something enters the world: a speech or an idea that stays in the conversation is free; an entry, a change, a picture, a sound and an import are paid in credits. Every plan has a fixed number of them each month, never “unlimited”.',
 	plans: {
 		heading: 'Plans',
 		rows: planLines(
@@ -61,6 +61,20 @@ const en = {
 				how: 'Semantic search, mention suggestions and finding what an answer is built on never draw on your credits, even with generation off.'
 			},
 			{
+				what: 'A question',
+				badge: 'Free',
+				icon: 'check',
+				tone: 'ok',
+				how: 'Asking is free: every answer from Ask, with its sources.'
+			},
+			{
+				what: 'Saving an entry',
+				badge: 'Free',
+				icon: 'check',
+				tone: 'ok',
+				how: 'Canonry finds the entries the change affects and checks it for contradictions, at no credits.'
+			},
+			{
 				what: 'An imported page',
 				badge: '2 credits',
 				icon: 'coins',
@@ -68,25 +82,11 @@ const en = {
 				how: 'A note, article or file of your export is one page, or one for every 10,000 characters if it is longer, a scanned page counting as 2,500. You see the total before the import starts, and one that has not changed is not read again.'
 			},
 			{
-				what: 'A question',
-				badge: '2 credits',
-				icon: 'coins',
-				tone: 'info',
-				how: 'One answer from Ask.'
-			},
-			{
 				what: 'A completed entry',
 				badge: '2 credits',
 				icon: 'coins',
 				tone: 'info',
 				how: 'The Loremaster drafts the entry, and you decide what goes in.'
-			},
-			{
-				what: 'Saving an entry',
-				badge: 'up to 6 credits',
-				icon: 'coins',
-				tone: 'info',
-				how: 'One to find the entries the change affects, and one for each pair of sentences checked for a contradiction, five at most. The button tells you the ceiling before you save. With generation off it costs nothing.'
 			},
 			{
 				what: 'A drafted update',
@@ -120,7 +120,7 @@ const it: typeof en = {
 	description:
 		'Free, Plus e Pro: i crediti di ogni mese, quanto costa ogni cosa e cosa non costa mai nulla.',
 	heading: 'Prezzi',
-	lead: 'Leggere è gratis, generare si paga in crediti. Ogni piano ne ha un numero fisso al mese, mai “illimitato”.',
+	lead: 'Paghi quando qualcosa entra nel mondo: un discorso o un’idea che resta nella conversazione è gratis; una voce, una modifica, un’immagine, un suono e un’importazione si pagano in crediti. Ogni piano ne ha un numero fisso al mese, mai “illimitato”.',
 	plans: {
 		heading: 'Piani',
 		rows: planLines(
@@ -142,6 +142,20 @@ const it: typeof en = {
 				how: 'La ricerca semantica, i suggerimenti di menzione e il trovare le frasi di una risposta non consumano mai crediti, anche a generazione spenta.'
 			},
 			{
+				what: 'Una domanda',
+				badge: 'Gratis',
+				icon: 'check',
+				tone: 'ok',
+				how: 'Chiedere è gratis: ogni risposta di Chiedi, con le sue fonti.'
+			},
+			{
+				what: 'Salvare una voce',
+				badge: 'Gratis',
+				icon: 'check',
+				tone: 'ok',
+				how: 'Canonry trova le voci che la modifica tocca e controlla se contraddice qualcosa, senza crediti.'
+			},
+			{
 				what: 'Una pagina importata',
 				badge: '2 crediti',
 				icon: 'coins',
@@ -149,25 +163,11 @@ const it: typeof en = {
 				how: 'Una nota, un articolo o un file della tua esportazione è una pagina, o una ogni 10.000 caratteri se è più lungo, e una pagina scansionata ne vale 2.500. Vedi il totale prima che l’import parta, e quello che non è cambiato non viene riletto.'
 			},
 			{
-				what: 'Una domanda',
-				badge: '2 crediti',
-				icon: 'coins',
-				tone: 'info',
-				how: 'Una risposta di Chiedi.'
-			},
-			{
 				what: 'Una voce completata',
 				badge: '2 crediti',
 				icon: 'coins',
 				tone: 'info',
 				how: 'Il Loremaster scrive la bozza della voce e tu decidi cosa entra.'
-			},
-			{
-				what: 'Salvare una voce',
-				badge: 'fino a 6 crediti',
-				icon: 'coins',
-				tone: 'info',
-				how: 'Uno per trovare le voci toccate dalla modifica, e uno per ogni coppia di frasi controllata in cerca di un contrasto, cinque al massimo. Il pulsante ti dice il tetto prima di salvare. A generazione spenta non costa niente.'
 			},
 			{
 				what: 'La bozza di un aggiornamento',

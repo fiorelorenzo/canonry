@@ -427,8 +427,12 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 		expect(calls.filter((c) => c.userId === owner.id)).toHaveLength(0);
 	});
 
-	it('streams a real synthesized answer over real own-canon retrieval with AI on, charging ask.answer', async () => {
+	it('streams a real synthesized answer over real own-canon retrieval with AI on, at a balance of zero', async () => {
 		const { owner, universe } = await fixture();
+		// LOR-2285: an answer only reads, so nothing on the account stops it.
+		await db
+			.insert(userBilling)
+			.values({ userId: owner.id, subscriptionCredits: 0, warmBudgetCredits: 0, plan: 'free' });
 
 		let streamed = '';
 		const result = await runAsk({
@@ -449,7 +453,7 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 		});
 
 		expect(result.generated).toBe(true);
-		expect(result.credits).toBeGreaterThan(0);
+		expect(result.credits).toBe(0);
 		expect(result.answer).toBe(
 			'He was dismissed after the Sable Winter and now serves the Ashen Ledger.'
 		);
@@ -2634,7 +2638,7 @@ describe('proposals filed from Ask (LOR-1314)', () => {
 			estimatedCredits: 2,
 			triggerEntityId: null
 		});
-		expect(await spent(owner.id)).toEqual(['ask.answer -2', 'entry.complete -2']);
+		expect(await spent(owner.id)).toEqual(['entry.complete -2']);
 		// Guardrail 1: nothing is written until the GM accepts it.
 		expect(
 			await db.select().from(revision).where(eq(revision.universeId, universe.id))
@@ -2684,7 +2688,7 @@ describe('proposals filed from Ask (LOR-1314)', () => {
 		});
 		expect(result.failures).toEqual([]);
 		expect(await filed(universe.id)).toHaveLength(1);
-		expect(await spent(owner.id)).toEqual(['ask.answer -2', 'propagate.diff -1']);
+		expect(await spent(owner.id)).toEqual(['propagate.diff -1']);
 		const [before] = await db.select().from(entityTable).where(eq(entityTable.id, cairnmouth.id));
 		expect(before!.body).toBe(cairnmouth.body);
 
@@ -2722,15 +2726,15 @@ describe('proposals filed from Ask (LOR-1314)', () => {
 		expect(result.proposals[0]).toMatchObject({ kind: 'draft_entity', redirected: true });
 		expect(result.failures).toEqual([]);
 		expect((await filed(universe.id)).map((row) => row.targetEntityId)).toEqual([null]);
-		expect(await spent(owner.id)).toEqual(['ask.answer -2', 'entry.complete -2']);
+		expect(await spent(owner.id)).toEqual(['entry.complete -2']);
 	});
 
 	it('files nothing the balance cannot cover, and says so', async () => {
 		const { owner, universe } = await world();
-		// Enough for the answer and one new entry, not for a second.
+		// Enough for one new entry, not for a second.
 		await db
 			.insert(userBilling)
-			.values({ userId: owner.id, subscriptionCredits: 5, warmBudgetCredits: 0, plan: 'free' });
+			.values({ userId: owner.id, subscriptionCredits: 3, warmBudgetCredits: 0, plan: 'free' });
 
 		const result = await ask(
 			owner.id,
@@ -2747,17 +2751,16 @@ describe('proposals filed from Ask (LOR-1314)', () => {
 
 		expect(result.proposals.map((event) => event.entityName)).toEqual(['Blacksmith']);
 		expect(result.failures).toHaveLength(1);
-		expect(result.failures[0]!.message).toContain('takes 4');
+		expect(result.failures[0]!.message).toContain('takes 2');
 		expect(await filed(universe.id)).toHaveLength(1);
-		expect(await spent(owner.id)).toEqual(['ask.answer -2', 'entry.complete -2']);
+		expect(await spent(owner.id)).toEqual(['entry.complete -2']);
 	});
 
-	it('files nothing that would leave the answer unpaid', async () => {
+	it('answers at a balance of zero, and writes nothing there', async () => {
 		const { owner, universe } = await world();
-		// The answer takes 2 and a new entry 2: together they are more than this.
 		await db
 			.insert(userBilling)
-			.values({ userId: owner.id, subscriptionCredits: 3, warmBudgetCredits: 0, plan: 'free' });
+			.values({ userId: owner.id, subscriptionCredits: 0, warmBudgetCredits: 0, plan: 'free' });
 
 		const result = await ask(
 			owner.id,
@@ -2769,9 +2772,10 @@ describe('proposals filed from Ask (LOR-1314)', () => {
 			)
 		);
 
-		expect(result.failures).toHaveLength(1);
+		expect(result.answer).toContain('I could not draft it.');
+		expect(result.failures[0]!.message).toContain('takes 2');
 		expect(await filed(universe.id)).toHaveLength(0);
-		expect(await spent(owner.id)).toEqual(['ask.answer -2']);
+		expect(await spent(owner.id)).toEqual([]);
 	});
 
 	it('lets a viewer propose no change to what the players have not discovered', async () => {
@@ -2950,7 +2954,7 @@ describe('proposals filed from Ask (LOR-1314)', () => {
 		const { owner, universe } = await world();
 		await db
 			.insert(userBilling)
-			.values({ userId: owner.id, subscriptionCredits: 5, warmBudgetCredits: 0, plan: 'free' });
+			.values({ userId: owner.id, subscriptionCredits: 3, warmBudgetCredits: 0, plan: 'free' });
 
 		const result = await ask(
 			owner.id,
@@ -2984,7 +2988,7 @@ describe('proposals filed from Ask (LOR-1314)', () => {
 
 		expect(result.proposals).toHaveLength(1);
 		expect(await filed(universe.id)).toHaveLength(1);
-		expect(await spent(owner.id)).toEqual(['ask.answer -2', 'propagate.diff -1']);
+		expect(await spent(owner.id)).toEqual(['propagate.diff -1']);
 	});
 
 	it('keeps a refused change to an entry when a different one lands', async () => {
@@ -3226,10 +3230,10 @@ describe('proposals filed from Ask (LOR-1314)', () => {
 
 	it('answers a repeat with the proposal already waiting, even with no credits for another', async () => {
 		const { owner, universe, cairnmouth } = await world();
-		// Two answers and one edit.
+		// One edit.
 		await db
 			.insert(userBilling)
-			.values({ userId: owner.id, subscriptionCredits: 5, warmBudgetCredits: 0, plan: 'free' });
+			.values({ userId: owner.id, subscriptionCredits: 1, warmBudgetCredits: 0, plan: 'free' });
 		const model = () =>
 			toolStepsModel([[{ toolName: 'propose_edit', input: edit(cairnmouth.slug) }]], 'Proposed.');
 		const question = 'Add a market square to Cairnmouth.';
@@ -3242,7 +3246,7 @@ describe('proposals filed from Ask (LOR-1314)', () => {
 			first.proposals.map((p) => p.proposalId)
 		);
 		expect(await filed(universe.id)).toHaveLength(1);
-		expect(await spent(owner.id)).toEqual(['ask.answer -2', 'ask.answer -2', 'propagate.diff -1']);
+		expect(await spent(owner.id)).toEqual(['propagate.diff -1']);
 	});
 
 	it('clears a refused change when the model rewords it on retry', async () => {

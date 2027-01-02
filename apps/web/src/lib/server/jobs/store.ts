@@ -124,10 +124,6 @@ export interface SaveJob {
 	/** While running: how many of the reading, the plan and the audit have answered, so a page
 	 * shows each as it is ready. Absent before the first. */
 	ready?: number;
-	/** A check of this save was refused for the balance. */
-	outOfCredits?: boolean;
-	/** With `outOfCredits`: some of the check ran all the same. */
-	partlyChecked?: boolean;
 }
 
 /** LOR-1594: what became of the latest save of one entry. `failed` covers a job that gave up, a
@@ -144,13 +140,6 @@ export async function latestSaveJob(
 			revisionAt: revision.createdAt,
 			status: canonSaveJob.status,
 			propagation: sql<string | null>`${canonSaveJob.propagationOutcome} ->> 'status'`,
-			// Something of the check ran: a finished engine, or a paid pair of a half-done audit.
-			partly: sql<
-				boolean | null
-			>`${canonSaveJob.propagationOutcome} ->> 'status' in ('ok', 'no-change') or ${canonSaveJob.auditOutcome} ->> 'status' = 'ok' or exists (select 1 from model_call m join credit_transaction c on c.model_call_id = m.id where m.request_id = ${canonSaveJob.triggerRevisionId}::text and m.operation = 'audit.flag' and c.credits < 0)`,
-			unpaid: sql<
-				boolean | null
-			>`'InsufficientCreditsError' in (${canonSaveJob.propagationOutcome} ->> 'errorName', ${canonSaveJob.auditOutcome} ->> 'errorName')`,
 			stale: sql<boolean>`${canonSaveJob.updatedAt} <= now() - interval '10 minutes'`,
 			ready: sql<number>`num_nonnulls(${canonSaveJob.readingOutcome}, ${canonSaveJob.propagationOutcome}, ${canonSaveJob.auditOutcome})`
 		})
@@ -178,7 +167,6 @@ export async function latestSaveJob(
 		revisionId: row.revisionId,
 		revisionAt: row.revisionAt?.getTime() ?? null,
 		state,
-		...(row.unpaid ? { outOfCredits: true, partlyChecked: row.partly === true } : {}),
 		...(state === 'running' && row.ready > 0 ? { ready: row.ready } : {})
 	};
 }

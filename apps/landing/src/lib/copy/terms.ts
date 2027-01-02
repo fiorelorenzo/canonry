@@ -22,7 +22,7 @@ const en = {
 	description:
 		'The agreement between you and Rebase S.r.l. when you use Canonry: your texts, the AI, plans, withdrawal and how an account ends.',
 	heading: 'Terms of service',
-	updated: 'In force since 1 January 2027.',
+	updated: 'In force since 2 January 2027.',
 	lead: 'These terms are the agreement between you and us when you use Canonry at app.canonry.io. You accept them when you create an account.',
 	tocLabel: 'On this page',
 	sections: [
@@ -146,7 +146,7 @@ const en = {
 			blocks: [
 				{
 					p: [
-						'Reading and exporting your worlds are free, and with generation off so is writing by hand. Generating uses credits, and so do the check of an entry you save while generation is on and importing files beyond the first 200 pages of your account. Work that runs on a provider key of your own uses none. What each plan includes and what each operation costs is on the ',
+						'Reading, exporting, writing by hand and asking the Loremaster are free, within a limit on questions. Generating uses credits, and so does importing files beyond the first 200 pages of your account. Work that runs on a provider key of your own uses none. What each plan includes and what each operation costs is on the ',
 						{ text: 'pricing page', href: '/pricing' },
 						'. Included credits start again every period, and unused ones are not carried over. Credits are not money: they cannot be transferred or exchanged for cash. When they run out, what costs credits stops until the next period, and your worlds stay where they are.'
 					]
@@ -310,7 +310,7 @@ const it: typeof en = {
 	description:
 		'L’accordo tra te e Rebase S.r.l. quando usi Canonry: i tuoi testi, l’AI, i piani, il recesso e come si chiude un account.',
 	heading: 'Termini di servizio',
-	updated: 'In vigore dal 1° gennaio 2027.',
+	updated: 'In vigore dal 2 gennaio 2027.',
 	lead: 'Questi termini sono l’accordo tra te e noi quando usi Canonry su app.canonry.io. Li accetti quando crei un account.',
 	tocLabel: 'In questa pagina',
 	sections: [
@@ -436,7 +436,7 @@ const it: typeof en = {
 			blocks: [
 				{
 					p: [
-						'Leggere ed esportare i tuoi mondi è gratis e, a generazione spenta, lo è anche scrivere a mano. Generare consuma crediti, e così il controllo di una voce che salvi a generazione accesa e l’importazione di file oltre le prime 200 pagine del tuo account. Il lavoro che gira su una tua chiave di un fornitore non ne consuma. Che cosa comprende ogni piano e quanto costa ogni operazione è nella ',
+						'Leggere, esportare, scrivere a mano e chiedere al Loremaster è gratis, entro un limite di domande. Generare consuma crediti, e così l’importazione di file oltre le prime 200 pagine del tuo account. Il lavoro che gira su una tua chiave di un fornitore non ne consuma. Che cosa comprende ogni piano e quanto costa ogni operazione è nella ',
 						{ text: 'pagina dei prezzi', href: '/it/pricing' },
 						'. I crediti inclusi ripartono a ogni periodo, e quelli non usati non si sommano. I crediti non sono denaro: non si possono cedere né convertire in soldi. Quando finiscono, quello che costa crediti si ferma fino al periodo successivo, e i tuoi mondi restano dove sono.'
 					]

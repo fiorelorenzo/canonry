@@ -50,9 +50,10 @@
 				<Cost
 					credits={Math.max(0, quota.remaining)}
 					what={t.have}
+					balance
 					gate={false}
 				/>{#if quota.held > 0},
-					<Cost credits={quota.held} what={t.have} gate={false} />
+					<Cost credits={quota.held} what={t.have} balance gate={false} />
 					{quota.heldImport ? t.heldForImport : t.heldForWork}
 				{/if}
 			</span>
