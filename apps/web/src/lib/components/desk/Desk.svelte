@@ -45,6 +45,7 @@
 		recording: boolean;
 		npcPrice: number;
 		soundPrice: number;
+		localSound: boolean;
 		covered: boolean;
 		first: DeskWorld;
 		sessions: { id: string; name: string; ordinal: number }[];
@@ -283,6 +284,7 @@
 				recording={data.recording}
 				npcPrice={data.npcPrice}
 				soundPrice={data.soundPrice}
+				localSound={data.localSound}
 				{theme}
 				lastLines={beforeLines}
 				{recent}

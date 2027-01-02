@@ -43,6 +43,7 @@ describe('the first draw of the desk', () => {
 					tableTheme: 'dark',
 					context: { id: 'e', sessionEntityId: 's', startedAt: '2027-01-01T20:00:00.000Z' },
 					aiEnabled: false,
+					localSound: false,
 					recording: false,
 					npcPrice: 0,
 					soundPrice: 0,

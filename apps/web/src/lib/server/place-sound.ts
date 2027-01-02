@@ -20,10 +20,13 @@ import {
 import {
 	AMBIENT_LAYER_OPERATION,
 	AMBIENT_MAX_LAYERS,
-	ELEVENLABS_PROVIDER,
 	FakeEmbeddingProvider,
 	generateAmbientPack,
-	parseAmbientLayers
+	isComposedPrompt,
+	maskNames,
+	parseAmbientLayers,
+	parseWordLayers,
+	type ParsedAmbientLayer
 } from '@canonry/media';
 import { LOCALE_NAMES, plainWords, type Locale } from '@canonry/lang';
 import { isAmbientPackPayload } from '#lib/server/ambient-pack.ts';
@@ -31,12 +34,29 @@ import { identityGateway, modelFactory, useDevMockModel } from '#lib/server/copi
 import {
 	audioProvider,
 	embeddingProviderFor,
+	localSoundOn,
 	mediaStorage,
-	similarityDeps
+	similarityDeps,
+	soundProviderName
 } from '#lib/server/media.ts';
 
 /** What of an entry's text picks its sounds; the rest adds cost and no sound. */
 const MAX_SCENE_CHARS = 4000;
+
+/** The layers of a place for our own sound model: every entry's name and alias is a gap before
+ * the model reads the scene, and the prompts are composed from the closed word list. */
+async function wordLayers(
+	conn: Db,
+	universeId: string,
+	input: Parameters<typeof parseWordLayers>[0]
+): Promise<ParsedAmbientLayer[]> {
+	const entries = await conn.query.entity.findMany({
+		where: (entity, { eq }) => eq(entity.universeId, universeId),
+		columns: { name: true, aliases: true }
+	});
+	const names = entries.flatMap((entry) => [entry.name, ...entry.aliases.map((a) => a.text)]);
+	return parseWordLayers({ ...input, description: maskNames(input.description, names) });
+}
 
 /** The places a sound is being made for right now. One web process serves a stack, so this is
  * what makes a second press wait for the first instead of paying twice. */
@@ -70,6 +90,7 @@ export async function createPlaceSound(
 			existing && isAmbientPackPayload(existing.payload)
 				? { id: existing.id, credits: existing.credits, payload: existing.payload }
 				: null;
+		const local = localSoundOn();
 		// A screen drawn before the sound was whole: nothing is made or paid a second time.
 		if (started && !started.payload.missing?.length) return { status: 'ready', failed: 0 };
 
@@ -83,38 +104,51 @@ export async function createPlaceSound(
 		const languageModel = () => identityGateway(modelFactory(cheap));
 
 		let pack = started;
-		if (!pack) {
+		// A layer picked before our own model made the sounds has a prompt written freely, which
+		// it is never given: those are picked again.
+		const repick =
+			local && started?.payload.missing?.some((layer) => !isComposedPrompt(layer.prompt));
+		if (!pack || repick) {
 			// Which sounds can be reused is only known once the entry was read, so reading it
 			// takes the price of at least one.
 			const { credits } = await priceForUser(
 				conn,
 				userId,
 				AMBIENT_LAYER_OPERATION,
-				ELEVENLABS_PROVIDER
+				soundProviderName()
 			);
 			if (credits > 0 && (await availableCredits(conn, userId)) < credits) {
 				return { status: 'short', credits };
 			}
 			// The players hear it, so nothing of a secret goes into it.
 			const scene = `${place.name}\n\n${plainWords(place.body, { players: true })}`;
-			const missing = await parseAmbientLayers({
+			const kept = started?.payload.layers ?? [];
+			const parse = {
 				db: conn,
 				languageModel,
 				description: scene.slice(0, MAX_SCENE_CHARS),
 				userId,
 				universeId,
 				nameLanguage: LOCALE_NAMES[locale],
-				maxLayers: AMBIENT_MAX_LAYERS
-			});
+				maxLayers: AMBIENT_MAX_LAYERS - kept.length
+			};
+			const missing = local
+				? await wordLayers(conn, universeId, parse)
+				: await parseAmbientLayers(parse);
 			// The table shows the description: the place's name, not the text it was made from.
-			const payload = { description: place.name, layers: [], missing };
-			const row = await putArtifact(conn, {
-				...slot,
-				payload,
-				fingerprint: randomUUID(),
-				credits: 0
-			});
-			pack = { id: row.id, credits: 0, payload };
+			const payload = { description: place.name, layers: kept, missing };
+			if (started) {
+				await updateArtifact(conn, started.id, { payload, credits: started.credits });
+				pack = { ...started, payload };
+			} else {
+				const row = await putArtifact(conn, {
+					...slot,
+					payload,
+					fingerprint: randomUUID(),
+					credits: 0
+				});
+				pack = { id: row.id, credits: 0, payload };
+			}
 		}
 
 		const { id, payload } = pack;

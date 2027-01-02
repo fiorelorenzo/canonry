@@ -54,6 +54,7 @@ jobs:
       packages: write
     outputs:
       image: ${{ steps.image.outputs.ref }}
+      sidecar: ${{ steps.sidecar-image.outputs.ref }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -73,6 +74,13 @@ jobs:
           {
             echo "image=$(jq -r --arg app "$app" '.apps[$app].image' "$RUNNER_TEMP/apps.json")"
             echo "dockerfile=$(jq -r --arg app "$app" '.apps[$app].dockerfile' "$RUNNER_TEMP/apps.json")"
+            # A second image the app's compose file runs (the sound worker), when the commit
+            # being built has its Dockerfile.
+            sidecar=$(jq -r --arg app "$app" '.apps[$app].sidecar.dockerfile // empty' "$RUNNER_TEMP/apps.json")
+            if [ -n "$sidecar" ] && [ -f "$sidecar" ]; then
+              echo "sidecar_image=$(jq -r --arg app "$app" '.apps[$app].sidecar.image' "$RUNNER_TEMP/apps.json")"
+              echo "sidecar_dockerfile=$sidecar"
+            fi
           } >> "$GITHUB_OUTPUT"
 
       - name: Log in to GHCR
@@ -102,6 +110,23 @@ jobs:
       - name: Pin the deploy reference to this build's digest
         id: image
         run: echo "ref=${{ env.REGISTRY }}/${{ github.repository_owner }}/${{ steps.app.outputs.image }}@${{ steps.push.outputs.digest }}" >> "$GITHUB_OUTPUT"
+
+      - name: Build and push the sidecar
+        id: sidecar
+        if: steps.app.outputs.sidecar_image != ''
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ steps.app.outputs.sidecar_dockerfile }}
+          push: true
+          tags: |
+            ${{ env.REGISTRY }}/${{ github.repository_owner }}/${{ steps.app.outputs.sidecar_image }}:${{ inputs.version }}
+            ${{ env.REGISTRY }}/${{ github.repository_owner }}/${{ steps.app.outputs.sidecar_image }}:${{ inputs.sha }}
+
+      - name: Pin the sidecar to this build's digest
+        id: sidecar-image
+        if: steps.app.outputs.sidecar_image != ''
+        run: echo "ref=${{ env.REGISTRY }}/${{ github.repository_owner }}/${{ steps.app.outputs.sidecar_image }}@${{ steps.sidecar.outputs.digest }}" >> "$GITHUB_OUTPUT"
 
   # Runs on prodbox itself. releases/<sha> is written once and never
   # touched again; the health gate compares what /healthz actually serves
@@ -176,6 +201,10 @@ jobs:
           elif [ "$app" != web ]; then
             echo "::error::${{ inputs.sha }} predates multi-app deploys, so its release.sh cannot deploy $app"
             exit 1
+          fi
+
+          if [ -n "${{ needs.build.outputs.sidecar }}" ] && grep -q -- '--sound-image)' scripts/deploy/release.sh; then
+            set -- "$@" --sound-image "${{ needs.build.outputs.sidecar }}"
           fi
 
           scripts/deploy/release.sh \

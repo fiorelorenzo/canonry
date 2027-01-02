@@ -49,6 +49,7 @@
 		recording,
 		npcPrice,
 		soundPrice,
+		localSound,
 		theme,
 		lastLines,
 		recent,
@@ -74,6 +75,7 @@
 		recording: boolean;
 		npcPrice: number;
 		soundPrice: number;
+		localSound: boolean;
 		theme: 'light' | 'dark';
 		lastLines: string[];
 		/** Places and people of the last session, the latest first. */
@@ -414,7 +416,9 @@
 			case 'soundCreate':
 				return {
 					title: f.soundNew(name(intent.placeId)),
-					body: m.table.ambientPlayer.notYet,
+					body: localSound
+						? `${m.table.ambientPlayer.notYet} ${m.table.ambientPlayer.madeWithAi}`
+						: m.table.ambientPlayer.notYet,
 					confirm: f.does.confirm,
 					cost: { credits: soundPrice, what: m.credits.paid.sound, upTo: true },
 					run: () => createSound()
@@ -561,6 +565,7 @@
 		safe={desk.safe}
 		{sound}
 		{soundPrice}
+		{localSound}
 		waiting={desk.waiting}
 		offline={desk.offline}
 		tight={recordingState === 'on' || recordingState === 'paused'}

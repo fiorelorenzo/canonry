@@ -5,7 +5,7 @@
  */
 import { error } from '@sveltejs/kit';
 import { InsufficientCreditsError } from '@canonry/ai';
-import { runningSessionContext } from '@canonry/db';
+import { runningSessionContext, SoundQueueFullError } from '@canonry/db';
 import { messages } from '#lib/i18n/index.ts';
 import { db } from '#lib/server/db.ts';
 import { ownKeyMessage } from '#lib/server/own-key.ts';
@@ -37,6 +37,7 @@ export const POST: RequestHandler = async (event) => {
 		});
 	} catch (err) {
 		if (err instanceof InsufficientCreditsError) error(402, t.soundNoCredits);
+		if (err instanceof SoundQueueFullError) error(503, t.soundQueueFull);
 		const keyFailed = ownKeyMessage(event.locals.locale, err);
 		if (keyFailed) error(502, keyFailed);
 		console.error('place_sound_failed', err);

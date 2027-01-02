@@ -15,6 +15,7 @@ export {
 
 export {
 	parseAmbientLayers,
+	parseWordLayers,
 	AMBIENT_MAX_LAYERS,
 	AMBIENT_LAYERS_OPERATION,
 	type LanguageModelFactory,
@@ -51,3 +52,14 @@ export {
 } from './cache.js';
 
 export { contentJaccard } from './scene-similarity.js';
+
+export {
+	LocalAudioProvider,
+	LocalSoundUnavailableError,
+	SoundRefusedError,
+	LOCAL_SOUND_PROVIDER,
+	LOCAL_SOUND_MODEL_ID,
+	type LocalAudioProviderDeps
+} from './local-provider.js';
+export { hearsWords, AUDIO_LISTEN_OPERATION } from './listen.js';
+export { isComposedPrompt, maskNames, composeSoundPrompt, SOUND_WORDS } from './words.js';

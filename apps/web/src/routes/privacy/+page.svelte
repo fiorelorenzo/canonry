@@ -34,7 +34,7 @@
 
 <DocPage title={t.title} crumbs={[{ label: hub, href: resolve('docs') }]} contents>
 	{#if data.locale === 'it'}
-		<PrivacyIt ownTextKeys={data.ownTextKeys} />
+		<PrivacyIt ownTextKeys={data.ownTextKeys} localSound={data.localSound} />
 	{:else}
 		<p>
 			Canonry uses AI in a few places: answering questions about your canon, reading what you save,
@@ -108,17 +108,31 @@
 		</p>
 
 		<h2>Sound</h2>
-		<p>
-			Ambient sound is made only when you press the button for it on the table screen. The place's
-			name and its entry's text, with the secrets left out, go to the text model to pick the sounds,
-			and a short description of each sound goes directly to <strong>ElevenLabs</strong>, for the
-			reason that Vercel’s gateway carries no ElevenLabs sound-generation route. That description
-			also goes, through the gateway, to the embedding provider, to look for a sound already made.
-			That connection also runs on our own account, or on yours if you have saved an ElevenLabs key.
-			A sound already made is reused for similar-enough descriptions, so the same place does not
-			necessarily mean a fresh call to ElevenLabs. With generation switched off for a world no new
-			sound is made, and the ones it has still play.
-		</p>
+		{#if data.localSound}
+			<p>
+				Ambient sound is made only when you press the button for it on the table screen, on our own
+				server, with <strong>Stable Audio 3</strong>. The place’s name and its entry’s text, with
+				the secrets left out and every name of an entry taken out, go to the text model, which picks
+				words from a fixed list. The sound is made from those words: no sound provider receives
+				anything. The same words also go, through the gateway, to the embedding provider, to look
+				for a sound already made, and the sound itself goes to the text model, which listens for
+				spoken words. With generation switched off for a world no new sound is made, and the ones it
+				has still play. A saved ElevenLabs key is not used for these. Sounds made with AI. Powered
+				by Stability AI.
+			</p>
+		{:else}
+			<p>
+				Ambient sound is made only when you press the button for it on the table screen. The place's
+				name and its entry's text, with the secrets left out, go to the text model to pick the
+				sounds, and a short description of each sound goes directly to <strong>ElevenLabs</strong>,
+				for the reason that Vercel’s gateway carries no ElevenLabs sound-generation route. That
+				description also goes, through the gateway, to the embedding provider, to look for a sound
+				already made. That connection also runs on our own account, or on yours if you have saved an
+				ElevenLabs key. A sound already made is reused for similar-enough descriptions, so the same
+				place does not necessarily mean a fresh call to ElevenLabs. With generation switched off for
+				a world no new sound is made, and the ones it has still play.
+			</p>
+		{/if}
 
 		<h2>Connected assistants</h2>
 		<p>
@@ -255,8 +269,10 @@
 		</p>
 		<p>On a key of your own, your agreement with that provider decides.</p>
 		<p>
-			ElevenLabs, which makes sounds, gets the description of a sound directly from us and keeps it
-			under its own terms. We no longer send Replicate anything.
+			{#if !data.localSound}
+				ElevenLabs, which makes sounds, gets the description of a sound directly from us and keeps
+				it under its own terms.
+			{/if} We no longer send Replicate anything.
 		</p>
 		<p>
 			What is not in question: your entries live in our own database under your account, and any

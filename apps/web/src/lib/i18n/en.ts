@@ -3123,6 +3123,7 @@ export const en: Messages = {
 			hideAudioGraph: 'Hide audio graph',
 			noSound: 'This place has no sound.',
 			notYet: 'This place has no sound yet.',
+			madeWithAi: 'Sounds made with AI. Powered by Stability AI.',
 			explain: (sounds, perSound) => {
 				const read = `The Loremaster reads the place’s entry, without secrets, and makes up to ${sounds} sounds.`;
 				return perSound > 0
@@ -3227,6 +3228,7 @@ export const en: Messages = {
 			soundNoCredits: 'Not enough credits to create this sound.',
 			soundNoCreditsToStart: 'Not enough credits to start.',
 			soundFailed: 'Could not create the sound.',
+			soundQueueFull: 'Too many sounds are waiting. Try again in a moment.',
 			placeMoved: 'The table moved to another place, so nothing was done. Tap again.',
 			noteProposalFailed: 'could not create the note proposal',
 			nothingIndexedYet: 'nothing indexed yet in this world',

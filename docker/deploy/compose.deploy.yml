@@ -1,6 +1,6 @@
 # Deployed-stack compose file for prodbox (issues #94, #95; SPEC.md #12). This
-# is the deploy-time counterpart to docker/compose.yml: the same services (web and
-# Postgres), but web references a pre-built, already-pushed
+# is the deploy-time counterpart to docker/compose.yml: the same services (web, Postgres and
+# the sound worker), but web references a pre-built, already-pushed
 # image instead of `build:`, because the build happens once on a
 # GitHub-hosted runner and this file only ever runs on the self-hosted runner
 # that deploys it -- shipping the monorepo source, devDependencies and the
@@ -18,7 +18,7 @@
 # (SPEC.md #12): flipping `current` to a different releases/<sha> and
 # re-running this same command is the whole operation, forward or back.
 #
-# WEB_IMAGE, APP_VERSION and APP_COMMIT are written into each release's own
+# WEB_IMAGE, SOUND_IMAGE, APP_VERSION and APP_COMMIT are written into each release's own
 # .env by release.sh, never edited by hand. Everything else (POSTGRES_*,
 # ORIGIN, the AI Gateway and Replicate credentials, Better Auth's
 # secret, social provider credentials, STAFF_EMAILS) comes from the stack's
@@ -75,6 +75,8 @@ services:
       BYO_TEXT_KEYS: ${BYO_TEXT_KEYS:-}
       # LOR-1263: recording played sessions. Empty, as shipped, is off.
       SESSION_RECORDING: ${SESSION_RECORDING:-}
+      # LOR-2292: sounds made on this server by the `sound` service. Empty, as shipped, is off.
+      LOCAL_SOUND: ${LOCAL_SOUND:-}
       RECORDINGS_ENCRYPTION_KEY: ${RECORDINGS_ENCRYPTION_KEY:-}
       GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID}
       GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET}
@@ -112,6 +114,40 @@ services:
       retries: 5
       start_period: 15s
 
+  # LOR-2292: the sound worker and the one-shot fetch of its weights. With LOCAL_SOUND anything
+  # but `on` both exit at once and stay exited. Nothing depends on either, so a worker that is
+  # down or crash-looping never stops the app or fails a release's health gate.
+  sound-weights:
+    image: ${SOUND_IMAGE}
+    restart: on-failure
+    command: ['node', 'dist/sound-worker/main.js', 'fetch']
+    environment:
+      LOCAL_SOUND: ${LOCAL_SOUND:-}
+    volumes:
+      - soundweights:/sa3/models/tflite
+
+  sound:
+    image: ${SOUND_IMAGE}
+    restart: on-failure
+    environment:
+      LOCAL_SOUND: ${LOCAL_SOUND:-}
+      DATABASE_URL: ${DATABASE_URL}
+    volumes:
+      - soundweights:/sa3/models/tflite
+    # Reaches the database and nothing else.
+    networks: [sound]
+    # Measured on prodbox: 2.2 GB at most while rendering, a minute of sound in 12 s on four
+    # cores. The lowest CPU weight there is, so the web apps always come first.
+    cpus: 2
+    cpu_shares: 2
+    mem_limit: 3g
+    memswap_limit: 3g
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+
   postgres:
     # The major is the stack's own setting: POSTGRES_MAJOR in shared/secrets.env, and 18 when
     # it is absent. A stack whose volume was initialised by an older major keeps that value
@@ -125,6 +161,7 @@ services:
     # the old one's collation.
     image: pgvector/pgvector:pg${POSTGRES_MAJOR:-18}-trixie
     restart: unless-stopped
+    networks: [default, sound]
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
@@ -151,3 +188,10 @@ volumes:
   # directory on purpose: a release is immutable and gets replaced, and neither of these is
   # rebuildable from the repository.
   appdata:
+  # The sound model's weights and the runner's compiled caches of them, about 2 GB.
+  soundweights:
+
+networks:
+  default:
+  sound:
+    internal: true

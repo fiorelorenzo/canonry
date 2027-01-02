@@ -71,6 +71,9 @@ export interface AudioGenerateInput {
 }
 
 export interface AudioProvider {
+	/** Who made a sound, as its media row, its price and its model call name it. */
+	readonly provider: string;
+	readonly modelId: string;
 	generate(input: AudioGenerateInput): Promise<GeneratedAudio>;
 }
 
@@ -284,7 +287,7 @@ export const AUDIO_MODEL_PARAMS: ModelParams = {
  * current plan (see that constant's own comment for the reasoning), so `costEur` comes
  * out to 0 for a real, priced reason, never as a stand-in for "we don't know".
  */
-async function chargeAndRecordLayer<T>(params: {
+export async function chargeAndRecordLayer<T>(params: {
 	db: Db;
 	userId: string;
 	universeId: string | null;
@@ -500,6 +503,9 @@ function ownKeyStatus(error: unknown): number | null {
 }
 
 export class ElevenLabsAudioProvider implements AudioProvider {
+	readonly provider = ELEVENLABS_PROVIDER;
+	readonly modelId = ELEVENLABS_MODEL_ID;
+
 	constructor(private readonly deps: ElevenLabsAudioProviderDeps) {}
 
 	async generate(input: AudioGenerateInput): Promise<GeneratedAudio> {
@@ -618,6 +624,8 @@ function frequencyForPrompt(prompt: string): number {
  * path's `credits` on each media_asset row comes from generate.ts rather than from
  * FakeImageProvider itself. */
 export class FakeAudioProvider implements AudioProvider {
+	readonly provider = ELEVENLABS_PROVIDER;
+	readonly modelId = ELEVENLABS_MODEL_ID;
 	public readonly calls: AudioGenerateInput[] = [];
 
 	async generate(input: AudioGenerateInput): Promise<GeneratedAudio> {

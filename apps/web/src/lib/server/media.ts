@@ -11,12 +11,16 @@ import { embeddingDimensionsFor } from '@canonry/indexing';
 import { embeddingModelKey } from '@canonry/vector';
 import { env } from '#lib/server/runtime-env.ts';
 import { readGatewayCredentials, resolveModel, type GatewayCredentials } from '@canonry/ai';
-import { useDevMockModel } from '#lib/server/copilot.ts';
+import { identityGateway, modelFactory, useDevMockModel } from '#lib/server/copilot.ts';
 import {
+	ELEVENLABS_PROVIDER,
 	ElevenLabsAudioProvider,
 	FilesystemMediaStorage,
 	GatewayImageProvider,
 	GatewayEmbeddingProvider,
+	hearsWords,
+	LOCAL_SOUND_PROVIDER,
+	LocalAudioProvider,
 	ProviderLimiter,
 	readElevenLabsApiToken,
 	readMediaRoot,
@@ -56,10 +60,32 @@ export function imageProvider(): ImageProvider {
 	});
 }
 
+/** Whether sounds are made by the sound worker on our own server (LOR-2292), not ElevenLabs. */
+export function localSoundOn(): boolean {
+	return env.LOCAL_SOUND === 'on';
+}
+
+/** Who a new sound is made by, which is also whose own key could pay for it. */
+export function soundProviderName(): string {
+	return localSoundOn() ? LOCAL_SOUND_PROVIDER : ELEVENLABS_PROVIDER;
+}
+
 /** The dev mock model (`COPILOT_DEV_MOCK_MODEL=1`) stands in for ElevenLabs too: a tone and
  * no request, held and charged as a real sound is, so a dev box needs no key. */
 export function audioProvider(): AudioProvider {
 	const deps = { db: db(), limiter: providerLimiter(), agent: 'media' as const };
+	if (localSoundOn()) {
+		return new LocalAudioProvider({
+			db: deps.db,
+			agent: deps.agent,
+			hearsWords: async (audio, { userId, universeId }) => {
+				if (useDevMockModel) return false;
+				const cheap = await resolveModel(deps.db, 'cheap');
+				const languageModel = () => identityGateway(modelFactory(cheap));
+				return hearsWords({ db: deps.db, languageModel, audio, userId, universeId });
+			}
+		});
+	}
 	return new ElevenLabsAudioProvider(
 		useDevMockModel
 			? {

@@ -993,3 +993,14 @@ export {
 } from './queries/ideas.js';
 export { withoutShadowed } from './queries/relation-types.js';
 export { unkeepReadings } from './queries/kept-readings.js';
+export {
+	claimSoundJob,
+	deleteSoundJob,
+	enqueueSoundJob,
+	finishSoundJob,
+	soundJobState,
+	SOUND_QUEUE_LIMIT,
+	SoundQueueFullError,
+	type ClaimedSoundJob,
+	type SoundJobState
+} from './queries/sound-jobs.js';

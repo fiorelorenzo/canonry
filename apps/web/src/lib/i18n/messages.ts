@@ -3125,6 +3125,7 @@ export interface Messages {
 			/** A place with no sound while generation is off: a fact, with nothing to press. */
 			noSound: string;
 			notYet: string;
+			madeWithAi: string;
 			/** What the button will do and what each sound costs, read before pressing
 			 * (LOR-72). `perSound` is 0 on the GM's own key. */
 			explain: (sounds: number, perSound: number) => string;
@@ -3222,6 +3223,7 @@ export interface Messages {
 			/** Refused before any model reads the entry: `credits` is one sound's price. */
 			soundNoCreditsToStart: string;
 			soundFailed: string;
+			soundQueueFull: string;
 			/** An action pressed on a place the table has since left. */
 			placeMoved: string;
 			noteProposalFailed: string;

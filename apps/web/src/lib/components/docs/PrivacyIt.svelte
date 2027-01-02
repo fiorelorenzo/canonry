@@ -2,7 +2,7 @@
 	import { RERANKER, SEARCH_HOST } from '#lib/ask/recipients.ts';
 	import { resolve } from '$app/paths';
 	/** LOR-1695: whether this deployment uses saved text keys. */
-	let { ownTextKeys }: { ownTextKeys: boolean } = $props();
+	let { ownTextKeys, localSound }: { ownTextKeys: boolean; localSound: boolean } = $props();
 </script>
 
 <!--
@@ -85,17 +85,33 @@
 </p>
 
 <h2>Suoni</h2>
-<p>
-	Il suono d’ambiente viene creato solo quando premi il suo pulsante nella schermata del tavolo. Il
-	nome del luogo e il testo della sua voce, senza i segreti, vanno al modello di testo per scegliere
-	i suoni, e una breve descrizione di ogni suono va direttamente a <strong>ElevenLabs</strong>, per
-	la ragione che il gateway di Vercel non ha una strada per la generazione di suoni di ElevenLabs.
-	Anche quella connessione passa dal nostro account, o dal tuo se hai salvato una chiave ElevenLabs.
-	La stessa descrizione va anche, attraverso il gateway, al fornitore di embedding, per cercare un
-	suono già creato: per descrizioni abbastanza simili viene riusato, quindi lo stesso luogo non
-	significa per forza una nuova chiamata a ElevenLabs. Con la generazione spenta per un mondo non si
-	creano suoni nuovi, e quelli che ha già si possono ancora riprodurre.
-</p>
+{#if localSound}
+	<p>
+		Il suono d’ambiente viene creato solo quando premi il suo pulsante nella schermata del tavolo,
+		sul nostro server, con <strong>Stable Audio 3</strong>. Il nome del luogo e il testo della sua
+		voce, senza i segreti e senza i nomi delle voci, vanno al modello di testo, che sceglie parole
+		da un elenco chiuso. Il suono viene creato da quelle parole: nessun fornitore di suoni riceve
+		niente. Le stesse parole vanno anche, attraverso il gateway, al fornitore di embedding, per
+		cercare un suono già creato, e il suono va al modello di testo, che controlla che non si sentano
+		parole. Con la generazione spenta per un mondo non si creano suoni nuovi, e quelli che ha già si
+		possono ancora riprodurre. Per questi una chiave ElevenLabs salvata non viene usata. Suoni
+		creati con AI. Powered by Stability AI.
+	</p>
+{:else}
+	<p>
+		Il suono d’ambiente viene creato solo quando premi il suo pulsante nella schermata del tavolo.
+		Il nome del luogo e il testo della sua voce, senza i segreti, vanno al modello di testo per
+		scegliere i suoni, e una breve descrizione di ogni suono va direttamente a <strong>
+			ElevenLabs
+		</strong>, per la ragione che il gateway di Vercel non ha una strada per la generazione di suoni
+		di ElevenLabs. Anche quella connessione passa dal nostro account, o dal tuo se hai salvato una
+		chiave ElevenLabs. La stessa descrizione va anche, attraverso il gateway, al fornitore di
+		embedding, per cercare un suono già creato: per descrizioni abbastanza simili viene riusato,
+		quindi lo stesso luogo non significa per forza una nuova chiamata a ElevenLabs. Con la
+		generazione spenta per un mondo non si creano suoni nuovi, e quelli che ha già si possono ancora
+		riprodurre.
+	</p>
+{/if}
 
 <h2>Assistenti collegati</h2>
 <p>
@@ -242,8 +258,10 @@
 </p>
 <p>Con una tua chiave decide il tuo accordo con quel fornitore.</p>
 <p>
-	ElevenLabs, che crea i suoni, riceve direttamente da noi la descrizione del suono e la conserva
-	secondo le sue condizioni. A Replicate non inviamo più niente.
+	{#if !localSound}
+		ElevenLabs, che crea i suoni, riceve direttamente da noi la descrizione del suono e la conserva
+		secondo le sue condizioni.
+	{/if} A Replicate non inviamo più niente.
 </p>
 <p>
 	Ciò che non è in discussione: le tue voci vivono nel nostro database sotto il tuo account, e ogni

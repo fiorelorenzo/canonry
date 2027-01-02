@@ -931,6 +931,15 @@ not who decides.
 
 ### 8.2 Audio
 
+Where a stack sets `LOCAL_SOUND=on` (LOR-2292, LOR-2293) a place's sound is made on our own
+server with Stable Audio 3 Small SFX and not by ElevenLabs, and the product says so: sounds made
+with AI, powered by Stability AI. Continuous layers are loops of up to a minute with the model's
+fades cut, a 3 s equal-power join and one loudness; the others are short effects. A layer is
+described only with words of a closed English list, composed into the prompt by code after
+every entry's name was taken out of the scene, so no name reaches the generator. Each render
+passes a gate (length, silence, clipping, loudness, join, speech), is made once more with
+another seed when refused, and is not charged when refused twice.
+
 Reused from ai-game with the domain adapted: `set-ambient-sound` decomposes a
 description into layers (continuous / oneshot / interval) with `generateObject`, the
 SFX cache is searched first at a 0.94 similarity threshold, same-scene

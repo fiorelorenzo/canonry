@@ -20,6 +20,22 @@ export const PRICES_IT: Record<string, { label: string; note: string }> = {
 		label: 'Scomposizione in livelli d’ambiente',
 		note: 'Gratis per chi usa il prodotto: si paga solo la generazione di ogni livello. È una generazione perché un modello scrive qualcosa, anche se non è ciò che si addebita.'
 	},
+	'audio.listen': {
+		label: 'Controllo di un suono creato',
+		note: 'Gratis: il prodotto ascolta quello che ha creato, per scartare le parole, prima che lo senta qualcuno.'
+	},
+	'audio.oneshot': {
+		label: 'Effetto creato sul nostro server (proposta)',
+		note: 'Proposta, non ancora addebitata.'
+	},
+	'audio.bed': {
+		label: 'Ambiente di un minuto creato sul nostro server (proposta)',
+		note: 'Proposta, non ancora addebitata.'
+	},
+	'audio.music': {
+		label: 'Musica a tre strati creata sul nostro server (proposta)',
+		note: 'Proposta, non ancora addebitata.'
+	},
 	'audit.flag': {
 		label: 'Segnalazione di una contraddizione',
 		note: 'Gratis (LOR-2285): cercare contraddizioni in una modifica salvata è solo lettura.'

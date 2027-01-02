@@ -137,6 +137,7 @@ new_stack() {
 deploy() {
 	local sha="$1"
 	shift
+	[ "$app" != web ] || set -- --sound-image "fake/sound:$sha" "$@"
 	"$release" --stack test --base "$base" --app "$app" --sha "$sha" --version "v-$sha" \
 		--image "fake/$app:$sha" --compose-src "$compose_src" --port 19999 --timeout 3 \
 		--interval 1 --keep 9 --deployed-by test "$@"

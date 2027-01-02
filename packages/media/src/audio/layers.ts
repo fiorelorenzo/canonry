@@ -17,6 +17,7 @@ import { generateObject, type LanguageModel } from 'ai';
 import { resolveModel, withQuota } from '@canonry/ai';
 import type { Db } from '@canonry/db';
 import { z } from 'zod';
+import { acceptWords, composeSoundPrompt, MAX_SOUND_WORDS, SOUND_MOODS, SOUND_WORDS } from './words.js';
 
 export const AMBIENT_LAYERS_OPERATION = 'audio.layers_parse';
 
@@ -128,17 +129,36 @@ export interface ParseAmbientLayersInput {
 	maxLayers?: number;
 }
 
-/** Decomposes one ambient description into layers through the 'cheap' purpose model,
- * charged (at zero credits) as 'audio.layers_parse'. Throws whatever withQuota/
- * generateObject throw - AiDisabledError-equivalent gating (is generation switched off
- * for this universe) is the caller's job, exactly like generate.ts's generateImages,
- * since that check has nothing to do with layer parsing specifically. */
-export async function parseAmbientLayers(
-	input: ParseAmbientLayersInput
-): Promise<ParsedAmbientLayer[]> {
+const wordLayerSchema = z.object({
+	layers: z
+		.array(
+			layerSchema.shape.layers.element.omit({ prompt: true }).extend({
+				words: z
+					.array(z.string())
+					.describe(
+						`What is heard, as 3 to ${MAX_SOUND_WORDS} words of the list, the sound source first.`
+					),
+				mood: z.enum(SOUND_MOODS).describe('The emotional colour of the sound, or none.')
+			})
+		)
+		.min(1)
+});
+
+const WORD_LAYERS_SYSTEM_PROMPT = `${AMBIENT_LAYERS_SYSTEM_PROMPT.replace(
+	'- Prompts are specific and describe the sound itself, not the scene it belongs to\n',
+	''
+)}
+- Describe each sound only with words of this list, exactly as written there, each at most once: ${[...SOUND_WORDS].join(' ')}
+- Only what the text says or plainly implies. A gap written … stands for a name: never guess it`;
+
+/** One model call through the cheap model, charged at zero as 'audio.layers_parse'. */
+async function layersObject<T>(
+	input: ParseAmbientLayersInput,
+	schema: z.ZodType<T>,
+	system: string
+): Promise<T> {
 	const model = await resolveModel(input.db, 'cheap');
 	const languageModel = input.languageModel(model.provider, model.modelId);
-
 	const result = await withQuota(
 		input.db,
 		model,
@@ -151,8 +171,8 @@ export async function parseAmbientLayers(
 		() =>
 			generateObject({
 				model: languageModel,
-				schema: layerSchema,
-				system: `${AMBIENT_LAYERS_SYSTEM_PROMPT}\nWrite each name in ${input.nameLanguage ?? "the description's language"}.`,
+				schema,
+				system: `${system}\nWrite each name in ${input.nameLanguage ?? "the description's language"}.`,
 				prompt: `Decompose this ambient soundscape into layers:\n\n${input.description}`
 			}),
 		{
@@ -162,6 +182,49 @@ export async function parseAmbientLayers(
 			})
 		}
 	);
+	return result.object as T;
+}
 
-	return result.object.layers.slice(0, input.maxLayers);
+/**
+ * The layers of a scene for our own sound model: the prompt of each is composed here from the
+ * words of the closed list (words.ts), never written by the model. `description` is the scene
+ * with every name already masked. A layer the model described with fewer than two listed words
+ * is asked once more, and left out when it still has none.
+ */
+export async function parseWordLayers(
+	input: ParseAmbientLayersInput
+): Promise<ParsedAmbientLayer[]> {
+	const ask = async (refused: string[]) => {
+		const system = refused.length
+			? `${WORD_LAYERS_SYSTEM_PROMPT}\nThese words are not in the list, use others: ${refused.join(', ')}`
+			: WORD_LAYERS_SYSTEM_PROMPT;
+		const answer = await layersObject(input, wordLayerSchema, system);
+		return answer.layers
+			.slice(0, input.maxLayers)
+			.map((layer) => ({ layer, ...acceptWords(layer.words) }));
+	};
+	let layers = await ask([]);
+	if (layers.some(({ accepted }) => accepted.length < 2)) {
+		layers = await ask([...new Set(layers.flatMap(({ refused }) => refused))]);
+	}
+	const described = layers
+		.filter(({ accepted }) => accepted.length > 0)
+		.map(({ layer: { words: _words, mood, ...layer }, accepted }) => ({
+			...layer,
+			prompt: composeSoundPrompt(accepted, mood, layer.loopType === 'continuous')
+		}));
+	if (described.length === 0) throw new Error('parseWordLayers: no layer in listed words');
+	return described;
+}
+
+/** Decomposes one ambient description into layers through the 'cheap' purpose model,
+ * charged (at zero credits) as 'audio.layers_parse'. Throws whatever withQuota/
+ * generateObject throw - AiDisabledError-equivalent gating (is generation switched off
+ * for this universe) is the caller's job, exactly like generate.ts's generateImages,
+ * since that check has nothing to do with layer parsing specifically. */
+export async function parseAmbientLayers(
+	input: ParseAmbientLayersInput
+): Promise<ParsedAmbientLayer[]> {
+	const answer = await layersObject(input, layerSchema, AMBIENT_LAYERS_SYSTEM_PROMPT);
+	return answer.layers.slice(0, input.maxLayers);
 }

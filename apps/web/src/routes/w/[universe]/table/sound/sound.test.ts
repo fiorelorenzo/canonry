@@ -41,6 +41,8 @@ const provider = vi.hoisted(() => ({
 	unsaved: '',
 	stuck: '',
 	gate: Promise.resolve() as Promise<void>,
+	/** Sounds made on our own server: the model then answers in listed words. */
+	local: false,
 	storageRoot: ''
 }));
 
@@ -53,7 +55,9 @@ vi.mock('#lib/server/copilot.ts', () => ({
 				provider.scenes.push(JSON.stringify(options.prompt));
 				const layers = ['wind', 'a crackling fire', 'distant gulls'].map((prompt) => ({
 					name: prompt,
-					prompt,
+					...(provider.local
+						? { words: [...prompt.split(' '), 'Quillon', 'rain'], mood: 'calm' }
+						: { prompt }),
 					loopType: 'continuous',
 					intervalMinSeconds: null,
 					intervalMaxSeconds: null,
@@ -76,6 +80,8 @@ vi.mock('#lib/server/copilot.ts', () => ({
 vi.mock('#lib/server/media.ts', async () => {
 	const { db } = await import('#lib/server/db.ts');
 	return {
+		localSoundOn: () => provider.local,
+		soundProviderName: () => 'elevenlabs',
 		audioProvider: () =>
 			new ElevenLabsAudioProvider({
 				db: db(),
@@ -134,7 +140,8 @@ describe('POST .../table/sound', () => {
 			fail: '',
 			unsaved: '',
 			stuck: '',
-			gate: Promise.resolve()
+			gate: Promise.resolve(),
+			local: false
 		});
 	});
 
@@ -203,6 +210,28 @@ describe('POST .../table/sound', () => {
 					)
 		};
 	}
+
+	it('gives our own model no name: gaps to the reader, listed words to the generator', async () => {
+		const gm = await table();
+		const placeId = await gm.place('Quillon keeps the harbour under the rain.');
+		await db.insert(entity).values({
+			universeId: gm.universeId,
+			kindId: SHIPPED_ENTITY_KIND_ID.character,
+			name: 'Quillon',
+			slug: randomUUID()
+		});
+		provider.local = true;
+
+		await gm.press(placeId);
+
+		expect(provider.scenes.join()).toContain('… keeps the harbour');
+		expect(provider.scenes.join()).not.toMatch(/Quillon keeps|Harbor\\n/);
+		expect(provider.made).toEqual([
+			'Ambient sound of wind, rain, calm mood, steady, continuous, wordless',
+			'Ambient sound of crackling, fire, rain, calm mood, steady, continuous, wordless',
+			'Ambient sound of distant, rain, calm mood, steady, continuous, wordless'
+		]);
+	});
 
 	it('charges 12 credits for each new sound and leaves nothing held', async () => {
 		const gm = await table();

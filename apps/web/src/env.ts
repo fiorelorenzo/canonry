@@ -30,6 +30,8 @@ export const variables = defineEnvVars({
 	AI_GATEWAY_API_KEY: { schema: (input) => input },
 	AI_GATEWAY_BASE_URL: { schema: (input) => input },
 	ELEVENLABS_API_KEY: { schema: (input) => input },
+	// LOR-2292: sounds made on our own server by the sound worker, off unless exactly `on`.
+	LOCAL_SOUND: { schema: (input) => input },
 	RESEND_API_KEY: { schema: (input) => input },
 	MAIL_FROM: { schema: (input) => input },
 	STRIPE_SECRET_KEY: { schema: (input) => input },

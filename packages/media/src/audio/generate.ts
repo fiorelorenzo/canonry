@@ -36,7 +36,8 @@ import {
 	type LanguageModelFactory,
 	type ParsedAmbientLayer
 } from './layers.js';
-import { ELEVENLABS_MODEL_ID, ELEVENLABS_PROVIDER, type AudioProvider } from './provider.js';
+import { LOCAL_SOUND_PROVIDER } from './local-provider.js';
+import type { AudioProvider } from './provider.js';
 import { priceForUser } from '@canonry/ai';
 import { AMBIENT_SAME_SCENE_THRESHOLD, contentJaccard } from './scene-similarity.js';
 
@@ -53,6 +54,8 @@ export interface AmbientLayerResult {
 	intervalMaxSeconds?: number;
 	volume: number;
 	mimeType: string;
+	/** A loop whose join is already made: the player repeats it from end to end. */
+	seamless?: boolean;
 	/** False for a layer served from the SFX cache or carried over unchanged from the
 	 * active pack on a same-scene suppression - true only for a layer that actually
 	 * called the provider this request. */
@@ -162,8 +165,8 @@ async function resolveLayer(
 				mimeType: audio.mimeType,
 				bytes: file.bytes,
 				prompt: layer.prompt,
-				provider: ELEVENLABS_PROVIDER,
-				modelId: ELEVENLABS_MODEL_ID,
+				provider: input.audio.provider,
+				modelId: input.audio.modelId,
 				generated: true,
 				similarityKey: pointId,
 				credits: price
@@ -203,6 +206,10 @@ function layerResultFrom(
 	// omits the key entirely for a non-interval layer, same compact shape as before.
 	if (layer.intervalMinSeconds !== null) result.intervalMinSeconds = layer.intervalMinSeconds;
 	if (layer.intervalMaxSeconds !== null) result.intervalMaxSeconds = layer.intervalMaxSeconds;
+	// Our own loops are joined at their ends already, and play whole.
+	if (asset.provider === LOCAL_SOUND_PROVIDER && layer.loopType === 'continuous') {
+		result.seamless = true;
+	}
 	return result;
 }
 
@@ -262,7 +269,7 @@ export async function generateAmbientPack(
 		input.db,
 		input.userId,
 		AMBIENT_LAYER_OPERATION,
-		ELEVENLABS_PROVIDER
+		input.audio.provider
 	);
 	const holdId = await holdCredits(input.db, input.userId, AMBIENT_LAYER_OPERATION, price * toMake);
 	try {

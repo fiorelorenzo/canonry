@@ -31,3 +31,4 @@ export * from './recording.js';
 export * from './ended-answer.js';
 export * from './entry-visit.js';
 export * from './session-unplayed.js';
+export * from './sound.js';

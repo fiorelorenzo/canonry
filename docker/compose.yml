@@ -1,4 +1,4 @@
-# Deployed stack: web and Postgres (with pgvector), two containers and no third
+# Deployed stack: web, Postgres (with pgvector) and, when LOCAL_SOUND is on, the sound worker
 # (SPEC.md #12). Every published port is bound to 127.0.0.1 -- on prodbox,
 # publishing to 0.0.0.0 bypasses UFW, and Caddy (docker/Caddyfile.example) is
 # the only thing meant to face the internet, reverse-proxying to web here.
@@ -33,7 +33,32 @@ services:
       retries: 5
       start_period: 15s
 
+  # LOR-2292: sounds made on this machine. Set LOCAL_SOUND=on in .env; without it both exit at
+  # once. docs/deploy.md, "Sounds made on our server".
+  sound-weights:
+    build: &sound-build
+      context: ..
+      dockerfile: docker/sound/Dockerfile
+    restart: on-failure
+    command: ['node', 'dist/sound-worker/main.js', 'fetch']
+    environment:
+      LOCAL_SOUND: ${LOCAL_SOUND:-}
+    volumes:
+      - soundweights:/sa3/models/tflite
+
+  sound:
+    build: *sound-build
+    restart: on-failure
+    environment:
+      LOCAL_SOUND: ${LOCAL_SOUND:-}
+      DATABASE_URL: postgres://${POSTGRES_USER:-canonry}:${POSTGRES_PASSWORD:-canonry}@postgres:5432/${POSTGRES_DB:-canonry}
+    volumes:
+      - soundweights:/sa3/models/tflite
+    # Reaches the database and nothing else.
+    networks: [sound]
+
   postgres:
+    networks: [default, sound]
     image: pgvector/pgvector:pg18-trixie
     restart: unless-stopped
     env_file:
@@ -59,3 +84,9 @@ services:
 
 volumes:
   pgdata:
+  soundweights:
+
+networks:
+  default:
+  sound:
+    internal: true

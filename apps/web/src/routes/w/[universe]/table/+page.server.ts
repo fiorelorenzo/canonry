@@ -3,13 +3,14 @@
  * evening and what was done in it, or what the next one starts from.
  */
 import { markShown, sessionsForUniverse } from '@canonry/db';
-import { AMBIENT_LAYER_OPERATION, AMBIENT_MAX_LAYERS, ELEVENLABS_PROVIDER } from '@canonry/media';
+import { AMBIENT_LAYER_OPERATION, AMBIENT_MAX_LAYERS } from '@canonry/media';
 import { coveredWorld } from '#lib/desk/covered.ts';
 import { reduce } from '#lib/desk/evening.ts';
 import { toBring } from '#lib/desk/prepare.ts';
 import { indexWorld } from '#lib/desk/world.ts';
 import { db } from '#lib/server/db.ts';
 import { requestPreparation } from '#lib/server/jobs/index.ts';
+import { localSoundOn, soundProviderName } from '#lib/server/media.ts';
 import { priceShown, providerFor } from '#lib/server/own-key.ts';
 import { recordingEnabled } from '#lib/server/recordings.ts';
 import { DESK_COVER_COOKIE } from '#lib/theme.ts';
@@ -54,13 +55,14 @@ export const load: PageServerLoad = async (event) => {
 		covered,
 		aiEnabled,
 		recording: recordingEnabled(),
+		localSound: localSoundOn(),
 		sessions: sessions.map(({ id, name, ordinal }) => ({ id, name, ordinal })),
 		// "Person on the fly" written by the Loremaster, and a sound for a place: what each costs.
 		npcPrice: aiEnabled
 			? await priceShown(conn, access.id, 'warm.npc_draft', await providerFor(conn, 'cheap'))
 			: 0,
 		soundPrice: aiEnabled
-			? (await priceShown(conn, userId, AMBIENT_LAYER_OPERATION, ELEVENLABS_PROVIDER)) *
+			? (await priceShown(conn, userId, AMBIENT_LAYER_OPERATION, soundProviderName())) *
 				AMBIENT_MAX_LAYERS
 			: 0
 	};

@@ -109,6 +109,42 @@ served the call, so text keys are off unless a stack's `secrets.env` sets
 While on, watch the logs for `own_key_unconfirmed`. Removing the variable and restarting
 puts every call back on credits.
 
+## Sounds made on our server (`LOCAL_SOUND`)
+
+Off unless a stack's `shared/secrets.env` sets `LOCAL_SOUND=on` (LOR-2292). On, a place's sound
+is made by the `sound` service with Stable Audio 3 Small SFX on the host's CPU instead of
+ElevenLabs. Sounds made with AI. Powered by Stability AI.
+
+Before turning it on:
+
+- Register for the [Stability Community License](https://stability.ai/community-license); it is
+  free under US$1M of yearly revenue. The weights' and the encoder's licence texts are in the
+  worker image under `/sa3/licences`.
+- One stack at a time on a host of 4 cores and 8 GB: a render holds about 2.2 GB, two at once
+  leave little free.
+- The first deploy with the setting on downloads 1.2 GB of weights into the `soundweights`
+  volume (`sound-weights`, checked by hash) and the runner then writes about 0.6 GB of compiled
+  caches beside them. Until it has them the worker restarts and a press says the sound was not
+  made, charging nothing.
+
+The worker reaches only Postgres (its network is internal), renders one job of `sound_job` at a
+time, is held to 2 CPUs and 3 GB at the lowest CPU weight, and logs job ids, times and sizes,
+never a prompt. Nothing depends on it, so the health gate and the app do not wait for it. The
+first release that ships it recreates the Postgres container once, to put it on that network.
+
+Measured on prodbox on 2 January 2027 under the same limits (2 CPUs, 3 GB, no swap), with
+`app.canonry.io/healthz` at a median of 56 ms before:
+
+| Render             | Time | Peak memory | healthz median |
+| ------------------ | ---- | ----------- | -------------- |
+| Small SFX, 30 s    | 13 s | 2.1 GB      | 65 ms          |
+| Small SFX, 60 s    | 12 s | 2.1 GB      | 55 ms          |
+| Medium, 30 s       | 38 s | 2.1 GB      | 59 ms          |
+| Medium, 60 s       | 46 s | 2.2 GB      | 66 ms          |
+
+The host kept at least 3.6 GB available. The weights directory has to be writable: without its
+compiled cache the runner packs the weights in memory and was killed at 3 GB.
+
 ## Recorded sessions (LOR-1263)
 
 Recording a played session is off on every stack. It runs only with both of these in the stack's

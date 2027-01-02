@@ -3213,6 +3213,7 @@ export const it: Messages = {
 			hideAudioGraph: 'Nascondi il grafico audio',
 			noSound: 'Questo luogo non ha un suono.',
 			notYet: 'Questo luogo non ha ancora un suono.',
+			madeWithAi: 'Suoni creati con AI. Powered by Stability AI.',
 			explain: (sounds, perSound) => {
 				const read = `Il Loremaster legge la voce del luogo, senza segreti, e crea fino a ${sounds} suoni.`;
 				return perSound > 0 ? `${read} Il riuso è gratis.` : `${read} Usano la tua chiave.`;
@@ -3315,6 +3316,7 @@ export const it: Messages = {
 			soundNoCredits: 'Crediti insufficienti per creare il suono.',
 			soundNoCreditsToStart: 'Crediti insufficienti per iniziare.',
 			soundFailed: 'Suono non creato.',
+			soundQueueFull: 'Ci sono troppi suoni in coda. Riprova tra poco.',
 			placeMoved: 'Il tavolo è passato a un altro luogo: non è stato fatto nulla. Tocca di nuovo.',
 			noteProposalFailed: 'proposta della nota non creata',
 			nothingIndexedYet: 'ancora niente di indicizzato in questo mondo',

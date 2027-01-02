@@ -5,7 +5,7 @@
 # release had pinned: 242 canonry-web images piled up on prodbox, a shared host.
 #
 # What survives, any one of these is enough:
-#   - a digest (or tag) pinned by WEB_IMAGE / LANDING_IMAGE in the .env of any
+#   - a digest (or tag) pinned by WEB_IMAGE / SOUND_IMAGE / LANDING_IMAGE in the .env of any
 #     retained release of ANY stack and app under APPS_ROOT (prod and preview of
 #     canonry and canonry-landing), or by a stack's DEPLOYED.json / DEPLOYING.json;
 #   - an image a container, running or stopped, was created from.
@@ -29,7 +29,7 @@ dry_run=0
 lock_wait=300
 lock_file=""
 
-IMAGE_REPOS=(ghcr.io/fiorelorenzo/canonry-web ghcr.io/fiorelorenzo/canonry-landing)
+IMAGE_REPOS=(ghcr.io/fiorelorenzo/canonry-web ghcr.io/fiorelorenzo/canonry-sound ghcr.io/fiorelorenzo/canonry-landing)
 APP_DIRS=(canonry canonry-landing)
 STACKS=(prod preview)
 
@@ -75,7 +75,7 @@ for app_dir in "${APP_DIRS[@]}"; do
 			[ -f "$env_file" ] || continue
 			while IFS= read -r line; do
 				add_pin "${line#*=}"
-			done < <(grep -E '^(WEB_IMAGE|LANDING_IMAGE)=' "$env_file" || true)
+			done < <(grep -E '^(WEB_IMAGE|SOUND_IMAGE|LANDING_IMAGE)=' "$env_file" || true)
 		done
 		for marker in "$base/DEPLOYED.json" "$base/DEPLOYING.json"; do
 			[ -f "$marker" ] || continue

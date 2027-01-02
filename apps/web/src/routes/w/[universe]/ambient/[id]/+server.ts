@@ -33,6 +33,7 @@ interface LayerView {
 	intervalMaxSeconds: number | null;
 	volume: number;
 	mimeType: string;
+	seamless: boolean;
 }
 
 async function placeSlugFor(
@@ -84,7 +85,8 @@ export const GET: RequestHandler = async (event) => {
 		intervalMinSeconds: layer.intervalMinSeconds ?? null,
 		intervalMaxSeconds: layer.intervalMaxSeconds ?? null,
 		volume: layer.volume,
-		mimeType: layer.mimeType
+		mimeType: layer.mimeType,
+		seamless: layer.seamless ?? false
 	}));
 
 	return Response.json({

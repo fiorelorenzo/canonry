@@ -1,0 +1,8 @@
+This Stability AI Model is licensed under the Stability AI Community License, Copyright (c)
+Stability AI Ltd. All Rights Reserved. Powered by Stability AI.
+
+Gemma is provided under and subject to the Gemma Terms of Use found at ai.google.dev/gemma/terms
+
+The licence texts are beside this file. The weights are not in this image: the worker's volume
+holds them, fetched from https://huggingface.co/stabilityai/stable-audio-3-optimized at the
+revision the licence files were taken from.

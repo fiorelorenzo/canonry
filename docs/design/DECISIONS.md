@@ -4287,6 +4287,8 @@ on the card.
 | B1206 | What is an evening of play called? (Lorenzo, 2 January 2027)                       | **A session, "sessione" in Italian, everywhere a person reads. Never "evening" or "serata"; "tonight" is "this session" or nothing.**                                                                              |                 |
 | B1207 | Does a session need creating first? (Lorenzo, 2 January 2027)                      | **No. "Gioca" offers to start the next number and creates it on the press; one already prepared is started, and another can be started beside it. Twice, or from two devices, makes one session.**                 |                 |
 | B1208 | Can a secret be given to the players straight from the desk? (Lorenzo, 2 January 2027) | **Yes, one sentence at a time, on its own hold. That sentence alone leaves the hidden part of the text, and undo puts the text and their page back. Taken back later, it goes under a secret block again.** Over LOR-2288: before, it had to be taken out of the block by hand. Not for an entry kept to the GM, a GM note or a connected assistant. |
+| B1209 | What does a sound made on our server cost? (not yet confirmed) | **Proposed 1 for an effect, 3 for a minute of ambience, 8 for music. Not charged yet: until Lorenzo confirms, a layer is charged as `audio.layer`.** The three are rows of `operation_price` no code reads. | |
+| B1210 | What when a layer cannot be said in the listed words? (not yet confirmed) | **The model is asked once more with the refused words; a layer still without one is left out.** Private sounds, where the design sends it, are not built. | |
 
 ## What an import asks (2027-01-01)
 

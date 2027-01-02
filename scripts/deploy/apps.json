@@ -8,7 +8,8 @@
 			"tagPrefix": "app-v",
 			"ports": { "preview": 5296, "prod": 5196 },
 			"previewHealthz": "https://preview.canonry.io/healthz",
-			"paths": ["docker/Dockerfile", "docker/deploy/compose.deploy.yml"]
+			"paths": ["docker/Dockerfile", "docker/deploy/compose.deploy.yml", "docker/sound/"],
+			"sidecar": { "image": "canonry-sound", "dockerfile": "docker/sound/Dockerfile" }
 		},
 		"landing": {
 			"package": "landing",

@@ -33,6 +33,8 @@ export interface LayerSpec {
 	/** The sound in plain words; `null` in a pack made before layers were named. */
 	name?: string | null;
 	prompt: string;
+	/** A loop whose join is already made: it repeats from end to end. */
+	seamless?: boolean;
 }
 
 export interface PackSpec {
@@ -257,13 +259,14 @@ export class AmbientEngine {
 	): AudioBufferSourceNode {
 		const source = ctx.createBufferSource();
 		source.buffer = layer.buffer;
-		if (loop) {
+		source.loop = loop;
+		// Unset bounds loop the whole buffer, which a seamless loop is made for.
+		if (loop && !layer.spec.seamless) {
 			const bounds = findLoopBoundaries(
 				layer.buffer.getChannelData(0),
 				layer.buffer.sampleRate,
 				layer.buffer.duration
 			);
-			source.loop = true;
 			source.loopStart = bounds.loopStart;
 			source.loopEnd = bounds.loopEnd;
 		}

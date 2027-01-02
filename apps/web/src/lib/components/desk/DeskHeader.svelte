@@ -40,6 +40,7 @@
 		safe,
 		sound,
 		soundPrice,
+		localSound,
 		waiting,
 		offline,
 		tight,
@@ -71,6 +72,7 @@
 		safe: boolean;
 		sound: DeskSound;
 		soundPrice: number;
+		localSound: boolean;
 		waiting: Waiting[];
 		offline: boolean;
 		/** The recording's strip has words of its own to say, and room to say them in. */
@@ -316,6 +318,9 @@
 						{t.createSound(place.name)}
 						<Cost credits={soundPrice} upTo what={m.credits.paid.sound} />
 					</Button>
+				{/if}
+				{#if localSound}
+					<p class="text-ink-muted mt-3 text-meta">{m.table.ambientPlayer.madeWithAi}</p>
 				{/if}
 			</Popover.Content>
 		</Popover.Root>
