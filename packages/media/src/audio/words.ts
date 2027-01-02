@@ -75,7 +75,11 @@ export function acceptWords(words: readonly string[]): { accepted: string[]; ref
 
 /** The generator's prompt, in English, from accepted words. Words outside the list are left
  * out here too, so no caller can put one in. */
-export function composeSoundPrompt(words: readonly string[], mood: SoundMood, loop: boolean): string {
+export function composeSoundPrompt(
+	words: readonly string[],
+	mood: SoundMood,
+	loop: boolean
+): string {
 	const list = acceptWords(words).accepted.join(', ');
 	return [
 		`${loop ? 'Ambient sound' : 'Single sound effect'} of ${list}`,

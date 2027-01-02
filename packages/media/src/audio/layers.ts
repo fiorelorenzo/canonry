@@ -17,7 +17,13 @@ import { generateObject, type LanguageModel } from 'ai';
 import { resolveModel, withQuota } from '@canonry/ai';
 import type { Db } from '@canonry/db';
 import { z } from 'zod';
-import { acceptWords, composeSoundPrompt, MAX_SOUND_WORDS, SOUND_MOODS, SOUND_WORDS } from './words.js';
+import {
+	acceptWords,
+	composeSoundPrompt,
+	MAX_SOUND_WORDS,
+	SOUND_MOODS,
+	SOUND_WORDS
+} from './words.js';
 
 export const AMBIENT_LAYERS_OPERATION = 'audio.layers_parse';
 

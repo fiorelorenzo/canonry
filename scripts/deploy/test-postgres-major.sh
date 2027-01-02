@@ -324,7 +324,7 @@ for app_name in web landing; do
 
 	# --- 10. the compose file and the template agree on how the volume is laid out
 	cfg="$work/$app_name-config.json"
-	WEB_IMAGE=x LANDING_IMAGE=x "$real_docker" compose --project-name canonry-test --env-file "$secrets_example" \
+	WEB_IMAGE=x SOUND_IMAGE=x LANDING_IMAGE=x "$real_docker" compose --project-name canonry-test --env-file "$secrets_example" \
 		-f "$compose_src" config --format json >"$cfg" 2>/dev/null
 	[ "$(jq -r '.services.postgres.image' "$cfg")" = "${image}18$suffix" ] || fail "$app: the committed compose and template do not resolve to ${image}18$suffix"
 	[ "$(jq -r '.services.postgres.environment.PGDATA' "$cfg")" = "$(jq -r '.services.postgres.volumes[] | select(.type == "volume") | .target' "$cfg")" ] \
