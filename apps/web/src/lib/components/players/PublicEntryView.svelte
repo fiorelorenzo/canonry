@@ -15,7 +15,8 @@
 	import EntryProse from '#lib/components/entry/EntryProse.svelte';
 	import EntryCover from '#lib/components/media/EntryCover.svelte';
 	import GapNotice from '#lib/components/players/GapNotice.svelte';
-	import PictureViewer from '#lib/components/players/PictureViewer.svelte';
+	import type PictureViewer from '#lib/components/players/PictureViewer.svelte';
+	import { tick, type Component, type ComponentProps } from 'svelte';
 	import PublicFactsList from '#lib/components/players/PublicFactsList.svelte';
 	import PublicImages from '#lib/components/players/PublicImages.svelte';
 	import PublicRelationsList from '#lib/components/players/PublicRelationsList.svelte';
@@ -23,6 +24,7 @@
 	import { InlineLink } from '#lib/components/ui/link/index.ts';
 	import { KindSymbol } from '#lib/components/ui/kind-symbol/index.ts';
 	import { sectionOf } from '#lib/players/sections.ts';
+	import { showPicture } from '#lib/players/show-picture.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import type { PublicEntryPage } from '#lib/server/players.ts';
 
@@ -72,11 +74,28 @@
 		[...(coverImageId ? [coverImageId] : []), ...galleryImages.map((image) => image.id)].map(urlOf)
 	);
 	let viewer: PictureViewer | undefined = $state();
+	// The viewer and its dialog are fetched by the first picture pressed (LOR-2282).
+	let Viewer =
+		$state.raw<Component<ComponentProps<typeof PictureViewer>, { open: (src: string) => void }>>();
+
+	function show(src: string) {
+		void showPicture(
+			async () => {
+				if (!Viewer) {
+					Viewer = (await import('#lib/components/players/PictureViewer.svelte')).default;
+					await tick();
+				}
+				return viewer!;
+			},
+			src,
+			(url) => location.assign(url)
+		);
+	}
 
 	/** A picture set inside the text opens like the others. */
 	function openFromText(event: MouseEvent) {
 		if (event.target instanceof HTMLImageElement) {
-			viewer?.open(event.target.getAttribute('src') ?? '');
+			show(event.target.getAttribute('src') ?? '');
 		}
 	}
 </script>
@@ -96,7 +115,7 @@
 		type="button"
 		class="block w-full cursor-zoom-in"
 		aria-label={t.players.picture.open(view.entity.name)}
-		onclick={() => viewer?.open(coverUrl)}
+		onclick={() => show(coverUrl)}
 	>
 		<EntryCover src={coverUrl} alt={view.entity.name} entityType={view.kind.coverKind} />
 	</button>
@@ -142,7 +161,7 @@
 		mediaUrl={urlOf}
 		entityName={view.entity.name}
 		{locale}
-		onopen={(src) => viewer?.open(src)}
+		onopen={show}
 	/>
 {/if}
 
@@ -162,4 +181,6 @@
 	</section>
 {/if}
 
-<PictureViewer bind:this={viewer} {pictures} name={view.entity.name} {locale} />
+{#if Viewer}
+	<Viewer bind:this={viewer} {pictures} name={view.entity.name} {locale} />
+{/if}

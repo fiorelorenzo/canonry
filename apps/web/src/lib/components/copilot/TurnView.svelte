@@ -12,7 +12,7 @@
 	import Cost from '#lib/components/credits/Cost.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Notice } from '#lib/components/ui/notice/index.ts';
-	import { stepLevel, type AskDetailLevel } from '#lib/ask/stream.ts';
+	import { stepLevel, type AskDetailLevel } from '#lib/ask/levels.ts';
 	import { liveSource, type Turn, type TurnCards } from '#lib/ask/turns.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import AnswerText from './AnswerText.svelte';

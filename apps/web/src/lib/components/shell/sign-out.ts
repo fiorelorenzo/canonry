@@ -4,7 +4,6 @@
  */
 import { goto } from '$app/navigation';
 import { resolve } from '$app/paths';
-import { authClient } from '#lib/auth-client.ts';
 import { forgetDrafts, whyNotSaved } from '../entry/writing-draft.ts';
 
 const CHANNEL = 'canonry-session';
@@ -27,8 +26,14 @@ function tellOtherTabs(): void {
 /** Ends the session, takes the account's unsaved texts off this browser and loads the front page
  * as a new document. False when the server refused. */
 export async function endSession(userId?: string): Promise<boolean> {
-	const ended = await authClient.signOut().then(
-		({ error }) => !error,
+	// Asked plainly: the auth client is not on every page, and a file fetched now could be gone
+	// after a deploy.
+	const ended = await fetch('/api/auth/sign-out', {
+		method: 'POST',
+		headers: { 'content-type': 'application/json' },
+		body: '{}'
+	}).then(
+		({ ok }) => ok,
 		() => false
 	);
 	if (!ended) return false;

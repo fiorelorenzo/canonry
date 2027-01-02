@@ -244,6 +244,54 @@ describe('players', () => {
 		});
 	});
 
+	describe('an address from before LOR-2273, which was the live slug', () => {
+		/** One entry whose slug is its name, and one whose slug says more than its name does. */
+		async function slugged() {
+			const { u, session, ledger } = await worldFixture();
+			const [vane, masked] = await db
+				.insert(entity)
+				.values(
+					[
+						{ name: 'Sera Quill', slug: 'sera-quill' },
+						{ name: 'The Masked Man', slug: 'the-captain' }
+					].map((row) => ({
+						...row,
+						universeId: u.id,
+						kindId: SHIPPED_ENTITY_KIND_ID.character,
+						body: row.name === 'Sera Quill' ? 'Seen at the pier.' : 'Seen with [[Sera Quill]].'
+					}))
+				)
+				.returning();
+			const tell = (entityId: string) =>
+				revealEntityLive(db, { universeId: u.id, entityId, sessionEntityId: session.id });
+			return { u, ledger, vane: vane!, masked: masked!, tell };
+		}
+
+		it('opens nothing of a hidden entry, told before or not', async () => {
+			const { u, ledger, vane, tell } = await slugged();
+			expect(await publicEntityBySlug(db, u.id, ledger.slug)).toBeUndefined();
+			await tell(vane.id);
+			await db.update(entity).set({ visibility: 'gm_only' }).where(eq(entity.id, vane.id));
+			expect(await publicEntityBySlug(db, u.id, vane.slug)).toBeUndefined();
+		});
+
+		it('says nothing of one the players only know by name', async () => {
+			const { u, vane, masked, tell } = await slugged();
+			await tell(masked.id);
+			expect((await publicEntityBySlug(db, u.id, addressOf(vane)))?.status).toBe('gap');
+			expect(await publicEntityBySlug(db, u.id, vane.slug)).toBeUndefined();
+		});
+
+		it('opens a told entry whose shown names hold all its words, and no other', async () => {
+			const { u, vane, masked, tell } = await slugged();
+			await tell(vane.id);
+			await tell(masked.id);
+			expect((await publicEntityBySlug(db, u.id, vane.slug))?.status).toBe('full');
+			expect(await publicEntityBySlug(db, u.id, masked.slug)).toBeUndefined();
+			expect((await publicEntityBySlug(db, u.id, addressOf(masked)))?.status).toBe('full');
+		});
+	});
+
 	describe('publicEntityBySlug', () => {
 		it('returns undefined for a slug that does not exist', async () => {
 			const { u } = await worldFixture();

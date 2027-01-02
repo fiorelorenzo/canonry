@@ -8,7 +8,7 @@
  * beside the map has every link.
  */
 
-import { claimHoldsAt } from '@canonry/db/schema';
+import { claimHoldsAt } from '@canonry/db/rules';
 
 export const MAP_NEIGHBOURS = 24;
 export const STRIP_NEIGHBOURS = 4;

@@ -50,7 +50,6 @@
 	import { isPublicReaderPath } from '#lib/publicSurface.ts';
 	import OneField from '../command/OneField.svelte';
 	import PhoneNav from './PhoneNav.svelte';
-	import { transitionPages } from './page-transition.ts';
 	import RouteLoader from './RouteLoader.svelte';
 	import ShortcutHelp from './ShortcutHelp.svelte';
 	import { isHelpKey, shortcutHelp } from './shortcut-help.svelte.ts';
@@ -61,8 +60,6 @@
 	import type { ShellQuota, UniverseSetupItem, UniverseSummary } from './types';
 
 	let { children }: { children: Snippet } = $props();
-
-	transitionPages();
 
 	/** The fields every route's merged `page.data` actually carries, typed locally -
 	 * `App.PageData` stays the SvelteKit default (`Record<string, any>`) because most
@@ -132,25 +129,23 @@
 				: freshSign
 	);
 
-	// The root layout does not reload on a client navigation, so a choice made here is kept
-	// here as well as in the cookie the next full load reads.
-	let chosenHere = $state<RailChoice | null>(null);
 	// The table keeps its bottom corner for its own actions, so the Loremaster stays off it
 	// (decision O3), and it starts with the rail closed (B201).
 	const IMPORT_SAID = 'canonry:import-said';
 	const isTableMode = $derived(page.route.id?.startsWith('/w/[universe]/table') ?? false);
-	const railChoice = $derived(railFor(chosenHere ?? data.railChoice, isTableMode));
+	const railChoice = $derived(railFor(shellLayoutState.rail ?? data.railChoice, isTableMode));
 	const wide = new MediaQuery(RAIL_WIDE, true);
 	const railOpen = $derived(isRailOpen(railChoice, wide.current));
 
 	function toggleRail() {
-		chosenHere = railOpen ? 'closed' : 'open';
-		document.cookie = railCookie(chosenHere);
+		const chosen = railOpen ? 'closed' : 'open';
+		shellLayoutState.rail = chosen;
+		document.cookie = railCookie(chosen);
 		// The account keeps it too (LOR-1682). `keepalive` lets it arrive though the GM leaves
 		// at once; a failed one leaves the cookie, and the next toggle says it again.
 		void fetch(resolve('settings/rail'), {
 			method: 'POST',
-			body: new URLSearchParams({ choice: chosenHere }),
+			body: new URLSearchParams({ choice: chosen }),
 			keepalive: true
 		});
 	}
@@ -223,6 +218,7 @@
 <Toaster />
 
 {#if isPublicReader || isAuth || !data.user}
+	<!-- The root layout loads no shell here; this holds through the moment a session ends. -->
 	{@render children()}
 {:else}
 	<!-- `dvh`: what a phone's own bars leave of the window. -->

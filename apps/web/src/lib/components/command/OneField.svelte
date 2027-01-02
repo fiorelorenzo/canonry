@@ -31,7 +31,7 @@
 	} from '#lib/components/shell/shell-layout-state.svelte.ts';
 	import { InlineLink } from '#lib/components/ui/link/index.ts';
 	import * as Popover from '#lib/components/ui/popover/index.ts';
-	import type { AskContext, AskDetailLevel } from '#lib/ask/stream.ts';
+	import { loadEvents, type AskContext, type AskDetailLevel } from '#lib/ask/stream.ts';
 	import { getKindCatalogue } from '#lib/kinds-context.ts';
 	import { matchesShortcut, SHORTCUTS } from '#lib/keys.ts';
 	import { watchKeyboard } from '#lib/utils/keyboard-inset.ts';
@@ -323,6 +323,10 @@
 		const under = keyboard ? 8 : shellLayoutState.phoneNavHeight + 8;
 		// 16 under the bar, and its head, field and ring.
 		return Math.max(96, visible - under - 196 - (titleFoot === null ? 0 : titleFoot + 8));
+	});
+
+	$effect(() => {
+		if (open && lore && aiEnabled) void loadEvents();
 	});
 
 	/** The shell's search button asked for the field. */

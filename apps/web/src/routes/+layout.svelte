@@ -1,6 +1,7 @@
 <script lang="ts">
 	import './layout.css';
-	import AppShell from '#lib/components/shell/AppShell.svelte';
+	import { transitionPages } from '#lib/components/shell/page-transition.ts';
+	import { Toaster } from '#lib/components/ui/toast/index.ts';
 	import { reloadIfRestored, watchSession } from '#lib/components/shell/sign-out.ts';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
@@ -11,10 +12,23 @@
 	import { setKindCatalogue } from '#lib/kinds-context.ts';
 	import { shellLayoutState } from '#lib/components/shell/shell-layout-state.svelte.ts';
 	import { applyThemePreferenceToDocument, themeFor } from '#lib/theme.ts';
-	import type { Snippet } from 'svelte';
+	import { reloadForNewBuild, restoreTyped } from '#lib/stale-build.ts';
+	import { onMount, type Snippet } from 'svelte';
 	import type { LayoutData, Snapshot } from './$types';
 
 	let { children, data }: { children: Snippet; data: LayoutData } = $props();
+
+	// A file of the page that cannot be had, as Vite says after a deploy, loads the page again; what
+	// was typed before is put back (LOR-2282).
+	onMount(() => {
+		restoreTyped(data.user?.id);
+		const lost = () => void reloadForNewBuild();
+		addEventListener('vite:preloadError', lost);
+		return () => removeEventListener('vite:preloadError', lost);
+	});
+
+	// Here and not in the shell, so a visitor's pages move between each other the same way.
+	transitionPages();
 
 	const t = $derived(messages(data.locale));
 
@@ -98,7 +112,7 @@
 >
 	{t.shell.skipToContent}
 </a>
-<AppShell>
+{#snippet content()}
 	{#if data.failedKeys.length > 0}
 		<p role="status" class="bg-panel px-4 py-2 text-meta text-danger">
 			{t.settings.keys.failureNotice(data.failedKeys.map(providerLabel).join(', '))}
@@ -106,4 +120,11 @@
 		</p>
 	{/if}
 	{@render children()}
-</AppShell>
+{/snippet}
+
+{#if data.Shell}
+	<data.Shell children={content} />
+{:else}
+	<Toaster />
+	{@render content()}
+{/if}

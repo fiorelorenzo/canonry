@@ -4,8 +4,10 @@
 import { fileURLToPath } from 'node:url';
 import { server } from '../build/index.js';
 import { limitRequestTime } from './deadline.js';
+import { keepFonts } from './fonts.js';
 
 process.env.UPLOAD_READER_ENTRY ??= fileURLToPath(
 	new URL('../build/reader/reader-child.js', import.meta.url)
 );
 limitRequestTime(server);
+keepFonts(server, fileURLToPath(new URL('../build/client/fonts', import.meta.url)));

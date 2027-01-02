@@ -196,10 +196,11 @@ const answerRequest: Handle = async ({ event, resolve }) => {
 
 		return resolve(innerEvent, {
 			transformPageChunk: ({ html }) => {
-				const page = applyThemePreference(html, preference).replace(
-					'lang="en"',
-					`lang="${locale}"`
-				);
+				const page = applyThemePreference(html, preference)
+					.replace('lang="en"', `lang="${locale}"`)
+					// The page paints before any script runs, so on a slow line the scripts wait their
+					// turn (LOR-2282).
+					.replaceAll('rel="modulepreload">', 'rel="modulepreload" fetchpriority="low">');
 				return world
 					? page.replace(
 							'href="/manifest.webmanifest"',

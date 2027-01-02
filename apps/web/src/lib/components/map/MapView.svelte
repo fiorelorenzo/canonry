@@ -23,7 +23,7 @@
 	import { relationWord } from '#lib/components/relations/types.ts';
 	import { shellLayoutState } from '#lib/components/shell/shell-layout-state.svelte.ts';
 	import { Segmented } from '#lib/components/ui/segmented/index.ts';
-	import { claimHoldsAt } from '@canonry/db/schema';
+	import { claimHoldsAt } from '@canonry/db/rules';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import { mapChanges } from '#lib/map/changes.ts';
 	import {
