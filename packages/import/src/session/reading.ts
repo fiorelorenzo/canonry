@@ -73,7 +73,7 @@ export interface ReadingInput {
 	lines: ReadingLine[];
 }
 
-export const READING_SYSTEM = `You write the record of one evening of a tabletop role playing game from its transcript, for the game master, who will accept or reject each item.
+export const READING_SYSTEM = `You write the record of one session (in Italian: sessione) of a tabletop role playing game from its transcript, for the game master, who will accept or reject each item.
 
 The transcript holds play (what happens in the fiction), and also table talk that is not part of the story: food, pets, scheduling, rules and dice talk, jokes, players' theories and plans. Only what happened in the fiction goes in. A plan is not something that happened, a theory or a joke is not a fact.
 

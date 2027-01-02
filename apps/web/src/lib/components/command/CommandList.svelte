@@ -10,7 +10,6 @@
 	import ScrollTextIcon from '@lucide/svelte/icons/scroll-text';
 	import GlobeIcon from '@lucide/svelte/icons/globe';
 	import Cost from '#lib/components/credits/Cost.svelte';
-	import OnlyYou from '#lib/components/table/OnlyYou.svelte';
 	import { KindSymbol } from '#lib/components/ui/kind-symbol/index.ts';
 	import type { Line } from '#lib/command/field.svelte.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
@@ -66,9 +65,6 @@
 			<span class="line-clamp-2 text-meta font-normal text-muted">{line.sentence}</span>
 		{/if}
 	</span>
-	{#if line.onlyYou}
-		<OnlyYou {locale} />
-	{/if}
 	{#if line.alias}
 		<span class="shrink-0 text-meta text-muted max-sm:hidden">
 			{messages(locale).shell.command.akaHint(line.alias)}
@@ -81,7 +77,7 @@
 				what={messages(locale).credits.paid.answer}
 				gate={selected?.key === line.key}
 			/>
-		{:else if line.entryKind && !line.onlyYou}
+		{:else if line.entryKind}
 			<span class="max-sm:hidden">
 				{kinds().label(line.entryKind, messages(locale).universe.index.filters.typeLabel)}
 			</span>

@@ -52,6 +52,7 @@ vi.mock('#lib/server/copilot.ts', () => ({
 			doGenerate: async (options) => {
 				provider.scenes.push(JSON.stringify(options.prompt));
 				const layers = ['wind', 'a crackling fire', 'distant gulls'].map((prompt) => ({
+					name: prompt,
 					prompt,
 					loopType: 'continuous',
 					intervalMinSeconds: null,

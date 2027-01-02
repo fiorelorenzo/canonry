@@ -447,15 +447,23 @@ export async function revealTapped(
 	const { pictures, marked, asked, ...target } = input;
 	const tap = await tapOffer(db, input.universeId, input.entityId);
 	if (tap?.asked !== asked) return 'changed';
-	return revealChosen(db, {
-		...target,
-		sentences: marked ? [...tap.sentences, ...tap.marked] : tap.sentences,
+	return revealChosen(db, { ...target, ...tapChoice(tap, { pictures, marked }) });
+}
+
+/** What a tap ticks of its offer: every sentence and title players lack, its pictures and what may
+ * give the plot away only when the GM ticked them, and no name they never had. */
+export function tapChoice(
+	tap: NonNullable<Awaited<ReturnType<typeof tapOffer>>>,
+	ticked: { pictures: boolean; marked: boolean }
+) {
+	return {
+		sentences: ticked.marked ? [...tap.sentences, ...tap.marked] : tap.sentences,
 		headings: tap.headings,
-		claimIds: [],
-		imageIds: pictures ? tap.pictures : [],
+		claimIds: [] as string[],
+		imageIds: ticked.pictures ? tap.pictures : [],
 		// A page with nothing else on it is still the entry.
 		title: tap.offer.revealed === 'none'
-	});
+	};
 }
 
 export interface RevealChosenInput {

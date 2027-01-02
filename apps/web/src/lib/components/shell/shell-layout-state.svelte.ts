@@ -30,6 +30,10 @@ export const shellLayoutState = $state<{
 	dockHeight: number;
 	/** The table's theme as chosen since the page loaded; the cookie carries it past that. */
 	tableTheme: TableTheme | null;
+	/** LOR-2283: an evening is on the desk, which is then the whole of a phone's screen. */
+	evening: boolean | null;
+	/** The evening is being closed: its recap is the next step, not a way out. */
+	closing: boolean;
 	/** The rail as chosen since the page loaded. The root layout does not reload on a client
 	 * navigation, and the shell is not on every page (LOR-2282). */
 	rail: RailChoice | null;
@@ -37,6 +41,8 @@ export const shellLayoutState = $state<{
 	phoneNavHeight: 0,
 	dockHeight: 0,
 	tableTheme: null,
+	evening: null,
+	closing: false,
 	rail: null
 });
 

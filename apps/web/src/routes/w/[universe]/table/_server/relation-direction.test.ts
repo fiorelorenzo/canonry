@@ -1,17 +1,9 @@
 /**
  * LOR-1582: a relation is worded from the side of the row it sits on. Table mode printed it from
  * the other end ("Mother Sennah owned by The Gilded Rat"), so every case is read from both ends,
- * in both languages, through the pins table mode builds and the rows the entry panel reads.
+ * in both languages, through the ties the desk reads and the rows the entry panel reads.
  */
-import {
-	closeDb,
-	createDb,
-	eq,
-	pinnedNeighbors,
-	refreshDerivedClaims,
-	relationsFor,
-	type Db
-} from '@canonry/db';
+import { closeDb, createDb, eq, refreshDerivedClaims, relationsFor, type Db } from '@canonry/db';
 import {
 	claim,
 	entity,
@@ -26,7 +18,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { relationWord } from '#lib/components/relations/types.ts';
 import { messages, type Locale } from '#lib/i18n/index.ts';
 import { testDatabaseUrl } from '../../../../../test-database-url.js';
-import { pinCardsFor } from './pin-cards.js';
+import { deskWorld } from './world.js';
 
 describe('the word a relation takes from each end (LOR-1582)', () => {
 	let db: Db;
@@ -111,16 +103,12 @@ describe('the word a relation takes from each end (LOR-1582)', () => {
 		await closeDb(db);
 	});
 
-	/** "<row> <word> <via>" for the row `row`, with the table declared at `place`. */
-	async function pinLine(place: string, row: string, locale: Locale) {
-		const cards = await pinCardsFor(
-			db,
-			universeId,
-			await pinnedNeighbors(db, ids[place]!, { locale }),
-			{ without: new Set() }
-		);
-		const card = cards.find((pin) => pin.entityId === ids[row])!;
-		return `${row} ${relationWord(messages(locale).relationTypeLabel, card.via!)} ${card.via!.entityName}`;
+	/** "<row> <word> <place>" for what the desk says of `row` beside the place `place`. */
+	async function deskLine(place: string, row: string, locale: Locale) {
+		const { ties } = await deskWorld(db, universeId, { atSession: null, locale });
+		const out = ties.find((tie) => tie.from === ids[row] && tie.to === ids[place]);
+		const back = ties.find((tie) => tie.to === ids[row] && tie.from === ids[place]);
+		return `${row} ${out ? out.label : back!.inverse} ${place}`;
 	}
 
 	/** Every line the entry panel of `from` reads about `to`. */
@@ -135,7 +123,7 @@ describe('the word a relation takes from each end (LOR-1582)', () => {
 	}
 
 	it.each([
-		// [table declared at, pinned row, English, Italian]
+		// [table declared at, entry beside it, English, Italian]
 		['Rat', 'Sennah', 'Sennah owns Rat', 'Sennah possiede Rat'],
 		['Sennah', 'Rat', 'Rat owned by Sennah', 'Rat posseduto da Sennah'],
 		['Guild', 'Pell', 'Pell member of Guild', 'Pell membro di Guild'],
@@ -145,17 +133,8 @@ describe('the word a relation takes from each end (LOR-1582)', () => {
 		['Casa', 'Pell', 'Pell waters Casa', 'Pell annaffia Casa'],
 		['Pell', 'Casa', 'Casa watered by Pell', 'Casa annaffiato da Pell']
 	])('pins at %s word the %s row from its own side', async (place, row, en, it_) => {
-		expect(await pinLine(place, row, 'en')).toBe(en);
-		expect(await pinLine(place, row, 'it')).toBe(it_);
-	});
-
-	// The table does not walk derived claims (B76): the two-hop pin is worded by its own stated
-	// claim, and the derived "Rat part of Casa" never becomes the reason.
-	it('words a two-hop pin from the stated claim beside a derived one', async () => {
-		expect(await pinLine('Casa', 'Rat', 'en')).toBe('Rat part of Valdoria');
-		expect(await pinLine('Casa', 'Rat', 'it')).toBe('Rat parte di Valdoria');
-		expect(await pinLine('Rat', 'Casa', 'en')).toBe('Casa contains Valdoria');
-		expect(await pinLine('Rat', 'Casa', 'it')).toBe('Casa contiene Valdoria');
+		expect(await deskLine(place, row, 'en')).toBe(en);
+		expect(await deskLine(place, row, 'it')).toBe(it_);
 	});
 
 	it('words a derived claim from each end', async () => {

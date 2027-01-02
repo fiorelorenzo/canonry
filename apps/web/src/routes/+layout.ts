@@ -10,9 +10,11 @@ import type { LayoutLoad } from './$types';
 export const load: LayoutLoad = async ({ data, route }) => {
 	const id = route.id ?? '';
 	const shelled = Boolean(data.user) && !isPublicReaderPath(id) && !id.startsWith('/auth/');
-	const [shell] = await Promise.all([
+	const [shell, sign] = await Promise.all([
 		shelled ? import('#lib/components/shell/AppShell.svelte') : undefined,
+		// A recording goes on wherever its GM goes, so its sign comes with the account.
+		data.user ? import('#lib/components/recording/RecordingSign.svelte') : undefined,
 		loadMessages(data.locale)
 	]);
-	return { ...data, Shell: shell?.default ?? null };
+	return { ...data, Shell: shell?.default ?? null, Sign: sign?.default ?? null };
 };

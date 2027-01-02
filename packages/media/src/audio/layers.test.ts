@@ -105,6 +105,7 @@ describe('parseAmbientLayers (#68, SPEC.md §8.2)', () => {
 		const languageModel = scriptedModel({
 			layers: [
 				{
+					name: 'gentle rain falling on leaves',
 					prompt: 'gentle rain falling on leaves',
 					loopType: 'continuous',
 					intervalMinSeconds: null,
@@ -112,6 +113,7 @@ describe('parseAmbientLayers (#68, SPEC.md §8.2)', () => {
 					volume: 0.6
 				},
 				{
+					name: 'distant thunder rumble',
 					prompt: 'distant thunder rumble',
 					loopType: 'interval',
 					intervalMinSeconds: 15,
@@ -131,6 +133,7 @@ describe('parseAmbientLayers (#68, SPEC.md §8.2)', () => {
 
 		expect(layers).toEqual([
 			{
+				name: 'gentle rain falling on leaves',
 				prompt: 'gentle rain falling on leaves',
 				loopType: 'continuous',
 				intervalMinSeconds: null,
@@ -138,6 +141,7 @@ describe('parseAmbientLayers (#68, SPEC.md §8.2)', () => {
 				volume: 0.6
 			},
 			{
+				name: 'distant thunder rumble',
 				prompt: 'distant thunder rumble',
 				loopType: 'interval',
 				intervalMinSeconds: 15,
@@ -165,6 +169,7 @@ describe('parseAmbientLayers (#68, SPEC.md §8.2)', () => {
 		const languageModel = scriptedModel({
 			layers: [
 				{
+					name: 'wind through the trees',
 					prompt: 'wind through the trees',
 					loopType: 'continuous',
 					intervalMinSeconds: null,

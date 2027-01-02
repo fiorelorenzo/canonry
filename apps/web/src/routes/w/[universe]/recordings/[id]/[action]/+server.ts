@@ -16,6 +16,7 @@ import {
 	settleWithdrawal,
 	startRecording,
 	stopRecording,
+	takeRecording,
 	withdrawConsent
 } from '@canonry/import';
 import { z } from 'zod';
@@ -25,6 +26,7 @@ import { body, recordingId } from '../../_server/request.ts';
 import type { RequestHandler } from './$types';
 
 const atMs = z.number().int().nonnegative().optional();
+const holder = z.uuid().optional();
 const expected = z
 	.array(z.object({ track: z.number(), segment: z.number(), chunks: z.number() }))
 	.max(1000);
@@ -37,16 +39,24 @@ export const POST: RequestHandler = async (event) => {
 	switch (event.params.action) {
 		case 'ask':
 			return answering(() => askConsent(s, where));
-		case 'start':
-			return answering(() => startRecording(s, where));
-		case 'discard':
-			return answering(() => discardRecording(s, where));
+		case 'start': {
+			const input = await body(request, z.object({ holder }));
+			return answering(() => startRecording(s, { ...where, ...input }));
+		}
+		case 'take': {
+			const input = await body(request, z.object({ holder: z.uuid() }));
+			return answering(() => takeRecording(s, { ...where, ...input }));
+		}
+		case 'discard': {
+			const input = await body(request, z.object({ holder }));
+			return answering(() => discardRecording(s, { ...where, ...input }));
+		}
 		case 'retry':
 			return answering(() => retryRecording(s, where));
 		case 'pause':
 		case 'resume':
 		case 'interrupted': {
-			const input = await body(request, z.object({ atMs }));
+			const input = await body(request, z.object({ atMs, holder }));
 			const act = {
 				pause: pauseRecording,
 				resume: resumeRecording,
@@ -61,9 +71,14 @@ export const POST: RequestHandler = async (event) => {
 			return answering(() => addMark(s, { ...where, ...input, kind }));
 		}
 		case 'stop': {
-			const input = await body(request, z.object({ atMs, segments: expected.optional() }));
+			const input = await body(request, z.object({ atMs, holder, segments: expected.optional() }));
 			return answering(async () => ({
-				state: await stopRecording(s, { ...where, atMs: input.atMs, expected: input.segments })
+				state: await stopRecording(s, {
+					...where,
+					atMs: input.atMs,
+					holder: input.holder,
+					expected: input.segments
+				})
 			}));
 		}
 		case 'finish': {

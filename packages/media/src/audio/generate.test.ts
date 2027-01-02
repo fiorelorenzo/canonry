@@ -61,6 +61,7 @@ function scriptedModel(object: unknown): LanguageModel {
 const DOCKSIDE_LAYERS = {
 	layers: [
 		{
+			name: 'gentle rain falling on leaves',
 			prompt: 'gentle rain falling on leaves',
 			loopType: 'continuous',
 			intervalMinSeconds: null,
@@ -68,6 +69,7 @@ const DOCKSIDE_LAYERS = {
 			volume: 0.6
 		},
 		{
+			name: 'a single dock bell toll',
 			prompt: 'a single dock bell toll',
 			loopType: 'oneshot',
 			intervalMinSeconds: null,
@@ -75,6 +77,7 @@ const DOCKSIDE_LAYERS = {
 			volume: 0.5
 		},
 		{
+			name: 'distant thunder rumble',
 			prompt: 'distant thunder rumble',
 			loopType: 'interval',
 			intervalMinSeconds: 15,
@@ -275,6 +278,7 @@ describe('generateAmbientPack (#68)', () => {
 		const cellarLayers = {
 			layers: [
 				{
+					name: 'dripping water in a stone cellar',
 					prompt: 'dripping water in a stone cellar',
 					loopType: 'continuous',
 					intervalMinSeconds: null,

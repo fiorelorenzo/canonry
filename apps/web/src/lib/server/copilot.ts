@@ -204,7 +204,8 @@ function devMockModel(purpose: string): LanguageModel {
 			const promptText = JSON.stringify(options.prompt);
 			const wantsAliasesShape = JSON.stringify(options.responseFormat ?? '').includes('"aliases"');
 			if (promptText.includes('Decompose this ambient soundscape')) {
-				const layer = (prompt: string, volume: number) => ({
+				const layer = (name: string, prompt: string, volume: number) => ({
+					name,
 					prompt,
 					loopType: 'continuous',
 					intervalMinSeconds: null,
@@ -212,7 +213,10 @@ function devMockModel(purpose: string): LanguageModel {
 					volume
 				});
 				const object = {
-					layers: [layer('dev mock: wind over open ground', 0.6), layer('dev mock: fire', 0.4)]
+					layers: [
+						layer('Wind', 'dev mock: wind over open ground', 0.6),
+						layer('Fire', 'dev mock: fire', 0.4)
+					]
 				};
 				return {
 					content: [{ type: 'text', text: JSON.stringify(object) }],

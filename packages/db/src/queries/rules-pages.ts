@@ -129,7 +129,7 @@ export async function listRulesPages(
 		.orderBy(asc(rulesPage.title), asc(rulesPage.id));
 }
 
-const wordsOf = (query: string): string[] => query.split(/\s+/).filter(Boolean);
+export const wordsOf = (query: string): string[] => query.split(/\s+/).filter(Boolean);
 const contains = (word: string): string => `%${word.replace(/[\\%_]/g, '\\$&')}%`;
 /** Every word of `query` is in the title or in the text. Every page, when there is none. */
 const saying = (query: string) =>

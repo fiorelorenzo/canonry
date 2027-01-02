@@ -2,7 +2,7 @@
  * Sound at rest: AES-256-GCM, one random key per recording, that key wrapped by the server's
  * (`RECORDINGS_ENCRYPTION_KEY`). Deleting a recording's sound drops its key and its files.
  */
-import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHmac, randomBytes } from 'node:crypto';
 
 const ALGORITHM = 'aes-256-gcm';
 const IV_BYTES = 12;
@@ -43,4 +43,17 @@ export function newDataKey(master: Buffer, recordingId: string): string {
 
 export function unwrapDataKey(master: Buffer, wrapped: string, recordingId: string): Buffer {
 	return open(master, Buffer.from(wrapped, 'base64'), recordingId);
+}
+
+/** What the GM typed is sealed with a key of its own: the recap shows it after the sound and the
+ * sound's key are gone, and it goes when the recording is deleted. */
+const noteKey = (master: Buffer, recordingId: string) =>
+	createHmac('sha256', master).update(`note:${recordingId}`).digest();
+
+export function sealNote(master: Buffer, recordingId: string, text: string): string {
+	return seal(noteKey(master, recordingId), Buffer.from(text), recordingId).toString('base64');
+}
+
+export function openNote(master: Buffer, recordingId: string, sealed: string): string {
+	return open(noteKey(master, recordingId), Buffer.from(sealed, 'base64'), recordingId).toString();
 }

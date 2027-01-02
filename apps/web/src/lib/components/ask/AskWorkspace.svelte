@@ -14,7 +14,7 @@
 	import { Field, type Line } from '#lib/command/field.svelte.ts';
 	import { runsAfterWait } from '#lib/command/keys.ts';
 	import { switchTheme } from '#lib/command/set-theme.ts';
-	import type { TableTheme, ThemePreference } from '#lib/theme.ts';
+	import type { ThemePreference } from '#lib/theme.ts';
 	import { appCommands } from '#lib/command/world-commands.ts';
 	import { matchesShortcut, SHORTCUTS } from '#lib/keys.ts';
 	import { goto } from '$app/navigation';
@@ -116,16 +116,11 @@
 	let online = $state(globalThis.navigator?.onLine !== false);
 
 	function setTheme(theme: 'dark' | 'light') {
-		const { themePreference, tableTheme } = page.data as {
-			themePreference: ThemePreference;
-			tableTheme: TableTheme;
-		};
+		const { themePreference } = page.data as { themePreference: ThemePreference };
 		const words = messages(locale).shell.command;
 		switchTheme({
 			theme,
-			onTable: false,
 			app: themePreference,
-			table: tableTheme,
 			said: words.themeSet(words.theme[theme])
 		});
 	}
@@ -135,7 +130,6 @@
 		universeSlug,
 		universes: [],
 		locale,
-		onTable: false,
 		canAsk: aiEnabled && online,
 		off: !aiEnabled,
 		shown: true,

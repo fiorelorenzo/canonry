@@ -20,7 +20,6 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { subscribeTableStream } from '#lib/server/table-stream.ts';
 import { testDatabaseUrl } from '../../../../../test-database-url.js';
-import { revealedAmong } from '../_server/pin-cards.js';
 import { fireNpcHere } from '../_server/quick-actions.js';
 import { GET, POST } from './+server.js';
 
@@ -204,12 +203,6 @@ describe('POST .../table/actions', () => {
 		unsubscribe();
 		expect(streamed).not.toContain('reveal');
 		await db.update(entity).set({ body: '' }).where(eq(entity.id, ids.Pell!));
-	});
-
-	it('stops saying the players know an entry once it is for the GM only', async () => {
-		expect(await revealedAmong(db, [ids.Pell!])).toEqual(new Set([ids.Pell]));
-		await db.update(entity).set({ visibility: 'gm_only' }).where(eq(entity.id, ids.Pell!));
-		expect(await revealedAmong(db, [ids.Pell!])).toEqual(new Set());
 	});
 
 	it('refuses a press whose question no longer holds, and says what would go now', async () => {

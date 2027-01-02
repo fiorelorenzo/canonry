@@ -57,6 +57,7 @@ async function proposed(found: Recorded, world: TestWorld) {
 		text: line.text
 	}));
 	const { planId, view } = await writeProposals(db, {
+		part: 1,
 		universeId: world.universeId,
 		session: { id: world.sessionId, name: 'Session 6', body: '', ordinal: 6 },
 		language: found.language,

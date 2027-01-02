@@ -422,12 +422,18 @@ Lorenzo's direction of 2027-01-01 (it replaces upload only and no Discord): a se
 from the GM's dashboard, in person or remote, and its recap is written and linked when the session
 ends. A recording belongs to a session of a world and to its GM side alone. Nothing is recorded
 until somebody has agreed and nobody has said no; no age is asked. A no, or a request to delete
-the evening, holds the work until the GM settles it, and a request to remove somebody's words whose
+the session, holds the work until the GM settles it, and a request to remove somebody's words whose
 voice is not known asks the GM which it is before anything is read. The words of consent name who
 gets the sound and who gets the text, and a yes given when either went elsewhere holds the work
-until it is asked again. The device sends sound in
-chunks, safe to send again; a whole file, a transcript (TXT, VTT, SRT, DOCX) or a zip with one file
-per voice can be uploaded instead. Sound is encrypted at rest, served by no route, kept out of
+until it is asked again. Answers stand for one session. The device sends sound in
+chunks, safe to send again, and keeps what the network has not taken, sending it in order, for the
+account that captured it alone. Each chunk is judged by when its sound was captured: what was said
+after a no, after somebody new answered or during a pause is refused whenever it arrives, and the
+device deletes it unsent. One device holds a recording at a time. The server waits for a device
+that goes quiet: a recording the GM ended is written out from what arrived when the device does not
+come back, and one nobody ended is never written out or charged on its own. A discard pressed with
+no network is carried out when it returns. A whole file, a transcript (TXT, VTT, SRT, DOCX) or a zip with one file
+per voice can be uploaded instead. Sound and what the GM typed are encrypted at rest, sound is served by no route, kept out of
 backups and deleted once written out, within 7 days at the latest. The transcript and the GM's
 marks and notes are read into proposals only (guardrail 1), each with its quoted words (guardrail
 3): the recap, new entries, dated changes; what the players learned is suggested and never applied
@@ -884,6 +890,10 @@ The GM declares context ("they have entered Valdoria"), which sets
 place (a 2-hop graph query, instant lane), offers contextual quick actions ("create
 an NPC here", "create an inn", "mark as revealed"), and proposes a themed
 soundscape.
+
+A session needs no preparing elsewhere. With none waiting, the desk offers the next number and
+creates it on the press that starts it; with one prepared it starts that one, and another can be
+started beside it. The same session started twice, by mistake or from two devices, is one.
 
 ### 8.1 When the model runs ahead of time
 

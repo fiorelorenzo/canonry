@@ -13,7 +13,9 @@ import {
 	holdUnits,
 	inArray,
 	isNull,
+	lte,
 	ne,
+	or,
 	priceOf,
 	releaseHold,
 	sessionsForUniverse,
@@ -39,6 +41,8 @@ import {
 	type TranscriptLine
 } from '@canonry/db/schema';
 import {
+	CLOCK_SKEW_MS,
+	EVENING_MS,
 	HOLD_HOURS_AT_START,
 	LIVE_STATES,
 	SessionError,
@@ -47,7 +51,7 @@ import {
 	type SweepStore
 } from './context.js';
 import { voiceOfFile } from './craig.js';
-import { newDataKey } from './crypto.js';
+import { newDataKey, openNote, sealNote } from './crypto.js';
 import {
 	askAgain,
 	isRemoved,
@@ -231,6 +235,19 @@ export function requireConsent(rows: readonly ConsentRow[]): void {
 	);
 }
 
+/** A yes given when the sound or the words went somewhere else is asked again before anything
+ * more is captured. */
+async function requireStillTold(db: Db, rows: readonly ConsentRow[]): Promise<void> {
+	const recipients = await currentRecipients(db);
+	if (!rows.some((row) => askAgain(row, recipients))) return;
+	throw new SessionError('consent', 'The models changed since somebody agreed: ask them again.');
+}
+
+/** The server gave up waiting for a silent device: nobody has stopped the recording, and the
+ * device takes it up again if it comes back. */
+export const givenUp = (row: Pick<RecordingRow, 'state' | 'stoppedAt'>): boolean =>
+	row.state === 'waiting_for_device' && !row.stoppedAt;
+
 /** The states in which a player may still answer. */
 const ANSWERABLE: readonly RecordingState[] = ['draft', 'awaiting_consent', ...LIVE_STATES];
 
@@ -252,11 +269,18 @@ async function wake(tx: Tx, recordingId: string): Promise<void> {
 	await tx.update(recording).set({ runAfter: null }).where(eq(recording.id, recordingId));
 }
 
-/** Stops the capture and opens a pause, when somebody answers while it runs. */
+/** The pause an answer opens. Nothing captured inside it is ever kept. */
+export const CONSENT_CUT = 'consent';
+
+/**
+ * Stops the capture when somebody answers while the evening is on. The cut is written whatever the
+ * server believes the device is doing: one out of reach may be recording on, and is judged by it
+ * when it sends.
+ */
 async function pauseForConsent(tx: Tx, row: RecordingRow, at: Date): Promise<void> {
-	if (row.state !== 'recording' && row.state !== 'interrupted') return;
-	await openBreak(tx, row.id, 'pause', sinceStart(row, at));
-	await moveTo(tx, row.id, 'paused', at);
+	if (!(LIVE_STATES as readonly string[]).includes(row.state) && !givenUp(row)) return;
+	await openBreak(tx, row.id, 'pause', sinceStart(row, at), CONSENT_CUT);
+	if (row.state !== 'paused') await moveTo(tx, row.id, 'paused', at);
 }
 
 export interface ConsentAnswer {
@@ -305,7 +329,7 @@ async function writeAnswer(
 		: mine?.row;
 	if (answer.consentId && !own) throw new SessionError('notFound', 'No such answer.');
 	// Somebody whose yes was to other recipients is asked again whenever that is.
-	if (!own || !askAgain(own, recipients)) requireState(row, ANSWERABLE);
+	if ((!own || !askAgain(own, recipients)) && !givenUp(row)) requireState(row, ANSWERABLE);
 	if (!own && rows.length >= MAX_ANSWERS) {
 		throw new SessionError('tooLarge', 'Too many answers on this recording.');
 	}
@@ -384,7 +408,7 @@ export async function consentPage(
 		recordingId: row.id,
 		universeId: row.universeId,
 		createdBy: row.createdBy,
-		open: ANSWERABLE.includes(row.state) || answers.some((one) => one.askAgain),
+		open: ANSWERABLE.includes(row.state) || givenUp(row) || answers.some((one) => one.askAgain),
 		recording: row.state === 'recording',
 		answers
 	};
@@ -561,13 +585,18 @@ export async function ensureHold(
 
 export async function startRecording(
 	s: SessionStore,
-	where: { universeId: string; recordingId: string }
+	where: { universeId: string; recordingId: string; holder?: string | undefined }
 ): Promise<void> {
 	await requireAi(s.db, where.universeId);
 	const row = await findRecording(s.db, where.universeId, where.recordingId);
 	requireState(row, ['awaiting_consent']);
 	if (row.source !== 'live') throw new SessionError('state', 'An uploaded file is not started.');
-	requireConsent(await consentsOf(s.db, row.id));
+	const consents = await consentsOf(s.db, row.id);
+	requireConsent(consents);
+	if (consents.some((one) => s.now().getTime() - one.answeredAt.getTime() > EVENING_MS)) {
+		throw new SessionError('consent', 'These answers were given for another session: ask again.');
+	}
+	await requireStillTold(s.db, consents);
 	const prices = await hourPrices(s.db);
 	await ensureHold(s.db, row, {
 		operation: 'session.transcribe',
@@ -582,7 +611,8 @@ export async function startRecording(
 			requireConsent(await consentsOf(tx, locked.id));
 			await moveTo(tx, locked.id, 'recording', s.now(), {
 				startedAt: s.now(),
-				lastSignAt: s.now()
+				lastSignAt: s.now(),
+				holders: where.holder ? [{ id: where.holder, fromMs: 0 }] : null
 			});
 		});
 	} catch (refusal) {
@@ -596,12 +626,21 @@ async function openBreak(
 	tx: Tx,
 	recordingId: string,
 	kind: 'pause' | 'gap',
-	atMs: number
+	atMs: number,
+	text: string | null = null
 ): Promise<void> {
-	await tx.insert(recordingEvent).values({ recordingId, kind, atMs });
+	await tx.insert(recordingEvent).values({ recordingId, kind, atMs, text });
 }
 
-export async function closeBreaks(tx: Tx, recordingId: string, atMs: number): Promise<void> {
+/** Ends what is open at `atMs`. A consent cut is ended only by the GM, and only by a press that
+ * came after it (`lifts`): sound arriving, or a resume pressed before the answer, leaves it. */
+export async function closeBreaks(
+	tx: Tx,
+	recordingId: string,
+	atMs: number,
+	lifts = false
+): Promise<void> {
+	const kept = or(isNull(recordingEvent.text), ne(recordingEvent.text, CONSENT_CUT))!;
 	await tx
 		.update(recordingEvent)
 		.set({ endMs: sql`greatest(${recordingEvent.atMs}, ${atMs})` })
@@ -609,22 +648,69 @@ export async function closeBreaks(tx: Tx, recordingId: string, atMs: number): Pr
 			and(
 				eq(recordingEvent.recordingId, recordingId),
 				inArray(recordingEvent.kind, ['pause', 'gap']),
-				isNull(recordingEvent.endMs)
+				isNull(recordingEvent.endMs),
+				lifts ? or(kept, lte(recordingEvent.atMs, atMs + CLOCK_SKEW_MS)) : kept
 			)
 		);
+}
+
+/** One device records at a time: a press from one that was taken over changes nothing. */
+function requireHolder(row: RecordingRow, holder: string | undefined): void {
+	if (holder && row.holders && row.holders.at(-1)!.id !== holder) {
+		throw new SessionError('taken', 'Another device is recording it now.');
+	}
+}
+
+const MAX_HOLDERS = 90;
+
+/**
+ * Another device takes the recording over. The one before keeps what it captured up to now, and
+ * the new one numbers its segments where no other has.
+ */
+export async function takeRecording(
+	s: SessionStore,
+	input: { universeId: string; recordingId: string; holder: string }
+): Promise<{
+	state: RecordingState;
+	elapsedMs: number;
+	lastSignMs: number;
+	segmentBase: number;
+}> {
+	return withRecording(s.db, input, async (tx, row) => {
+		if (!givenUp(row)) requireState(row, LIVE_STATES);
+		const elapsedMs = sinceStart(row, s.now());
+		const before = row.holders ?? [{ id: '', fromMs: 0 }];
+		const holders =
+			before.at(-1)!.id === input.holder
+				? before
+				: [...before, { id: input.holder, fromMs: elapsedMs }];
+		if (holders.length > MAX_HOLDERS) {
+			throw new SessionError('tooLarge', 'The recording was taken over too many times.');
+		}
+		await tx.update(recording).set({ holders }).where(eq(recording.id, row.id));
+		return {
+			state: row.state,
+			elapsedMs,
+			lastSignMs: sinceStart(row, row.lastSignAt),
+			segmentBase: (holders.length - 1) * 1000
+		};
+	});
 }
 
 export interface Moment {
 	universeId: string;
 	recordingId: string;
+	/** The device that presses, refused once another took over; left out from anywhere else. */
+	holder?: string | undefined;
 	/** Milliseconds from the start, on the device's clock; the server's when left out. */
 	atMs?: number | undefined;
 }
 
 export async function pauseRecording(s: SessionStore, input: Moment): Promise<void> {
 	await withRecording(s.db, input, async (tx, row) => {
+		requireHolder(row, input.holder);
 		if (row.state === 'paused') return;
-		requireState(row, ['recording', 'interrupted']);
+		if (!givenUp(row)) requireState(row, ['recording', 'interrupted']);
 		const at = deviceTime(row, s.now(), input.atMs);
 		await closeBreaks(tx, row.id, at);
 		await openBreak(tx, row.id, 'pause', at);
@@ -635,10 +721,13 @@ export async function pauseRecording(s: SessionStore, input: Moment): Promise<vo
 export async function resumeRecording(s: SessionStore, input: Moment): Promise<void> {
 	await requireAi(s.db, input.universeId);
 	await withRecording(s.db, input, async (tx, row) => {
+		requireHolder(row, input.holder);
 		if (row.state === 'recording') return;
-		requireState(row, ['paused', 'interrupted']);
-		requireConsent(await consentsOf(tx, row.id));
-		await closeBreaks(tx, row.id, deviceTime(row, s.now(), input.atMs));
+		if (!givenUp(row)) requireState(row, ['paused', 'interrupted']);
+		const consents = await consentsOf(tx, row.id);
+		requireConsent(consents);
+		await requireStillTold(tx, consents);
+		await closeBreaks(tx, row.id, deviceTime(row, s.now(), input.atMs), true);
 		await moveTo(tx, row.id, 'recording', s.now(), { lastSignAt: s.now() });
 	});
 }
@@ -646,6 +735,7 @@ export async function resumeRecording(s: SessionStore, input: Moment): Promise<v
 /** The device says it stopped hearing: a phone call, a locked screen. */
 export async function interruptRecording(s: SessionStore, input: Moment): Promise<void> {
 	await withRecording(s.db, input, async (tx, row) => {
+		requireHolder(row, input.holder);
 		if (row.state !== 'recording') return;
 		await openBreak(tx, row.id, 'gap', deviceTime(row, s.now(), input.atMs));
 		await moveTo(tx, row.id, 'interrupted', s.now());
@@ -662,13 +752,29 @@ export async function addMark(
 	if (text && text.length > MAX_NOTE) throw new SessionError('tooLarge', 'The note is too long.');
 	return withRecording(s.db, input, async (tx, row) => {
 		requireState(row, [...LIVE_STATES, 'finishing', 'waiting_for_device']);
+		const atMs = deviceTime(row, s.now(), input.atMs);
+		// A device that lost the answer sends the same one again.
+		const there = await tx
+			.select({ id: recordingEvent.id, text: recordingEvent.text })
+			.from(recordingEvent)
+			.where(
+				and(
+					eq(recordingEvent.recordingId, row.id),
+					eq(recordingEvent.kind, input.kind),
+					eq(recordingEvent.atMs, atMs)
+				)
+			);
+		const sent = there.find(
+			(one) => (one.text && openNote(s.masterKey, row.id, one.text)) === text
+		);
+		if (sent) return { id: sent.id };
 		const [written] = await tx
 			.insert(recordingEvent)
 			.values({
 				recordingId: row.id,
 				kind: input.kind,
-				atMs: deviceTime(row, s.now(), input.atMs),
-				text
+				atMs,
+				text: text && sealNote(s.masterKey, row.id, text)
 			})
 			.returning({ id: recordingEvent.id });
 		return { id: written!.id };
@@ -688,7 +794,8 @@ function checkExpected(expected: readonly ExpectedChunks[]): ExpectedChunks[] {
 
 /**
  * The GM closes the recording, with what the device says it captured: queued when it all arrived,
- * `finishing` while the device still sends.
+ * `finishing` while the device still sends. With no list, from the GM and not the device, a
+ * recording the server is still waiting on is written out from what arrived.
  */
 export async function stopRecording(
 	s: SessionStore,
@@ -696,12 +803,19 @@ export async function stopRecording(
 ): Promise<RecordingState> {
 	const expected = input.expected ? checkExpected(input.expected) : null;
 	return withRecording(s.db, input, async (tx, row) => {
-		if (row.state === 'finishing' || row.state === 'queued') return row.state;
-		requireState(row, LIVE_STATES);
-		await closeBreaks(tx, row.id, deviceTime(row, s.now(), input.atMs));
-		const missing = await missingChunks(tx, row.id, expected);
+		requireHolder(row, input.holder);
+		// Without the device's list: the GM writes out what arrived from a device not coming back.
+		const gone = !expected && row.state === 'waiting_for_device';
+		if (!gone && !givenUp(row)) {
+			if (['finishing', 'waiting_for_device', 'queued'].includes(row.state)) return row.state;
+			requireState(row, LIVE_STATES);
+		}
+		const stoppedAt = row.stoppedAt ?? (gone ? row.lastSignAt : s.now());
+		const end = gone && input.atMs === undefined ? sinceStart(row, stoppedAt) : input.atMs;
+		await closeBreaks(tx, row.id, deviceTime(row, s.now(), end), true);
+		const missing = gone ? [] : await missingChunks(tx, row.id, expected);
 		const state = missing.length > 0 ? 'finishing' : 'queued';
-		await moveTo(tx, row.id, state, s.now(), { expected, stoppedAt: s.now() });
+		await moveTo(tx, row.id, state, s.now(), { expected, stoppedAt });
 		return state;
 	});
 }
@@ -906,7 +1020,7 @@ export async function settleWithdrawal(
 		const asked = consents.find((one) => one.id === input.consentId && one.withdrawnAt);
 		if (!asked) throw new SessionError('notFound', 'No such withdrawal.');
 		if (asked.withdrawRequest === 'delete_all') {
-			throw new SessionError('consent', 'They asked to delete the evening: delete the recording.');
+			throw new SessionError('consent', 'They asked to delete the session: delete the recording.');
 		}
 		const [transcript] = await tx
 			.select()
@@ -984,10 +1098,11 @@ export async function deleteSound(s: SweepStore, recordingId: string): Promise<v
 /** Before it was stopped: nothing is kept but who answered. */
 export async function discardRecording(
 	s: SessionStore,
-	where: { universeId: string; recordingId: string }
+	where: { universeId: string; recordingId: string; holder?: string | undefined }
 ): Promise<void> {
 	const holdId = await withRecording(s.db, where, async (tx, row) => {
-		requireState(row, ['draft', 'awaiting_consent', ...LIVE_STATES]);
+		requireHolder(row, where.holder);
+		if (!givenUp(row)) requireState(row, ['draft', 'awaiting_consent', ...LIVE_STATES]);
 		await moveTo(tx, row.id, 'discarded', s.now());
 		return row.holdId;
 	});
@@ -1082,6 +1197,7 @@ export async function recordingStatus(
 	return {
 		id: row.id,
 		sessionEntityId: row.sessionEntityId,
+		planId: row.planId,
 		source: row.source,
 		state,
 		language: row.language,
@@ -1109,7 +1225,13 @@ export async function recordingStatus(
 				askAgain: askAgain(one, recipients)
 			}))
 		},
-		events: events.map(({ id, kind, atMs, endMs, text }) => ({ id, kind, atMs, endMs, text })),
+		events: events.map(({ id, kind, atMs, endMs, text }) => ({
+			id,
+			kind,
+			atMs,
+			endMs,
+			text: kind === 'note' && text ? openNote(s.masterKey, row.id, text) : text
+		})),
 		tracks: tracks.map(({ track, name }) => ({ track, name })),
 		received,
 		missing,

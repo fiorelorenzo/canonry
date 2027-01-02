@@ -31,6 +31,12 @@ export const layerSchema = z.object({
 	layers: z
 		.array(
 			z.object({
+				name: z
+					.string()
+					.describe(
+						'What the GM reads on the control of this sound: two to four plain words, in the ' +
+							'language of the description, e.g. "Rain on leaves".'
+					),
 				prompt: z
 					.string()
 					.describe(
@@ -88,9 +94,12 @@ const AMBIENT_LAYERS_SYSTEM_PROMPT = `You decompose an ambient soundscape descri
 - Each layer is a SINGLE, distinct sound that can be generated independently - never combine multiple sounds into one layer
 - For interval layers, set realistic intervals (thunder: 15-45s, bird chirps: 5-15s, dripping: 3-8s)
 - Volume reflects the sound's prominence in the scene
-- Prompts are specific and describe the sound itself, not the scene it belongs to`;
+- Prompts are specific and describe the sound itself, not the scene it belongs to
+- Names are for a person, not a sound generator: a few everyday words in the description's language`;
 
 export interface ParsedAmbientLayer {
+	/** The sound in the GM's words. A pack written before layers were named has none. */
+	name?: string;
 	prompt: string;
 	loopType: 'continuous' | 'oneshot' | 'interval';
 	intervalMinSeconds: number | null;
