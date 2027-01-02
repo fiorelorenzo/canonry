@@ -49,6 +49,8 @@ export interface RelationView {
 	 * text, with the sentences it was read from. A row somebody also asserted or accepted is theirs,
 	 * and this is null. */
 	read: ReadSentence[] | null;
+	/** LOR-2277: false while a read row holds a claim the GM has not kept yet. */
+	kept: boolean;
 }
 
 /** A sentence a claim was read from, and the entry it is in. */
@@ -137,6 +139,7 @@ export async function relationsFor(
 			>`case when ${claim.subjectEntityId} = ${entityId} then 'from' else 'to' end`,
 			claimId: claim.id,
 			sourceKind: claim.sourceKind,
+			keptAt: claim.keptAt,
 			revisionId: claim.sourceRevisionId,
 			spanStart: claim.spanStart,
 			spanEnd: claim.spanEnd,
@@ -180,7 +183,7 @@ export async function relationsFor(
 	const byIdentity = new Map<string, RelationView>();
 	const asserted = new Set<RelationView>();
 	const readSpans: (SourceSpan & { view: RelationView })[] = [];
-	for (const { claimId, sourceKind, revisionId, spanStart, spanEnd, ...row } of rows) {
+	for (const { claimId, sourceKind, keptAt, revisionId, spanStart, spanEnd, ...row } of rows) {
 		const derived = sourceKind === 'derived';
 		const identity = `${row.key}|${row.direction}|${row.other.id}|${row.validFrom ?? ''}|${row.validTo ?? ''}|${derived}`;
 		let view = byIdentity.get(identity);
@@ -188,16 +191,19 @@ export async function relationsFor(
 			view.claimIds.push(claimId);
 			view.validLabel ??= row.validLabel;
 		} else {
-			view = { ...row, claimIds: [claimId], derived, chain: null, read: null };
+			view = { ...row, claimIds: [claimId], derived, chain: null, read: null, kept: true };
 			byIdentity.set(identity, view);
 		}
 		if (sourceKind === 'reading') {
+			if (keptAt === null) view.kept = false;
 			readSpans.push({ view, revisionId: revisionId!, spanStart: spanStart!, spanEnd: spanEnd! });
 		} else {
 			asserted.add(view);
 		}
 	}
 	const views = [...byIdentity.values()];
+	// A row somebody also stated or accepted stands on their word.
+	for (const view of asserted) view.kept = true;
 	const onlyRead = readSpans.filter((span) => !asserted.has(span.view));
 	if (onlyRead.length > 0) {
 		const sentences = await readSentences(db, onlyRead);

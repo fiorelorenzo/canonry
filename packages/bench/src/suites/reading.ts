@@ -18,6 +18,7 @@ import {
 	type ReadingWorld
 } from '@canonry/eval';
 import { holdoutNameWorlds, holdoutOwnershipWorlds, holdoutWorlds } from '../reading-holdout.js';
+import { precisionWorlds } from '../reading-precision.js';
 import { tenseWorlds } from '../reading-tense.js';
 import { defineSuite, type Metrics, type Tier, type World } from '../suite.js';
 
@@ -28,7 +29,8 @@ type Item = { id: string; world: ReadingWorld } & (
 const WORLDS: Record<string, readonly ReadingWorld[]> = {
 	valdoria: readingWorlds,
 	holdout: [...holdoutWorlds, ...holdoutNameWorlds, ...holdoutOwnershipWorlds],
-	tense: tenseWorlds
+	tense: tenseWorlds,
+	precision: precisionWorlds
 };
 
 /** A smoke run reads one sample world: the one written in both languages. */
@@ -88,7 +90,7 @@ async function scoreEntry(
 
 export const readingSuite = defineSuite<Item>({
 	id: 'reading',
-	worlds: ['valdoria', 'holdout', 'tense'],
+	worlds: ['valdoria', 'holdout', 'tense', 'precision'],
 	metrics: {
 		canonUntouched: { kind: 'invariant', direction: 'higher' },
 		evidenceInSource: { kind: 'invariant', direction: 'higher' },

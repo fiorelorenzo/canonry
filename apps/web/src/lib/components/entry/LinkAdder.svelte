@@ -100,17 +100,37 @@
 	);
 	let chosen = $derived(targets.find((each) => each.slug === other));
 
-	/** Every verb as this entry would say it, split by whether the two kinds admit it. A word two
-	 * predicates share is offered once, the universe's own first. */
+	/** What people write most between two entries, first to last. */
+	const COMMON = [
+		'lives_in',
+		'works_at',
+		'keeps',
+		'born_in',
+		'died_in',
+		'located_in',
+		'owns',
+		'member_of',
+		'ally_of',
+		'parent_of'
+	];
+	const rank = (each: LinkVerb) => {
+		if (each.own) return -1;
+		const at = COMMON.indexOf(each.key);
+		return at < 0 ? COMMON.length : at;
+	};
+
+	/** Every verb the two kinds admit, as this entry would say it. A word two predicates share is
+	 * offered once, the universe's own first. */
 	let offered = $derived.by(() => {
 		const fitting = new SvelteMap<string, string>();
-		const refused = new SvelteMap<string, string>();
-		for (const each of [...verbs].sort((a, b) => Number(b.own) - Number(a.own))) {
+		for (const each of [...verbs].sort((a, b) => rank(a) - rank(b))) {
 			for (const direction of each.symmetric ? (['from'] as const) : (['from', 'to'] as const)) {
 				const [mine, theirs] =
 					direction === 'from'
 						? [each.allowedFrom, each.allowedTo]
 						: [each.allowedTo, each.allowedFrom];
+				if (!kinds().admits(mine, entryKind)) continue;
+				if (chosen && !kinds().admits(theirs, chosen.type)) continue;
 				const word = relationWord(t.relationTypeLabel, {
 					key: each.key,
 					direction,
@@ -118,19 +138,12 @@
 						each.labels?.[locale]?.[direction === 'from' ? 'label' : 'inverseLabel'] ??
 						(direction === 'from' ? each.label : each.inverseLabel)
 				});
-				const fits =
-					kinds().admits(mine, entryKind) && (!chosen || kinds().admits(theirs, chosen.type));
-				const into = fits ? fitting : refused;
-				if (!into.has(word)) into.set(word, `${each.id}:${direction}`);
+				if (!fitting.has(word)) fitting.set(word, `${each.id}:${direction}`);
 			}
 		}
-		for (const word of fitting.keys()) refused.delete(word);
-		return {
-			fitting: [...fitting].map(([word, value]) => ({ word, value })),
-			refused: [...refused.keys()]
-		};
+		return [...fitting].map(([word, value]) => ({ word, value }));
 	});
-	let word = $derived(offered.fitting.find((each) => each.value === verb)?.word);
+	let word = $derived(offered.find((each) => each.value === verb)?.word);
 
 	async function submit(event: SubmitEvent): Promise<void> {
 		event.preventDefault();
@@ -170,7 +183,7 @@
 		ariaLabel={t.entry.links.withWhom}
 	/>
 	<div class="flex flex-wrap gap-2" role="group" aria-label={t.entry.links.verb}>
-		{#each offered.fitting as each (each.value)}
+		{#each offered as each (each.value)}
 			<Chip
 				class="min-h-9"
 				selected={verb === each.value}
@@ -180,12 +193,15 @@
 				{each.word}
 			</Chip>
 		{/each}
+		<Button
+			href="{resolve(`w/${universeSlug}/settings/relations`)}?new"
+			variant="ghost"
+			size="sm"
+			class="min-h-9"
+		>
+			{t.entry.links.newType}
+		</Button>
 	</div>
-	{#if chosen && offered.refused.length > 0}
-		<p class="text-meta text-muted">
-			{t.entry.links.notFitting}: {offered.refused.join(', ')}
-		</p>
-	{/if}
 	{#if failure}
 		<p class="text-meta font-medium text-danger" role="alert">{failure}</p>
 	{/if}

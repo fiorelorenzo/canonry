@@ -248,9 +248,12 @@ const italianOwnership = world(
 			'Ottavio Brera',
 			'La Torre Scura'
 		]),
-		owns('tiene', 'emporio', 'Lo tiene [[Ottavio Brera]] da vent’anni, e i conti li fa lui.', [
+		// LOR-2277: keeping is not owning.
+		held('tiene', 'emporio', 'Lo tiene [[Ottavio Brera]] da vent’anni, e i conti li fa lui.', [
 			'Ottavio Brera',
-			"L'Emporio del Faro"
+			'keeps',
+			"L'Emporio del Faro",
+			'Lo tiene [[Ottavio Brera]] da vent’anni, e i conti li fa lui.'
 		]),
 		owns(
 			'gestita',

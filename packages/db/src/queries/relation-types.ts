@@ -55,7 +55,7 @@ export async function relationTypesForUniverse(
 	db: Db,
 	universeId: string
 ): Promise<RelationTypeRow[]> {
-	return db
+	const rows = await db
 		.select()
 		.from(relationType)
 		.where(
@@ -64,12 +64,33 @@ export async function relationTypesForUniverse(
 				eq(relationType.objectKind, 'entity')
 			)
 		);
+	return withoutShadowed(rows);
 }
 
 // ---------------------------------------------------------------------------
 // #192's settings page: every type a universe can use, with a real usage count, then
 // rename, merge and widen for a universe's own types.
 // ---------------------------------------------------------------------------
+
+/** The ties shipped by migration 0043, which a world may already have had a type of its own for. */
+const SHIPPED_LATER: ReadonlySet<string> = new Set([
+	'lives_in',
+	'works_at',
+	'keeps',
+	'born_in',
+	'died_in'
+]);
+
+/** A universe's predicates without the later shipped ties it has a type of its own under the same
+ * key for (LOR-2277): the key outlives a rename, and the GM's type may mean something else. */
+export function withoutShadowed<T extends { key: string; universeId: string | null }>(
+	rows: T[]
+): T[] {
+	const own = new Set(rows.flatMap((row) => (row.universeId === null ? [] : [row.key])));
+	return rows.filter(
+		(row) => row.universeId !== null || !SHIPPED_LATER.has(row.key) || !own.has(row.key)
+	);
+}
 
 export interface RelationTypeCatalogueRow extends RelationTypeRow {
 	/** Active claims in *this* universe using this type - a shipped type is counted per
@@ -129,7 +150,7 @@ export async function listRelationTypesForUniverse(
 		from ${relationTypeLabel}
 		where ${relationTypeLabel.relationTypeId} = "relation_type"."id"
 	)`;
-	return db
+	const rows = await db
 		.select({
 			id: relationType.id,
 			universeId: relationType.universeId,
@@ -153,6 +174,7 @@ export async function listRelationTypesForUniverse(
 		.from(relationType)
 		.where(or(isNull(relationType.universeId), eq(relationType.universeId, universeId)))
 		.orderBy(sql`${relationType.universeId} is null desc`, relationType.label);
+	return withoutShadowed(rows);
 }
 
 export class RelationTypeNotOwnedError extends Error {

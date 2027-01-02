@@ -120,7 +120,8 @@ describe('relation', () => {
 			other: { id: soldier.id, name: soldier.name, type: 'character', slug: soldier.slug },
 			direction: 'from',
 			...OPEN_ENDED,
-			read: null
+			read: null,
+			kept: true
 		});
 
 		const fromSoldier = await relationsFor(db, soldier.id);
@@ -130,7 +131,8 @@ describe('relation', () => {
 			other: { id: general.id, name: general.name, type: 'character', slug: general.slug },
 			direction: 'to',
 			...OPEN_ENDED,
-			read: null
+			read: null,
+			kept: true
 		});
 	});
 
@@ -182,7 +184,8 @@ describe('relation', () => {
 				other: { id: amy.id, name: amy.name, type: 'character', slug: amy.slug },
 				direction: 'from',
 				...OPEN_ENDED,
-				read: null
+				read: null,
+				kept: true
 			},
 			{
 				key: rt.key,
@@ -190,7 +193,8 @@ describe('relation', () => {
 				other: { id: zed.id, name: zed.name, type: 'character', slug: zed.slug },
 				direction: 'from',
 				...OPEN_ENDED,
-				read: null
+				read: null,
+				kept: true
 			}
 		]);
 	});

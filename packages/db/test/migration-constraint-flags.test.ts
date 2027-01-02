@@ -101,11 +101,12 @@ describe('migrating a database that holds flags to constraint flags', () => {
 		expect(n).toBe(0);
 	});
 
-	it('ships exactly one more predicate, `status`, a one-valued text value that holds over time', async () => {
+	it('ships `status`, a one-valued text value that holds over time', async () => {
 		const [{ n }] = await raw.unsafe<{ n: number }[]>(
 			`select count(*)::int as n from relation_type where universe_id is null`
 		);
-		expect(n).toBe(before.shipped + 1);
+		// `status`, and the five ties of migration 0043.
+		expect(n).toBe(before.shipped + 6);
 		const [status] = await raw.unsafe(
 			`select key, object_kind::text, value_type::text, functional, temporal, allowed_from from relation_type where universe_id is null and key = 'status'`
 		);

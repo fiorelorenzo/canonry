@@ -58,6 +58,7 @@
 	import { flaggedSentences } from '#lib/components/audit/flag-marks.ts';
 	import CompleteEntryControl from '#lib/components/entry/CompleteEntryControl.svelte';
 	import AfterSave from '#lib/components/entry/AfterSave.svelte';
+	import ReadLine from '#lib/components/entry/ReadLine.svelte';
 	import PublicEntryView from '#lib/components/players/PublicEntryView.svelte';
 	import RevealedVersionNotice from '#lib/components/players/RevealedVersionNotice.svelte';
 	import type { SavedMark } from '#lib/components/entry/save-wait.js';
@@ -373,19 +374,43 @@
 		resolve(`w/${data.universe.slug}/map?entry=${encodeURIComponent(data.entity.slug)}`)
 	);
 
-	/** RD9: what a reading made of this entry's own sentences. */
-	let readLines = $derived([
-		...data.relations
-			.filter((relation) => relation.read?.some((s) => s.entry.id === data.entity.id))
-			.map(
-				(relation) =>
-					`${data.entity.name} ${relationWord(t.relationTypeLabel, relation)} ${relation.other.name}`
-			),
-		// A fact read is shown as the sentence it was read in: its words alone say nothing.
-		...new Set(
-			data.facts.filter((fact) => fact.read && !fact.sourceEntry).map((fact) => fact.sourceExcerpt)
-		)
-	]);
+	/** RD9, LOR-2277: what a reading made of this entry's own sentences and the GM has neither
+	 * kept nor refused yet. */
+	let readLinks = $derived(
+		data.relations
+			.filter(
+				(relation) => !relation.kept && relation.read?.some((s) => s.entry.id === data.entity.id)
+			)
+			.map((relation) => ({
+				claimIds: relation.claimIds,
+				words: `${data.entity.name} ${relationWord(t.relationTypeLabel, relation)} ${relation.other.name}`,
+				quote: relation.read!.find((s) => s.entry.id === data.entity.id)!.text
+			}))
+	);
+	// A fact read is shown as the sentence it was read in: its words alone say nothing.
+	let readFacts = $derived(
+		data.facts
+			.filter((fact) => !fact.kept && !fact.sourceEntry)
+			.map((fact) => ({ claimIds: [fact.id], words: fact.statement, quote: fact.sourceExcerpt }))
+	);
+
+	async function keepRead(claimIds: string[], words: string): Promise<void> {
+		const posted = await postAction<{ kept: string[] }>(
+			'keepRead',
+			claimIds.map((id) => ['claimId', id] as const)
+		);
+		if (!posted.ok) return say(t.entry.links.failed);
+		const { kept } = posted.data;
+		say(t.entry.page.rightFor(words), [
+			undo(async () => {
+				const back = await postAction(
+					'unkeepRead',
+					kept.map((id) => ['claimId', id] as const)
+				);
+				say(back.ok ? t.entry.identity.undone : t.entry.links.failed);
+			})
+		]);
+	}
 
 	// ------------------------------------------------------------------ the map and the links
 
@@ -584,17 +609,21 @@
 		]);
 	}
 
-	async function removeLink(relation: EntryRelation, link: string): Promise<void> {
+	async function takeOut(claimIds: string[], words: string): Promise<void> {
 		const posted = await postAction<{ links: LinkChange; linkError: string }>(
 			'changeLinks',
-			relation.claimIds.map((id) => ['claimId', id] as const)
+			claimIds.map((id) => ['claimId', id] as const)
 		);
 		if (!posted.ok) return say(posted.data?.linkError ?? t.entry.links.failed);
-		linksChanged(
-			(relation.read ? t.entry.links.removedRead : t.entry.links.removed)(link),
-			posted.data.links
-		);
+		linksChanged(words, posted.data.links);
 	}
+	const removeLink = (relation: EntryRelation, link: string) =>
+		takeOut(
+			relation.claimIds,
+			(relation.read ? t.entry.links.removedRead : t.entry.links.removed)(link)
+		);
+	const removeRead = (claimIds: string[], words: string) =>
+		takeOut(claimIds, t.entry.links.removedRead(words));
 
 	let addingLink = $state(false);
 	let addButton = $state<HTMLButtonElement | null>(null);
@@ -835,6 +864,15 @@
 							</EvidenceQuote>
 						</div>
 					{/if}
+					{#if readLinks.length + readFacts.length > 0}
+						<ReadLine
+							links={readLinks}
+							facts={readFacts}
+							locale={data.locale}
+							onRight={(line) => void keepRead(line.claimIds, line.words)}
+							onWrong={(line) => void removeRead(line.claimIds, line.words)}
+						/>
+					{/if}
 					{#key data.entity.id}
 						<AfterSave
 							bind:this={afterSave}
@@ -985,10 +1023,6 @@
 									<Cost credits={completeMessage.cost} what={t.entry.complete.hint} gate={false} />
 								{/if}
 							</p>
-						{/if}
-
-						{#if saved && readLines.length > 0}
-							{@render whatWasRead()}
 						{/if}
 					</div>
 
@@ -1161,15 +1195,6 @@
 		</div>
 	</div>
 </Page>
-
-{#snippet whatWasRead()}
-	<div class="space-y-1 rounded-surface bg-panel p-4 text-meta text-muted" data-what-was-read>
-		<h2 class="font-semibold text-ink-2">{t.entry.page.whatWasRead}</h2>
-		{#each readLines as line, i (i)}
-			<p>{line}</p>
-		{/each}
-	</div>
-{/snippet}
 
 <!-- Outside the page's containers, so that it is the window's and not a column's. -->
 {#if writing}

@@ -1122,10 +1122,14 @@ export const it: Messages = {
 			latestSession: (ordinal) =>
 				`È la sessione ${ordinal}, l\u2019ultima nota ai giocatori. Per loro il tempo resta lì.`,
 			noMentions: "Nessun'altra voce la cita.",
-			mentions: (count) =>
-				count === 1
-					? '1 voce la cita. In Da decidere scegli se tenere il nome come testo o togliere la frase.'
-					: `${count} voci la citano. In Da decidere scegli per ognuna se tenere il nome come testo o togliere la frase.`,
+			mentions: (count, linked) =>
+				[
+					count === 1 ? '1 voce la cita.' : `${count} voci la citano.`,
+					linked > 0 &&
+						`In Da decidere scegli ${linked === 1 ? 'per 1' : `per ${linked}`} se tenere il nome come testo o togliere la frase.`
+				]
+					.filter(Boolean)
+					.join(' '),
 			copyFirst: 'Prima tienine una copia.',
 			confirm: (name) => `Elimina ${name}`,
 			deleting: 'Eliminazione in corso',
@@ -1158,7 +1162,17 @@ export const it: Messages = {
 			about: 'Su questa voce',
 			players: 'Giocatori',
 			seeAsPlayers: 'Vedi come loro',
-			whatWasRead: 'Cosa è stato letto',
+			whatWasRead: (links, facts) =>
+				`Letto nel testo: ${[
+					links && `${links} ${links === 1 ? 'legame' : 'legami'}`,
+					facts && `${facts} ${facts === 1 ? 'fatto' : 'fatti'}`
+				]
+					.filter(Boolean)
+					.join(', ')}`,
+			right: 'Giusto',
+			wrong: 'Sbagliato',
+			rightFor: (link) => `${link}: giusto`,
+			wrongFor: (link) => `${link}: sbagliato`,
 			citedIn: 'Citata in',
 			namedBy: 'citata da',
 			names: 'cita'
@@ -1192,7 +1206,7 @@ export const it: Messages = {
 			search: 'Cerca una voce',
 			noMatch: 'Nessuna voce.',
 			verb: 'Legame',
-			notFitting: 'Non valgono tra questi tipi',
+			newType: 'Nuovo tipo di legame',
 			submit: 'Aggiungi',
 			correct: 'Correggi',
 			cancel: 'Annulla',
@@ -1216,9 +1230,9 @@ export const it: Messages = {
 		},
 
 		review: {
-			regionLabel: 'Cosa tocca una modifica',
-			reading: 'Leggo cosa tocca la modifica',
-			touches: (count) => (count === 1 ? 'Tocca 1 voce' : `Tocca ${count} voci`),
+			regionLabel: 'Cosa riguarda una modifica',
+			reading: 'Controllo le altre voci',
+			touches: (count) => (count === 1 ? 'Riguarda 1 voce' : `Riguarda ${count} voci`),
 			draft: (count) => `Prepara ${count === 1 ? 'la modifica' : `${count} modifiche`}`,
 			drafting: 'Preparazione delle modifiche',
 			drop: (name) => `Togli ${name}`,
@@ -1227,11 +1241,13 @@ export const it: Messages = {
 			nothing: 'Niente da decidere per questa modifica.',
 			namesTitle: 'Nomi senza voce',
 			createNamed: (name, kind) => `Crea la voce ${name} (${kind})`,
+			create: (name) => `Crea ${name}`,
+			reworded: (now) => `La frase è cambiata, da controllare. Ora: “${now}”`,
 			refuse: (name) => `${name} non è una voce`,
 			leave: 'Lascia in Da decidere',
 			closed: (count) => (count === 1 ? '1 avviso chiuso' : `${count} avvisi chiusi`),
 			left: (count) => `${count} in Da decidere`,
-			failed: 'Non è stato possibile capire cosa tocca la modifica.',
+			failed: 'Controllo delle voci collegate non riuscito.',
 			stillReading: 'Ci vuole più del solito. Ricarica la pagina più tardi.',
 			cannotDraft: 'Il modello di scrittura non è disponibile. Nessun addebito.',
 			unchecked: 'Crediti finiti: la modifica non è stata controllata.',
@@ -1387,7 +1403,7 @@ export const it: Messages = {
 			intervalSave: 'Salva',
 			intervalCancel: 'Annulla',
 			intervalNoSessions: 'Questo mondo non ha ancora sessioni.',
-			readBadge: 'letto',
+			readBadge: 'letto nel testo',
 			readNote: 'Letto dal testo di una voce. Non l’hai impostato tu.',
 			readToggle: 'Dal testo',
 			readToggleFor: (relation) => `Dal testo: ${relation}`,
@@ -1415,7 +1431,7 @@ export const it: Messages = {
 		},
 
 		facts: {
-			readBadge: 'letto',
+			readBadge: 'letto nel testo',
 			readNote: 'Letto dal testo di una voce. Non l’hai impostato tu.',
 			empty: 'Ancora nessun fatto.',
 			explanation: 'I fatti vengono letti dal testo. Questa voce non è ancora stata letta.',

@@ -302,6 +302,13 @@
       "when": 1798838544967,
       "tag": "0042_inverno_nero",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1798844057818,
+      "tag": "0043_link_types_kept",
+      "breakpoints": true
     }
   ]
 }

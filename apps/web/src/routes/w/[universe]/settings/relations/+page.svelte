@@ -1,5 +1,6 @@
 <script lang="ts">
 	/** The link types, a section of the world's settings (#192, RD13). */
+	import { page } from '$app/state';
 	import { messages } from '#lib/i18n/index.ts';
 	import RelationCatalogue from '#lib/components/relations/RelationCatalogue.svelte';
 	import type { ActionData, PageData } from './$types';
@@ -19,4 +20,5 @@
 	forkTypeId={data.forkTypeId}
 	forkAddFrom={data.forkAddFrom}
 	forkAddTo={data.forkAddTo}
+	creating={page.url.searchParams.has('new')}
 />

@@ -72,7 +72,7 @@ export const valdoriaReachEnglish: ReadingWorld = {
 			expect: [
 				reads(
 					'Mother Sennah',
-					'owns',
+					'keeps',
 					'The Gilded Rat',
 					'[[Mother Sennah]] keeps it, and the corner seat by the stair is understood to belong to somebody.'
 				)
@@ -187,7 +187,7 @@ export const valdoriaReachItalian: ReadingWorld = {
 			expect: [
 				reads(
 					'Madre Sennah',
-					'owns',
+					'keeps',
 					'Il Ratto Dorato',
 					"La tiene aperta [[Madre Sennah]] da quando è tornata dalla guerra, e il posto d'angolo vicino alle scale non si tocca."
 				)

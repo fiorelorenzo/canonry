@@ -50,14 +50,17 @@
 	let failure = $state<string | null>(null);
 	let list = $state<HTMLElement | null>(null);
 
+	// LOR-2277: a name that fell with its sentence leaves, and one read again quotes the new one.
 	$effect(() => {
-		const known = new Set(untrack(() => chips).map((chip) => chip.id));
+		const asked = new Map(names.map((n) => [n.id, n]));
+		const held = untrack(() => chips).flatMap((chip): Chip[] => {
+			if (chip.outcome !== 'pending') return [chip];
+			const now = asked.get(chip.id);
+			return now ? [{ ...now, outcome: 'pending' }] : [];
+		});
+		const known = new Set(held.map((chip) => chip.id));
 		const arrived = names.filter((n) => !known.has(n.id));
-		if (arrived.length === 0) return;
-		chips = [
-			...untrack(() => chips),
-			...arrived.map((n) => ({ ...n, outcome: 'pending' as const }))
-		];
+		chips = [...held, ...arrived.map((n) => ({ ...n, outcome: 'pending' as const }))];
 	});
 
 	async function decide(chip: Chip, action: 'accept' | 'reject' | 'undo'): Promise<void> {
@@ -143,7 +146,7 @@
 								onclick={() => void decide(chip, 'accept')}
 							>
 								<KindSymbol kind={kinds().root(chip.kind)} label={kind} size="sm" class="size-5" />
-								<span class="[overflow-wrap:anywhere]">{chip.name}</span>
+								<span class="[overflow-wrap:anywhere]">{t.entry.review.create(chip.name)}</span>
 							</Button>
 							<!-- On a phone the sentence takes the line under the name and its cross. -->
 							<q

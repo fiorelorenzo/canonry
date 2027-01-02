@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { isNoNewName, isStateValue, placeWritten, withoutTitle } from './reading-refusals.js';
+import {
+	isEmployer,
+	isNoNewName,
+	isStateValue,
+	placeWritten,
+	statedPredicate,
+	withoutTitle
+} from './reading-refusals.js';
 
 describe('isStateValue (LOR-1299)', () => {
 	it.each([
@@ -184,5 +191,68 @@ describe('placeWritten (LOR-1299)', () => {
 		['È andata a Vellmar in primavera.', rocca]
 	])('leaves "%s" to the entry', (sentence, placed) => {
 		expect(placed(sentence)).toBeNull();
+	});
+});
+
+describe('what a sentence states (LOR-2277)', () => {
+	it.each([
+		['part_of', 'Sorge a sud di Cairnmouth.', 'Cairnmouth', null],
+		['part_of', 'Oakhaven borders The Sable Reach.', 'The Sable Reach', null],
+		['located_in', 'Aldric comes from Oakhaven.', 'Oakhaven', null],
+		['part_of', 'Altofonte è nel nord della Costa Nera.', 'La Costa Nera', 'part_of'],
+		['owns', 'La tiene Madre Sennah.', 'Madre Sennah', 'keeps'],
+		['owns', 'It belongs to Aldric, who keeps it.', 'Aldric', 'owns'],
+		['located_in', 'Aldric è nato ad Altofonte.', 'Altofonte', 'born_in'],
+		['owns', 'Si dice che possieda il Ratto Dorato.', 'Ratto Dorato', null],
+		['keeps', 'Does Mother Sennah keep it?', 'Mother Sennah', null]
+	])('reads %s in "%s" as %s', (predicate, sentence, end, expected) => {
+		expect(statedPredicate(predicate, sentence, [], [end])).toBe(expected);
+	});
+
+	// A verb governs the place of its own clause, and no other.
+	it.each([
+		['located_in', 'Born in Aster, Ada now lives in Vane.', 'Vane', 'located_in'],
+		['located_in', 'Born in Aster, Ada now lives in Vane.', 'Aster', 'born_in'],
+		['located_in', 'Her husband died at sea, and Ada lives in Vane.', 'Vane', 'located_in'],
+		['located_in', 'Ada works in the mill and sleeps in Vane.', 'Vane', 'located_in'],
+		['located_in', 'Il padre è morto in guerra e Ada vive a Vane.', 'Vane', 'located_in'],
+		['born_in', 'Born in Aster, Ada now lives in Vane.', 'Vane', null],
+		['located_in', 'Ada nacque a Porto Vane.', 'Porto Vane', 'born_in'],
+		['born_in', 'Ada nacque a Porto Vane.', 'Porto Vane', 'born_in'],
+		['died_in', 'Ada morì a Vane.', 'Vane', 'died_in'],
+		['born_in', 'Ada was born and raised in Vane.', 'Vane', 'born_in'],
+		['located_in', 'Un tempo, Ada viveva a Vane.', 'Vane', null],
+		// Only a verb that governs the place names a birth or a death there.
+		['located_in', 'Aldric vive a Ostermark dalla morte del padre.', 'Ostermark', 'located_in'],
+		['part_of', 'Il Mar Morto bagna Ostermark.', 'Ostermark', 'part_of'],
+		['located_in', 'Morti i suoi, Ada vive a Vane.', 'Vane', 'located_in'],
+		['died_in', 'Aldric vive a Ostermark dalla morte del padre.', 'Ostermark', null],
+		['located_in', 'Ada è morta a Vane.', 'Vane', 'died_in'],
+		['located_in', 'Ada died in Vane.', 'Vane', 'died_in'],
+		[
+			'located_in',
+			'Aldric lives in Ostermark with his daughter born last spring.',
+			'Ostermark',
+			'located_in'
+		],
+		['born_in', 'Aldric lives in Ostermark with his daughter born last spring.', 'Ostermark', null]
+	])('reads %s in "%s" of %s as %s', (predicate, sentence, place, expected) => {
+		expect(statedPredicate(predicate, sentence, ['Ada'], [place])).toBe(expected);
+	});
+
+	it.each([
+		['keeps', "The lantern is in Ada's keeping.", 'the lantern', 'keeps'],
+		['owns', 'Ada owns the inn, which she no longer runs herself.', 'the inn', 'owns'],
+		['owns', 'Ada keeps the inn, which belongs to Bram.', 'the inn', 'keeps']
+	])('reads %s in "%s" as %s', (predicate, sentence, thing, expected) => {
+		expect(statedPredicate(predicate, sentence, ['Ada'], [thing])).toBe(expected);
+	});
+});
+
+describe('who employs whom (LOR-2277)', () => {
+	it('knows the one somebody works for as the employer', () => {
+		expect(isEmployer('Works for Old Corr.', ['Old Corr'])).toBe(true);
+		expect(isEmployer('Lavora per i Corvi di Sale.', ['I Corvi di Sale'])).toBe(true);
+		expect(isEmployer('Old Corr works for Ada.', ['Old Corr'])).toBe(false);
 	});
 });

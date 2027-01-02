@@ -24,6 +24,7 @@ import {
 	readingSubject,
 	readingTarget,
 	sentenceHash,
+	withoutShadowed,
 	type ApplyReadingOutcome,
 	type Db,
 	type ReadableName,
@@ -54,7 +55,15 @@ import { generateObject } from 'ai';
 import { z } from 'zod';
 import { routeModel, type GatewayWrapper, type ModelFactory } from './models.js';
 import { AiDisabledError, requireAiEnabled } from './propagate.js';
-import { isNoNewName, isStateValue, placeWritten, withoutTitle } from './reading-refusals.js';
+import {
+	CONTAINMENT,
+	isEmployer,
+	isNoNewName,
+	isStateValue,
+	placeWritten,
+	statedPredicate,
+	withoutTitle
+} from './reading-refusals.js';
 import { placeInPlace } from './relation-types.js';
 import { READING_DRAFT_RATIONALE } from './speech.js';
 
@@ -225,14 +234,28 @@ const SYSTEM =
 	'language, and report what they state as structured claims. Report only what a sentence ' +
 	'itself states as true of the world: nothing negated, asked, hypothetical, planned, rumoured ' +
 	'or merely believed, nothing somebody in the world is only said to say, swear or claim, and ' +
-	'nothing you know or infer from elsewhere. In “the porter tells everyone that the bridge is ' +
+	'nothing you know or infer from elsewhere. A link you are not sure of is worse than one you ' +
+	'miss. In “the porter tells everyone that the bridge is ' +
 	'down”, nothing is stated about the bridge. When in doubt, leave it out.\n' +
 	'For each claim give the number of the sentence it is in, a quote copied exactly from that ' +
 	`sentence, the predicate key, the subject and the object. Write ${SELF} for the entry itself, ` +
 	'including a pronoun or an implied subject that refers to it, also where the pronoun is the ' +
 	'object, and never write a pronoun itself as a subject or an object. A sentence in the ' +
 	'entry of a place puts somebody there only when it says where they are or live, not when it ' +
-	'only says what they do. Write any other subject or ' +
+	'only says what they do.\n' +
+	'A direction, a distance or nearness (south of, near, two days from, on the border of, ' +
+	'outside, facing) never puts one thing inside another: claim located_in or part_of only ' +
+	'where the sentence says the one is in the other. Living, staying, having arrived or moved ' +
+	'somewhere, and being kept somewhere, are located_in. Coming from, visiting or passing by a ' +
+	'place states no link, and neither does doing business with somebody. Born somewhere is ' +
+	'born_in and dying somewhere died_in, never located_in. Working at a place is works_at; ' +
+	'working for a person or a group is employs with the employer as the subject, not ' +
+	'membership.\n' +
+	'A title that names the chief of a group ("captain of the watch", "capitana della guardia"), ' +
+	'also alone on a line, says @self commands it. A sentence with no subject is about the ' +
+	'entry, and each of its parts states its own claim: born in one place and living in another ' +
+	'are two.\n' +
+	'Write any other subject or ' +
 	'object as the name is written in that sentence, not translated; if the sentence does not ' +
 	'name it, leave the claim out. For a predicate that takes a value, the object is the words of ' +
 	'the sentence, copied exactly and not translated.\n' +
@@ -242,10 +265,10 @@ const SYSTEM =
 	'that only names one. Nor is where something is. Give only the words of the condition, ' +
 	'without the intensifiers, durations or comparisons around them. Who keeps, leads, serves ' +
 	'or belongs to something is that relation, where a predicate fits, and not a status.\n' +
-	'Ownership is said in many ways: by a noun naming who something belongs to, by a verb of ' +
-	'having or keeping it, or by a possessive. The owner is always the subject and the thing the ' +
-	'object, also where the sentence starts from the thing. Keeping a place as one’s own, as an ' +
-	'innkeeper keeps an inn, is owning it; only managing or running it is not.\n' +
+	'Ownership is said by a noun naming who something belongs to, by a verb of having or owning ' +
+	'it, or by a possessive. The owner is always the subject and the thing the object, also ' +
+	'where the sentence starts from the thing. Keeping, holding, guarding or looking after ' +
+	'something is keeps and not owns, and running or managing a place for somebody is neither.\n' +
 	'In names, list every proper name of a person, place, group, item or event that the ' +
 	'sentences mention, as written, with its kind. A name is what one particular thing is ' +
 	'called: a pronoun, a title or office on its own, and a common noun with an article that ' +
@@ -295,14 +318,18 @@ async function readSentences(
 			failure: null
 		};
 	}
-	const predicates = (
+	const predicates = withoutShadowed(
 		await db
 			.select()
 			.from(relationType)
 			.where(or(isNull(relationType.universeId), eq(relationType.universeId, target.universeId)))
 	)
 		// `statement` would be the sentence itself, and a yes or no is never words of it.
-		.filter((row) => row.key !== 'statement' && row.valueType !== 'boolean')
+		// `lives_in` is for a link written by hand: a reading says where somebody lives as
+		// `located_in`, which the rules and the map read.
+		.filter(
+			(row) => row.key !== 'statement' && row.key !== 'lives_in' && row.valueType !== 'boolean'
+		)
 		.sort((a, b) => a.key.localeCompare(b.key));
 	const kinds = await listEntityKindsForUniverse(db, target.universeId);
 	const kindIndex = await entityKindIndexForUniverse(db, target.universeId);
@@ -437,7 +464,23 @@ async function readSentences(
 		for (const read of answer.claims) {
 			if (!KEPT.has(read.holds)) continue;
 			const span = locateQuote(batch, read.quote, read.sentence);
-			let predicate = predicates.find((p) => p.key === read.predicate);
+			const [who, what] = [read.subject, read.object].map((written) => {
+				const said = stripMentionSyntax(written).trim();
+				return said === SELF
+					? selfNames
+					: [
+							said,
+							...entriesNamed(names, said).flatMap((e) => [e.name, ...e.aliases.map((a) => a.text)])
+						];
+			});
+			// A world's own type means what the GM meant by it: no shipped verb renames it, and no
+			// claim is renamed into it (LOR-2277).
+			const own = predicates.find((p) => p.key === read.predicate)?.universeId != null;
+			const checked = span && statedPredicate(own ? '' : read.predicate, span.text, who!, what!);
+			const stated = own ? checked === '' && read.predicate : checked;
+			let predicate = predicates.find(
+				(p) => p.key === stated && (stated === read.predicate || p.universeId === null)
+			);
 			if (!span || !predicate) continue;
 
 			let subject = endpoint(read.subject, span, self, names, target.language);
@@ -455,7 +498,7 @@ async function readSentences(
 							names,
 							target.language,
 							// Where the sentence says in what, and it is not the entry itself.
-							predicate.key === 'located_in' ? places.get(span.start) : undefined
+							CONTAINMENT.has(predicate.key) ? places.get(span.start) : undefined
 						);
 			if (!subject || (predicate.objectKind === 'literal' ? !literal : !object)) continue;
 			if (
@@ -485,12 +528,25 @@ async function readSentences(
 			// belongs to Ana"): an item owns nothing, so it is the owned one. Only there, since any
 			// other claim its kinds refuse may have the wrong predicate, not the wrong direction.
 			if (
-				predicate.key === 'owns' &&
+				(predicate.key === 'owns' || predicate.key === 'keeps') &&
 				subject?.type === 'entry' &&
 				entityKindAdmitted(['item'], subject.entry.kind, kindIndex) &&
 				object &&
 				(object.type !== 'entry' ||
 					entityKindAdmitted(predicate.allowedFrom, object.entry.kind, kindIndex))
+			) {
+				[subject, object] = [object, subject];
+			}
+			// "Works for Corr" written as the worker employing Corr, and a group written as a
+			// member of its member.
+			if (
+				object &&
+				((predicate.key === 'employs' && isEmployer(span.text, what!)) ||
+					(predicate.key === 'member_of' &&
+						subject.type === 'entry' &&
+						object.type === 'entry' &&
+						entityKindAdmitted(predicate.allowedTo, subject.entry.kind, kindIndex) &&
+						entityKindAdmitted(predicate.allowedFrom, object.entry.kind, kindIndex)))
 			) {
 				[subject, object] = [object, subject];
 			}
@@ -628,7 +684,11 @@ function endpoint(
 	// The entry is meant without its name standing in the sentence, but only when nothing else
 	// goes by what the model wrote.
 	if (matches.length === 1 && matches[0]!.id === self.id) return { type: 'entry', entry: self };
-	if (!containsWords(span.text, name)) return null;
+	// A name the sentence writes another way ("[[The Gilded Rat|the Rat]]", an alias) is still
+	// that entry's.
+	const goesBy =
+		matches.length === 1 ? [matches[0]!.name, ...matches[0]!.aliases.map((a) => a.text)] : [];
+	if (![name, ...goesBy].some((said) => containsWords(span.text, said))) return null;
 	if (matches.length === 1) return { type: 'entry', entry: matches[0]! };
 	if (matches.length > 1) return { type: 'ambiguous', name };
 	return isProperName(name) ? { type: 'new', name } : null;
