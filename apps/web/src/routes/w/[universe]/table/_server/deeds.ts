@@ -65,7 +65,10 @@ export const ActionInput = z.discriminatedUnion('kind', [
 	deed('roll', {
 		label: short,
 		total: z.number().int(),
-		rolls: z.array(z.number().int()).max(100)
+		rolls: z.array(z.number().int()).max(100),
+		sides: z.number().int().min(2).max(1000).optional(),
+		advantage: z.enum(['advantage', 'disadvantage']).optional(),
+		table: z.boolean().optional()
 	}),
 	deed('time', { words: name }),
 	deed('sound', { placeId: id.nullable() }),

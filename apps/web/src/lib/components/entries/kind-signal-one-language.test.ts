@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { en } from '#lib/i18n/en.ts';
 import { it as italian } from '#lib/i18n/it.ts';
 import { KindCatalogue, shippedKindViews } from '#lib/kinds.ts';
-import { kindFromWriting, SHIPPED_KIND_WORDS } from './kind-signal';
+import { SHIPPED_KIND_WORDS } from '@canonry/lang';
+import { kindFromWriting } from './kind-signal';
 
 vi.mock('#lib/i18n/index.ts', async (original) => ({
 	...(await original<typeof import('#lib/i18n/index.ts')>()),

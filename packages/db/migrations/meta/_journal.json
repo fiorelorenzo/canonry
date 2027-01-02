@@ -337,6 +337,13 @@
       "when": 1798859619979,
       "tag": "0047_sidebar_and_sessions",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1798868871638,
+      "tag": "0048_written_secret_pending",
+      "breakpoints": true
     }
   ]
 }

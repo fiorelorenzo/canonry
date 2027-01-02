@@ -2,7 +2,15 @@
  * The local copy of the world the desk runs on (LOR-2283), and its index. The table reads it
  * once, answers every find from it and goes on with it when the network drops.
  */
-import { plainWords, splitIntoSentences, splitSecretBlocks } from '@canonry/lang';
+import {
+	plainWords,
+	pointsAt,
+	saysSomething,
+	secretLines,
+	splitFences,
+	splitIntoSentences,
+	withoutSecretLines
+} from '@canonry/lang';
 import { fold } from '#lib/command/match.ts';
 
 export type Known = 'none' | 'part' | 'whole';
@@ -95,12 +103,15 @@ export function wordsOf(text: string): string {
 		.trim()}`;
 }
 
-/** The text outside every fence, as plain lines without headings. */
-export function openText(body: string): string {
-	return splitSecretBlocks(body)
+const unfenced = (body: string): string =>
+	splitFences(body)
 		.filter((segment) => segment.kind === 'body')
 		.map((segment) => segment.text)
 		.join('\n');
+
+/** The text shown unasked: outside every fence and without what is written as a secret. */
+export function openText(body: string): string {
+	return unfenced(withoutSecretLines(body));
 }
 
 const LINE_LONGEST = 180;
@@ -154,15 +165,20 @@ export function indexWorld(world: DeskWorld): WorldIndex {
 
 /** The sentences of an entry, outside every fence, that the players do not have. */
 export function hiddenSentences(entry: DeskEntry): string[] {
-	if (entry.onlyYou || entry.players === 'whole') return [];
+	if (entry.onlyYou) return [];
+	const labelled = secretLines(entry.body);
+	// Players know it whole: only what the GM wrote as a secret may still be kept from them.
+	if (entry.players === 'whole' && labelled.length === 0) return [];
 	const told = entry.playersText ? wordsOf(plainWords(entry.playersText)) : '';
 	const found: string[] = [];
-	for (const paragraph of openText(entry.body).split(/\n+/)) {
+	for (const paragraph of unfenced(entry.body).split(/\n+/)) {
 		const line = paragraph.trim();
 		if (!line || line.startsWith('#') || line.startsWith('![')) continue;
 		for (const sentence of splitIntoSentences(line)) {
+			if (!saysSomething(sentence)) continue;
 			const plain = plainWords(sentence).replace(/^[-*]\s+/, '');
-			if (plain && !told.includes(wordsOf(plain).trim())) found.push(plain);
+			if (!plain || told.includes(wordsOf(plain).trim())) continue;
+			if (entry.players !== 'whole' || pointsAt(plain, labelled)) found.push(plain);
 		}
 	}
 	return found;

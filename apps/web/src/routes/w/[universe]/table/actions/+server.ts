@@ -71,11 +71,11 @@ const NO_PLACE = '00000000-0000-0000-0000-000000000000';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** The offered sentence that says `sentence`, whatever its marks. */
-function sentenceKey(offer: RevealOffer, sentence: string) {
+function sentenceNamed(offer: RevealOffer, sentence: string) {
 	const said = fold(plainWords(sentence));
 	return offer.parts.find(
 		(part) => part.kind === 'sentence' && !part.known && fold(plainWords(part.text)) === said
-	)?.key;
+	) as Extract<RevealOffer['parts'][number], { kind: 'sentence' }> | undefined;
 }
 
 /** What a reveal of one entry from the table would give its players and what would stay, with
@@ -89,7 +89,9 @@ export const GET: RequestHandler = async (event) => {
 	if (!tap) error(404, t.entryNotFound);
 	if (tap!.offer.kept) error(400, t.gmOnly(tap!.offer.entity.name));
 	const sentence = event.url.searchParams.get('sentence');
-	const key = sentence ? sentenceKey(tap!.offer, sentence) : undefined;
+	const part = sentence ? sentenceNamed(tap!.offer, sentence) : undefined;
+	// A secret one is shown with how to take it out, and cannot go (LOR-2288).
+	const key = part?.fence ? undefined : part?.key;
 	const ticked = {
 		pictures: event.url.searchParams.get('pictures') === '1',
 		marked: event.url.searchParams.get('marked') === '1'
@@ -118,7 +120,13 @@ export const GET: RequestHandler = async (event) => {
 	return Response.json(
 		{
 			...(sentence
-				? { sentences: key ? 1 : 0, marked: 0, pictures: 0, names: 0 }
+				? {
+						sentences: key ? 1 : 0,
+						marked: 0,
+						pictures: 0,
+						names: 0,
+						secret: !!part?.fence
+					}
 				: {
 						sentences: tap!.sentences.length,
 						marked: tap!.marked.length,
@@ -285,7 +293,7 @@ export const POST: RequestHandler = async (event) => {
 						);
 					}
 					const offer = await revealOffer(tx, access.universe.id, target.id);
-					const key = offer && sentenceKey(offer, body.sentence);
+					const key = offer && sentenceNamed(offer, body.sentence)?.key;
 					if (!key || !context.sessionEntityId) return 'changed';
 					return revealChosen(tx, {
 						universeId: access.universe.id,

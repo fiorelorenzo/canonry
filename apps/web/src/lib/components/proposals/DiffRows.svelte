@@ -34,7 +34,7 @@
 		changeBar: string;
 		added: string;
 		/** The marked sentences of a card that still waits: kept from players, and opened. */
-		marks?: { hidden: string[]; shown: string[] } | undefined;
+		marks?: { hidden: string[]; shown: string[]; fixed?: true } | undefined;
 		onSettlePlot?: ((choice: 'keep' | 'show') => void) | undefined;
 		/** What follows the first changed row. */
 		after?: Snippet;
@@ -76,7 +76,7 @@
 			<EyeOffIcon aria-hidden="true" class="size-4" />
 			{t.hiddenFromPlayers(marks.hidden.length)}
 		</p>
-		{#if onSettlePlot}
+		{#if onSettlePlot && !marks.fixed}
 			<Button variant="ghost" size="sm" onclick={() => onSettlePlot('show')}>
 				{t.showToPlayers}
 			</Button>

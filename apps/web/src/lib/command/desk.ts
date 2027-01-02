@@ -256,7 +256,7 @@ const WHOLE: [Intent, string[]][] = [
 			'close the evening'
 		]
 	],
-	[{ kind: 'help' }, ['aiuto', 'help', '/', '?']],
+	[{ kind: 'help' }, ['aiuto', 'help', '?']],
 	[
 		{ kind: 'hidden' },
 		['segreti', 'segreti qui', 'secrets', 'secrets here', 'cosa e nascosto', 'what is hidden']
@@ -798,13 +798,19 @@ function drawable(index: WorldIndex, rows: Intent[], scene: DeskScene): Intent[]
 	});
 }
 
+/** "/" is the key that reaches the field: typed again, or pasted with the words, it is not
+ * among them. */
+export const withoutSlash = (text: string): string => text.replace(/^\s*\/+\s*/, '');
+
 export function parseDesk(index: WorldIndex, input: string, scene: DeskScene): Intent[] {
 	return drawable(index, rowsFor(index, input, scene), scene);
 }
 
 function rowsFor(index: WorldIndex, input: string, scene: DeskScene): Intent[] {
 	// "nota: ..." is the verb "nota", never a word of the note.
-	const text = input.trim().replace(/^(nota|note|appunto)\s*:\s*/i, '$1 ');
+	const text = withoutSlash(input)
+		.trim()
+		.replace(/^(nota|note|appunto)\s*:\s*/i, '$1 ');
 	if (!text) return [];
 
 	const folded = fold(text);

@@ -988,6 +988,14 @@ private — which is the standard to match rather than reinvent (`01`). The new 
 is tying reveals to what actually happened in session instead of per-entry manual
 curation.
 
+**A sentence written as a secret is one**, for every reader, player, screen and quote, with
+no block around it. The mark is "Segreto", "Secret", "Solo GM", "GM only", "GM notes", "Note
+del GM" or "Note per il GM", in the plural too and with "DM" for "GM", followed by a colon, or written in capitals and set off by any punctuation; nothing
+else, so "Secret, narrow stairs" is prose. It hides the rest of its line, however the line is
+wrapped. Alone on a line, or before a colon that ends one, it hides the list or paragraph
+under it, and as a heading its section. The entry shades what is hidden this way and quotes
+it; the text stays as the GM wrote it, and a press puts it in a real block.
+
 Claims follow the same filter: a reading, a derived claim or a flag never shows to
 players by itself, only what a revelation reaches does, and the GM's secrets stay
 the GM's however the graph was built.
@@ -1020,8 +1028,7 @@ that says a player may already have read it. An entry keeps the session the play
 it in. A note taken at the table is written into a secret block.
 
 **What may give the plot away is pointed at, never hidden** by the model that reads it. A card
-marks those sentences, and every line that opens with "Segreto", "Solo GM", "Secret" or "GM
-only", and says that players will not read them: accepting writes them under the entry's
+marks those sentences, and what is written as a secret, and says that players will not read them: accepting writes them under the entry's
 secrets unless the GM opens them on the card first. An accepted one still in the open, word for
 word and not yet shown, is marked again before a reveal, with no model call. Only the GM's
 screens carry the mark.

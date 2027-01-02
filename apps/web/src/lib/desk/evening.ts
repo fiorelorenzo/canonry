@@ -33,7 +33,17 @@ export type Deed =
 	| { kind: 'turns'; order: Turn[] }
 	| { kind: 'next' }
 	| { kind: 'turnsEnd' }
-	| { kind: 'roll'; label: string; total: number; rolls: number[] }
+	/** `sides` of dice thrown, `advantage` when two hands were, and `table` when `label` is a
+	 * table's title and the row drawn (LOR-2288). */
+	| {
+			kind: 'roll';
+			label: string;
+			total: number;
+			rolls: number[];
+			sides?: number;
+			advantage?: 'advantage' | 'disadvantage';
+			table?: boolean;
+	  }
 	| { kind: 'time'; words: string }
 	| { kind: 'sound'; placeId: string | null }
 	/** The GM is closing: the close screen, until the evening ends or they go back to play. */

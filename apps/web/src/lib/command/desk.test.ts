@@ -408,7 +408,10 @@ const PHRASES: [string, string, Partial<DeskScene>?][] = [
 	['chiudi', 'close'],
 	['end the evening', 'close'],
 	['aiuto', 'help'],
-	['/', 'help'],
+	['?', 'help'],
+	// A slash opens the field: one typed with the words is not part of them.
+	['/2d6+3', 'roll:2d6+3'],
+	['/nota Aldric esita', 'note:aldric:Aldric esita'],
 	['segreti qui', 'hidden'],
 	["chi c'è qui", 'who'],
 	['dove eravamo', 'lastTime'],

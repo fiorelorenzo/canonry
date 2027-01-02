@@ -2,26 +2,16 @@
  * LOR-1597: what kind a new entry says it is, read from the GM's own words with no model and no
  * credit. The signal is a kind's name (its English or Italian word, or a GM's own kind under
  * any of its labels) written in the entry's name or in one of its first sentences, which is
- * where a thing is said to be what it is. It only proposes: the GM confirms.
+ * where a thing is said to be what it is, or a name that opens with the word of a kind
+ * ("La taverna della Foca Zoppa", LOR-2288). It only proposes: the GM confirms.
  *
  * A `[[mention]]` is left out of the matching, since it names another entry, not this one.
  */
 import type { EntityKindKey } from '@canonry/db/schema';
-import { splitIntoSentences, plainWords } from '@canonry/lang';
+import { kindLedName, plainWords, SHIPPED_KIND_WORDS, splitIntoSentences } from '@canonry/lang';
 import type { KindCatalogue } from '#lib/kinds.ts';
 
 const SENTENCES_READ = 3;
-
-/** The shipped kinds' names in English and Italian. Written here because a browser is sent one
- * catalogue, and the GM may write in either language. */
-export const SHIPPED_KIND_WORDS = {
-	character: ['Character', 'Personaggio'],
-	place: ['Place', 'Luogo'],
-	faction: ['Faction', 'Fazione'],
-	event: ['Event', 'Evento'],
-	item: ['Item', 'Oggetto'],
-	session: ['Session', 'Sessione']
-} as const;
 
 export interface KindSignal {
 	kind: EntityKindKey;
@@ -75,6 +65,8 @@ export function kindFromWriting(
 				return at === -1 ? [] : [{ ...word, at }];
 			})
 			.sort((a, b) => Number(b.own) - Number(a.own) || a.at - b.at)[0];
+		const led = unit.from === 'name' && !found?.own ? kindLedName(unit.text) : null;
+		if (led) return { kind: led.kind, quote: plainWords(unit.text), from: unit.from };
 		if (found) {
 			return { kind: found.kind, quote: plainWords(unit.text), from: unit.from };
 		}

@@ -4,7 +4,7 @@
  * the text still has its sentence, word for word, and nowhere once the sentence says anything
  * else. Nothing here says which side is right (guardrail 7).
  */
-import { sentenceKey, sentenceSpans, stripMentionSyntax } from '@canonry/lang';
+import { secretSpans, sentenceKey, sentenceSpans, stripMentionSyntax } from '@canonry/lang';
 import type { FlagSide, FlagView } from './flag-view.js';
 
 /** What the marked sentence does not add up with, for the words on its link: a sentence of
@@ -30,6 +30,23 @@ export interface SentenceMark {
 	/** One stretch, or one per line when the sentence runs over list items or quoted lines. */
 	parts: TextRange[];
 	flags: FlagOnSentence[];
+	/** LOR-2288: a sentence written as a secret, by its place among them. */
+	secret?: number;
+}
+
+/** LOR-2288: the sentences written as a secret in no block, each to be shaded where it stands.
+ * A row of a table is shaded cell by cell, or it would stop being a row. */
+export function writtenMarks(body: string): SentenceMark[] {
+	return secretSpans(body).map((span, secret) => ({
+		parts: span.text.startsWith('|')
+			? [...span.text.matchAll(/[^|\s](?:[^|]*[^|\s])?/g)].map((cell) => ({
+					start: span.start + cell.index,
+					end: span.start + cell.index + cell[0].length
+				}))
+			: partsOf(span.text, span.start),
+		flags: [],
+		secret
+	}));
 }
 
 /** The tint of a marked sentence: neutral, so it is neither the Loremaster's nor a selection,
@@ -138,6 +155,8 @@ export function insertMarks(
 					]
 		)
 	);
+	// Two kinds of mark are read off one text: their ends go in by where they stand.
+	ends.sort((a, b) => a.at - b.at || Number(a.opens) - Number(b.opens));
 	let out = '';
 	let last = 0;
 	for (const end of ends) {
@@ -164,8 +183,16 @@ export function drawMarks(
 	link: (flag: FlagOnSentence, n: number, total: number) => string
 ): string {
 	const closed: number[] = marks.map(() => 0);
+	const opened = new Set<number>();
 	return html
-		.replace(OPEN, () => FLAG_TINT_OPEN)
+		.replace(OPEN, (_, at: string) => {
+			const secret = marks[Number(at)]?.secret;
+			if (secret === undefined) return FLAG_TINT_OPEN;
+			// The address of the sentence is on its first stretch.
+			const id = opened.has(secret) ? '' : ` id="secret-${secret}"`;
+			opened.add(secret);
+			return `<span class="written-secret"${id} data-written-secret>`;
+		})
 		.replace(CLOSE, (_, at: string) => {
 			const mark = marks[Number(at)];
 			if (!mark || ++closed[Number(at)]! < mark.parts.length) return '</span>';

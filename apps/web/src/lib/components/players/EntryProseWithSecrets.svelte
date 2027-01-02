@@ -18,6 +18,7 @@
 	included), and this component ships to the browser.
 -->
 <script lang="ts">
+	import { page } from '$app/state';
 	import {
 		renderMarkdown,
 		renderMarkdownWithHighlight,
@@ -25,7 +26,7 @@
 		type FactSpan,
 		type MentionTarget
 	} from '#lib/markdown.ts';
-	import { splitSecretBlocks, stripSecretsForPlayers, type SecretBlockKind } from '@canonry/lang';
+	import { splitFences, stripSecretsForPlayers, type SecretBlockKind } from '@canonry/lang';
 	import { Segmented, type SegmentedOption } from '#lib/components/ui/segmented/index.ts';
 	import {
 		splitBodyIntoBlocks,
@@ -40,6 +41,7 @@
 		drawMarks,
 		flaggedSentences,
 		insertMarks,
+		writtenMarks,
 		type FlagOnSentence
 	} from '#lib/components/audit/flag-marks.ts';
 	import type { FlagView } from '#lib/components/audit/flag-view.js';
@@ -133,7 +135,7 @@
 		gmnote: t.secrets.gmNoteBlock
 	});
 
-	const marks = $derived(flaggedSentences(body, entrySlug, flags));
+	const marks = $derived([...writtenMarks(body), ...flaggedSentences(body, entrySlug, flags)]);
 
 	const escapeAttr = (value: string) =>
 		value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
@@ -160,7 +162,7 @@
 	// also waiting on part of this" on top of it is a second signal competing for the
 	// same few words. The bar is still there the moment the highlight is cleared.
 	let gmHtml = $derived(
-		splitSecretBlocks(body)
+		splitFences(body)
 			.map((segment) => {
 				const { text, shift } = insertMarks(segment.text, marks, segment.start);
 				const local =
@@ -243,6 +245,15 @@
 	// player would. Anything less and the toggle would stop being a preview of the real thing.
 	let container = $state<HTMLElement | null>(null);
 
+	// The sentence the address names (LOR-2288). `:target` does not follow a navigation inside the
+	// app, so the ring is put on by hand.
+	$effect(() => {
+		void shownGmHtml;
+		const named = page.url.hash.slice(1);
+		if (!named.startsWith('secret-')) return;
+		container?.querySelector(`#${CSS.escape(named)}`)?.setAttribute('data-here', '');
+	});
+
 	// The marks are part of the rendered HTML, so their clicks are caught on the box around it.
 	$effect(() => {
 		const box = container;
@@ -313,6 +324,20 @@
 	.entry-prose-secrets :global(.gmnote-block) {
 		background: var(--color-danger-bg);
 		border-left: 3px solid var(--color-danger);
+	}
+	/* LOR-2288: a sentence written as a secret is shaded where it stands, and the one the address
+	   names is ringed. */
+	.entry-prose-secrets :global(.written-secret) {
+		box-decoration-break: clone;
+		border-radius: 2px;
+		background: var(--color-warn-bg);
+		text-decoration: underline dashed var(--color-warn);
+		text-underline-offset: 0.25em;
+		scroll-margin-block: 6rem;
+	}
+	.entry-prose-secrets :global(.written-secret[data-here]) {
+		outline: 2px solid var(--color-warn);
+		outline-offset: 2px;
 	}
 	.entry-prose-secrets :global(.block-tag) {
 		display: block;

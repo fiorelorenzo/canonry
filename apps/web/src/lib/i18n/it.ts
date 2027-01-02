@@ -960,6 +960,8 @@ export const it: Messages = {
 			count === 1
 				? '“Spunta tutto” lascia fuori la frase che può svelare la trama.'
 				: `“Spunta tutto” lascia fuori le ${count} frasi che possono svelare la trama.`,
+		secretHow: 'È un segreto. Toglilo dal nascosto per rivelarlo.',
+		openSentence: 'Apri la voce qui',
 		markedToo: (count) =>
 			count === 1 ? ', una segnata come segreto' : `, ${count} segnate come segreto`,
 		immediate: 'Visibile subito a chiunque abbia l’indirizzo della wiki.',
@@ -1181,6 +1183,13 @@ export const it: Messages = {
 			right: 'Giusto',
 			wrong: 'Sbagliato',
 			rightFor: (link) => `${link}: giusto`,
+			written: (count) =>
+				count === 1
+					? 'Una frase è scritta come segreto.'
+					: `${count} frasi sono scritte come segreto.`,
+			hideWritten: 'Nascondi',
+			hidWritten: (count) =>
+				count === 1 ? 'Frase messa in un segreto' : `${count} frasi messe in un segreto`,
 			wrongFor: (link) => `${link}: sbagliato`,
 			citedIn: 'Citata in',
 			namedBy: 'citata da',
@@ -2963,6 +2972,17 @@ export const it: Messages = {
 			offline: 'Senza rete non si può rivelare.',
 			done: (name) => `Hai rivelato ${name}`
 		},
+		first: {
+			where: 'Dove siete?',
+			who: 'Chi c’è?',
+			elsewhere: 'Un altro posto',
+			someone: 'Qualcun altro',
+			empty: 'Scrivi chi entra in scena, per esempio: arriva Mara.'
+		},
+		dice: {
+			natural: (face) => `${face} naturale`,
+			dropped: (kept, dropped) => `${kept}, scartato ${dropped}`
+		},
 		log: {
 			start: 'Sessione iniziata',
 			place: (name) => `Ora siete a ${name}`,
@@ -2980,7 +3000,8 @@ export const it: Messages = {
 			turns: 'Turni impostati',
 			turnOf: (name) => `Tocca a ${name}`,
 			turnsEnd: 'Turni chiusi',
-			roll: (label, total, rolls) => `${label}: ${total} (${rolls})`,
+			roll: (label, total, rolls) =>
+				rolls ? `${label}: ${total} (${rolls})` : `${label}: ${total}`,
 			time: (words) => `Nel mondo: ${words}`,
 			sound: (place) => `Suono di ${place}`,
 			hush: 'Suoni fermati',

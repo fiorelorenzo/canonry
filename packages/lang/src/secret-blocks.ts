@@ -37,6 +37,8 @@
  * reading of "hidden content", never a leak, and no reveal action anywhere claims otherwise.
  */
 
+import { spansIn, tableLines } from './split.js';
+
 export type SecretBlockKind = 'secret' | 'gmnote';
 
 export interface BodySegment {
@@ -54,6 +56,8 @@ export interface SecretSegment {
 	text: string;
 	start: number;
 	end: number;
+	/** No fence holds it: a sentence the GM wrote as a secret (`secretSpans`). */
+	written?: true;
 }
 
 export type SourceSegment = BodySegment | SecretSegment;
@@ -63,12 +67,13 @@ export const OPEN_FENCE = /^:::(secret|gmnote)\s*$/;
 export const CLOSE_FENCE = /^:::\s*$/;
 
 /**
- * Parses raw markdown source into an ordered list of body / secret / gmnote segments.
+ * The fences of a text and nothing else: the GM's own layout, for what draws, edits or rewrites
+ * it. Anything that decides what a player or a screen may see asks `splitSecretBlocks`.
  * Block-level only: a fence marker has to own its whole line, matching how markdown-it's
  * own fenced code blocks and containers work, so a colon typed mid-sentence is never
  * mistaken for a fence.
  */
-export function splitSecretBlocks(source: string): SourceSegment[] {
+export function splitFences(source: string): SourceSegment[] {
 	const lines = source.split('\n');
 	const lineStarts: number[] = [];
 	let at = 0;
@@ -133,11 +138,352 @@ export function splitSecretBlocks(source: string): SourceSegment[] {
 	return segments;
 }
 
+/** `word` in either case: a pattern that also reads capital letters takes no `i` flag. */
+const anyCase = (word: string) =>
+	word.replace(/[a-z]/g, (letter) => `[${letter}${letter.toUpperCase()}]`);
+
+/** The words that call a text a secret, as anyone writes them and all in capitals. */
+const WORD = `(?:${[
+	`${anyCase('segret')}[oOiI]`,
+	`${anyCase('secret')}[sS]?`,
+	`${anyCase('solo')}[ \\t]+(?:${anyCase('per')}[ \\t]+(?:${anyCase('il')}[ \\t]+)?)?[gGdD][mM]`,
+	`[gGdD][mM][ \\t-](?:${anyCase('only')}|${anyCase('note')}[sS]?)`,
+	`${anyCase('not')}[aAeE][ \\t]+(?:${anyCase('del')}|${anyCase('per')}[ \\t]+${anyCase('il')})[ \\t]+[gGdD][mM]`
+].join('|')})`;
+const CAPITALS = `(?:${[
+	'SEGRET[OI]',
+	'SECRETS?',
+	'SOLO[ \\t]+(?:PER[ \\t]+(?:IL[ \\t]+)?)?[GD]M',
+	'[GD]M[ \\t-](?:ONLY|NOTES?)',
+	'NOT[AE][ \\t]+(?:DEL|PER[ \\t]+IL)[ \\t]+[GD]M'
+].join('|')})`;
+
+/** The marks of a quote and of a list before a line's first word. */
+const MARKS = '[ \\t]*(?:>[ \\t]*)*(?:(?:[-*+]|\\d+[.)])[ \\t]+)?';
+
+/** A text opened as a secret: the word and a colon ("Segreto:", "Solo GM:", "DM only:"), or the
+ * word all in capitals set off by any punctuation ("SEGRETO -"). Anything else is prose:
+ * "Secret, narrow stairs lead up". */
+const SECRET_OPENING = `${MARKS}[*_]{0,2}(?:${WORD}(?=[*_]{0,2}[ \\t]*:)|${CAPITALS}(?=[*_]{0,2}(?:[ \\t]*(?:[:,;!]|\\.(?![\\p{L}\\p{N}]))|[ \\t]+[-\u2013\u2014]|[\u2013\u2014])))`;
+const SECRET_LINE = new RegExp(`^${SECRET_OPENING}`, 'u');
+/** The word alone on its line: with a colon, in bold or in capitals. */
+const SECRET_LABEL = new RegExp(
+	`^${MARKS}(?:[*_]{0,2}${WORD}[*_]{0,2}[ \\t]*:[*_]{0,2}|(?:\\*\\*|__)${WORD}(?:\\*\\*|__)|[*_]{0,2}${CAPITALS}[*_]{0,2})[ \\t]*\\r?$`,
+	'u'
+);
+/** A heading that is the word, or opens as a secret: its section is one. */
+const SECRET_HEADING = new RegExp(
+	`^[ \\t]{0,3}#{1,6}[ \\t]+(?:[*_]{0,2}${WORD}[*_]{0,2}[ \\t]*(?:#+[ \\t]*)?\\r?$|${SECRET_OPENING})`,
+	'u'
+);
+/** No text without one of these has any of the above, and most have none. */
+const SECRET_HINT = /segret[oi]|secret|[gd]m/i;
+
+export const HEADING = /^#{1,6}\s/;
+
+/** Where one sentence ends for LOR-2085 that `splitIntoSentences` does not tell apart: before an
+ * item of a list, before a line that calls itself a secret, and before a bracketed aside. */
+const UNIT_BREAK = new RegExp(
+	`\\n(?=[ \\t]*(?:[-*+|]|\\d+[.)])[ \\t])|\\n(?=${SECRET_OPENING})|(?<=[.!?])\\s+(?=\\()|(?<=[.!?][)\\]])\\s+(?=\\p{Lu})`,
+	'gu'
+);
+/** A short capitalised word with a full stop ("Fr.", "Dr.") ends no sentence. */
+const ABBREVIATION = /(?<!\p{L})\p{Lu}\p{Ll}{0,2}\.$/u;
+/** The number of a list's item, which the splitter takes for a sentence of its own. */
+const ITEM_NUMBER = /^[ \t]*\d+[.)]$/;
+
+/** A sentence of a body as it is kept or left open on its own (LOR-2085). */
+export interface Unit {
+	text: string;
+	start: number;
+	end: number;
+	block: SourceSegment['kind'];
+}
+
+/** The sentences of `body` by its fences, each item of a list and each line written as a secret
+ * on its own. */
+export function unitSpans(body: string): Unit[] {
+	const units: Unit[] = [];
+	const add = (start: number, end: number, block: Unit['block']) => {
+		const last = units.at(-1);
+		if (
+			last?.block === block &&
+			(ABBREVIATION.test(last.text.slice(-6)) || ITEM_NUMBER.test(last.text)) &&
+			/^[ \t]*$/.test(body.slice(last.end, start))
+		) {
+			start = units.pop()!.start;
+		}
+		units.push({ start, end, text: body.slice(start, end), block });
+	};
+	for (const segment of splitFences(body)) {
+		for (const span of spansIn(segment.text, segment.start, true)) {
+			const text = body.slice(span.start, span.end);
+			let from = 0;
+			for (const found of text.matchAll(UNIT_BREAK)) {
+				const end = span.start + from + text.slice(from, found.index).trimEnd().length;
+				add(span.start + from, end, segment.kind);
+				from = found.index + found[0].length;
+				from += text.slice(from).length - text.slice(from).trimStart().length;
+			}
+			add(span.start + from, span.end, segment.kind);
+		}
+	}
+	return units;
+}
+
+const HEADING_LINE = /^[ \t]{0,3}(#{1,6})(?=[ \t])/;
+const BLANK_LINE = /^[ \t]*(?:>[ \t]*)*\r?$/;
+const ITEM_LINE = /^[ \t]*(?:>[ \t]*)*(?:[-*+]|\d+[.)])[ \t]/;
+const QUOTE_LINE = /^[ \t]*>/;
+const OPENS_BELOW = /:[*_]{0,2}[ \t]*\r?$/;
+
+const indentOf = (line: string): number => line.length - line.trimStart().length;
+
+/**
+ * LOR-2288: the stretches of `body` written as a secret, outside every fence, in order. A line
+ * that opens as one hides it to its end, however it is wrapped; one that ends in a colon, or is
+ * the word alone, hides the list or paragraph under it; a heading of the word hides its section.
+ * One pass over the lines.
+ */
+function secretRanges(body: string, units: readonly Unit[]): [number, number][] {
+	const lines = body.split('\n');
+	const starts: number[] = [];
+	const fenced: boolean[] = [];
+	let at = 0;
+	let inside = false;
+	for (const line of lines) {
+		starts.push(at);
+		at += line.length + 1;
+		const trimmed = line.trim();
+		const opens = !inside && OPEN_FENCE.test(trimmed);
+		fenced.push(inside || opens);
+		if (opens) inside = true;
+		else if (inside && CLOSE_FENCE.test(trimmed)) inside = false;
+	}
+	const rows = tableLines(lines);
+
+	/** The stretch last read for each shape of block: a line of it ends where it does, so the
+	 * labels of one long paragraph or list do not read it again each. */
+	const read = new Map<string, { from: number; last: number }>();
+
+	/** The last line of the block that starts at `i`: a table, a list item with what is under
+	 * it (the rest of its list too where `list`), or a paragraph with the lines it wraps to. */
+	const blockEnd = (i: number, list: boolean): number => {
+		const item = ITEM_LINE.test(lines[i]!);
+		const quoted = QUOTE_LINE.test(lines[i]!);
+		const base = item ? indentOf(lines[i]!) : 0;
+		const shape = rows[i] ? 'row' : `${item} ${quoted} ${base} ${item && list}`;
+		const known = read.get(shape);
+		if (known && i >= known.from && i <= known.last) return known.last;
+		const end = rows[i] ? tableEnd(i) : proseEnd(i, item, quoted, base, list);
+		read.set(shape, { from: i, last: end });
+		return end;
+	};
+	const tableEnd = (i: number): number => {
+		let last = i;
+		while (rows[last + 1] && !fenced[last + 1]) last++;
+		return last;
+	};
+	const proseEnd = (
+		i: number,
+		item: boolean,
+		quoted: boolean,
+		base: number,
+		list: boolean
+	): number => {
+		let last = i;
+		let gap = false;
+		for (let j = i + 1; j < lines.length; j++) {
+			const line = lines[j]!;
+			if (fenced[j] || rows[j] || HEADING_LINE.test(line)) break;
+			if (BLANK_LINE.test(line)) {
+				gap = true;
+				continue;
+			}
+			const another = ITEM_LINE.test(line);
+			const deeper = item && indentOf(line) > base;
+			const sibling = item && list && another && indentOf(line) >= base;
+			if ((gap || another) && !deeper && !sibling) break;
+			if (!quoted && QUOTE_LINE.test(line)) break;
+			last = j;
+			gap = false;
+		}
+		return last;
+	};
+
+	const hidden: boolean[] = lines.map(() => false);
+	let done = -1;
+	const hide = (from: number, to: number) => {
+		for (let i = Math.max(from, done + 1); i <= to; i++) hidden[i] = true;
+		done = Math.max(done, to);
+	};
+	/** Hides the list or the paragraph under line `i`. */
+	const hideBelow = (i: number) => {
+		let j = i + 1;
+		while (j < lines.length && BLANK_LINE.test(lines[j]!)) j++;
+		if (j === lines.length || fenced[j] || HEADING_LINE.test(lines[j]!)) return;
+		hide(i + 1, blockEnd(j, true));
+	};
+	let section = 0;
+	for (const [i, line] of lines.entries()) {
+		if (fenced[i]) continue;
+		const level = HEADING_LINE.exec(line)?.[1]!.length ?? 0;
+		if (level) {
+			if (level <= section) section = 0;
+			if (!section && SECRET_HEADING.test(line)) section = level;
+		}
+		if (section) {
+			hidden[i] = true;
+		} else if (SECRET_LABEL.test(line)) {
+			hidden[i] = true;
+			hideBelow(i);
+		} else if (i > done && SECRET_LINE.test(line)) {
+			const last = blockEnd(i, false);
+			hide(i, last);
+			if (OPENS_BELOW.test(lines[last]!)) hideBelow(last);
+		}
+	}
+
+	const ranges: [number, number][] = [];
+	for (let i = 0; i < lines.length; i++) {
+		if (!hidden[i] || fenced[i]) continue;
+		const from = i;
+		while (hidden[i + 1] && !fenced[i + 1]) i++;
+		ranges.push([starts[from]!, starts[i]! + lines[i]!.length]);
+	}
+	// One that starts in the middle of its line hides from there.
+	let line = 0;
+	let covered = 0;
+	for (const unit of units) {
+		if (unit.block !== 'body' || !SECRET_LINE.test(unit.text)) continue;
+		while (starts[line + 1]! <= unit.start) line++;
+		if (hidden[line] || unit.start < covered) continue;
+		covered = starts[blockEnd(line, false)]! + lines[blockEnd(line, false)]!.length;
+		ranges.push([unit.start, covered]);
+	}
+	ranges.sort(([a], [b]) => a - b);
+	const merged: [number, number][] = [];
+	for (const [from, to] of ranges) {
+		const last = merged.at(-1);
+		if (last && from <= last[1]) last[1] = Math.max(last[1], to);
+		else merged.push([from, to]);
+	}
+	return merged;
+}
+
+/** What `secretRanges` hides, a sentence at a time. */
+export function secretSpans(body: string): Unit[] {
+	if (!SECRET_HINT.test(body)) return [];
+	const units = unitSpans(body);
+	const ranges = secretRanges(body, units);
+	const spans: Unit[] = [];
+	let first = 0;
+	for (const unit of units) {
+		if (unit.block !== 'body') continue;
+		while (first < ranges.length && ranges[first]![1] <= unit.start) first++;
+		for (let i = first; i < ranges.length && ranges[i]![0] < unit.end; i++) {
+			const start = Math.max(unit.start, ranges[i]![0]);
+			const end = Math.min(unit.end, ranges[i]![1]);
+			spans.push({ start, end, text: body.slice(start, end), block: 'body' });
+		}
+	}
+	return spans;
+}
+
+/** Whether a sentence of `secretSpans` says something: a heading or the word alone does not. */
+export const saysSomething = (text: string): boolean =>
+	!HEADING.test(text) && !SECRET_LABEL.test(text);
+
+const writtenRanges = (body: string): [number, number][] =>
+	SECRET_HINT.test(body) ? secretRanges(body, unitSpans(body)) : [];
+
+/** `body` without what is written as a secret, a line that held nothing else gone with it. The
+ * GM's own text stays as they wrote it. */
+export function withoutSecretLines(body: string): string {
+	const ranges = writtenRanges(body);
+	if (ranges.length === 0) return body;
+	const kept: string[] = [];
+	const rest = /[ \t\r]*(?=\n|$)/y;
+	const indent = /[ \t]*/y;
+	let from = 0;
+	for (const [start, end] of ranges) {
+		let cut = start;
+		while (cut > from && (body[cut - 1] === ' ' || body[cut - 1] === '\t')) cut--;
+		const alone = cut === 0 || body[cut - 1] === '\n';
+		kept.push(body.slice(from, cut));
+		rest.lastIndex = end;
+		const blank = alone ? rest.exec(body) : null;
+		if (blank) {
+			from = end + blank[0].length + 1;
+		} else if (alone) {
+			// The space that set it apart goes with it.
+			indent.lastIndex = end;
+			from = end + indent.exec(body)![0].length;
+		} else {
+			from = end;
+		}
+	}
+	kept.push(body.slice(from));
+	return kept
+		.join('')
+		.replace(/\n{3,}/g, '\n\n')
+		.trim();
+}
+
+/** `body` with everything written as a secret in a secret block where it stands: what "Hide"
+ * writes, on the GM's press only. */
+export function fenceWritten(body: string): string {
+	const ranges = writtenRanges(body);
+	if (ranges.length === 0) return body;
+	const parts: string[] = [];
+	let from = 0;
+	/** What stands before `to`, without the blank lines and space that set it apart. */
+	const between = (to?: number) => {
+		const text = body.slice(from, to).trimEnd();
+		return from === 0 ? text : text.replace(/^(?:[ \t\r]*\n)+/, '').replace(/^[ \t]+/, '');
+	};
+	for (const [start, end] of ranges) {
+		parts.push(between(start), asSecretBlock(body.slice(start, end).trimEnd()));
+		from = end;
+	}
+	parts.push(between());
+	return parts.filter(Boolean).join('\n\n');
+}
+
+/**
+ * What is secret in a text (guardrail 6, one rule): its fences, and each sentence written as a
+ * secret, which is a secret segment of its own with no fence around it.
+ */
+export function splitSecretBlocks(source: string): SourceSegment[] {
+	const fences = splitFences(source);
+	const marked = secretSpans(source);
+	if (marked.length === 0) return fences;
+	return fences.flatMap((segment): SourceSegment[] => {
+		if (segment.kind !== 'body') return [segment];
+		const inside = marked.filter((one) => one.start >= segment.start && one.end <= segment.end);
+		if (inside.length === 0) return [segment];
+		const parts: SourceSegment[] = [];
+		let at = segment.start;
+		const open = (end: number) => {
+			const text = source.slice(at, end);
+			if (text.trim() !== '') parts.push({ kind: 'body', text, start: at, end });
+		};
+		for (const { text, start, end } of inside) {
+			open(start);
+			parts.push({ kind: 'secret', text, start, end, written: true });
+			at = end;
+		}
+		open(segment.end);
+		return parts;
+	});
+}
+
 /** A line standing for a block `maskSecretBlocks` took out. */
 const KEPT_MARK = /<!--\s*kept\s+(\d+)\s*-->/g;
 
 export interface MaskedBody {
-	/** The body with each secret and GM-note block replaced by one line, `<!-- kept 1 -->`. */
+	/** The body with each secret and GM-note block replaced by one line, `<!-- kept 1 -->`, and
+	 * each sentence written as a secret by the same mark where it stands. */
 	masked: string;
 	/** `written` with every block back where its line is, and a block whose line was dropped
 	 * after the text. */
@@ -162,8 +508,18 @@ export function maskSecretBlocks(source: string): MaskedBody {
 		out.push(`<!-- kept ${blocks.length} -->`);
 		i = end;
 	}
+	const fenced = out.join('\n');
+	const inline = new Set<number>();
+	let masked = '';
+	let from = 0;
+	for (const { text, start, end } of secretSpans(fenced)) {
+		inline.add(blocks.length);
+		blocks.push(text);
+		masked += `${fenced.slice(from, start)}<!-- kept ${blocks.length} -->`;
+		from = end;
+	}
 	return {
-		masked: out.join('\n'),
+		masked: masked + fenced.slice(from),
 		restore(written) {
 			if (blocks.length === 0) return written;
 			const used = new Set<number>();
@@ -172,7 +528,7 @@ export function maskSecretBlocks(source: string): MaskedBody {
 				const block = blocks[index];
 				if (block === undefined || used.has(index)) return '';
 				used.add(index);
-				return `\n${block}\n`;
+				return inline.has(index) ? block : `\n${block}\n`;
 			});
 			const dropped = blocks.filter((_block, index) => !used.has(index));
 			return [restored, ...dropped]
@@ -190,7 +546,7 @@ export function maskSecretBlocks(source: string): MaskedBody {
  * be two.
  */
 export function stripSecretsForPlayers(source: string): string {
-	return splitSecretBlocks(source)
+	return splitFences(withoutSecretLines(source))
 		.filter((segment): segment is BodySegment => segment.kind === 'body')
 		.map((segment) => segment.text)
 		.join('\n\n')

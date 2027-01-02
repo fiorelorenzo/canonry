@@ -5,6 +5,7 @@
  */
 import { and, eq, inArray, isNotNull, isNull, ne, or, sql, type SQL } from 'drizzle-orm';
 import {
+	secretSpans,
 	splitSecretBlocks,
 	stripMentionSyntax,
 	stripSecretsForPlayers,
@@ -28,6 +29,11 @@ export const uuidArray = (ids: Iterable<string>): SQL => sql`${sql.param([...ids
  * as `entity_kept_idx` is, so the planner answers it from the index without reading a body. */
 const keepsSomething = (): SQL =>
 	sql`(${entity.visibility} = 'gm_only' or ${entity.body} like '%:::%')`;
+
+/** A text that may hold a sentence written as a secret (LOR-2288): the parser says which, so
+ * this only has to miss none. */
+const saysSecret = (body: SQL | typeof entity.body | typeof revision.body): SQL =>
+	sql`${body} ~* 'segret[oi]|secret|solo[[:space:]]+(per[[:space:]]+)?(il[[:space:]]+)?[gd]m|[gd]m[[:space:]-](only|note)|not[ae][[:space:]]+(del|per[[:space:]]+il)[[:space:]]+[gd]m'`;
 
 /**
  * Claims read from a sentence: kept off when the sentence is inside a fence, or has been fenced
@@ -59,6 +65,12 @@ async function readClaimsOff(db: Reading, universeId: string): Promise<string[]>
 					select ${revision.id} from ${entity}
 					join ${revision} on ${revision.entityId} = ${entity.id}
 					where ${entity.universeId} = ${universeId} and ${keepsSomething()}
+					union
+					select ${revision.id} from ${revision}
+					join ${entity} on ${entity.id} = ${revision.entityId}
+					where ${revision.universeId} = ${universeId}
+						and exists (select 1 from ${claim} where ${claim.sourceRevisionId} = ${revision.id})
+						and (${saysSecret(revision.body)} or ${saysSecret(entity.body)})
 				))`,
 				sql`exists (select 1 from ${claim} where ${claim.sourceRevisionId} = ${revision.id} and ${claim.status} = 'active')`
 			)
@@ -185,7 +197,12 @@ async function unsourcedClaims(
 		db
 			.select({ id: entity.id, visibility: entity.visibility, body: entity.body })
 			.from(entity)
-			.where(and(eq(entity.universeId, universeId), only ? named : or(keepsSomething(), named))),
+			.where(
+				and(
+					eq(entity.universeId, universeId),
+					only ? named : or(keepsSomething(), saysSecret(entity.body), named)
+				)
+			),
 		paths.length === 0
 			? []
 			: db
@@ -196,7 +213,7 @@ async function unsourcedClaims(
 						and(
 							eq(entitySourceRef.universeId, universeId),
 							only ? inArray(entitySourceRef.externalId, paths) : undefined,
-							keepsSomething()
+							or(keepsSomething(), saysSecret(entity.body))
 						)
 					)
 	]);
@@ -204,15 +221,15 @@ async function unsourcedClaims(
 	const kept = new Map<string, Text>();
 	for (const entry of entries) {
 		const gmOnly = entry.visibility === 'gm_only';
-		const fenced = entry.body.includes(':::');
+		const holds = entry.body.includes(':::') || secretSpans(entry.body).length > 0;
 		const whole = comparable(entry.body);
 		const text = {
 			gmOnly,
 			whole,
-			open: gmOnly ? '' : fenced ? comparable(stripSecretsForPlayers(entry.body)) : whole
+			open: gmOnly ? '' : holds ? comparable(stripSecretsForPlayers(entry.body)) : whole
 		};
 		texts.set(entry.id, text);
-		if (gmOnly || fenced) kept.set(entry.id, text);
+		if (gmOnly || holds) kept.set(entry.id, text);
 	}
 	const keptFiles = new Set(files.map((file) => file.path));
 

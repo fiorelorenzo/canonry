@@ -50,4 +50,14 @@ describe('kindFromWriting', () => {
 		expect(kindFromWriting('', '', kinds)).toBeNull();
 		expect(kindFromWriting('Aldric Vane', 'He drinks on credit.', kinds)).toBeNull();
 	});
+
+	it('knows a name that opens with the word of a kind, in either language', () => {
+		expect(kindFromWriting('La locanda del Faro', 'Mara ci dorme.', kinds)).toEqual({
+			kind: 'place',
+			quote: 'La locanda del Faro',
+			from: 'name'
+		});
+		expect(kindFromWriting('The Guild of Ropers', '', kinds)?.kind).toBe('faction');
+		expect(kindFromWriting('Mara', 'Vive in una torre.', kinds)).toBeNull();
+	});
 });

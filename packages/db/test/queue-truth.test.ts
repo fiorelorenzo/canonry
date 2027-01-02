@@ -77,16 +77,26 @@ describe('what an accept and a reject settle', () => {
 		expect(body).toContain(SECRET);
 	});
 
-	it('leaves in the open what the GM opened, and takes it back', async () => {
+	it('keeps a line written as a secret, whatever the GM presses on the card', async () => {
 		const name = unique('Ilario');
 		const id = await newEntry(name, `Rema di notte.\n\n${SECRET}`);
+		const kept = { hidden: [SECRET], shown: [], fixed: true };
 		await settlePlot(db, { universeId, proposalId: id, choice: 'show' });
-		expect(cardMarks((await outcomeOf(id)).patch)).toEqual({ hidden: [], shown: [SECRET] });
+		expect(cardMarks((await outcomeOf(id)).patch)).toEqual(kept);
+		await acceptProposal(db, { proposalId: id });
+		expect(stripSecretsForPlayers(await bodyOf(name))).toBe('Rema di notte.');
+	});
+
+	it('leaves in the open what the GM opened, and takes it back', async () => {
+		const name = unique('Ilario');
+		const id = await newEntry(name, `Rema di notte. ${LIT}`, { plot: [LIT] });
+		await settlePlot(db, { universeId, proposalId: id, choice: 'show' });
+		expect(cardMarks((await outcomeOf(id)).patch)).toEqual({ hidden: [], shown: [LIT] });
 		await settlePlot(db, { universeId, proposalId: id, choice: 'keep' });
-		expect(cardMarks((await outcomeOf(id)).patch)).toEqual({ hidden: [SECRET], shown: [] });
+		expect(cardMarks((await outcomeOf(id)).patch)).toEqual({ hidden: [LIT], shown: [] });
 		await settlePlot(db, { universeId, proposalId: id, choice: 'show' });
 		await acceptProposal(db, { proposalId: id });
-		expect(stripSecretsForPlayers(await bodyOf(name))).toContain(SECRET);
+		expect(stripSecretsForPlayers(await bodyOf(name))).toContain(LIT);
 	});
 
 	const typeQuestion = (ends: [string, string][]) =>

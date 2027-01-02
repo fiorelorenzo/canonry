@@ -4,7 +4,7 @@
 	 * typed, and the card is then theirs (guardrail 2). The buttons are the card's foot.
 	 */
 	import { untrack } from 'svelte';
-	import { splitSecretBlocks } from '@canonry/lang';
+	import { splitFences } from '@canonry/lang';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import { getKindCatalogue } from '#lib/kinds-context.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
@@ -33,7 +33,7 @@
 
 	let segments = $state(
 		untrack(() => {
-			const all = splitSecretBlocks(draft.body).map(({ kind, text }) => ({ kind, text }));
+			const all = splitFences(draft.body).map(({ kind, text }) => ({ kind, text }));
 			// Decided once: a field the GM empties while typing stays where it is.
 			return all.map((segment) => ({
 				...segment,

@@ -10,7 +10,13 @@
 	import Cost from '#lib/components/credits/Cost.svelte';
 	import OutOfCredits from '#lib/components/credits/OutOfCredits.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
-	import { parseDesk, suggest, type DeskScene, type Intent } from '#lib/command/desk.ts';
+	import {
+		parseDesk,
+		suggest,
+		withoutSlash,
+		type DeskScene,
+		type Intent
+	} from '#lib/command/desk.ts';
 	import { fold } from '#lib/command/match.ts';
 	import {
 		hiddenSentences,
@@ -349,7 +355,10 @@
 
 	function onkeydown(event: KeyboardEvent & { currentTarget: HTMLInputElement }) {
 		if (event.isComposing) return;
-		if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+		// Pressed again out of habit: the field already has the keyboard.
+		if (event.key === '/' && !text) {
+			event.preventDefault();
+		} else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
 			if (!rows.length) return;
 			event.preventDefault();
 			const step = event.key === 'ArrowDown' ? 1 : -1;
@@ -772,6 +781,8 @@
 				class="relative h-12 w-full bg-transparent font-serif text-head font-normal text-ink outline-none placeholder:text-muted"
 				{onkeydown}
 				oninput={() => {
+					// A phone's keyboard names no key, and a paste has none.
+					text = withoutSlash(text);
 					panel = null;
 					moved = null;
 					focused = true;

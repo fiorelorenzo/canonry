@@ -11,11 +11,13 @@ import {
 	isDelimiterRow,
 	mentionKey,
 	sentenceSpans,
+	splitFences,
 	splitSecretBlocks,
 	type MentionTarget,
 	isNotAName,
 	wordsOfLongerNames,
-	writtenRuns
+	writtenRuns,
+	kindLedName
 } from '@canonry/lang';
 
 interface Ending {
@@ -112,6 +114,9 @@ function add(index: NameIndex, name: string, slug: string): void {
 		}
 	}
 	index.longest = Math.max(index.longest, words.length);
+	// LOR-2288: "Taverna della Foca Zoppa" is written "la taverna della Foca Zoppa" mid-sentence:
+	// its other capitals still tell it from any tavern.
+	if (capitals > 1 && kindLedName(trimmed)?.name === trimmed) capitals &= ~1;
 	node.ends ??= [];
 	if (!node.ends.some((end) => end.slug === slug && end.capitals === capitals)) {
 		node.ends.push({ slug, capitals });
@@ -182,7 +187,7 @@ function indentedCode(source: string): Range[] {
 export function excludedRanges(source: string): Range[] {
 	const ranges: Range[] = indentedCode(source);
 	let shown = 0;
-	for (const segment of splitSecretBlocks(source)) {
+	for (const segment of splitFences(source)) {
 		if (segment.kind !== 'body') continue;
 		if (segment.start > shown) ranges.push({ start: shown, end: segment.start });
 		shown = segment.end;

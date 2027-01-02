@@ -75,6 +75,11 @@ export {
 	splitSecretBlocks,
 	stripSecretsForPlayers,
 	isPlayerVisibleSpan,
+	splitFences,
+	fenceWritten,
+	saysSomething,
+	secretSpans,
+	withoutSecretLines,
 	type SecretBlockKind,
 	type BodySegment,
 	type SecretSegment,
@@ -168,6 +173,7 @@ export {
 	tokenize,
 	type SentenceSpan
 } from './sentences.js';
+export { kindLedName, SHIPPED_KIND_WORDS } from './kind-words.js';
 // LOR-2090: the url a rules page is indexed and cited under.
 export { RULES_PAGE_URL_PREFIX, rulesPageIdOfUrl, rulesPageUrl } from './rules-url.js';
 export { isNotAName, wordsOfLongerNames, writtenRuns } from './common-nouns.js';
