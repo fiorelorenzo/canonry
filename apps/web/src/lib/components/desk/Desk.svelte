@@ -234,7 +234,11 @@
 
 <svelte:window ononline={back} onoffline={() => (desk.offline = true)} />
 
-<div class="flex h-full min-h-0 flex-col gap-3 px-3 pb-3 md:px-6" data-desk={mode}>
+<div
+	class="flex h-full min-h-0 flex-col gap-3 px-3 pb-3 md:px-6"
+	data-desk={mode}
+	data-session-stage
+>
 	{#if mode === 'play' || !index}
 		<h1 class="sr-only">{m.table.title}</h1>
 	{/if}

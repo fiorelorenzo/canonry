@@ -25,14 +25,15 @@
 	 * The world being read stands first, the list scrolls under a search once there are
 	 * more than `SEARCH_FROM`, and "new" and "all" are pinned under it (LOR-2266).
 	 *
-	 * RD7: the trigger carries the mark, the world's name and how many entries it has; on
-	 * the closed rail it is the world's initial (the mark with no world), named by a
-	 * tooltip, and the panel opens beside the rail. The closed look is `rail-closed:`.
+	 * RD7, LOR-2287: the trigger is the world's initial and name, and on a derived world what it
+	 * is; on the closed rail it is the initial (the mark with no world), named by a tooltip, and
+	 * the panel opens beside the rail. The closed look is `rail-closed:`. Its right end leaves
+	 * the room of the rail's fold button.
 	 * In the phone's sheet (`inline`) the panel takes the sheet's room instead of opening
 	 * a box inside it.
 	 */
 	import CheckIcon from '@lucide/svelte/icons/check';
-	import ChevronsUpDownIcon from '@lucide/svelte/icons/chevrons-up-down';
+	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import XIcon from '@lucide/svelte/icons/x';
 	import { goto } from '$app/navigation';
@@ -131,34 +132,36 @@
 		{...props}
 		bind:this={triggerEl}
 		type="button"
-		class="flex min-h-11 w-full items-center gap-3 rounded-md px-2 py-1.5 text-left hover:bg-frame rail-closed:justify-center rail-closed:px-0"
+		class={cn(
+			'flex min-h-14 w-full items-center gap-2.5 overflow-hidden rounded-lg px-2 text-left hover:bg-frame',
+			!inline && 'pr-12 rail-closed:pr-2'
+		)}
 		aria-haspopup="true"
 		aria-expanded={open}
 		aria-controls={panelId}
 		onclick={() => (open = !open)}
 	>
-		<span class={current ? 'rail-closed:hidden' : ''}><Mark size={32} /></span>
 		{#if current}
 			<span
-				class="hidden size-9 shrink-0 place-items-center rounded-md bg-selected font-serif text-title font-bold text-ink rail-closed:grid"
+				class="grid size-9 shrink-0 place-items-center rounded-md bg-primary font-serif text-title font-bold text-primary-foreground"
 				aria-hidden="true"
 			>
 				{monogram(current.name, locale)}
 			</span>
+		{:else}
+			<span class="flex-none"><Mark size={36} /></span>
 		{/if}
-		<span class="min-w-0 flex-1 rail-closed:sr-only">
-			<span class="block truncate font-serif text-body font-semibold text-ink" title={name}>
-				{name}
-			</span>
-			{#if current}
-				<span class="block truncate text-meta text-muted">
-					{[t.entryCount(current.entityCount), current.kind === 'derived' ? t.derivedBadge : null]
-						.filter(Boolean)
-						.join(' · ')}
+		<span class="flex min-w-0 flex-1 items-center gap-1.5 rail-closed:sr-only">
+			<span class="min-w-0">
+				<span class="block truncate font-serif text-title font-semibold text-ink" title={name}>
+					{name}
 				</span>
-			{/if}
+				{#if current?.kind === 'derived'}
+					<span class="block truncate text-meta text-muted">{t.derivedBadge}</span>
+				{/if}
+			</span>
+			<ChevronDownIcon class="size-4 flex-none text-muted" aria-hidden="true" />
 		</span>
-		<ChevronsUpDownIcon class="size-4 flex-none text-ink-2 rail-closed:hidden" aria-hidden="true" />
 	</button>
 {/snippet}
 

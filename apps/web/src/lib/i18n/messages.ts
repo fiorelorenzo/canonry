@@ -199,6 +199,18 @@ export interface Messages {
 			 * joins the count by joining that function's list, not by growing a second
 			 * string here. */
 			setupWarning: (count: number) => string;
+			/** Over the entries opened lately. */
+			recents: string;
+			/** Said with the running session's dot and time. */
+			running: string;
+		};
+		/** LOR-2287: "Nuovo" and what it makes. */
+		create: {
+			label: string;
+			entry: string;
+			session: string;
+			rulesPage: string;
+			import: string;
 		};
 		/** RD7: the rail's own controls. */
 		rail: {
@@ -236,31 +248,22 @@ export interface Messages {
 			/** Account mode's menu button. */
 			openNavDescription: string;
 			closeNavLabel: string;
-			paletteTriggerLabel: string;
 			/** Names the Loremaster button, before the sentence beside its face. */
 			tabsAriaLabel: string;
 			/** The bottom bar's first place, shorter than the rail's "Da decidere". */
 			decide: string;
-			/** The centre plus. */
-			write: string;
 			more: string;
-			worldSettings: string;
 		};
-		/** Issue #143 (I6 = B): the account menu that replaces the plain link wave one
-		 * left as a placeholder. `docs`/`privacy` reuse `auth.footer`'s own copy and
-		 * `signOut`/`signingOut` reuse this namespace's own two fields above, so each of
-		 * those four words still has exactly one catalogue entry. `modelKeys` and
-		 * `planAndCredits` are the menu's own wording, distinct from the pane titles
-		 * (`settings.keys.title` is "API keys", `settings.billing.title` is "Billing") -
-		 * the issue body names the menu rows separately from the settings sub-nav. */
+		/** The menu at the foot of the rail (#143, LOR-2287). `docs`/`privacy` reuse `auth.footer`'s
+		 * own copy and `signOut`/`signingOut` this namespace's own. */
 		accountMenu: {
+			/** Names the button that opens it. */
+			open: (name: string) => string;
 			account: string;
-			language: string;
-			appearance: string;
-			modelKeys: string;
+			credits: string;
 			planAndCredits: string;
-			export: string;
-			shortcuts: string;
+			worldSettings: string;
+			theme: string;
 		};
 		/** The list `?` opens (`ShortcutHelp.svelte`), grouped by where each key works. */
 		shortcuts: {
@@ -3336,37 +3339,43 @@ export interface Messages {
 		disappeared: string;
 		more: (count: number) => string;
 	};
-	campaign: {
+	/** LOR-2287: the sessions page, and the campaigns' scenes and diary beside it. */
+	sessions: {
 		title: string;
-		newWork: string;
-		worksLabel: string;
-		/** The session a "bring to the table" would declare. */
-		next: (name: string) => string;
-		running: (name: string) => string;
-		allPlayed: string;
-		noSessions: string;
-		newSession: string;
-		/** The name a new session starts with; the GM renames it like any entry. */
-		sessionName: (number: number) => string;
-		lastPlace: (place: string) => string;
-		/** Before the name of the scene the last played evening was opened from. */
-		restartFrom: string;
-		pending: (count: number) => string;
+		/** Before the chosen campaign's name, for a screen reader. */
+		campaign: string;
+		newCampaign: string;
+		prepareAnother: string;
+		play: string;
+		prepare: string;
 		backToTable: string;
-		sessions: string;
-		playedOn: (date: string) => string;
+		/** The card of a world that has no session yet. */
+		first: string;
+		/** Before how long the session has run. */
+		runningSince: string;
+		/** Before the name of the scene the last played session was opened from. */
+		restartFrom: string;
+		upcoming: string;
 		played: string;
+		moveEarlier: (name: string) => string;
+		moveLater: (name: string) => string;
+		cannotSwap: (claims: number) => string;
+		/** The menu of a played session's row, and what it does. */
+		rowMenu: (name: string) => string;
 		notPlayed: string;
-		nothingWritten: string;
-		write: string;
+		markedNotPlayed: (name: string) => string;
+		recapToDecide: string;
+		whatChanged: (changes: number) => string;
+		added: (name: string) => string;
+		notAdded: string;
+		open: string;
+		scenes: string;
 		began: string;
 		ended: string;
 		revealed: string;
 		/** Under a change, the entry its sentence is in. */
 		quotedFrom: (entryName: string) => string;
-		nothingChanged: string;
 		more: (count: number) => string;
-		earlier: (count: number) => string;
 		/** After a line the machine read from a sentence. */
 		read: string;
 		bring: string;
@@ -3421,23 +3430,17 @@ export interface Messages {
 	};
 
 	universe: {
-		/** RD7: the places of the app, as the rail, the phone and the palette name them. */
+		/** The places of the app, as the rail, the phone and the palette name them. */
 		nav: {
 			decide: string;
 			home: string;
 			entries: string;
 			map: string;
-			rules: string;
-			campaign: string;
-			table: string;
+			sessions: string;
 			players: string;
 			settings: string;
-			/** Not a place: bringing notes in, from Voci and the world's settings. */
+			/** Not a place: bringing notes in, from "Nuovo", Voci and the world's settings. */
 			import: string;
-			/** The caption over Panoramica and Voci. */
-			world: string;
-			/** The caption over Campagna, Gioca and Giocatori. */
-			atTable: string;
 		};
 		sidebar: {
 			navAriaLabel: string;
@@ -4728,6 +4731,8 @@ export interface Messages {
 		discardBody: string;
 		ending: string;
 		silent: (seconds: number) => string;
+		/** `silent` without the count, which would be announced again every second. */
+		nothingHeard: string;
 		silentHint: string;
 		muted: string;
 		mutedHint: string;

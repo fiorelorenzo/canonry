@@ -7,6 +7,8 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import PauseIcon from '@lucide/svelte/icons/pause';
+	import type { ShellLive } from '#lib/components/shell/live.ts';
+	import { live } from '#lib/components/shell/live.svelte.ts';
 	import { shellLayoutState } from '#lib/components/shell/shell-layout-state.svelte.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import { clock, recorder } from './recording.svelte.ts';
@@ -15,8 +17,15 @@
 	let { locale }: { locale: Locale } = $props();
 
 	const t = $derived(messages(locale).recording);
+	const marked = $derived.by(() => {
+		const read =
+			live.read && live.read.universeSlug === page.params.universe
+				? live.read
+				: (page.data as { live?: ShellLive }).live;
+		return Boolean(read?.runningSince);
+	});
 	const shows = $derived(
-		signShows(recorder.state, recorder.world, page.route.id, page.params.universe)
+		signShows(recorder.state, recorder.world, page.route.id, page.params.universe, marked)
 	);
 	const paused = $derived(recorder.state === 'paused');
 </script>

@@ -14,6 +14,8 @@ import { describe, expect, it } from 'vitest';
 const APPS = fileURLToPath(new URL('../../../apps/', import.meta.url));
 
 const ALLOWED: Record<string, string> = {
+	'web/src/routes/w/[universe]/sessions/+page.svelte':
+		'a past session whose recap, written by the Loremaster, is still to decide',
 	'landing/src/lib/components/home/Opening.svelte': 'the sentence the example proposes (RD3)',
 	'landing/src/lib/components/Mark.svelte': "the mark's dots, what is proposed (RD4)",
 	'web/src/lib/components/ai/AiMarkedParagraph.svelte': 'the marker on AI wording (C1)',

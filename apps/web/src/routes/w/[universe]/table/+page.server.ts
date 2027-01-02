@@ -2,8 +2,7 @@
  * LOR-2283: what the desk shows before the local copy of the world says the rest: the running
  * evening and what was done in it, or what the next one starts from.
  */
-import { and, desc, eq, isNotNull, markShown, sessionsForUniverse, type Db } from '@canonry/db';
-import { sessionContext } from '@canonry/db/schema';
+import { markShown, sessionsForUniverse } from '@canonry/db';
 import { AMBIENT_LAYER_OPERATION, AMBIENT_MAX_LAYERS, ELEVENLABS_PROVIDER } from '@canonry/media';
 import { coveredWorld } from '#lib/desk/covered.ts';
 import { reduce } from '#lib/desk/evening.ts';
@@ -14,29 +13,13 @@ import { requestPreparation } from '#lib/server/jobs/index.ts';
 import { priceShown, providerFor } from '#lib/server/own-key.ts';
 import { recordingEnabled } from '#lib/server/recordings.ts';
 import { DESK_COVER_COOKIE } from '#lib/theme.ts';
-import { sceneRef, tableTarget } from '../campaign/_server/campaign.js';
+import { sceneRef, tableTarget } from '../sessions/_server/campaign.js';
 import { eveningDrafts } from './_server/arrivals.js';
 import { ensureStart, eveningActions } from './_server/deeds.js';
 import { preparedCharacter } from './_server/prepared.js';
+import { lastEvening, pickUp } from './_server/next-evening.js';
 import { deskWorld } from './_server/world.js';
 import type { PageServerLoad } from './$types';
-
-async function lastEvening(conn: Db, universeId: string) {
-	const [row] = await conn
-		.select()
-		.from(sessionContext)
-		.where(and(eq(sessionContext.universeId, universeId), isNotNull(sessionContext.endedAt)))
-		.orderBy(desc(sessionContext.startedAt))
-		.limit(1);
-	if (!row) return null;
-	return {
-		id: row.id,
-		sessionId: row.sessionEntityId,
-		placeId: row.placeEntityId,
-		startedAt: row.startedAt.toISOString(),
-		actions: await eveningActions(conn, universeId, row.id)
-	};
-}
 
 export const load: PageServerLoad = async (event) => {
 	const { universeId, userId, context } = await event.parent();
@@ -81,12 +64,8 @@ export const load: PageServerLoad = async (event) => {
 	};
 
 	if (!context) {
-		const [target, last] = await Promise.all([
-			tableTarget(conn, universeId),
-			lastEvening(conn, universeId)
-		]);
-		// A session played before the desk kept evenings still says where they stopped.
-		const played = target.sessions.findLast((one) => target.playedOn.has(one.id));
+		const target = await tableTarget(conn, universeId);
+		const last = await pickUp(conn, universeId, target);
 		// Who the next evening starts with may be named anywhere, so the whole world is read
 		// here, and only what the page draws of it is sent.
 		const atSession = ordinalOf(target.next?.id ?? null);
@@ -98,7 +77,7 @@ export const load: PageServerLoad = async (event) => {
 				...index.entries.filter((one) => one.kind === 'place')
 			].map((one) => one.id)
 		);
-		for (const id of [target.next?.id, last?.sessionId, played?.id]) if (id) drawn.add(id);
+		for (const id of [target.next?.id, last?.sessionId]) if (id) drawn.add(id);
 		const first = {
 			entries: world.entries.filter((one) => drawn.has(one.id)),
 			ties: world.ties.filter((one) => drawn.has(one.from) && drawn.has(one.to)),
@@ -116,17 +95,7 @@ export const load: PageServerLoad = async (event) => {
 					ordinal: target.next.ordinal
 				},
 				lastPlaceId: target.lastPlace?.id ?? null,
-				last:
-					last ??
-					(played
-						? {
-								id: null,
-								sessionId: played.id,
-								placeId: target.lastPlace?.id ?? null,
-								startedAt: null,
-								actions: []
-							}
-						: null)
+				last
 			}
 		};
 	}

@@ -20,6 +20,7 @@ import {
 	playedSessionIds,
 	sessionDiscoveries,
 	sessionsForUniverse,
+	unplayedSessionIds,
 	type Db,
 	type DiaryRevelation,
 	type SessionOrdinalRow,
@@ -53,10 +54,12 @@ export interface TableTarget {
 	/** The played sessions (`playedSessionIds`), with when each was first at the table with
 	 * something done; `null` for one played without the table. */
 	playedOn: Map<string, Date | null>;
+	/** The sessions the GM said were not played (LOR-2287). */
+	unplayed: Set<string>;
 }
 
 export async function tableTarget(db: Db, universeId: string): Promise<TableTarget> {
-	const [sessions, contexts, played, evenings, places] = await Promise.all([
+	const [sessions, contexts, played, evenings, places, unplayed] = await Promise.all([
 		sessionsForUniverse(db, universeId),
 		db
 			.select({
@@ -75,7 +78,8 @@ export async function tableTarget(db: Db, universeId: string): Promise<TableTarg
 			.select({ id: entity.id, name: entity.name })
 			.from(entity)
 			.where(and(eq(entity.universeId, universeId), entityKindIsUnder(entity.kindId, 'place')))
-			.orderBy(asc(entity.name))
+			.orderBy(asc(entity.name)),
+		unplayedSessionIds(db, universeId)
 	]);
 
 	const running = contexts.find((context) => context.endedAt === null) ?? null;
@@ -101,7 +105,8 @@ export async function tableTarget(db: Db, universeId: string): Promise<TableTarg
 				?.workNodeId ?? null,
 		places,
 		sessions,
-		playedOn
+		playedOn,
+		unplayed
 	};
 }
 

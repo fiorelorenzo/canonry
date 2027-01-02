@@ -400,6 +400,35 @@ describe('claim intervals and session ordinals', () => {
 		});
 	});
 
+	describe('two sessions trading places (LOR-2287)', () => {
+		const order = async (universeId: string) =>
+			(await sessionsForUniverse(db, universeId)).map((row) => row.name);
+
+		it('swaps with a taken number when asked, and stays refused where a claim stands', async () => {
+			const { u, sessions, say } = await world(3);
+			const [one, two, three] = sessions;
+			// A bound past both: no part of the swap, and the detour through a free number crosses it.
+			await say({ validTo: 3 });
+			await setSessionOrdinal(db, {
+				universeId: u.id,
+				entityId: one!.id,
+				ordinal: 2,
+				swap: true
+			});
+			expect(await order(u.id)).toEqual(['Session 2', 'Session 1', 'Session 3']);
+
+			await expect(
+				setSessionOrdinal(db, {
+					universeId: u.id,
+					entityId: two!.id,
+					ordinal: three!.sessionOrdinal!,
+					swap: true
+				})
+			).rejects.toBeInstanceOf(SessionOrdinalClaimBoundsError);
+			expect(await order(u.id)).toEqual(['Session 2', 'Session 1', 'Session 3']);
+		});
+	});
+
 	describe('the interval of a claim', () => {
 		it('holds at both of its ends and nowhere outside, and the SQL says what the function says', async () => {
 			const { u, predicate, watch } = await world(1);

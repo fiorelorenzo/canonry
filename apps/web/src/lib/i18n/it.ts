@@ -94,11 +94,20 @@ export const it: Messages = {
 				docs: 'Guide'
 			},
 			setupWarning: (count) =>
-				count === 1 ? '1 impostazione da completare' : `${count} impostazioni da completare`
+				count === 1 ? '1 impostazione da completare' : `${count} impostazioni da completare`,
+			recents: 'Aperte di recente',
+			running: 'Sessione in corso'
+		},
+		create: {
+			label: 'Nuovo',
+			entry: 'Voce',
+			session: 'Sessione',
+			rulesPage: 'Pagina di regole',
+			import: 'Importa appunti'
 		},
 		rail: {
 			search: 'Cerca o crea',
-			collapse: 'Riduci la barra',
+			collapse: 'Chiudi la barra',
 			expand: 'Apri la barra'
 		},
 		quota: {
@@ -126,13 +135,12 @@ export const it: Messages = {
 			exportNote: 'Esporti il canone in file Markdown con qualunque piano.'
 		},
 		accountMenu: {
+			open: (name) => `Menu di ${name}`,
 			account: 'Account',
-			language: 'Lingua',
-			appearance: 'Aspetto',
-			modelKeys: 'Chiavi API',
+			credits: 'Crediti',
 			planAndCredits: 'Piano e crediti',
-			export: 'Esporta',
-			shortcuts: 'Scorciatoie da tastiera'
+			worldSettings: 'Impostazioni del mondo',
+			theme: 'Tema'
 		},
 		shortcuts: {
 			title: 'Scorciatoie da tastiera',
@@ -161,12 +169,9 @@ export const it: Messages = {
 		phoneNav: {
 			openNavDescription: 'Altre pagine, mondi e account.',
 			closeNavLabel: 'Chiudi',
-			paletteTriggerLabel: 'Apri la palette dei comandi',
 			tabsAriaLabel: 'Sezioni principali',
 			decide: 'Decidi',
-			write: 'Scrivi una voce',
-			more: 'Altro',
-			worldSettings: 'Impostazioni'
+			more: 'Altro'
 		},
 		command: {
 			count: (n) => (n === 1 ? '1 riga' : `${n} righe`),
@@ -1851,7 +1856,7 @@ export const it: Messages = {
 			empty: 'Niente da decidere',
 			emptyAction: 'Scrivi una voce',
 			done: 'Hai deciso tutto',
-			home: 'Torna alla panoramica',
+			home: 'Torna al mondo',
 			filterLabel: 'Mostra',
 			all: 'Tutto',
 			edits: 'Modifiche',
@@ -3015,7 +3020,7 @@ export const it: Messages = {
 		}
 	},
 	table: {
-		title: 'Gioca',
+		title: 'Tavolo',
 		onlyYou: 'Solo per te',
 		menu: 'Opzioni del tavolo',
 		network: { offline: 'Nessuna connessione.', reason: 'nessuna connessione' },
@@ -3303,7 +3308,7 @@ export const it: Messages = {
 
 	works: {
 		types: {
-			oneshot: 'Oneshot',
+			oneshot: 'One-shot',
 			module: 'Modulo',
 			campaign: 'Campagna',
 			story: 'Storia',
@@ -3322,10 +3327,10 @@ export const it: Messages = {
 			encounter: 'Incontro'
 		},
 		errors: {
-			workNeedsName: "Un'opera ha bisogno di un nome",
-			pickWorkType: 'Scegli il tipo di opera',
-			nodeNeedsTitle: 'Un nodo ha bisogno di un titolo',
-			pickNodeKind: 'Scegli il tipo di nodo',
+			workNeedsName: 'Dai un nome.',
+			pickWorkType: 'Scegli il tipo.',
+			nodeNeedsTitle: 'Dai un titolo.',
+			pickNodeKind: 'Scegli che cosa aggiungere.',
 			missingBody: 'Testo mancante'
 		},
 		index: {
@@ -3334,15 +3339,15 @@ export const it: Messages = {
 			typeLabel: 'Tipo',
 			summaryLabel: 'Riassunto',
 			summaryOptional: '(facoltativo)',
-			createButton: 'Crea opera',
+			createButton: 'Crea campagna',
 			creating: 'Creazione…'
 		},
 		tree: {
-			ariaLabel: "Albero dell'opera",
-			emptyHint: 'Aggiungi il primo nodo: un atto o una scena.',
+			ariaLabel: 'Scene',
+			emptyHint: 'Aggiungi un atto o una scena.',
 			titleLabel: 'Titolo',
 			kindLabel: 'Tipo',
-			addNodeButton: 'Aggiungi nodo',
+			addNodeButton: 'Aggiungi',
 			addingNode: 'Aggiunta…'
 		},
 		node: {
@@ -3351,7 +3356,7 @@ export const it: Messages = {
 			titleSrLabel: 'Titolo',
 			save: 'Salva',
 			saving: 'Salvataggio…',
-			addChildSummary: (nodeTitle) => `Aggiungi un nodo sotto ${nodeTitle}`,
+			addChildSummary: (nodeTitle) => `Aggiungi sotto ${nodeTitle}`,
 			usesHeading: 'Voci nominate qui',
 			noUses: 'Ancora nessuna voce citata.',
 			changedAt: (when) => `modificata: ${when}`,
@@ -3422,34 +3427,39 @@ export const it: Messages = {
 		disappeared: 'Spariti',
 		more: (count) => `altri ${count}`
 	},
-	campaign: {
-		title: 'Campagna',
-		newWork: 'Nuova opera',
-		worksLabel: 'Opere',
-		next: (name) => `Prossima: ${name}`,
-		running: (name) => `Al tavolo ora: ${name}`,
-		allPlayed: 'Tutte le sessioni sono state giocate',
-		noSessions: 'Ancora nessuna sessione.',
-		newSession: 'Nuova sessione',
-		sessionName: (number) => `Sessione ${number}`,
-		lastPlace: (place) => `L’ultima volta il gruppo si trovava qui: ${place}.`,
-		restartFrom: 'Si riparte da',
-		pending: (count) => `${count} da decidere`,
+	sessions: {
+		title: 'Sessioni',
+		campaign: 'Campagna',
+		newCampaign: 'Nuova campagna',
+		prepareAnother: 'Prepara un\u2019altra',
+		play: 'Gioca',
+		prepare: 'Prepara',
 		backToTable: 'Torna al tavolo',
-		sessions: 'Sessioni',
-		playedOn: (date) => `Giocata il ${date}`,
-		played: 'Giocata',
-		notPlayed: 'Non ancora giocata',
-		nothingWritten: 'Ancora nulla di scritto.',
-		write: 'Scrivi',
+		first: 'La prima sessione',
+		runningSince: 'In corso da',
+		restartFrom: 'Riprendi da',
+		upcoming: 'In programma',
+		played: 'Giocate',
+		moveEarlier: (name) => `Sposta ${name} prima`,
+		moveLater: (name) => `Sposta ${name} dopo`,
+		cannotSwap: (count) =>
+			count === 1
+				? 'Non si possono scambiare: un fatto inizia o finisce tra queste due sessioni.'
+				: `Non si possono scambiare: ${count} fatti iniziano o finiscono tra queste due sessioni.`,
+		rowMenu: (name) => `Altro su ${name}`,
+		notPlayed: 'Non giocata',
+		markedNotPlayed: (name) => `${name}: segnata come non giocata`,
+		recapToDecide: 'Riassunto da decidere',
+		whatChanged: (count) => `Cosa è cambiato (${count})`,
+		added: (name) => `${name} aggiunta`,
+		notAdded: 'La sessione non è stata aggiunta.',
+		open: 'Apri',
+		scenes: 'Scene',
 		began: 'Da questa sessione',
-		ended: 'Vale per l’ultima volta in questa sessione',
+		ended: 'Fino a questa sessione',
 		revealed: 'I giocatori hanno scoperto',
 		quotedFrom: (entryName) => `${withArticle('da', entryName)}`,
-		nothingChanged: 'Nessun cambiamento in questa sessione.',
 		more: (count) => `altre ${count}`,
-		earlier: (count) =>
-			count === 1 ? 'Mostra 1 sessione precedente' : `Mostra ${count} sessioni precedenti`,
 		read: 'letto',
 		bring: 'Porta al tavolo',
 		where: 'Dove si trovano i giocatori?',
@@ -3463,7 +3473,7 @@ export const it: Messages = {
 	rules: {
 		title: 'Regole',
 		description: 'I giocatori non le vedono.',
-		newPage: 'Nuova pagina',
+		newPage: 'Nuova pagina di regole',
 		searchPlaceholder: 'Cerca nelle regole',
 		searchClear: 'Cancella la ricerca',
 		found: (count) => `${count} ${pluralRules('it').select(count) === 'one' ? 'pagina' : 'pagine'}`,
@@ -3503,17 +3513,13 @@ export const it: Messages = {
 	universe: {
 		nav: {
 			decide: 'Da decidere',
-			home: 'Panoramica',
+			home: 'Mondo',
 			entries: 'Voci',
 			map: 'Mappa',
-			rules: 'Regole',
-			campaign: 'Campagna',
-			table: 'Gioca',
+			sessions: 'Sessioni',
 			players: 'Giocatori',
 			settings: 'Impostazioni',
-			import: 'Importa',
-			world: 'Mondo',
-			atTable: 'Al tavolo'
+			import: 'Importa'
 		},
 
 		sidebar: {
@@ -4735,6 +4741,7 @@ export const it: Messages = {
 		discardBody: 'L’audio registrato finora viene cancellato.',
 		ending: 'Invio le ultime parti',
 		silent: (seconds) => `Nessun suono da ${seconds} s`,
+		nothingHeard: 'Nessun suono',
 		silentHint: 'Controlla il microfono.',
 		muted: 'Microfono occupato',
 		mutedHint: 'Il sistema ha preso il microfono. Torna su questa pagina.',

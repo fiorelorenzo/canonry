@@ -15,7 +15,7 @@
 	 * - Signed in, `current` present: universe mode, RD7's places.
 	 * - Signed in, `current` absent: account mode, the account's own places.
 	 *
-	 * The rail opens and closes (`rail.ts`, `mod+.`); its width is published as
+	 * The rail opens and closes (`rail.ts`, `mod+B`); its width is published as
 	 * `--rail-width` so the Loremaster's dock centres on the page beside it. `?` opens the list
 	 * of shortcuts (`ShortcutHelp.svelte`).
 	 *
@@ -30,7 +30,7 @@
 	 */
 	import { onMount, type Snippet } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
-	import { goto } from '$app/navigation';
+	import { afterNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import LeaveTableGuard from '#lib/components/table/LeaveTableGuard.svelte';
 	import { resolve } from '$app/paths';
@@ -49,6 +49,8 @@
 	import { importUnderWay, type ImportSign } from '#lib/components/import/sign.ts';
 	import { isPublicReaderPath } from '#lib/publicSurface.ts';
 	import OneField from '../command/OneField.svelte';
+	import type { ShellLive } from './live.ts';
+	import { forgetLive, live, refreshLive, watchLive } from './live.svelte.ts';
 	import PhoneNav from './PhoneNav.svelte';
 	import RouteLoader from './RouteLoader.svelte';
 	import ShortcutHelp from './ShortcutHelp.svelte';
@@ -86,6 +88,10 @@
 		railChoice: RailChoice | null;
 		/** Under `/table`: the running evening, `null` when none is. */
 		context?: unknown;
+		/** LOR-2287: the session being played and the entries opened lately, under `/w/[universe]`. */
+		live?: ShellLive;
+		/** On an entry's pages, the entry. */
+		entity?: { id: string };
 	}
 
 	const data = $derived(page.data as ShellPageData);
@@ -98,10 +104,15 @@
 	// Before the desk has said, the page's data does, so the server draws it the same.
 	const eveningOnDesk = $derived(shellLayoutState.evening ?? page.data.evening != null);
 	// While an evening runs the queue says nothing (G8 = B).
+	const quiet = $derived(page.route.id === '/w/[universe]/table' && eveningOnDesk);
 	const badge = $derived(
-		page.route.id === '/w/[universe]/table' && eveningOnDesk
-			? 0
-			: navPending(page.route.id, pending ?? 0, data.navCounts?.proposals ?? 0)
+		quiet ? 0 : navPending(page.route.id, pending ?? 0, data.navCounts?.proposals ?? 0)
+	);
+	const waiting = $derived(quiet ? 0 : (pending ?? 0));
+
+	// LOR-2287: the rail's live part: the load's word, then what was read since.
+	const rail = $derived(
+		live.read && live.read.universeSlug === data.universeSlug ? live.read : data.live
 	);
 
 	// What was read between page loads is older than freshly loaded data, and a save's plan and an
@@ -114,6 +125,25 @@
 		if (!universeSlug) return;
 		if (!loadedLoremaster?.savePlanRunning && !importUnderWay(loadedImport)) return;
 		return watchCounts(universeSlug);
+	});
+
+	const loadedLive = $derived(data.live);
+	$effect(() => {
+		// Fresh from the load: what was read before it is older.
+		void loadedLive;
+		forgetLive();
+		if (universeSlug) return watchLive(universeSlug);
+	});
+	// An entry on screen was opened. Told by the page, since a hovered link runs its load too.
+	const openedEntry = $derived(
+		page.route.id?.startsWith('/w/[universe]/e/[slug]') ? data.entity?.id : undefined
+	);
+	$effect(() => {
+		if (universeSlug && openedEntry) void refreshLive(universeSlug, openedEntry);
+	});
+	// A navigation may follow a rename, a deletion or a session begun or closed.
+	afterNavigate(({ type }) => {
+		if (type !== 'enter' && universeSlug && !openedEntry) void refreshLive(universeSlug);
 	});
 
 	// The import's own page says it all: no sign there, and once seen ended it is not said again,
@@ -168,7 +198,9 @@
 			shortcutHelp.open = true;
 			return;
 		}
-		if (!matchesShortcut(event, railShortcut)) return;
+		if (!matchesShortcut(event, railShortcut) || event.defaultPrevented) return;
+		// In a text being written the same keys make it bold.
+		if ((event.target as Element | null)?.closest?.('[contenteditable="true"]')) return;
 		event.preventDefault();
 		toggleRail();
 	}
@@ -249,8 +281,10 @@
 			universeSlug={data.universeSlug ?? null}
 			current={data.current ?? null}
 			universes={data.universes}
-			entryCount={data.navCounts?.entries ?? 0}
-			proposalsPending={badge}
+			{waiting}
+			{badge}
+			runningSince={rail?.runningSince ?? null}
+			recents={isTableMode ? [] : (rail?.recents ?? [])}
 			setupItems={data.setupItems ?? []}
 			locale={data.locale}
 			user={data.user}
@@ -265,6 +299,7 @@
 					current={data.current ?? null}
 					universes={data.universes}
 					proposalsPending={badge}
+					runningSince={rail?.runningSince ?? null}
 					setupItems={data.setupItems ?? []}
 					locale={data.locale}
 					user={data.user}
@@ -352,7 +387,7 @@
 		<!-- LOR-2256: the one field, at the foot of every page a member is signed in to. -->
 		{#if hasField}
 			<div
-				class="contents [--rail-width:14.5rem] rail-closed:[--rail-width:6.5rem]"
+				class="contents [--rail-width:16rem] rail-closed:[--rail-width:4.75rem] pointer-coarse:rail-closed:[--rail-width:6.5rem]"
 				data-rail={railChoice ?? 'auto'}
 			>
 				<!-- What was typed for one world is not left in another's field. -->

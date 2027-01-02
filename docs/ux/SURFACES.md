@@ -11,7 +11,7 @@ IDs; every one of them resolves to a row and a prose section in `DECISIONS.md`.
 
 | Surface | What it is | Built by | Gated by |
 | --- | --- | --- | --- |
-| App shell | Sidebar, top bar, universe switcher, the frame every other screen sits in | [#104](https://github.com/fiorelorenzo/canonry/issues/104) [#141](https://github.com/fiorelorenzo/canonry/issues/141) [#148](https://github.com/fiorelorenzo/canonry/issues/148) | A1 A2 · G1 G2 · I3 I10 |
+| App shell | Sidebar or phone bar, universe switcher, New, Decide while something waits, recently opened entries, the mark of a running session (LOR-2287): the frame every other screen sits in | [#104](https://github.com/fiorelorenzo/canonry/issues/104) [#141](https://github.com/fiorelorenzo/canonry/issues/141) [#148](https://github.com/fiorelorenzo/canonry/issues/148) | A1 A2 · G1 G2 · I3 I10 |
 | Command palette | Search, jump, run an action, possibly ask a question | [#149](https://github.com/fiorelorenzo/canonry/issues/149) | A3 · G3 |
 | The control layer | Buttons, dialogs, badges, and the ten places that still open the browser's own select | [#147](https://github.com/fiorelorenzo/canonry/issues/147) [#155](https://github.com/fiorelorenzo/canonry/issues/155) [#286](https://github.com/fiorelorenzo/canonry/issues/286) | I9 · G1 G2 · O4 |
 | The copilot's front door | How a question gets asked from wherever the GM already is, and what remembers the answer | [#285](https://github.com/fiorelorenzo/canonry/issues/285) [#290](https://github.com/fiorelorenzo/canonry/issues/290) | O3 · A3 C8 G5 |
@@ -28,14 +28,14 @@ IDs; every one of them resolves to a row and a prose section in `DECISIONS.md`.
 | Entry editor | Markdown, mentions, sections, saving that triggers propagation | [#105](https://github.com/fiorelorenzo/canonry/issues/105) | B2 · G4 |
 | Entry cover | The one image that is the entry's face, which the schema has no column for | [#284](https://github.com/fiorelorenzo/canonry/issues/284) | O2 · F1 G11 |
 | World home | What a GM sees on opening a world, as opposed to the list of its entries | [#283](https://github.com/fiorelorenzo/canonry/issues/283) | O1 · I7 |
-| Entry browser | List and filter 214 entries by type, alias, recency | [#145](https://github.com/fiorelorenzo/canonry/issues/145) [#283](https://github.com/fiorelorenzo/canonry/issues/283) | A2 B1 · I7 · O1 |
+| Entries | List and filter 214 entries by type, alias, recency; rules pages are one of its filters, with their own search and New rules page | [#145](https://github.com/fiorelorenzo/canonry/issues/145) [#283](https://github.com/fiorelorenzo/canonry/issues/283) | A2 B1 · I7 · O1 |
 | Relation editing | One row, two labels, cardinality, allowed types | [#16](https://github.com/fiorelorenzo/canonry/issues/16) | B3 |
 | Relation catalogue | Every type a universe can use, shipped and its own, with a real usage count; rename, merge, widen | [#192](https://github.com/fiorelorenzo/canonry/issues/192) | K1 |
 | Type and alias confirmation | Inferred, confirmed with one click, never a form | [#15](https://github.com/fiorelorenzo/canonry/issues/15) | B3 |
 | Facts and spans | The extracted layer, and how much of it the GM ever sees | [#17](https://github.com/fiorelorenzo/canonry/issues/17) | B4 |
 | Revision history | Human against accepted AI, per entry, forever | [#18](https://github.com/fiorelorenzo/canonry/issues/18) | B4 |
 | Derived universe precedence | Your canon wins, and a superseded source page disappears | [#19](https://github.com/fiorelorenzo/canonry/issues/19) | A2 |
-| Works and scenes | Ordered tree, scene editor, which entries a scene uses | [#20](https://github.com/fiorelorenzo/canonry/issues/20) | B5 |
+| Works and scenes | Ordered tree, scene editor, which entries a scene uses, reached from Sessions | [#20](https://github.com/fiorelorenzo/canonry/issues/20) | B5 |
 | Media on an entry | Portraits, generated badge, private by default | [#66](https://github.com/fiorelorenzo/canonry/issues/66) [#71](https://github.com/fiorelorenzo/canonry/issues/71) | F1 |
 | Export | Markdown out, from day one, because of Realm Works | [#21](https://github.com/fiorelorenzo/canonry/issues/21) | F4 · G10 |
 
@@ -73,6 +73,7 @@ IDs; every one of them resolves to a row and a prose section in `DECISIONS.md`.
 
 | Surface | What it is | Built by | Gated by |
 | --- | --- | --- | --- |
+| Sessions | The next session with Play and Prepare, or Back to the table while one runs; past sessions, order of the unplayed ones, campaigns | LOR-2287 | E5 |
 | Table mode shell | A mode, a screen or a layer, and how context is declared | [#72](https://github.com/fiorelorenzo/canonry/issues/72) [#73](https://github.com/fiorelorenzo/canonry/issues/73) | E1 · G1 G8 |
 | Freshness and warming | Instant, fast, slow, and the budget running out mid-session | [#77](https://github.com/fiorelorenzo/canonry/issues/77) [#78](https://github.com/fiorelorenzo/canonry/issues/78) [#79](https://github.com/fiorelorenzo/canonry/issues/79) | E2 |
 | Quick actions | Create an NPC here, mark as revealed, set the mood | [#74](https://github.com/fiorelorenzo/canonry/issues/74) [#80](https://github.com/fiorelorenzo/canonry/issues/80) | E3 |

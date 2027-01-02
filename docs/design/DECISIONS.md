@@ -158,6 +158,34 @@ artifacts it indexed are gone as of 2026-08-23, and the surface inventory and re
 rubric it also carried now live in `docs/ux/SURFACES.md` and `docs/ux/RUBRIC.md`. This
 file is the answer set in prose, so it can be read in a diff and quoted in an issue.
 
+## The sidebar, and one page for sessions (LOR-2287, 2027-01-02)
+
+Lorenzo approved a clickable drawing on 2 January 2027 (the sidebar, option 1, with the entries opened
+recently). His: the entries of the sidebar and their order with no group headings; New; Decide only when
+something waits; "recently opened" below; one Sessions page in place of Campaign and Play; rules as a
+filter of Entries; the phone's five places; the fold button on the world's line, Ctrl+B, the choice kept
+per person; plain words, in keeping with the rest.
+
+Mine, not confirmed by him:
+
+- Recents live in the database (`entry_visit`), so they follow a person across devices. They are hidden at
+  the table and on a covered screen.
+- The fold button stays on the world's line rather than on the bar's edge: both were drawn, and the edge
+  one floats over the page's column and reads as part of the page.
+- Sessions are not divided by campaign in the model, so the campaign chooser picks whose scenes are shown.
+- A session closed from the desk counts as played when something was done in it (a note, a mark, a
+  reveal, a turn or roll, a place or person, a line on where they stopped) or it was recorded. Opened and
+  closed with none of these, it is still the next one. A played session's row says "Not played", with
+  undo; it counts again once something is done in it after that.
+- On a covered screen the Sessions page shows the players' names and texts of sessions, numbers where
+  they have none, and no scene or campaign.
+- Only unplayed sessions can be reordered, by swapping neighbours (drag or the arrows); default names
+  follow their place.
+- The account menu no longer lists Language, API keys and Export (sections of the account), Shortcuts
+  (`?` opens the list) or Conversations (in the Loremaster's head).
+- The drawing's explaining line on a new world's first session card is left out.
+- A scene keeps its `/works/[work]/[node]` address; `/campaign`, `/works` and `/rules` redirect.
+
 ## Decisions that changed the spec
 
 **Guardrail 1's wording, tightened 2026-08-13.** G6 found that SPEC 3 could be read

@@ -435,7 +435,7 @@
 		<EmptyState kind="derived" message={t.empty} explanation={t.emptyExplanation}>
 			{#snippet action()}
 				<Button href={resolve(`w/${universeSlug}/entries/new`)}>
-					{messages(locale).shell.phoneNav.write}
+					{messages(locale).universe.index.entries.write}
 				</Button>
 			{/snippet}
 		</EmptyState>

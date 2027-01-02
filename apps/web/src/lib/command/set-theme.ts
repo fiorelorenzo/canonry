@@ -6,7 +6,8 @@ import { invalidateAll } from '$app/navigation';
 import { toast } from '#lib/components/ui/toast/index.ts';
 import { applyThemePreferenceToDocument, type ThemePreference } from '#lib/theme.ts';
 
-async function keep(preference: ThemePreference): Promise<void> {
+/** Sets the account's theme and draws it at once. */
+export async function keepTheme(preference: ThemePreference): Promise<void> {
 	applyThemePreferenceToDocument(document, preference);
 	const body = new FormData();
 	body.set('preference', preference);
@@ -25,6 +26,6 @@ export function switchTheme(input: {
 	said: string;
 }): void {
 	const { theme, app, said } = input;
-	void keep(theme);
-	toast(said, () => void keep(app));
+	void keepTheme(theme);
+	toast(said, () => void keepTheme(app));
 }

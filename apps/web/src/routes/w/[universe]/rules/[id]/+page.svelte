@@ -31,7 +31,7 @@
 	title={data.page.title}
 	crumbs={[
 		{ label: data.current.name, href: resolve(`w/${data.current.slug}`) },
-		{ label: t.title, href: resolve(`w/${data.current.slug}/rules`) }
+		{ label: t.title, href: `${resolve(`w/${data.current.slug}/entries`)}?view=rules` }
 	]}
 	description={`${data.page.from}. ${t.notForPlayers}`}
 >

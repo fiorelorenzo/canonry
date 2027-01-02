@@ -1,10 +1,11 @@
 <script lang="ts">
 	/**
 	 * The shell below `md` (decisions RD7 and LV1), where there is no rail. One frame on every
-	 * page: a top bar with the mark, the world (or Canonry) and search, and a bottom bar of
-	 * places with "More" at its end. In a world the places are decide, entries, write an entry
-	 * and campaign; without one they are the worlds, the account and the guides. "More" is a
-	 * sheet with the rest of `nav.ts`, the world switcher, the settings and the account; the
+	 * page: a top bar with the mark, the world (or Canonry), search and in a world "Nuovo"
+	 * (LOR-2287), and a bottom bar of places with "More" at its end. In a world the places are
+	 * the overview, the entries, the sessions and what waits; without one they are the worlds,
+	 * the account and the guides. "More" is a sheet with the rest of `nav.ts`, the world
+	 * switcher, the settings and the account; the
 	 * switcher, once opened, takes the sheet's room. The Loremaster's own bar stands above the
 	 * bottom one (`OneField.svelte`).
 	 *
@@ -12,32 +13,37 @@
 	 *
 	 * The table has it too: its own actions sit above the bar.
 	 */
-	import MenuIcon from '@lucide/svelte/icons/menu';
+	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
 	import MessagesSquareIcon from '@lucide/svelte/icons/messages-square';
-	import PlusIcon from '@lucide/svelte/icons/plus';
+	import SunMoonIcon from '@lucide/svelte/icons/sun-moon';
 	import UserIcon from '@lucide/svelte/icons/user';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import Mark from '#lib/components/brand/Mark.svelte';
 	import FieldPill from '#lib/components/command/FieldPill.svelte';
+	import CreditIcon from '#lib/components/credits/CreditIcon.svelte';
 	import * as Sheet from '#lib/components/ui/sheet/index.ts';
 	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
-	import { messages, type Locale } from '#lib/i18n/index.ts';
+	import { messages, numberFormat, type Locale } from '#lib/i18n/index.ts';
+	import type { ThemePreference } from '#lib/theme.ts';
 	import { cn } from '#lib/utils/cn.ts';
 	import { ACCOUNT_NAV_ICONS, NAV_ICONS } from './nav-icons.ts';
 	import {
 		ACCOUNT_NAV_ITEMS,
-		IMPORT_ITEM,
-		NAV_GROUPS,
+		DECIDE_ITEM,
+		NAV_PLACES,
 		SETTINGS_ITEM,
 		currentPlace,
-		placeHref
+		placeHref,
+		type NavItem
 	} from './nav.ts';
-	import Balance from '#lib/components/credits/Balance.svelte';
 	import ImportSignLink from '#lib/components/import/ImportSign.svelte';
 	import { importUnderWay, type ImportSign } from '#lib/components/import/sign.ts';
 	import { measureDockElement, shellLayoutState } from './shell-layout-state.svelte';
 	import { TERMS_URL } from '#lib/terms.ts';
+	import { nearlySpent } from './quota.ts';
+	import NewMenu from './NewMenu.svelte';
+	import RunningMark from './RunningMark.svelte';
 	import { signOut } from './sign-out.ts';
 	import UniverseSwitcher from './UniverseSwitcher.svelte';
 	import type { ShellQuota, UniverseSetupItem, UniverseSummary } from './types';
@@ -48,6 +54,7 @@
 		current,
 		universes,
 		proposalsPending,
+		runningSince,
 		setupItems,
 		locale,
 		user,
@@ -60,6 +67,8 @@
 		current: UniverseSummary | null;
 		universes: UniverseSummary[];
 		proposalsPending: number;
+		/** When the session being played began, `null` between sessions. */
+		runningSince: string | null;
 		setupItems: UniverseSetupItem[];
 		locale: Locale;
 		user: { name: string };
@@ -79,7 +88,7 @@
 	$effect(() => {
 		if (!sheetOpen) switcherOpen = false;
 	});
-	const section = $derived(currentPlace(page.route.id));
+	const section = $derived(currentPlace(page.route.id, page.data.entity?.sessionOrdinal != null));
 
 	// Closes the sheet on every navigation. Reading the pathname inside the condition is what
 	// registers the dependency.
@@ -88,14 +97,16 @@
 	});
 
 	const unsetSetupCount = $derived(setupItems.filter((item) => !item.done).length);
+	const themePreference = $derived(
+		(page.data as { themePreference: ThemePreference }).themePreference
+	);
 
-	/** The places the bottom bar has no room for. */
-	const rest = $derived([
-		...NAV_GROUPS.flatMap((group) => group.items).filter(
-			(item) => !['decide', 'entries', 'campaign'].includes(item.id)
-		),
-		IMPORT_ITEM
-	]);
+	/** The places of the bottom bar, as the drawing has them, and what is left for "More". */
+	const TABS: readonly NavItem[] = [
+		...['home', 'entries', 'sessions'].map((id) => NAV_PLACES.find((item) => item.id === id)!),
+		DECIDE_ITEM
+	];
+	const rest = NAV_PLACES.filter((item) => !TABS.includes(item));
 
 	const inUniverse = $derived(mode === 'universe' && universeSlug !== null);
 	// A page whose place is in the sheet marks "More", so the bar never paints nothing.
@@ -112,23 +123,21 @@
 		{href}
 		aria-current={exact ? 'page' : active ? 'true' : undefined}
 		class={cn(
-			'relative flex min-h-13 flex-col items-center justify-center gap-0.5 rounded-md text-meta font-semibold transition-transform active:scale-[0.94]',
+			'relative flex min-h-13 flex-col items-center justify-center gap-0.5 rounded-lg text-meta font-semibold transition-transform active:scale-[0.94]',
 			active ? 'text-ink' : 'text-muted'
 		)}
 	>
-		<span class="relative grid h-7 w-14 place-items-center">
-			{#if active}
-				<span
-					data-nav-current
-					class="absolute inset-0 rounded-full bg-selected forced-colors:border-2"
-					aria-hidden="true"
-				></span>
-			{/if}
-			<span data-nav-item style="--vtn: tab-{id}" class="relative">
-				<Icon class="size-5.5" aria-hidden="true" />
-			</span>
+		{#if active}
+			<span
+				data-nav-current
+				class="absolute inset-0 rounded-lg bg-panel-2 forced-colors:border-2"
+				aria-hidden="true"
+			></span>
+		{/if}
+		<span data-nav-item style="--vtn: tab-{id}" class="relative">
+			<Icon class="size-5.5" aria-hidden="true" />
 		</span>
-		<span class="max-w-full truncate">{label}</span>
+		<span class="relative max-w-full truncate">{label}</span>
 		{#if count > 0}
 			<span
 				class="absolute top-0 left-[calc(50%+0.5rem)] min-w-5 rounded-full bg-lore-fill px-1 text-center text-meta font-bold text-on-lore-fill tabular-nums"
@@ -136,16 +145,24 @@
 				{count}
 			</span>
 		{/if}
+		{#if id === 'sessions' && runningSince && universeSlug}
+			<RunningMark
+				since={runningSince}
+				slug={universeSlug}
+				{locale}
+				class="absolute -top-0.5 left-[calc(50%+0.375rem)] rounded-full bg-panel px-1"
+			/>
+		{/if}
 	</a>
 	<!-- eslint-enable svelte/no-navigation-without-resolve -->
 {/snippet}
 
 {#snippet row(
 	href: string,
-	Icon: typeof UserIcon,
+	Icon: typeof UserIcon | typeof CreditIcon,
 	label: string,
-	warning: string | null,
-	id: string | null
+	id: string | null,
+	end: { text: string; warn?: string; low?: boolean } | null = null
 )}
 	{@const exact = page.url.pathname === href}
 	{@const active = exact || (id !== null && section === id)}
@@ -161,8 +178,17 @@
 		>
 			<Icon class="size-4.5 flex-none" aria-hidden="true" />
 			<span class="min-w-0 flex-1">{label}</span>
-			{#if warning}
-				<span class="rounded-full bg-warn-bg px-2 text-meta text-warn">{warning}</span>
+			{#if end?.warn}
+				<span class="rounded-full bg-warn-bg px-2 text-meta text-warn">
+					<span aria-hidden="true">{end.text}</span>
+					<span class="sr-only">{end.warn}</span>
+				</span>
+			{:else if end}
+				<span
+					class={cn('text-meta tabular-nums', !active && (end.low ? 'text-warn' : 'text-muted'))}
+				>
+					{end.text}
+				</span>
 			{/if}
 		</a>
 		<!-- eslint-enable svelte/no-navigation-without-resolve -->
@@ -175,7 +201,14 @@
 		{current?.name ?? 'Canonry'}
 	</span>
 	{#if fieldButton}
-		<FieldPill {locale} lore={inUniverse && section !== 'table'} variant="bar" />
+		<FieldPill
+			{locale}
+			lore={inUniverse && !page.route.id?.startsWith('/w/[universe]/table')}
+			variant="bar"
+		/>
+	{/if}
+	{#if inUniverse && universeSlug}
+		<NewMenu slug={universeSlug} {locale} variant="header" />
 	{/if}
 </header>
 {#if importSign && universeSlug && importUnderWay(importSign)}
@@ -196,34 +229,15 @@
 	use:measureDockElement={(h) => (shellLayoutState.phoneNavHeight = h)}
 >
 	{#if inUniverse && universeSlug}
-		{@render tab(
-			resolve(`w/${universeSlug}/proposals`),
-			'decide',
-			NAV_ICONS.decide,
-			t.decide,
-			proposalsPending
-		)}
-		{@render tab(
-			resolve(`w/${universeSlug}/entries`),
-			'entries',
-			NAV_ICONS.entries,
-			universeT.nav.entries,
-			0
-		)}
-		<a
-			href={resolve(`w/${universeSlug}/entries/new`)}
-			aria-label={t.write}
-			class="mx-auto flex size-13 items-center justify-center rounded-full bg-primary text-primary-foreground transition-transform hover:bg-primary-hover active:scale-[0.92]"
-		>
-			<PlusIcon class="size-6" aria-hidden="true" />
-		</a>
-		{@render tab(
-			resolve(`w/${universeSlug}/campaign`),
-			'campaign',
-			NAV_ICONS.campaign,
-			universeT.nav.campaign,
-			0
-		)}
+		{#each TABS as item (item.id)}
+			{@render tab(
+				resolve(item.href(universeSlug)),
+				item.id,
+				NAV_ICONS[item.id],
+				item.id === 'decide' ? t.decide : universeT.nav[item.id],
+				item.id === 'decide' ? proposalsPending : 0
+			)}
+		{/each}
 	{:else}
 		{#each ACCOUNT_NAV_ITEMS as item (item.id)}
 			{@render tab(
@@ -242,21 +256,19 @@
 		aria-expanded={sheetOpen}
 		aria-current={inMore ? 'true' : undefined}
 		class={cn(
-			'flex min-h-13 flex-col items-center justify-center gap-0.5 rounded-md text-meta font-semibold transition-transform active:scale-[0.94]',
+			'relative flex min-h-13 flex-col items-center justify-center gap-0.5 rounded-lg text-meta font-semibold transition-transform active:scale-[0.94]',
 			inMore ? 'text-ink' : 'text-muted'
 		)}
 	>
-		<span class="relative grid h-7 w-14 place-items-center">
-			{#if inMore}
-				<span
-					data-nav-current
-					class="absolute inset-0 rounded-full bg-selected forced-colors:border-2"
-					aria-hidden="true"
-				></span>
-			{/if}
-			<MenuIcon class="relative size-5.5" aria-hidden="true" />
-		</span>
-		<span>{t.more}</span>
+		{#if inMore}
+			<span
+				data-nav-current
+				class="absolute inset-0 rounded-lg bg-panel-2 forced-colors:border-2"
+				aria-hidden="true"
+			></span>
+		{/if}
+		<EllipsisIcon class="relative size-5.5" aria-hidden="true" />
+		<span class="relative">{t.more}</span>
 	</button>
 </nav>
 
@@ -279,53 +291,70 @@
 								resolve(placeHref(item, universeSlug, page)),
 								NAV_ICONS[item.id],
 								universeT.nav[item.id],
-								null,
-								item.id === 'import' ? null : item.id
+								item.id
 							)}
 						{/each}
-					</ul>
-				</nav>
-
-				<nav class="mt-3" aria-label={shellT.sidebar.accountNavAriaLabel}>
-					<ul class="flex flex-col gap-0.5">
-						{@render row(
-							resolve(SETTINGS_ITEM.href(universeSlug)),
-							NAV_ICONS.settings,
-							t.worldSettings,
-							unsetSetupCount > 0 ? shellT.sidebar.setupWarning(unsetSetupCount) : null,
-							SETTINGS_ITEM.id
-						)}
 						{@render row(
 							resolve(`w/${universeSlug}/ask`),
 							MessagesSquareIcon,
 							universeT.ask.keep.historyLink,
-							null,
-							null
-						)}
-						{@render row(
-							resolve('settings/account'),
-							UserIcon,
-							shellT.accountMenu.account,
-							null,
-							null
-						)}
-						{@render row(
-							resolve('docs'),
-							ACCOUNT_NAV_ICONS.docs,
-							messages(locale).auth.footer.docs,
-							null,
 							null
 						)}
 					</ul>
 				</nav>
 			{/if}
 
-			<div class="mt-2 flex min-h-11 items-center justify-between gap-2 px-2.5">
-				<span class="min-w-0 truncate text-body text-ink-2">{user.name}</span>
-				{#if quota && universes.length > 0}
-					<Balance {quota} {locale} />
-				{/if}
-			</div>
+			{#if !switcherOpen}
+				<!-- The same list the rail's foot opens, so each thing has one name on both. -->
+				<nav class="mt-3" aria-label={shellT.sidebar.accountNavAriaLabel}>
+					<ul class="flex flex-col gap-0.5">
+						{@render row(
+							resolve('settings/billing'),
+							CreditIcon,
+							shellT.accountMenu.credits,
+							null,
+							quota && universes.length > 0
+								? {
+										text: numberFormat(locale, { useGrouping: 'always' }).format(
+											Math.floor(quota.remaining)
+										),
+										low: nearlySpent(quota).length > 0
+									}
+								: null
+						)}
+						{#if inUniverse && universeSlug}
+							{@render row(
+								resolve(SETTINGS_ITEM.href(universeSlug)),
+								NAV_ICONS.settings,
+								shellT.accountMenu.worldSettings,
+								SETTINGS_ITEM.id,
+								unsetSetupCount > 0
+									? {
+											text: String(unsetSetupCount),
+											warn: shellT.sidebar.setupWarning(unsetSetupCount)
+										}
+									: null
+							)}
+						{/if}
+						{@render row(resolve('settings/account'), UserIcon, shellT.accountMenu.account, null)}
+						{@render row(
+							resolve('settings/appearance'),
+							SunMoonIcon,
+							shellT.accountMenu.theme,
+							null,
+							{ text: messages(locale).settings.appearance[themePreference] }
+						)}
+						{@render row(
+							resolve('docs'),
+							ACCOUNT_NAV_ICONS.docs,
+							messages(locale).auth.footer.docs,
+							null
+						)}
+					</ul>
+				</nav>
+			{/if}
+
+			<p class="mt-2 truncate px-2.5 text-body text-ink-2">{user.name}</p>
 
 			<div class="mt-3 flex items-center justify-between px-2.5">
 				<div class="flex flex-none gap-3">

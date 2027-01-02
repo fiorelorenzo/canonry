@@ -207,6 +207,14 @@ export async function hasRulesPages(db: Pick<Db, 'select'>, universeId: string):
 	return rows.length > 0;
 }
 
+export async function countRulesPages(db: Pick<Db, 'select'>, universeId: string): Promise<number> {
+	const [row] = await db
+		.select({ n: sql<number>`count(*)::int` })
+		.from(rulesPage)
+		.where(eq(rulesPage.universeId, universeId));
+	return row!.n;
+}
+
 /** The pages of a world that an import of this format made, by where it read each. */
 export async function rulesPagesBySource(
 	db: Pick<Db, 'select'>,

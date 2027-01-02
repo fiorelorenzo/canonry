@@ -84,11 +84,21 @@ export const en: Messages = {
 				account: 'Account',
 				docs: 'Guides'
 			},
-			setupWarning: (count) => (count === 1 ? '1 setting to finish' : `${count} settings to finish`)
+			setupWarning: (count) =>
+				count === 1 ? '1 setting to finish' : `${count} settings to finish`,
+			recents: 'Recently opened',
+			running: 'Session running'
+		},
+		create: {
+			label: 'New',
+			entry: 'Entry',
+			session: 'Session',
+			rulesPage: 'Rules page',
+			import: 'Import notes'
 		},
 		rail: {
 			search: 'Search or create',
-			collapse: 'Collapse sidebar',
+			collapse: 'Close sidebar',
 			expand: 'Open sidebar'
 		},
 		quota: {
@@ -121,25 +131,17 @@ export const en: Messages = {
 		phoneNav: {
 			openNavDescription: 'Other pages, worlds and account.',
 			closeNavLabel: 'Close',
-			paletteTriggerLabel: 'Open the command palette',
 			tabsAriaLabel: 'Primary sections',
 			decide: 'To decide',
-			write: 'Write an entry',
-			more: 'More',
-			worldSettings: 'Settings'
+			more: 'More'
 		},
-		/** Issue #143 (I6 = B): "Model keys" and "Plan and credits" are the menu's own
-		 * wording (the issue body names the six rows separately from the settings
-		 * sub-nav's shorter pane titles); everything else here reuses another
-		 * namespace's copy rather than a second English string for the same word. */
 		accountMenu: {
+			open: (name) => `${name}\u2019s menu`,
 			account: 'Account',
-			language: 'Language',
-			appearance: 'Appearance',
-			modelKeys: 'API keys',
+			credits: 'Credits',
 			planAndCredits: 'Plan and credits',
-			export: 'Export',
-			shortcuts: 'Keyboard shortcuts'
+			worldSettings: 'World settings',
+			theme: 'Theme'
 		},
 		shortcuts: {
 			title: 'Keyboard shortcuts',
@@ -1798,7 +1800,7 @@ export const en: Messages = {
 			empty: 'Nothing to decide',
 			emptyAction: 'Write an entry',
 			done: 'All decided',
-			home: 'Back to the overview',
+			home: 'Back to the world',
 			filterLabel: 'Show',
 			all: 'All',
 			edits: 'Edits',
@@ -2929,7 +2931,7 @@ export const en: Messages = {
 		}
 	},
 	table: {
-		title: 'Play',
+		title: 'Table',
 		onlyYou: 'Only you',
 		menu: 'Table options',
 		network: { offline: 'No connection.', reason: 'no connection' },
@@ -3237,10 +3239,10 @@ export const en: Messages = {
 			encounter: 'Encounter'
 		},
 		errors: {
-			workNeedsName: 'A work needs a name',
-			pickWorkType: 'Pick a work type',
-			nodeNeedsTitle: 'A node needs a title',
-			pickNodeKind: 'Pick a node kind',
+			workNeedsName: 'Give it a name.',
+			pickWorkType: 'Choose a type.',
+			nodeNeedsTitle: 'Give it a title.',
+			pickNodeKind: 'Choose what to add.',
 			missingBody: 'Missing body'
 		},
 		index: {
@@ -3249,15 +3251,15 @@ export const en: Messages = {
 			typeLabel: 'Type',
 			summaryLabel: 'Summary',
 			summaryOptional: '(optional)',
-			createButton: 'Create work',
+			createButton: 'Create campaign',
 			creating: 'Creating…'
 		},
 		tree: {
-			ariaLabel: 'Work tree',
-			emptyHint: 'Add the first node, an act or a scene.',
+			ariaLabel: 'Scenes',
+			emptyHint: 'Add an act or a scene.',
 			titleLabel: 'Title',
 			kindLabel: 'Kind',
-			addNodeButton: 'Add node',
+			addNodeButton: 'Add',
 			addingNode: 'Adding…'
 		},
 		node: {
@@ -3337,33 +3339,39 @@ export const en: Messages = {
 		disappeared: 'Disappeared',
 		more: (count) => `${count} more`
 	},
-	campaign: {
-		title: 'Campaign',
-		newWork: 'New work',
-		worksLabel: 'Works',
-		next: (name) => `Next: ${name}`,
-		running: (name) => `At the table now: ${name}`,
-		allPlayed: 'Every session has been played',
-		noSessions: 'No session yet.',
-		newSession: 'New session',
-		sessionName: (number) => `Session ${number}`,
-		lastPlace: (place) => `Last time, the party was at ${place}.`,
-		restartFrom: 'Restart from',
-		pending: (count) => `${count} to decide`,
+	sessions: {
+		title: 'Sessions',
+		campaign: 'Campaign',
+		newCampaign: 'New campaign',
+		prepareAnother: 'Prepare another',
+		play: 'Play',
+		prepare: 'Prepare',
 		backToTable: 'Back to the table',
-		sessions: 'Sessions',
-		playedOn: (date) => `Played ${date}`,
+		first: 'The first session',
+		runningSince: 'Running for',
+		restartFrom: 'Resume from',
+		upcoming: 'Coming up',
 		played: 'Played',
-		notPlayed: 'Not played yet',
-		nothingWritten: 'Nothing written about it yet.',
-		write: 'Write it',
+		moveEarlier: (name) => `Move ${name} earlier`,
+		moveLater: (name) => `Move ${name} later`,
+		cannotSwap: (count) =>
+			count === 1
+				? 'They cannot be swapped: one fact starts or ends between these two sessions.'
+				: `They cannot be swapped: ${count} facts start or end between these two sessions.`,
+		rowMenu: (name) => `More for ${name}`,
+		notPlayed: 'Not played',
+		markedNotPlayed: (name) => `${name} marked as not played`,
+		recapToDecide: 'Recap to decide',
+		whatChanged: (count) => `What changed (${count})`,
+		added: (name) => `${name} added`,
+		notAdded: 'The session was not added.',
+		open: 'Open',
+		scenes: 'Scenes',
 		began: 'From this session',
-		ended: 'Last holds in this session',
+		ended: 'Until this session',
 		revealed: 'The players discovered',
 		quotedFrom: (entryName) => `from ${entryName}`,
-		nothingChanged: 'No changes in this session.',
 		more: (count) => `${count} more`,
-		earlier: (count) => `Show ${count} earlier session${count === 1 ? '' : 's'}`,
 		read: 'read',
 		bring: 'Bring to the table',
 		where: 'Where are the players?',
@@ -3377,7 +3385,7 @@ export const en: Messages = {
 	rules: {
 		title: 'Rules',
 		description: 'Players do not see them.',
-		newPage: 'New page',
+		newPage: 'New rules page',
 		searchPlaceholder: 'Search the rules',
 		searchClear: 'Clear the search',
 		found: (count) => `${count} ${pluralRules('en').select(count) === 'one' ? 'page' : 'pages'}`,
@@ -3417,17 +3425,13 @@ export const en: Messages = {
 	universe: {
 		nav: {
 			decide: 'To decide',
-			home: 'Overview',
+			home: 'World',
 			entries: 'Entries',
 			map: 'Map',
-			rules: 'Rules',
-			campaign: 'Campaign',
-			table: 'Play',
+			sessions: 'Sessions',
 			players: 'Players',
 			settings: 'Settings',
-			import: 'Import',
-			world: 'World',
-			atTable: 'At the table'
+			import: 'Import'
 		},
 
 		sidebar: {
@@ -4636,6 +4640,7 @@ export const en: Messages = {
 		discardBody: 'The sound recorded so far is deleted.',
 		ending: 'Sending the last of it',
 		silent: (seconds) => `Nothing heard for ${seconds} s`,
+		nothingHeard: 'Nothing heard',
 		silentHint: 'Check the microphone.',
 		muted: 'Microphone taken',
 		mutedHint: 'The system took the microphone. Come back to this page.',

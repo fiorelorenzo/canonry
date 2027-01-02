@@ -90,6 +90,10 @@ const URL_COMPARED: { file: string; reason: string }[] = [
 			'inside a place, and More when the place is in its sheet, say true (LOR-2266).'
 	},
 	{
+		file: 'lib/components/shell/Recents.svelte',
+		reason: 'LOR-2287: page only on page.url.pathname === href against the anchor own href.'
+	},
+	{
 		file: 'lib/components/shell/Sidebar.svelte',
 		reason:
 			'#732: page only on page.url.pathname === href against the anchor own href; on a ' +
@@ -203,14 +207,15 @@ describe('aria-current says only what is true (#724)', () => {
 			'lib/components/proposals/TypeFilterChips.svelte',
 			'lib/components/settings/SettingsRail.svelte',
 			'lib/components/shell/PhoneNav.svelte',
+			'lib/components/shell/Recents.svelte',
 			'lib/components/shell/ShellUserRow.svelte',
 			'lib/components/shell/Sidebar.svelte',
 			'lib/components/shell/UniverseSwitcher.svelte',
 			'lib/components/works/WorkTree.svelte',
 			'routes/docs/import/[source]/+page.svelte',
-			'routes/w/[universe]/campaign/+page.svelte'
+			'routes/w/[universe]/sessions/+page.svelte'
 		]);
-		expect(ALL_USES.length).toBe(23);
+		expect(ALL_USES.length).toBe(25);
 	});
 
 	it('reads a value out of every shape the attribute is written in', () => {
@@ -260,7 +265,7 @@ describe('aria-current says only what is true (#724)', () => {
 
 	it('marks the active entries chip as the current filter and not the current page', () => {
 		// The subject of #731, and the reason `FILED` is empty. Every chip (All, one per
-		// browsable type, one per state) belongs to a set of filters; the paginator beside them is the set of
+		// browsable type, the rules, one per state) belongs to a set of filters; the paginator beside them is the set of
 		// pages. `browseQuery` resets `page` on every chip href, so on
 		// /entries?type=character&page=2 the old `page` pointed at page 1 of the same filter,
 		// which is a different page inside exactly the set the value is defined over. Measured
@@ -268,7 +273,8 @@ describe('aria-current says only what is true (#724)', () => {
 		const chips = ALL_USES.filter(
 			(use) => use.file === 'lib/components/entries/EntryFilters.svelte'
 		);
-		expect(chips.map((use) => use.values)).toEqual([['true'], ['true'], ['true']]);
+		// The fourth is "Regole", which takes the entries' place (LOR-2287).
+		expect(chips.map((use) => use.values)).toEqual([['true'], ['true'], ['true'], ['true']]);
 	});
 });
 

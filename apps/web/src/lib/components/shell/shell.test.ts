@@ -6,8 +6,9 @@ import { messages } from '#lib/i18n/index.ts';
 import { SHORTCUTS } from '#lib/keys.ts';
 import {
 	ACCOUNT_NAV_ITEMS,
+	DECIDE_ITEM,
 	IMPORT_ITEM,
-	NAV_GROUPS,
+	NAV_PLACES,
 	SETTINGS_ITEM,
 	currentPlace,
 	placeHref
@@ -17,15 +18,13 @@ import { isRailOpen, parseRailChoice, railCookie, railFor } from './rail.ts';
 
 const ROUTES = fileURLToPath(new URL('../../../routes/', import.meta.url));
 
-describe('the places of the app (RD7)', () => {
-	const places = [...NAV_GROUPS.flatMap((group) => group.items), SETTINGS_ITEM, IMPORT_ITEM];
+describe('the places of the app (RD7, LOR-2287)', () => {
+	const places = [DECIDE_ITEM, ...NAV_PLACES, SETTINGS_ITEM, IMPORT_ITEM];
 
-	it('lists deciding first, then the world, then the table', () => {
-		expect(NAV_GROUPS.map((group) => group.items.map((item) => item.id))).toEqual([
-			['decide'],
-			['home', 'entries', 'map', 'rules'],
-			['campaign', 'table', 'players']
-		]);
+	it('names no place twice, and the palette reaches none twice', () => {
+		expect(new Set(places.map((item) => item.href('x'))).size).toBe(places.length);
+		const hrefs = appCommands('x', 'it').flatMap((command) => command.href ?? []);
+		expect(hrefs.filter((href, at) => hrefs.indexOf(href) !== at)).toEqual([]);
 	});
 
 	it('opens the map on the entry the GM came from', () => {
@@ -64,8 +63,11 @@ describe('the place a page belongs to', () => {
 		expect(world('')).toBe('home');
 		expect(world('/entries/new')).toBe('entries');
 		expect(world('/e/[slug]/history')).toBe('entries');
-		expect(world('/rules/[id]/edit')).toBe('rules');
-		expect(world('/works/[work]/[node]')).toBe('campaign');
+		expect(world('/rules/[id]/edit')).toBe('entries');
+		expect(world('/works/[work]/[node]')).toBe('sessions');
+		expect(world('/table')).toBe('sessions');
+		expect(world('/recap/[id]')).toBe('sessions');
+		expect(currentPlace('/w/[universe]/e/[slug]/edit', true)).toBe('sessions');
 		expect(world('/players/reveal/[slug]')).toBe('players');
 		expect(world('/settings/kinds')).toBe('settings');
 		expect(world('/ask')).toBeNull();

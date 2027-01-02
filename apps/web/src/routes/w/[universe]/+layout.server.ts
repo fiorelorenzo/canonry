@@ -30,6 +30,8 @@ import { priceShown, providerFor } from '#lib/server/own-key.ts';
 import { canonSaveRunning } from '#lib/server/jobs/store.ts';
 import { universeSetupItems } from '#lib/server/universe-setup.ts';
 import { IMPORT_SEEN_COOKIE, importSign } from '#lib/server/import-sign.ts';
+import { shellLive } from '#lib/server/shell-live.ts';
+import { DESK_COVER_COOKIE } from '#lib/theme.ts';
 import type { UniverseSummary } from '#lib/components/shell/types.ts';
 import type { LayoutServerLoad } from './$types';
 
@@ -46,7 +48,7 @@ export const load: LayoutServerLoad = async ({ params, locals, cookies }) => {
 	const currentRow = access.universe;
 
 	const nameById = new Map(memberRows.map((row) => [row.id, row.name]));
-	const [entityCounts, proposalsPending, kindRows, savePlanRunning, askPrice, sign] =
+	const [entityCounts, proposalsPending, kindRows, savePlanRunning, askPrice, sign, live] =
 		await Promise.all([
 			entityCountsByUniverseIds(
 				database,
@@ -59,7 +61,12 @@ export const load: LayoutServerLoad = async ({ params, locals, cookies }) => {
 			providerFor(database, 'premium').then((provider) =>
 				priceShown(database, locals.user!.id, 'ask.answer', provider)
 			),
-			importSign(database, currentRow.id, cookies.get(IMPORT_SEEN_COOKIE))
+			importSign(database, currentRow.id, cookies.get(IMPORT_SEEN_COOKIE)),
+			shellLive(
+				database,
+				{ userId: locals.user.id, universeId: currentRow.id },
+				{ covered: cookies.get(DESK_COVER_COOKIE) === '1' }
+			)
 		]);
 	const universes: UniverseSummary[] = memberRows.map((row) => ({
 		id: row.id,
@@ -94,6 +101,8 @@ export const load: LayoutServerLoad = async ({ params, locals, cookies }) => {
 		// The price the composer states where it spends.
 		askCredits: askPrice,
 		// LOR-2259: the world's import, said on every page of it until it ends and once after.
-		importSign: sign
+		importSign: sign,
+		// LOR-2287: the session being played and the entries opened lately, for the rail.
+		live
 	};
 };

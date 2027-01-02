@@ -8,7 +8,7 @@
 	import { relationWord } from '#lib/components/relations/types.ts';
 	import { EvidenceQuote } from '#lib/components/ui/evidence-quote/index.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
-	import type { DiaryLine } from '../../../routes/w/[universe]/campaign/_server/campaign.js';
+	import type { DiaryLine } from '../../../routes/w/[universe]/sessions/_server/campaign.js';
 
 	let {
 		heading,
@@ -17,7 +17,7 @@
 		locale
 	}: { heading: string; lines: DiaryLine[]; universeSlug: string; locale: Locale } = $props();
 
-	const t = $derived(messages(locale).campaign);
+	const t = $derived(messages(locale).sessions);
 	const relationLabels = $derived(messages(locale).relationTypeLabel);
 
 	const SHOWN = 3;

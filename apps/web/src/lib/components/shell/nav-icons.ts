@@ -6,8 +6,6 @@ import GlobeIcon from '@lucide/svelte/icons/globe';
 import InboxIcon from '@lucide/svelte/icons/inbox';
 import LibraryIcon from '@lucide/svelte/icons/library';
 import MapIcon from '@lucide/svelte/icons/waypoints';
-import RouteIcon from '@lucide/svelte/icons/route';
-import ScrollTextIcon from '@lucide/svelte/icons/scroll-text';
 import SlidersIcon from '@lucide/svelte/icons/sliders-horizontal';
 import UserIcon from '@lucide/svelte/icons/user';
 import UsersIcon from '@lucide/svelte/icons/users';
@@ -18,9 +16,7 @@ export const NAV_ICONS: Record<NavId, typeof InboxIcon> = {
 	home: CompassIcon,
 	entries: LibraryIcon,
 	map: MapIcon,
-	rules: ScrollTextIcon,
-	campaign: RouteIcon,
-	table: DicesIcon,
+	sessions: DicesIcon,
 	players: UsersIcon,
 	settings: SlidersIcon,
 	import: FolderInputIcon

@@ -90,7 +90,7 @@
 
 	<section
 		class="rounded-surface bg-panel p-5 xl:col-start-2 xl:row-start-1"
-		aria-label={all.campaign.bring}
+		aria-label={all.sessions.bring}
 	>
 		{#key data.node.id}
 			<BringToTable
@@ -109,9 +109,9 @@
 		<p class="mb-2 flex flex-wrap items-center gap-x-1.5 text-meta text-muted">
 			<a
 				class="inline-flex min-h-11 items-center underline-offset-4 hover:underline"
-				href="{resolve(`w/${slug}/campaign`)}?work={data.work.slug}"
+				href="{resolve(`w/${slug}/sessions`)}?work={data.work.slug}"
 			>
-				{all.campaign.title}
+				{all.sessions.title}
 			</a>
 			<span aria-hidden="true">/</span>
 			<span>{data.work.name}</span>

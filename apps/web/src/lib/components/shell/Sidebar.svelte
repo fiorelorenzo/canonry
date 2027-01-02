@@ -1,46 +1,50 @@
 <script lang="ts">
 	/**
-	 * The rail (decisions RD7, RD13 and LV1): the world switcher on top, then the
-	 * places of `nav.ts` under their captions, and at the foot the world's settings, the
-	 * account and the control that closes it. It stands on the ground with no line round it.
-	 * Closed, each place is its icon with its name under it (a finger has no hover to ask one
-	 * with) where the screen is tall enough for all nine, the tooltip alone where it is not, and
-	 * the width it gives up goes to the page. What it looks like follows `data-rail` (the choice, or
-	 * `auto`) through the `rail-closed:` variant; `open` is what a script reads (`rail.ts`).
+	 * The rail (LOR-2287, over RD7 and RD13): the world and the button that folds the bar on one
+	 * line, "Nuovo", what waits on the GM while anything does, the world's places, the entries
+	 * opened lately, and the account at the foot. It stands on the ground with no line round it.
 	 *
-	 * The current item's ink is a layer of its own (`data-nav-current`), which the page
-	 * transition carries from the old item to the new one; what each item says is a layer
-	 * above it (`data-nav-item`), so the ink passes under the words.
+	 * Folded it is its icons, each named by a tooltip, and on a touch screen, which cannot hover,
+	 * by its word under it. The icons keep their place while the bar glides, and the fold button
+	 * moves under the world's mark. What it looks like follows `data-rail` (the choice, or `auto`)
+	 * through the `rail-closed:` variant; `open` is what a script reads (`rail.ts`).
 	 *
-	 * With no universe selected (issue #141, I3 = B) the switcher offers every universe and
-	 * the places are Universes, Settings and Docs.
+	 * The current item's fill is a layer of its own (`data-nav-current`), which the page
+	 * transition carries from the old item to the new one; what each item says is a layer above
+	 * it (`data-nav-item`), so the fill passes under the words.
 	 *
-	 * An item is painted as current on its place and on every page inside it
-	 * (`currentPlace`), and says `aria-current="page"` only on its own page (#724), `true` on
-	 * the others.
+	 * With no universe selected (issue #141, I3 = B) the switcher offers every universe and the
+	 * places are Universes, Account and Guide.
+	 *
+	 * An item is painted as current on its place and on every page inside it (`currentPlace`),
+	 * and says `aria-current="page"` only on its own page (#724), `true` on the others.
 	 *
 	 * Below `md` there is no rail: `PhoneNav.svelte` carries the same places.
 	 */
-	import PanelLeftIcon from '@lucide/svelte/icons/panel-left';
+	import PanelLeftCloseIcon from '@lucide/svelte/icons/panel-left-close';
+	import PanelLeftOpenIcon from '@lucide/svelte/icons/panel-left-open';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import ImportSignLink from '#lib/components/import/ImportSign.svelte';
+	import { importUnderWay, type ImportSign } from '#lib/components/import/sign.ts';
 	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import { formatShortcut, SHORTCUTS } from '#lib/keys.ts';
 	import { cn } from '#lib/utils/cn.ts';
+	import type { RecentEntry } from '@canonry/db';
 	import { ACCOUNT_NAV_ICONS, NAV_ICONS } from './nav-icons.ts';
 	import {
 		ACCOUNT_NAV_ITEMS,
-		NAV_GROUPS,
-		SETTINGS_ITEM,
+		DECIDE_ITEM,
+		NAV_PLACES,
 		currentPlace,
 		placeHref,
-		type NavId
+		type NavItem
 	} from './nav.ts';
-	import Balance from '#lib/components/credits/Balance.svelte';
-	import ImportSignLink from '#lib/components/import/ImportSign.svelte';
-	import { importUnderWay, type ImportSign } from '#lib/components/import/sign.ts';
+	import NewMenu from './NewMenu.svelte';
 	import RailTip from './RailTip.svelte';
+	import Recents from './Recents.svelte';
+	import RunningMark from './RunningMark.svelte';
 	import ShellUserRow from './ShellUserRow.svelte';
 	import UniverseSwitcher from './UniverseSwitcher.svelte';
 	import type { RailChoice } from './rail.ts';
@@ -54,8 +58,10 @@
 		universeSlug,
 		current,
 		universes,
-		entryCount,
-		proposalsPending,
+		waiting,
+		badge,
+		runningSince,
+		recents,
 		setupItems,
 		locale,
 		user,
@@ -69,8 +75,13 @@
 		universeSlug: string | null;
 		current: UniverseSummary | null;
 		universes: UniverseSummary[];
-		entryCount: number;
-		proposalsPending: number;
+		/** How many things wait on the GM: "Da decidere" stands while any do. */
+		waiting: number;
+		/** The number beside it, nothing where the page already says it (`navPending`). */
+		badge: number;
+		/** When the session being played began, `null` between sessions. */
+		runningSince: string | null;
+		recents: RecentEntry[];
 		/** `universeSetupItems()`'s output (issue #379, R4); this only counts what is unset.
 		 * Empty with no current universe. */
 		setupItems: UniverseSetupItem[];
@@ -84,100 +95,70 @@
 	const t = $derived(messages(locale).universe);
 	const shellT = $derived(messages(locale).shell);
 
+	const section = $derived(currentPlace(page.route.id, page.data.entity?.sessionOrdinal != null));
 	const unsetSetupCount = $derived(setupItems.filter((item) => !item.done).length);
-
-	// What each place counts. Only what waits to be decided is the Loremaster's to colour, and
-	// only it survives the closed rail.
-	const counts = $derived<Partial<Record<NavId, number>>>({
-		decide: proposalsPending,
-		entries: entryCount
-	});
+	const places = $derived(
+		waiting > 0 || section === 'decide' ? [DECIDE_ITEM, ...NAV_PLACES] : NAV_PLACES
+	);
 
 	// Non-null: an entry of keys.ts's own SHORTCUTS table.
 	const railShortcut = SHORTCUTS.find((shortcut) => shortcut.id === 'rail')!;
-
 	const toggleLabel = $derived(open ? shellT.rail.collapse : shellT.rail.expand);
 
-	const section = $derived(currentPlace(page.route.id));
-
-	// Short screens give each row less room, so every place stays in sight; a finger keeps 44px.
 	const itemClass =
-		'relative flex min-h-11 w-full items-center gap-3 rounded-md px-3 py-1.5 text-body font-semibold transition-colors rail-closed:justify-center rail-closed:px-0 [@media(max-height:50rem)]:min-h-9 pointer-coarse:min-h-11';
+		'relative flex min-h-11 w-full items-center overflow-hidden rounded-md px-4 text-body font-semibold text-ink transition-colors pointer-coarse:rail-closed:min-h-14 pointer-coarse:rail-closed:px-1 [@media(max-height:50rem)]:min-h-10 pointer-coarse:min-h-11';
 </script>
 
-{#snippet place(
-	id: string,
-	href: string,
-	Icon: (typeof NAV_ICONS)[NavId],
-	label: string,
-	count: number | undefined,
-	urgent: boolean,
-	warning: string | null
-)}
+{#snippet place(id: NavItem['id'] | 'universes' | 'account' | 'docs', href: string, label: string)}
 	{@const exact = page.url.pathname === href}
 	{@const active = exact || section === id}
-	<RailTip label={warning ? `${label}, ${warning}` : label} disabled={open && !warning}>
+	{@const running = id === 'sessions' ? runningSince : null}
+	{@const count = id === 'decide' ? badge : 0}
+	{@const Icon =
+		id === 'universes' || id === 'account' || id === 'docs' ? ACCOUNT_NAV_ICONS[id] : NAV_ICONS[id]}
+	<RailTip {label} disabled={open}>
 		{#snippet control(props)}
 			<!-- eslint-disable svelte/no-navigation-without-resolve -- every caller passes a resolve() result -->
 			<a
 				{...props}
 				{href}
 				aria-current={exact ? 'page' : active ? 'true' : undefined}
-				class={cn(itemClass, active ? 'text-primary-foreground' : 'text-ink hover:bg-frame')}
+				class={cn(itemClass, !active && 'hover:bg-frame')}
 			>
 				{#if active}
 					<span
 						data-nav-current
-						class="absolute inset-0 rounded-md bg-primary forced-colors:border-2"
+						class="absolute inset-0 rounded-md bg-panel forced-colors:border-2"
 						aria-hidden="true"
 					></span>
 				{/if}
 				<span
 					data-nav-item
 					style="--vtn: rail-{id}"
-					class={cn(
-						'relative flex w-full min-w-0 items-center gap-3 rail-closed:flex-col rail-closed:gap-0.5'
-					)}
+					class="relative flex w-full min-w-0 items-center gap-3 pointer-coarse:rail-closed:flex-col pointer-coarse:rail-closed:gap-0.5"
 				>
-					<span class="relative flex-none">
-						<Icon class="size-5" aria-hidden="true" />
-						{#if warning}
-							<span
-								class="absolute -top-1 -right-1 hidden size-2.5 rounded-full bg-warn rail-closed:block"
-								aria-hidden="true"
-							></span>
-						{/if}
-					</span>
+					<Icon class="size-5 flex-none" aria-hidden="true" />
 					<span
-						class="min-w-0 flex-1 truncate rail-closed:max-w-full rail-closed:flex-none rail-closed:text-center rail-closed:text-meta [@media(max-height:50rem)]:rail-closed:sr-only"
+						class="min-w-0 flex-1 truncate duration-change motion-safe:transition-opacity rail-closed:opacity-0 pointer-coarse:rail-closed:max-w-full pointer-coarse:rail-closed:flex-none pointer-coarse:rail-closed:text-meta pointer-coarse:rail-closed:opacity-100"
 					>
 						{label}
 					</span>
-					{#if count !== undefined && (!urgent || count > 0)}
-						{#key count}
-							<span
-								class={cn(
-									'animate-in text-meta tabular-nums duration-change ease-arrive fade-in-0',
-									urgent
-										? 'grid h-6 min-w-6 place-items-center rounded-full bg-lore-fill px-1.5 font-bold text-on-lore-fill'
-										: 'rail-closed:hidden',
-									!urgent && !active && 'text-muted'
-								)}
-							>
-								{count}
-							</span>
-						{/key}
-					{/if}
-					{#if warning}
-						<span
-							class="rounded-full bg-warn-bg px-1.5 text-meta font-semibold text-warn rail-closed:hidden"
-							aria-hidden="true"
-						>
-							{unsetSetupCount}
-						</span>
-						<span class="sr-only">{warning}</span>
-					{/if}
 				</span>
+				{#if count > 0}
+					<span
+						class="absolute top-1/2 right-3 grid h-6 min-w-6 -translate-y-1/2 place-items-center rounded-full bg-lore-fill px-1.5 text-meta font-bold text-on-lore-fill tabular-nums rail-closed:top-0.5 rail-closed:right-1 rail-closed:h-5 rail-closed:min-w-5 rail-closed:translate-y-0 rail-closed:px-1"
+					>
+						{count}
+					</span>
+				{/if}
+				{#if running && universeSlug}
+					<RunningMark
+						since={running}
+						slug={universeSlug}
+						{locale}
+						class="absolute top-1/2 right-3 -translate-y-1/2 rail-closed:top-1.5 rail-closed:right-2.5 rail-closed:translate-y-0"
+					/>
+				{/if}
 			</a>
 			<!-- eslint-enable svelte/no-navigation-without-resolve -->
 		{/snippet}
@@ -188,101 +169,14 @@
 	<aside
 		id="app-rail"
 		data-rail={choice ?? 'auto'}
-		class="hidden h-dvh w-58 flex-none flex-col gap-4 pt-5 pr-1 pb-4 pl-4 duration-change ease-arrive motion-safe:transition-[width] md:flex rail-closed:w-26 rail-closed:pl-2 [@media(max-height:50rem)]:gap-2 [@media(max-height:50rem)]:pt-3 [@media(max-height:50rem)]:pb-2"
+		class="group/rail hidden h-dvh w-64 flex-none flex-col gap-1 p-3 duration-change ease-arrive motion-safe:transition-[width] md:flex rail-closed:w-19 pointer-coarse:rail-closed:w-26"
 		aria-label={mode === 'universe' ? t.sidebar.navAriaLabel : shellT.sidebar.accountNavAriaLabel}
 	>
-		<div class="flex flex-col gap-2">
-			<UniverseSwitcher {current} {universes} {locale} compact={!open} />
-
-			{#if importSign && universeSlug && importUnderWay(importSign)}
-				<ImportSignLink
-					sign={importSign}
-					{universeSlug}
-					{locale}
-					variant={open ? 'rail' : 'icon'}
-				/>
-			{/if}
-		</div>
-
-		<nav
-			class="flex min-h-0 flex-1 flex-col gap-4 overflow-x-hidden overflow-y-auto [@media(max-height:50rem)]:gap-2"
-			aria-label={t.sidebar.primaryNavAriaLabel}
+		<!-- The fold button stands at the world's right, and under its mark once folded. -->
+		<div
+			class="relative duration-change ease-arrive motion-safe:transition-[padding] rail-closed:pb-12"
 		>
-			{#if mode === 'universe' && universeSlug}
-				{#each NAV_GROUPS as group (group.id)}
-					{@const caption =
-						group.id === 'world' ? t.nav.world : group.id === 'play' ? t.nav.atTable : null}
-					<div>
-						{#if caption}
-							<h2
-								id="rail-{group.id}"
-								class="px-3 pb-1 text-meta font-semibold text-muted rail-closed:sr-only [@media(max-height:50rem)]:pb-0"
-							>
-								{caption}
-							</h2>
-						{/if}
-						<ul
-							class="flex flex-col gap-0.5"
-							aria-labelledby={caption ? `rail-${group.id}` : undefined}
-						>
-							{#each group.items as item (item.id)}
-								<li>
-									{@render place(
-										item.id,
-										resolve(placeHref(item, universeSlug, page)),
-										NAV_ICONS[item.id],
-										t.nav[item.id],
-										counts[item.id],
-										item.id === 'decide',
-										null
-									)}
-								</li>
-							{/each}
-						</ul>
-					</div>
-				{/each}
-			{:else}
-				<ul class="flex flex-col gap-0.5">
-					{#each ACCOUNT_NAV_ITEMS as item (item.id)}
-						<li>
-							{@render place(
-								item.id,
-								resolve(item.href),
-								ACCOUNT_NAV_ICONS[item.id],
-								shellT.sidebar.accountNav[item.id],
-								undefined,
-								false,
-								null
-							)}
-						</li>
-					{/each}
-				</ul>
-			{/if}
-		</nav>
-
-		<div class="flex flex-col gap-0.5">
-			{#if mode === 'universe' && universeSlug}
-				{@render place(
-					SETTINGS_ITEM.id,
-					resolve(SETTINGS_ITEM.href(universeSlug)),
-					NAV_ICONS.settings,
-					t.nav.settings,
-					undefined,
-					false,
-					unsetSetupCount > 0 ? shellT.sidebar.setupWarning(unsetSetupCount) : null
-				)}
-			{/if}
-
-			<!-- Issue #201: an account with no universe yet cannot spend anything. -->
-			{#if quota && universes.length > 0}
-				<Balance
-					{quota}
-					{locale}
-					class="justify-start gap-2.5! px-2.5 rail-closed:justify-center rail-closed:gap-1! rail-closed:px-0 rail-closed:text-meta"
-				/>
-			{/if}
-			<ShellUserRow {user} {locale} {universeSlug} compact={!open} />
-
+			<UniverseSwitcher {current} {universes} {locale} compact={!open} />
 			<RailTip label={`${toggleLabel} (${formatShortcut(railShortcut)})`}>
 				{#snippet control(props)}
 					<button
@@ -290,15 +184,61 @@
 						type="button"
 						onclick={onToggle}
 						aria-expanded={open}
-						class={cn(itemClass, 'text-ink hover:bg-frame')}
+						aria-label={toggleLabel}
+						class="absolute top-1.5 right-0 grid size-11 place-items-center rounded-md text-muted duration-change ease-arrive group-hover/rail:text-ink hover:bg-frame focus-visible:text-ink motion-safe:transition-[top,right,color] rail-closed:top-14 rail-closed:right-[calc(50%-1.375rem)]"
 					>
-						<PanelLeftIcon class="size-4.5 flex-none" aria-hidden="true" />
-						<span class="min-w-0 flex-1 truncate text-left rail-closed:sr-only">
-							{toggleLabel}
-						</span>
+						{#if open}
+							<PanelLeftCloseIcon class="size-5" aria-hidden="true" />
+						{:else}
+							<PanelLeftOpenIcon class="size-5" aria-hidden="true" />
+						{/if}
 					</button>
 				{/snippet}
 			</RailTip>
+		</div>
+
+		{#if importSign && universeSlug && importUnderWay(importSign)}
+			<ImportSignLink sign={importSign} {universeSlug} {locale} variant={open ? 'rail' : 'icon'} />
+		{/if}
+
+		{#if mode === 'universe' && universeSlug}
+			<div class="py-1">
+				<NewMenu slug={universeSlug} {locale} variant="rail" {open} />
+			</div>
+			<nav
+				class="min-h-0 overflow-x-hidden overflow-y-auto"
+				aria-label={t.sidebar.primaryNavAriaLabel}
+			>
+				<ul class="flex flex-col gap-0.5">
+					{#each places as item (item.id)}
+						<li>
+							{@render place(item.id, resolve(placeHref(item, universeSlug, page)), t.nav[item.id])}
+						</li>
+					{/each}
+				</ul>
+			</nav>
+			<Recents slug={universeSlug} {recents} {locale} />
+		{:else}
+			<nav class="flex-1" aria-label={t.sidebar.primaryNavAriaLabel}>
+				<ul class="flex flex-col gap-0.5">
+					{#each ACCOUNT_NAV_ITEMS as item (item.id)}
+						<li>
+							{@render place(item.id, resolve(item.href), shellT.sidebar.accountNav[item.id])}
+						</li>
+					{/each}
+				</ul>
+			</nav>
+		{/if}
+
+		<div class="mt-auto">
+			<ShellUserRow
+				{user}
+				{locale}
+				{universeSlug}
+				compact={!open}
+				quota={universes.length > 0 ? quota : null}
+				unsetSetup={unsetSetupCount}
+			/>
 		</div>
 	</aside>
 </Tooltip.Provider>

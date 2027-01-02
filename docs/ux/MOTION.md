@@ -16,9 +16,10 @@ happened. This is the part a component author needs.
 Easings are `ease-arrive` (coming in), `ease-leave` (going away) and `ease-spring`. A numeric
 literal in a class or in a `transition` shorthand is the defect.
 
-The only loops are the loader and the Loremaster, who moves by himself while he is on screen:
-he is drawn frame by frame and his one shared loop is code
-(`packages/tokens/src/loremaster-stage.ts`), not these tokens. A change of state leaves the old
+The only loops are the loader, the dot of the session being played (`motion-breathe`, still under
+reduced motion) and the Loremaster, who moves by himself while he is on screen: he is drawn frame
+by frame and his one shared loop is code (`packages/tokens/src/loremaster-stage.ts`), not these
+tokens. A change of state leaves the old
 gesture within 600ms, the states that went by are never shown, and under reduced motion he is a
 still picture of the state. Nothing moves on page load beyond one
 entrance, nothing delays an action behind its own animation, and nothing else moves while a
@@ -85,4 +86,6 @@ says where it went on `<html data-nav>`: `up` or `down` along the rail, `deeper`
 (`data-nav-current`) travels to the new one; what an item says (`data-nav-item`, with a unique
 `--vtn`) is a layer above it. Under reduced motion, or without the API, no transition starts.
 The frame never moves with the page: the rail keeps the GM's width (`shell/rail.ts`), a page
-reached going forward opens at its top, and Back finds its scroll again.
+reached going forward opens at its top, and Back finds its scroll again. The sessions page's card
+and the desk are one stage (`data-session-stage`), so pressing Gioca grows the card into it. The
+folding rail glides: its width changes on `duration-change`, and its icons keep their place.
