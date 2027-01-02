@@ -1,5 +1,5 @@
 import type { PredicateObjectKind, PredicateValueType, RelationCardinality } from './enums.js';
-import { type EntityKindIndex, type EntityKindKey } from './entity-kind.js';
+import type { EntityKindIndex, EntityKindKey } from './shipped-kinds.js';
 
 // LOR-1231: the one definition of which predicate shapes contradict themselves, written once
 // so the three places that have to agree cannot drift: the form (live, as the GM ticks

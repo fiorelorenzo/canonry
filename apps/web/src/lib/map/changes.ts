@@ -1,5 +1,5 @@
 /** LOR-1274: what changes on the map between the session the GM was on and the one they are on. */
-import { claimHoldsAt } from '@canonry/db/schema';
+import { claimHoldsAt } from '@canonry/db/rules';
 import type { DatedLink } from '@canonry/map';
 
 export interface MapChanges {

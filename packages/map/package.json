@@ -6,7 +6,8 @@
 	"type": "module",
 	"description": "Canonry's living map: the canvas engine, the layouts of the links and places views, and the shapes of the kinds, shared by apps/web and apps/landing.",
 	"exports": {
-		".": "./src/index.ts"
+		".": "./src/index.ts",
+		"./shapes": "./src/shapes.ts"
 	},
 	"sideEffects": false,
 	"scripts": {

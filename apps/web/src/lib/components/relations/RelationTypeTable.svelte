@@ -25,7 +25,7 @@
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
 	import type { RelationTypeCatalogueRow } from '@canonry/db';
-	import { SHIPPED_ENTITY_KIND_KEYS } from '@canonry/db/schema';
+	import { SHIPPED_ENTITY_KIND_KEYS } from '@canonry/db/rules';
 	import type { Locale, Messages } from '#lib/i18n/index.ts';
 	import { getKindCatalogue } from '#lib/kinds-context.ts';
 	import { characteristicsOfRow } from '#lib/predicates.ts';

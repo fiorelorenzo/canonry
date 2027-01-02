@@ -10,7 +10,7 @@
  * entries render like the shipped kinds" true without a second table to keep in step with
  * `COVER_ASPECT_RATIO`. Only the label is its own.
  *
- * No `@canonry/db` runtime beyond `@canonry/db/schema`'s pure helpers, so a component can
+ * No `@canonry/db` runtime beyond `@canonry/db/rules`, which, so a component can
  * import this.
  */
 import {
@@ -21,7 +21,7 @@ import {
 	type EntityKindIndex,
 	type EntityKindKey,
 	type ShippedEntityKind
-} from '@canonry/db/schema';
+} from '@canonry/db/rules';
 
 /** One kind, in the shape that crosses from a `+layout.server.ts` to a page. */
 export interface KindView {

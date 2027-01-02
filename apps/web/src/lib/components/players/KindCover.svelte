@@ -2,7 +2,7 @@
 	/** A cover cut to the shape of its entry's kind, the shape the map and the symbols draw; without
 	 * a picture, the kind's symbol. */
 	import type { ShippedEntityKind } from '@canonry/db/schema';
-	import { KIND_SHAPE } from '@canonry/map';
+	import { KIND_SHAPE } from '@canonry/map/shapes';
 	import { KindSymbol } from '#lib/components/ui/kind-symbol/index.ts';
 
 	let { src, kind }: { src: string | null; kind: ShippedEntityKind } = $props();

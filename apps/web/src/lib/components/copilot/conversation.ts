@@ -3,7 +3,7 @@
  * what writes it. The server keeps each answer (LOR-1985).
  */
 import { page } from '$app/state';
-import { streamAsk, type AskContext, type AskDetailLevel } from '#lib/ask/stream.ts';
+import { AskNotSent, streamAsk, type AskContext, type AskDetailLevel } from '#lib/ask/stream.ts';
 import { buildHistory, newTurn, type Turn } from '#lib/ask/turns.ts';
 import { refreshCredits } from '#lib/components/credits/refresh.ts';
 import { refreshLoremaster } from '#lib/components/loremaster/signals.svelte.ts';
@@ -43,6 +43,7 @@ export async function ask(
 	// the GM leaves the conversation before it ends.
 	const turn = quickAskState.turns.at(-1)!;
 	const conversationId = quickAskState.conversationId;
+	let sent = true;
 	try {
 		await streamAsk(
 			{
@@ -78,14 +79,15 @@ export async function ask(
 				onError: (message, reason) => (turn.failure = { reason, message })
 			}
 		);
-	} catch {
+	} catch (error) {
+		sent = !(error instanceof AskNotSent);
 		turn.failure = { reason: 'failed', message: asker.failedMessage };
 	} finally {
 		turn.asking = false;
 	}
 	const userId = (page.data?.user as { id: string } | null | undefined)?.id;
 	if (userId) {
-		if (turn.failure?.reason === 'credits') keepUnasked(userId, asker.universeSlug, q);
+		if (!sent || turn.failure?.reason === 'credits') keepUnasked(userId, asker.universeSlug, q);
 		else if (!turn.failure) forgetUnasked(userId, asker.universeSlug, q);
 	}
 	// The stream is no form, so nothing else reads the balance again.

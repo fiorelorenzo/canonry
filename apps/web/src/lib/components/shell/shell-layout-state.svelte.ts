@@ -1,4 +1,5 @@
 import type { TableTheme } from '#lib/theme.ts';
+import type { RailChoice } from './rail.ts';
 
 /**
  * Issue #438, decision T11: the shell reserves space for every fixed-position chrome
@@ -29,10 +30,14 @@ export const shellLayoutState = $state<{
 	dockHeight: number;
 	/** The table's theme as chosen since the page loaded; the cookie carries it past that. */
 	tableTheme: TableTheme | null;
+	/** The rail as chosen since the page loaded. The root layout does not reload on a client
+	 * navigation, and the shell is not on every page (LOR-2282). */
+	rail: RailChoice | null;
 }>({
 	phoneNavHeight: 0,
 	dockHeight: 0,
-	tableTheme: null
+	tableTheme: null,
+	rail: null
 });
 
 /**

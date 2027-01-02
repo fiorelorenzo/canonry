@@ -35,7 +35,7 @@
 		type PredicateValueType,
 		type PredicateViolation,
 		type RelationCardinality
-	} from '@canonry/db/schema';
+	} from '@canonry/db/rules';
 	import type { Locale, Messages } from '#lib/i18n/index.ts';
 	import type { RelationTypeCatalogueRow } from '@canonry/db';
 	import { getKindCatalogue } from '#lib/kinds-context.ts';

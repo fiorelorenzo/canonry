@@ -41,6 +41,7 @@ import { relationType } from '../src/schema/relation.js';
 import { revision } from '../src/schema/revision.js';
 import { universe, universeMember } from '../src/schema/universe.js';
 import { insertFact, insertHomebrewUniverse, insertUser, testDb, unique } from './helpers.js';
+import { addressOf } from './player-address.js';
 import { SHIPPED_ENTITY_KIND_ID } from '../src/schema/entity-kind.js';
 
 describe('the sample world publication plan (#251)', () => {
@@ -110,6 +111,10 @@ describe('publishWorld (#251)', () => {
 	afterAll(async () => {
 		await closeDb(db);
 	});
+
+	/** The address a player's link has for the world's entry of this slug. */
+	const at = (w: { id: (slug: string) => string }, slug: string) =>
+		addressOf({ id: w.id(slug), name: slug });
 
 	/**
 	 * A universe shaped like the published sample's own problems: two sessions, two entries
@@ -258,16 +263,16 @@ describe('publishWorld (#251)', () => {
 		expect(result.withheld).toEqual(['the-drowned-concord']);
 		expect(result.alreadyPublic).toEqual([]);
 
-		const aldric = await publicEntityBySlug(db, w.universeId, 'aldric-vane');
+		const aldric = await publicEntityBySlug(db, w.universeId, at(w, 'aldric-vane'));
 		expect(aldric?.status).toBe('full');
 		if (aldric?.status !== 'full') throw new Error('unreachable');
 		expect(aldric.revealedInSession).toBe('Session 1');
 
-		const ledger = await publicEntityBySlug(db, w.universeId, 'the-ashen-ledger');
+		const ledger = await publicEntityBySlug(db, w.universeId, at(w, 'the-ashen-ledger'));
 		expect(ledger?.status === 'full' && ledger.revealedInSession).toBe('Session 2');
 
 		// Nothing published here names the entry the plan leaves out, so players get nothing of it.
-		expect(await publicEntityBySlug(db, w.universeId, 'smugglers-ledger')).toBeUndefined();
+		expect(await publicEntityBySlug(db, w.universeId, at(w, 'smugglers-ledger'))).toBeUndefined();
 	});
 
 	// A world's own history wins over a plan that disagrees with it: the sample world's
@@ -286,7 +291,7 @@ describe('publishWorld (#251)', () => {
 		expect(result.alreadyPublic).toEqual(['aldric-vane']);
 		expect(result.published).not.toContain('aldric-vane');
 
-		const aldric = await publicEntityBySlug(db, w.universeId, 'aldric-vane');
+		const aldric = await publicEntityBySlug(db, w.universeId, at(w, 'aldric-vane'));
 		expect(aldric?.status === 'full' && aldric.revealedInSession).toBe('Session 2');
 
 		const rows = await db
@@ -321,7 +326,7 @@ describe('publishWorld (#251)', () => {
 
 		expect(result.alreadyPublic).toContain('aldric-vane');
 		expect(result.relations).toBe(0);
-		const page = await publicEntityBySlug(db, w.universeId, 'aldric-vane');
+		const page = await publicEntityBySlug(db, w.universeId, at(w, 'aldric-vane'));
 		expect(page?.status === 'full' && page.body).toBe('Dismissed from the watch.');
 	});
 
@@ -352,7 +357,7 @@ describe('publishWorld (#251)', () => {
 		const result = await publishWorld(db, planFor(w.universeSlug));
 
 		expect(result.relations).toBe(0);
-		const aldric = await publicEntityBySlug(db, w.universeId, 'aldric-vane');
+		const aldric = await publicEntityBySlug(db, w.universeId, at(w, 'aldric-vane'));
 		expect(aldric?.status === 'full' && aldric.relations).toEqual([]);
 	});
 
@@ -361,7 +366,9 @@ describe('publishWorld (#251)', () => {
 		await publishWorld(db, planFor(w.universeSlug));
 
 		// Not reachable by its slug and not in the index, after a full publication run.
-		expect(await publicEntityBySlug(db, w.universeId, 'the-drowned-concord')).toBeUndefined();
+		expect(
+			await publicEntityBySlug(db, w.universeId, at(w, 'the-drowned-concord'))
+		).toBeUndefined();
 		const index = await listPublicEntities(db, w.universeId);
 		expect(index.map((row) => row.slug)).not.toContain('the-drowned-concord');
 
@@ -389,7 +396,7 @@ describe('publishWorld (#251)', () => {
 		const result = await publishWorld(db, planFor(w.universeSlug));
 		expect(result.relations).toBe(1);
 
-		const aldric = await publicEntityBySlug(db, w.universeId, 'aldric-vane');
+		const aldric = await publicEntityBySlug(db, w.universeId, at(w, 'aldric-vane'));
 		if (aldric?.status !== 'full') throw new Error('expected a published entry');
 		expect(aldric.relations.map((r) => r.other.slug)).toEqual([
 			expect.stringMatching(/^the-ashen-ledger-[0-9a-f]{10}$/)
@@ -464,7 +471,7 @@ describe('publishWorld (#251)', () => {
 		const w = await world();
 		await publishWorld(db, planFor(w.universeSlug));
 
-		const aldric = await publicEntityBySlug(db, w.universeId, 'aldric-vane');
+		const aldric = await publicEntityBySlug(db, w.universeId, at(w, 'aldric-vane'));
 		if (aldric?.status !== 'full') throw new Error('expected a published entry');
 		expect(aldric.facts).toEqual([]);
 
@@ -485,11 +492,11 @@ describe('publishWorld (#251)', () => {
 	it('is idempotent, and a second run does not move when something was learned', async () => {
 		const w = await world();
 		await publishWorld(db, planFor(w.universeSlug));
-		const first = await publicEntityBySlug(db, w.universeId, 'aldric-vane');
+		const first = await publicEntityBySlug(db, w.universeId, at(w, 'aldric-vane'));
 		const countAfterFirst = await revelationCount(w.universeId);
 
 		await publishWorld(db, planFor(w.universeSlug));
-		const second = await publicEntityBySlug(db, w.universeId, 'aldric-vane');
+		const second = await publicEntityBySlug(db, w.universeId, at(w, 'aldric-vane'));
 
 		expect(await revelationCount(w.universeId)).toBe(countAfterFirst);
 		expect(first?.status === 'full' && first.revealedAt.getTime()).toBe(

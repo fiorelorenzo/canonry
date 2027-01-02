@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import MiniMap from '#lib/components/map/MiniMap.svelte';
+	import LazyMiniMap from '#lib/components/map/LazyMiniMap.svelte';
 	import { InlineLink } from '#lib/components/ui/link/index.ts';
 	import { KindSymbol } from '#lib/components/ui/kind-symbol/index.ts';
 	import type { PublicRelationRow } from '@canonry/db';
@@ -70,7 +70,7 @@
 			<!-- The list under it says the same, with the links to follow. -->
 			<!-- The map reads its entries when it mounts, so a changed list is a new map. -->
 			{#key picture}
-				<MiniMap
+				<LazyMiniMap
 					entries={picture.entries}
 					links={picture.links}
 					label={t.players.relationsHeading}

@@ -8,6 +8,7 @@ import { sveltekit } from '@sveltejs/kit/vite';
 // specifier in this file. `rewriteRelativeImportExtensions` in tsconfig.json is what lets tsc
 // accept it.
 import { testDatabaseUrl } from './src/test-database-url.ts';
+import { FRAMEWORK, ICONS, keepKitLate } from './src/chunk-groups.ts';
 
 // `.env` lives at the workspace root (this app has none of its own), but SvelteKit's
 // `kit.env.dir` defaults to `process.cwd()`, and `pnpm --filter web dev` (like every pnpm
@@ -56,10 +57,32 @@ export default defineConfig(() => {
 	}
 
 	return {
+		// What travels in one file (LOR-2282).
+		environments: {
+			client: {
+				build: {
+					rolldownOptions: {
+						output: {
+							codeSplitting: {
+								groups: [
+									{ name: 'framework', test: FRAMEWORK, priority: 1 },
+									{ name: 'icons', test: ICONS, minShareCount: 16 }
+								]
+							}
+						}
+					}
+				}
+			}
+		},
 		plugins: [
 			tailwindcss(),
+			keepKitLate(),
 			sveltekit({
 				env: { dir: workspaceRoot },
+				// The stylesheet travels in the page (LOR-2282): as a file of its own it held the first
+				// paint of a phone on a slow line for half a second, behind the fonts and scripts asked
+				// for with it. The price is its 20 KB, compressed, again on each full page load.
+				inlineStyleThreshold: 200 * 1024,
 				// Scripts are ours alone, by nonce: text from an import or a model is shown as HTML, and
 				// this is what holds if the renderer ever lets some through. Styles stay inline, since
 				// components set them as attributes. An entry may show an image from anywhere on https.

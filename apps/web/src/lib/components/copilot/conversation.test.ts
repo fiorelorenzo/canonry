@@ -50,8 +50,9 @@ describe('asking, when the server keeps the answer (LOR-1985)', () => {
 		startConversation();
 		const asked = quickAskState.conversationId;
 		for (const question of ['Who was Aldric?', 'And after?']) {
+			const sent = requests.length;
 			const answering = ask(question, asker);
-			await vi.waitFor(() => expect(requests.at(-1)).toBeDefined());
+			await vi.waitFor(() => expect(requests).toHaveLength(sent + 1));
 			finish();
 			await answering;
 		}
@@ -63,11 +64,12 @@ describe('asking, when the server keeps the answer (LOR-1985)', () => {
 	});
 
 	it('leaves a conversation started meanwhile alone when the answer ends', async () => {
-		const { finish } = server();
+		const { requests, finish } = server();
 		startConversation();
 		const answering = ask('Who was Aldric?', asker);
 		startConversation();
 		const next = quickAskState.conversationId;
+		await vi.waitFor(() => expect(requests).toHaveLength(1));
 		finish();
 		await answering;
 		expect(quickAskState.conversationId).toBe(next);
@@ -75,9 +77,10 @@ describe('asking, when the server keeps the answer (LOR-1985)', () => {
 	});
 
 	it('says so under an answer the server could not keep', async () => {
-		const { finish } = server(null);
+		const { requests, finish } = server(null);
 		startConversation();
 		const answering = ask('Who was Aldric?', asker);
+		await vi.waitFor(() => expect(requests).toHaveLength(1));
 		finish();
 		await answering;
 		expect(quickAskState.turns[0]!.keepError).toBe('Not kept.');

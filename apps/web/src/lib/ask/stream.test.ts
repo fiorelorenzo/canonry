@@ -4,7 +4,26 @@
  * the request body.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { consumeAskStream, streamAsk, type AskDone, type AskSource } from '#lib/ask/stream.ts';
+import {
+	AskNotSent,
+	consumeAskStream,
+	streamAsk,
+	type AskDone,
+	type AskSource
+} from '#lib/ask/stream.ts';
+
+const parsers = vi.hoisted(() => ({ order: [] as string[], missing: false }));
+vi.mock('./events.ts', async (original) => {
+	const real = await original<typeof import('./events.ts')>();
+	return {
+		...real,
+		get dispatch() {
+			parsers.order.push('parsers');
+			if (parsers.missing) throw new TypeError('Failed to fetch dynamically imported module');
+			return real.dispatch;
+		}
+	};
+});
 
 function streamOf(chunks: string[]): ReadableStream<Uint8Array> {
 	const encoder = new TextEncoder();
@@ -148,5 +167,32 @@ describe('streamAsk (issue #380, decision R5)', () => {
 			history,
 			context
 		});
+	});
+});
+
+describe('the parsers of the answer', () => {
+	afterEach(() => {
+		parsers.missing = false;
+		vi.unstubAllGlobals();
+	});
+
+	const question = { universeSlug: 'w', question: 'Who?', detailLevel: 'normal' as const };
+
+	it('are there before the question is sent, which is what costs', async () => {
+		parsers.order = [];
+		vi.stubGlobal('fetch', async () => {
+			parsers.order.push('post');
+			return new Response(streamOf([]));
+		});
+		await streamAsk(question, {});
+		expect(parsers.order.slice(0, 2)).toEqual(['parsers', 'post']);
+	});
+
+	it('when they cannot be had, nothing is sent', async () => {
+		parsers.missing = true;
+		const sent = vi.fn();
+		vi.stubGlobal('fetch', sent);
+		await expect(streamAsk(question, {})).rejects.toBeInstanceOf(AskNotSent);
+		expect(sent).not.toHaveBeenCalled();
 	});
 });

@@ -8,10 +8,20 @@
  */
 import type { EntityKindKey } from '@canonry/db/schema';
 import { splitIntoSentences, plainWords } from '@canonry/lang';
-import { LOCALES, messages } from '#lib/i18n/index.ts';
 import type { KindCatalogue } from '#lib/kinds.ts';
 
 const SENTENCES_READ = 3;
+
+/** The shipped kinds' names in English and Italian. Written here because a browser is sent one
+ * catalogue, and the GM may write in either language. */
+export const SHIPPED_KIND_WORDS = {
+	character: ['Character', 'Personaggio'],
+	place: ['Place', 'Luogo'],
+	faction: ['Faction', 'Fazione'],
+	event: ['Event', 'Evento'],
+	item: ['Item', 'Oggetto'],
+	session: ['Session', 'Sessione']
+} as const;
 
 export interface KindSignal {
 	kind: EntityKindKey;
@@ -29,7 +39,7 @@ interface KindWord {
 function kindWords(kinds: KindCatalogue): KindWord[] {
 	return kinds.browsable().flatMap((view) => {
 		const words = view.shipped
-			? LOCALES.map((locale) => messages(locale).universe.index.filters.typeLabel(view.key))
+			? SHIPPED_KIND_WORDS[view.key as keyof typeof SHIPPED_KIND_WORDS]
 			: [view.label, ...Object.values(view.labels ?? {})];
 		return [...new Set(words.map((word) => word.trim()).filter(Boolean))].map((word) => ({
 			kind: view.key,

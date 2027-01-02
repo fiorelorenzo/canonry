@@ -16,7 +16,7 @@
 	import { EvidenceQuote } from '#lib/components/ui/evidence-quote/index.ts';
 	import { KindSymbol } from '#lib/components/ui/kind-symbol/index.ts';
 	import { InlineLink } from '#lib/components/ui/link/index.ts';
-	import { claimHoldsAt } from '@canonry/db/schema';
+	import { claimHoldsAt } from '@canonry/db/rules';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import type { LineStyle, MapData, MapLink } from '@canonry/map';
 	import { MENTION_KEY, type LinkDetail } from '#lib/map/link-detail.ts';

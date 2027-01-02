@@ -5,14 +5,11 @@
 	 * than a yes or a no (a passage to keep, an entry that moved on) is the queue's own.
 	 */
 	import { refreshAll } from '$app/navigation';
-	import InlineProposalReview from '#lib/components/proposals/InlineProposalReview.svelte';
 	import type { DiffCandidateView } from '#lib/components/proposals/ProposalDiffCard.svelte';
 	import { Notice } from '#lib/components/ui/notice/index.ts';
-	import { fetchCard } from '#lib/proposals/inline.ts';
 	import type { ReviewSentence } from '#lib/server/entry-review.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import type { AskProposalEvent, AskProposalFailure } from '#lib/ask/stream.ts';
-	import TurnProposalCard, { isCompact } from './TurnProposalCard.svelte';
 	import { loadWorldNames } from './entry-links.svelte.ts';
 
 	let {
@@ -32,6 +29,19 @@
 
 	const t = $derived(messages(locale).universe.ask);
 
+	// What reads and decides a proposal is fetched with the first one an answer brings (LOR-2282).
+	const loadParts = () =>
+		Promise.all([
+			import('./TurnProposalCard.svelte'),
+			import('#lib/components/proposals/InlineProposalReview.svelte'),
+			import('#lib/proposals/inline.ts')
+		]);
+	let parts = $state.raw<Awaited<ReturnType<typeof loadParts>>>();
+	async function readCard(proposalId: string) {
+		parts ??= await loadParts();
+		return parts[2].fetchCard(universeSlug, proposalId);
+	}
+
 	let cards = $state<{ candidate: DiffCandidateView; sentence: ReviewSentence | null }[]>([]);
 	let unreadable = $state(false);
 	/** The ids already fetched, so a proposal that arrives later is fetched alone. Not state:
@@ -43,7 +53,7 @@
 		for (const { proposalId } of proposals) {
 			if (fetched.has(proposalId)) continue;
 			fetched.add(proposalId);
-			fetchCard(universeSlug, proposalId).then(
+			readCard(proposalId).then(
 				(card) => {
 					// What Ask proposes is always a drafted text, never a flag or a bare name.
 					if (card.type !== 'change') return;
@@ -67,7 +77,7 @@
 		if (currentText !== undefined) {
 			replace((old) => ({ ...old, candidate: shown(old.candidate) }));
 		}
-		fetchCard(universeSlug, proposalId).then(
+		readCard(proposalId).then(
 			(card) => {
 				if (card.type !== 'change') return;
 				replace(() => ({ candidate: shown(card.candidate), sentence: card.sentence }));
@@ -94,6 +104,7 @@
 	{/each}
 
 	{#each cards as card (card.candidate.id)}
+		{@const [{ default: TurnProposalCard, isCompact }, { default: InlineProposalReview }] = parts!}
 		{#if isCompact(card.candidate)}
 			<TurnProposalCard
 				candidate={card.candidate}

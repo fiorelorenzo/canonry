@@ -1,8 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const auth = vi.hoisted(() => ({ signOut: vi.fn() }));
+const server = vi.fn();
 const navigation = vi.hoisted(() => ({ goto: vi.fn(), refreshAll: vi.fn() }));
-vi.mock('#lib/auth-client.ts', () => ({ authClient: auth }));
+// A deploy takes the old files away, so leaving must need none that is not loaded already.
+vi.mock('#lib/auth-client.ts', () => {
+	throw new TypeError('Failed to fetch dynamically imported module');
+});
 vi.mock('$app/navigation', () => navigation);
 vi.mock('$app/paths', () => ({ resolve: (path: string) => `/${path.replace(/^\//, '')}` }));
 
@@ -15,7 +18,8 @@ const location = { replace: vi.fn(), reload: vi.fn() };
 beforeEach(() => {
 	vi.stubGlobal('location', location);
 	vi.stubGlobal('localStorage', storage({}));
-	auth.signOut.mockResolvedValue({ error: null });
+	vi.stubGlobal('fetch', server);
+	server.mockResolvedValue(new Response('{}'));
 });
 afterEach(() => {
 	vi.unstubAllGlobals();
@@ -72,7 +76,7 @@ describe('signing out', () => {
 	});
 
 	it('keeps them when the server refused to end the session', async () => {
-		auth.signOut.mockResolvedValue({ error: { status: 500 } });
+		server.mockResolvedValue(new Response('', { status: 500 }));
 		const kept = storage(DRAFTS);
 		vi.stubGlobal('localStorage', kept);
 		await endSession('gm');
@@ -95,7 +99,20 @@ describe('signing out', () => {
 	it('asks the page on screen to leave before it ends the session', async () => {
 		await signOut();
 		expect(navigation.goto).toHaveBeenCalledWith('/auth/sign-out');
-		expect(auth.signOut).not.toHaveBeenCalled();
+		expect(server).not.toHaveBeenCalled();
+	});
+
+	it('asks the server to end the session', async () => {
+		await endSession();
+		expect(server).toHaveBeenCalledWith(
+			'/api/auth/sign-out',
+			expect.objectContaining({ method: 'POST' })
+		);
+	});
+
+	it('stays when the server cannot be reached', async () => {
+		server.mockRejectedValue(new TypeError('offline'));
+		expect(await endSession()).toBe(false);
 	});
 
 	it('leaves by a full load and tells the other tabs', async () => {
@@ -107,7 +124,7 @@ describe('signing out', () => {
 	});
 
 	it('stays, and says so, when the server refused', async () => {
-		auth.signOut.mockResolvedValue({ error: { status: 500 } });
+		server.mockResolvedValue(new Response('', { status: 500 }));
 		let ended: boolean | undefined;
 		const messages = await heard(async () => (ended = await endSession()));
 		expect(ended).toBe(false);
