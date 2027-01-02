@@ -243,3 +243,50 @@ export async function openLinks(db: Db, universeId: string, entryId: string): Pr
 		read: sourceKind === 'reading'
 	}));
 }
+
+/** The sentences of `sentences` that say one kept from the players, each read by itself. */
+export async function secretsSaid(
+	db: Pick<Db, 'select' | 'execute'>,
+	universeId: string,
+	sentences: readonly string[]
+): Promise<Set<string>> {
+	const rows = await db
+		.select({
+			id: entity.id,
+			name: entity.name,
+			aliases: entity.aliases,
+			body: entity.body,
+			visibility: entity.visibility
+		})
+		.from(entity)
+		.where(eq(entity.universeId, universeId));
+	const hidden: HiddenSentence[] = [
+		...rows.flatMap((row) =>
+			hiddenSentences(row.body, row.visibility === 'gm_only').map((sentence) => ({
+				entryId: row.id,
+				sentence
+			}))
+		),
+		...(await keptLinkSentences(db, universeId))
+	];
+	if (hidden.length === 0) return new Set();
+	const open = rows.flatMap((row) => openSentences(row.body, row.visibility === 'gm_only'));
+	const entries = rows.map((row) => ({
+		id: row.id,
+		names: [row.name, ...aliasTexts(row.aliases)]
+	}));
+	return new Set(
+		sentences.filter(
+			(sentence) =>
+				keepHidden({
+					before: '',
+					after: sentence,
+					entryId: null,
+					hidden,
+					open: () => open,
+					entries,
+					strictness: 'stated'
+				}).kept.length > 0
+		)
+	);
+}

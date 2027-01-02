@@ -11,6 +11,7 @@ export {
 	negotiateLocale,
 	type Locale
 } from './locale.js';
+export { contractArticles, withArticle } from './italian.js';
 /** LOR-1972: an entry's own text, which every draft, plan and audit sends to a model at a flat
  * price. */
 export const MAX_ENTRY_BODY_CHARS = 100_000;
@@ -119,6 +120,7 @@ export {
 	keepHidden,
 	keepPlot,
 	secretLines,
+	saysBeyond,
 	stillOpen,
 	pointsAt,
 	plotUnits,

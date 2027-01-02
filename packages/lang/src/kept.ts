@@ -485,3 +485,13 @@ export function openKept(after: string, kept: readonly KeptSentence[]): string {
 	}
 	return tidy(body);
 }
+
+/** Whether a sentence of `text` says mostly what none of `sources` says: what decides that a
+ * draft was made up, whatever its writer called it (LOR-2278). */
+export function saysBeyond(text: string, sources: readonly string[]): boolean {
+	const said = new Set(sources.flatMap((source) => [...stems(source)]));
+	return splitIntoSentences(text).some((sentence) => {
+		const words = stems(sentence);
+		return words.size > 2 && shareIn(words, said) < ACCOUNTED / 2;
+	});
+}

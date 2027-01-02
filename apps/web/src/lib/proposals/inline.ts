@@ -31,7 +31,9 @@ export type InlineDecision =
 	/** A new entry is one the import already knows under another name (LOR-2002). */
 	| 'sameAs'
 	/** The GM rewrites what a waiting card would write (LOR-2258). */
-	| 'edit';
+	| 'edit'
+	| 'idea'
+	| 'takeIdea';
 
 export class InlineReviewError extends Error {
 	constructor(
@@ -149,6 +151,16 @@ async function post(
 	});
 	if (!response.ok) throw await failure(response);
 	return response;
+}
+
+/** Asks for one of the offers under a draft, or takes what it wrote into the draft. */
+export async function draftIdea(
+	universeSlug: string,
+	proposalId: string,
+	action: 'idea' | 'takeIdea',
+	aspect: string
+): Promise<void> {
+	await post(universeSlug, proposalId, action, { aspect });
 }
 
 /** Writes the kept passages of one pending proposal in the open and answers its new diff. */

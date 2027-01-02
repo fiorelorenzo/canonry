@@ -27,6 +27,7 @@
 	import { ProposalFrame } from '#lib/components/ui/proposal-frame/index.ts';
 	import FlagCard from '#lib/components/audit/FlagCard.svelte';
 	import CardPictures from './CardPictures.svelte';
+	import DraftOffers from './DraftOffers.svelte';
 	import CardStack from './CardStack.svelte';
 	import EntryChanges from './EntryChanges.svelte';
 	import Cost from '#lib/components/credits/Cost.svelte';
@@ -366,6 +367,15 @@
 						footless={stack}
 						entryText={card.entryText}
 					/>
+					{#if card.candidate.offers && row.outcome === 'pending' && decides}
+						<DraftOffers
+							proposal={card.candidate}
+							{universeSlug}
+							{locale}
+							disabled={decisions.busy}
+							onChanged={() => decisions.reread(card.candidate.id)}
+						/>
+					{/if}
 					{#if card.pictures}
 						<CardPictures
 							pictures={card.pictures}

@@ -65,6 +65,7 @@ export async function ask(
 				onProposalFailure: (failure) =>
 					(turn.proposalFailures = [...turn.proposalFailures, failure]),
 				onDone: (done) => {
+					turn.answer = done.answer ?? turn.answer;
 					turn.generated = done.generated;
 					turn.loss = done.loss;
 					// Words that came and were not stored are said, so they can be copied out.

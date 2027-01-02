@@ -188,6 +188,36 @@ export const CASES: Record<string, ToolCases> = {
 		refused: [gm('an entry that does not exist', 'not_found', () => ({ entry: 'no-such-entry' }))],
 		table: [table('the review queue is not the table’s', 'forbidden', () => ({}))]
 	},
+	waiting_decisions: {
+		ok: [gm('the whole list', 'ok', () => ({}))],
+		invalid: [invalid('a limit of zero', 'limit', () => ({ limit: 0 }))],
+		refused: { none: 'a list has nothing to refuse its GM, only the table is turned away' },
+		table: [table('the list is not the table’s', 'forbidden', () => ({}))]
+	},
+	unwritten_names: {
+		ok: [gm('the whole list', 'ok', () => ({}))],
+		invalid: [invalid('a limit of zero', 'limit', () => ({ limit: 0 }))],
+		refused: { none: 'a list has nothing to refuse its GM, only the table is turned away' },
+		table: [table('the list is not the table’s', 'forbidden', () => ({}))]
+	},
+	recent_changes: {
+		ok: [gm('the whole list', 'ok', () => ({}))],
+		invalid: [invalid('a limit of zero', 'limit', () => ({ limit: 0 }))],
+		refused: { none: 'a list has nothing to refuse its GM, only the table is turned away' },
+		table: [table('the list is not the table’s', 'forbidden', () => ({}))]
+	},
+	players_know: {
+		ok: [gm('the whole list', 'ok', () => ({}))],
+		invalid: [invalid('a limit of zero', 'limit', () => ({ limit: 0 }))],
+		refused: { none: 'a list has nothing to refuse its GM, only the table is turned away' },
+		table: [table('the list is not the table’s', 'forbidden', () => ({}))]
+	},
+	thin_entries: {
+		ok: [gm('the whole list', 'ok', () => ({}))],
+		invalid: [invalid('a limit of zero', 'limit', () => ({ limit: 0 }))],
+		refused: { none: 'a list has nothing to refuse its GM, only the table is turned away' },
+		table: [table('the list is not the table’s', 'forbidden', () => ({}))]
+	},
 	propose_entry: {
 		ok: [
 			{

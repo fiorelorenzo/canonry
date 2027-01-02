@@ -157,6 +157,7 @@
 			{/each}
 		</div>
 	</div>
-{:else if seen}
+{:else if seen && !answer.includes('](/w/')}
+	<!-- A list read from the app links what it names: it needs no line about sources. -->
 	<p class="text-meta text-muted">{t.sourcesEmpty}</p>
 {/if}

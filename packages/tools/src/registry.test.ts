@@ -29,11 +29,16 @@ const EXPECTED = [
 	'neighbours',
 	'world_at_session',
 	'open_flags',
-	'pending_proposals'
+	'pending_proposals',
+	'waiting_decisions',
+	'unwritten_names',
+	'recent_changes',
+	'players_know',
+	'thin_entries'
 ];
 
 describe('the read tools as a registry', () => {
-	it('names the eight tools of the card, each once', () => {
+	it('names the read tools, each once', () => {
 		expect(READ_TOOLS.map((t) => t.name)).toEqual(EXPECTED);
 	});
 

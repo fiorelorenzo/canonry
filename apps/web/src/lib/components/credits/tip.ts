@@ -59,6 +59,8 @@ export function tipped({ tip, touch }: TipOptions) {
 		let held = false;
 		let finger = false;
 		let line: HTMLElement | undefined;
+		/** Pressed, and the pointer has not left since: the press closed it for good. */
+		let pressed = false;
 
 		const show = () => {
 			if (tip.matches(':popover-open')) return;
@@ -81,8 +83,15 @@ export function tipped({ tip, touch }: TipOptions) {
 		};
 
 		const on: [string, (event: never) => void, boolean?][] = [
-			['pointerenter', (e: PointerEvent) => e.pointerType !== 'touch' && show()],
-			['pointerleave', (e: PointerEvent) => e.pointerType !== 'touch' && hide()],
+			// A move, not an enter: a page that scrolls under a still pointer asks for nothing.
+			['pointermove', (e: PointerEvent) => e.pointerType !== 'touch' && !pressed && show()],
+			[
+				'pointerleave',
+				(e: PointerEvent) => {
+					pressed = false;
+					if (e.pointerType !== 'touch') hide();
+				}
+			],
 			['focus', () => host.matches(':focus-visible') && show()],
 			['blur', hide],
 			[
@@ -111,6 +120,7 @@ export function tipped({ tip, touch }: TipOptions) {
 			[
 				'click',
 				(e: Event) => {
+					pressed = true;
 					// A finger asks what this is. On a control that spends, its tap is the press and a
 					// long press asks; on a number that is nothing else, the tap asks.
 					if (!held && !(finger && (touch || own))) return hide();

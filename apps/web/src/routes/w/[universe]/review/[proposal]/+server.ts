@@ -14,6 +14,9 @@
  */
 import { error, redirect } from '@sveltejs/kit';
 import {
+	IDEA_ASPECTS,
+	InsufficientCreditsError,
+	takeDraftIdea,
 	and,
 	editPendingProposal,
 	eq,
@@ -37,10 +40,11 @@ import {
 	type ProposalRow
 } from '@canonry/db';
 import { proposal } from '@canonry/db/schema';
-import { leftOffNotice } from '@canonry/copilot';
+import { leftOffNotice, writeIdea } from '@canonry/copilot';
+import { identityGateway, modelFactory } from '#lib/server/copilot.ts';
 import { messages, type Locale } from '#lib/i18n/index.ts';
 import { db } from '#lib/server/db.ts';
-import { decisionCard } from '#lib/server/decision-card.ts';
+import { decisionCard, priceOffers } from '#lib/server/decision-card.ts';
 import { dropUndrafted } from '#lib/server/entry-review.ts';
 import { kindCatalogueFor } from '#lib/server/kinds.ts';
 import { scheduleIndexAfterAccept } from '#lib/server/jobs/index.ts';
@@ -76,7 +80,9 @@ const ACTIONS = [
 	'keepPlot',
 	'showPlot',
 	'sameAs',
-	'edit'
+	'edit',
+	'idea',
+	'takeIdea'
 ] as const;
 type Action = (typeof ACTIONS)[number];
 
@@ -101,6 +107,7 @@ export const GET: RequestHandler = async ({ params, request, locals }) => {
 	if (!asUuid(params.proposal)) error(404, t.proposals.errors.proposalNotFound);
 	const card = await decisionCard(conn, access.universe.id, params.proposal, locals.locale);
 	if (!card) error(404, t.proposals.errors.proposalNotFound);
+	await priceOffers(conn, locals.user!.id, card);
 	return Response.json(card);
 };
 
@@ -287,7 +294,37 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 					seenVersion: typeof body.version === 'number' ? body.version : 0
 				});
 				const card = await decisionCard(conn, universeId, proposalId, locals.locale);
-				return Response.json(card);
+				return Response.json(await priceOffers(conn, userId, card));
+			}
+			case 'idea':
+			case 'takeIdea': {
+				const aspect = IDEA_ASPECTS.find((one) => one === body.aspect);
+				if (!aspect) error(400, t.proposals.errors.unknownAction);
+				if (body.action === 'takeIdea') {
+					await takeDraftIdea(conn, { universeId, proposalId, aspect });
+				} else {
+					try {
+						await writeIdea({
+							db: conn,
+							userId,
+							universeId,
+							proposalId,
+							aspect,
+							locale: locals.locale,
+							modelFactory,
+							gateway: identityGateway
+						});
+					} catch (err) {
+						if (err instanceof InsufficientCreditsError) {
+							error(402, t.universe.ask.noCredits.title);
+						}
+						if (err instanceof ProposalNotFoundError) throw err;
+						if (err instanceof ProposalAlreadyDecidedError) throw err;
+						console.error('idea failed', err);
+						error(502, t.universe.ask.idea.failed);
+					}
+				}
+				return Response.json({ id: proposalId });
 			}
 			case 'drop':
 				return Response.json({

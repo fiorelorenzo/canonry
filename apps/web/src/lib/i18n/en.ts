@@ -67,7 +67,7 @@ export const en: Messages = {
 		waiting: (count) => (count === 1 ? 'A proposal waiting.' : 'Proposals waiting.'),
 		done: 'Accepted.',
 		sorry: 'The request failed.',
-		asleep: 'Generation is off in this world.',
+		asleep: 'The Loremaster is off in this world.',
 		table: 'Writing for the table.'
 	},
 	shell: {
@@ -1327,7 +1327,7 @@ export const en: Messages = {
 			emptyCharged: 'Nothing to complete. The draft was charged:',
 			emptyNowCharged: 'After 5 empty drafts in a day, an empty draft is charged too:',
 			genericFailure: 'Could not complete the entry',
-			aiOff: 'Writing is off in this world.',
+			aiOff: 'The Loremaster is off in this world.',
 			notReadYet: 'Links and facts from this text are not up to date yet.'
 		},
 
@@ -1481,7 +1481,7 @@ export const en: Messages = {
 		},
 
 		media: {
-			aiOffBanner: 'Generation is off in this world.',
+			aiOffBanner: 'The Loremaster is off in this world.',
 			generatedBadge: 'Generated',
 			noStyle: {
 				notice: 'This world has no picture style.'
@@ -1752,7 +1752,7 @@ export const en: Messages = {
 			completeCannotRun: 'Completing is not available. Try again later.',
 			modifierMustBeString: 'modifier must be a string',
 			featureInvalid: 'feature must be "portrait" or "scene"',
-			generationOff: 'Generation is off in this world.',
+			generationOff: 'The Loremaster is off in this world.',
 			notEnoughCredits: 'Not enough credits for this.',
 			imagesNotSetUp: 'Image generation is not available. Try again later.',
 			imageServiceFailed: 'The image service did not answer. Try again or change the instruction.',
@@ -2183,8 +2183,8 @@ export const en: Messages = {
 			rulesOnly: 'No page needed reading.',
 			notRead: (count) =>
 				count === 1
-					? 'Generation is off, so 1 page was not read.'
-					: `Generation is off, so ${count} pages were not read.`,
+					? 'The Loremaster is off, so 1 page was not read.'
+					: `The Loremaster is off, so ${count} pages were not read.`,
 			interrupted:
 				'The import stopped early. Decide its proposals before restarting, so none is proposed twice.',
 			noCredits: 'Not enough credits to finish. Continue when you have more credits.',
@@ -2241,7 +2241,7 @@ export const en: Messages = {
 					? `the sentences of ${path} were not checked against the proposals: read the page`
 					: `the sentences of ${count} pages were not checked against the proposals, ${path} among them: read them`,
 			generationOff: (documents, proposals) =>
-				`Generation was switched off: ${documents} page${documents === 1 ? '' : 's'} read, ${proposals} proposal${proposals === 1 ? '' : 's'}`,
+				`The Loremaster was turned off: ${documents} page${documents === 1 ? '' : 's'} read, ${proposals} proposal${proposals === 1 ? '' : 's'}`,
 			offenderReason: {
 				step_ceiling: 'the page is too long to read in one go',
 				cancelled_before_step: 'cancelled before this step started',
@@ -2300,9 +2300,9 @@ export const en: Messages = {
 			heading: 'Import your notes',
 			noLiveModelNotice:
 				'No live model is configured here: only Obsidian, Kanka and plain-text exports can run.',
-			turnOn: 'Turn generation on',
+			turnOn: 'Turn on the Loremaster',
 			rulesOnly:
-				'Generation is off: no model reads the files. Each note or record becomes one proposal with its text as written, [[links]] included. Links are proposed only where a Kanka file lists them. Note properties, embedded files and web links are not read. Obsidian comments become notes only you see.',
+				'The Loremaster is off: no model reads the files. Each note or record becomes one proposal with its text as written, [[links]] included. Links are proposed only where a Kanka file lists them. Note properties, embedded files and web links are not read. Obsidian comments become notes only you see.',
 			rules: {
 				heading: 'Pages that may be rules or catalogues',
 				intro:
@@ -2333,8 +2333,8 @@ export const en: Messages = {
 				left: (count) => (count === 1 ? '1 page is left out.' : `${count} pages are left out.`),
 				unread: (count) =>
 					count === 1
-						? 'Generation is off, so this import keeps the rules pages and does not read the other page.'
-						: `Generation is off, so this import keeps the rules pages and does not read the other ${count} pages.`
+						? 'The Loremaster is off, so this import keeps the rules pages and does not read the other page.'
+						: `The Loremaster is off, so this import keeps the rules pages and does not read the other ${count} pages.`
 			},
 			uploadButton: 'Upload',
 			uploading: 'Uploading…',
@@ -2421,7 +2421,7 @@ export const en: Messages = {
 				needsLiveModel: (playbookLabel) =>
 					`A ${playbookLabel} import needs a live model, and none is configured here. Obsidian, Kanka and text imports do not need one.`,
 				generationOff: (label) =>
-					`Generation is off in this world, and reading ${label} needs a model.`,
+					`The Loremaster is off in this world, and reading ${label} needs a model.`,
 				noDocumentsFound: 'There is nothing to read in the file.',
 				unreadableFormat: (format, path) => {
 					const what = {
@@ -2479,7 +2479,7 @@ export const en: Messages = {
 				finished: 'Import finished',
 				stoppedAtCeiling: 'Import paused at its credit limit',
 				waiting: 'Import paused: some pages are waiting',
-				switchedOff: 'Import paused: generation is off',
+				switchedOff: 'Import paused: the Loremaster is off',
 				cancelled: 'Import cancelled',
 				failed: 'Import failed'
 			},
@@ -2488,7 +2488,7 @@ export const en: Messages = {
 				running: 'running',
 				finished: 'finished',
 				stopped_at_ceiling: 'stopped at limit',
-				switched_off: 'paused, generation off',
+				switched_off: 'paused, Loremaster off',
 				cancelled: 'cancelled',
 				failed: 'failed'
 			},
@@ -2570,8 +2570,8 @@ export const en: Messages = {
 				left: (count) => (count === 1 ? '1 left out' : `${count} left out`),
 				unread: (count) =>
 					count === 1
-						? '1 page was not read: generation is off.'
-						: `${count} pages were not read: generation is off.`
+						? '1 page was not read: the Loremaster is off.'
+						: `${count} pages were not read: the Loremaster is off.`
 			},
 			uncarried: {
 				heading: 'Sentences not imported',
@@ -2587,7 +2587,7 @@ export const en: Messages = {
 			},
 			errors: {
 				generationOff:
-					'Generation is off in this world. Turn it on in the world’s settings to continue.',
+					'The Loremaster is off in this world. Turn it on in the world’s settings to continue.',
 				notResumable: 'This import cannot be continued.',
 				fileGone: 'The file can no longer be read. Start the import again with it.',
 				nameTaken: (name) => `An entry is already called ${name}.`,
@@ -2885,7 +2885,7 @@ export const en: Messages = {
 			entryNotFound: 'that entry does not exist in this world',
 			gmOnly: (name) => `${name} is GM only: players cannot see it`,
 			generationOff: 'the Loremaster is off for this world',
-			soundAiOff: 'Generation is off in this world.',
+			soundAiOff: 'The Loremaster is off in this world.',
 			soundRunning: 'This sound is already being made. It appears here when it is ready.',
 			soundNoCredits: 'Not enough credits to create this sound.',
 			soundNoCreditsToStart: 'Not enough credits to start.',
@@ -3350,6 +3350,25 @@ export const en: Messages = {
 			conversations: 'Conversations',
 			proposalLoading: 'Laying out what it proposes…',
 			proposalFailed: 'The proposal could not be shown here.',
+			idea: {
+				offers: {
+					flaw: 'A flaw',
+					want: 'What they want',
+					looks: 'The look',
+					senses: 'The senses',
+					passers: 'Who passes',
+					secret: 'A secret',
+					enemy: 'An enemy',
+					symbol: 'The symbol',
+					price: 'The price',
+					witness: 'Who was there',
+					trace: 'What remains'
+				},
+				label: 'New idea',
+				add: 'Add to the draft',
+				writing: 'Writing…',
+				failed: 'The idea was not written. Try again.'
+			},
 			crumb: (universeName) => `Ask · ${universeName}`,
 			placeholder: 'Ask about this world…',
 			placeholderFollowUp: 'Ask a follow-up…',
@@ -3359,10 +3378,10 @@ export const en: Messages = {
 			questionRequired: 'A question is required.',
 			methodNotAllowed: 'POST a question to ask.',
 			noLiveModel:
-				'Generation is off in this world: these are sentences from your canon, at no cost.',
+				'The Loremaster is off in this world: these are sentences from your canon, at no cost.',
 			indexedBadge: 'indexed',
 			rulesPageLabel: 'your rules page',
-			sourcesEmpty: 'Your canon does not answer this: the answer above is general knowledge.',
+			sourcesEmpty: 'Nothing from your world is cited in this answer.',
 			deletedEntry: 'This entry has since been deleted.',
 			disclosure:
 				'Each question and answer is saved until you delete the conversation. Players never see them. ',
@@ -3489,7 +3508,7 @@ export const en: Messages = {
 			},
 			assistants: {
 				description: 'Use Claude, ChatGPT or another assistant on your world.',
-				writingStopped: 'Writing is off: assistants can read this world, but not suggest.',
+				writingStopped: 'The Loremaster is off: assistants can read this world, but not suggest.',
 				resumeWriting: 'Resume it under Loremaster',
 				switchLabel: (universeName) => `Assistants on ${universeName}`,
 				on: 'On. Only an owner of this world can connect one.',
@@ -3594,15 +3613,15 @@ export const en: Messages = {
 			},
 			unsetMark: 'To do',
 			aiToggle: {
-				heading: 'Loremaster writing',
+				heading: 'Loremaster',
 				description:
 					'Needed for proposals (assistants’ too), answers, images and prepared material. While off, search stays free.',
-				stopWriting: 'Stop writing',
-				resumeWriting: 'Resume writing',
+				stopWriting: 'Turn off the Loremaster',
+				resumeWriting: 'Turn on the Loremaster',
 				offNotice: (universeName) =>
-					`Writing is off for ${universeName}. Search and mention suggestions stay free.`,
+					`The Loremaster is off for ${universeName}. Search and mention suggestions stay free.`,
 				waiting: (entries) =>
-					`${entries === 1 ? '1 entry has' : `${entries} entries have`} not been read yet. Resuming reads ${entries === 1 ? 'it' : 'them'}; each 40 sentences of an entry cost`
+					`${entries === 1 ? '1 entry has' : `${entries} entries have`} not been read yet. Turning it on reads ${entries === 1 ? 'it' : 'them'}; each 40 sentences of an entry cost`
 			},
 			propagationCap: {
 				heading: 'Entries per save',

@@ -8,8 +8,8 @@
  * (`packages/copilot/src/ask.ts`) instead of importing them, because that package is
  * server-side and this subtree has no shared types module with it, and a mirror that is
  * only a cast drifts silently. Parsing means a renamed field shows up as a dropped event
- * rather than as `undefined` rendered into the page. `done` carries `answer` and `credits`
- * too, which nothing here reads: the answer arrived token by token already.
+ * rather than as `undefined` rendered into the page. `done` carries `credits`
+ * too, which nothing here reads, and `answer` as it is kept, which replaces what streamed.
  *
  * Nothing here writes anything: the route keeps every answer itself (LOR-1985).
  */

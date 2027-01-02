@@ -56,6 +56,7 @@ const drawn = (over: Partial<Turn>) => {
 			aiEnabled: true,
 			askCredits: 2,
 			latest: true,
+			rewrite: null,
 			busy: false,
 			onAsk: () => {},
 			onRetry: () => {}

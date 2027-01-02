@@ -9,6 +9,7 @@ import { noteAccept, refreshLoremaster } from '#lib/components/loremaster/signal
 import { messages, type Locale } from '#lib/i18n/index.ts';
 import { matchesShortcut, SHORTCUTS } from '#lib/keys.ts';
 import {
+	fetchCard,
 	decideProposal,
 	editProposal,
 	InlineReviewError,
@@ -731,6 +732,11 @@ export class Decisions<Row extends DecisionRow> {
 
 	/** LOR-1979: writes the kept passages of one pending proposal in the open. Not a decision:
 	 * the card is read again, and accepting waits for it as for any card just arrived. */
+	/** Reads a card again after something was written into it beside a decision. */
+	async reread(id: string): Promise<void> {
+		this.#hooks.edited?.(id, await fetchCard(this.#hooks.universeSlug(), id));
+	}
+
 	async openKept(id: string): Promise<void> {
 		if (this.busy) return;
 		this.busy = true;

@@ -170,7 +170,7 @@ jobs:
       needs.changes.outputs.import == 'true' ||
       needs.changes.outputs.deps == 'true') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     services:
       # Real Postgres so packages/db's tests exercise real queries and migrations instead of
       # a mock. This is a job-level service, not a step, so it starts (and costs its usual

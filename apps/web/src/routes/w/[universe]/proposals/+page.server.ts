@@ -15,7 +15,7 @@ import {
 } from '@canonry/db';
 import { priceShown, providerFor } from '#lib/server/own-key.ts';
 import { db } from '#lib/server/db.ts';
-import { decisionCard } from '#lib/server/decision-card.ts';
+import { decisionCard, priceOffers } from '#lib/server/decision-card.ts';
 import { decisionQueue } from '#lib/server/decision-queue.ts';
 import { draftForEntry, draftRefusal, savedEntriesOf } from '#lib/server/entry-review.ts';
 import { messages } from '#lib/i18n/index.ts';
@@ -58,7 +58,11 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 	const firstId = openId ?? listed[0]?.id ?? null;
 	// An address that names nothing this universe holds opens the list.
 	const openCard = firstId
-		? await decisionCard(conn, access.universe.id, firstId, locals.locale)
+		? await priceOffers(
+				conn,
+				locals.user!.id,
+				await decisionCard(conn, access.universe.id, firstId, locals.locale)
+			)
 		: null;
 
 	return {

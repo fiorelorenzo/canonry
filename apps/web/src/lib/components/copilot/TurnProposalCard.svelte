@@ -38,6 +38,7 @@
 	import { Notice } from '#lib/components/ui/notice/index.ts';
 	import { ProposalFrame } from '#lib/components/ui/proposal-frame/index.ts';
 	import { decideProposal, InlineReviewError } from '#lib/proposals/inline.ts';
+	import DraftOffers from '#lib/components/proposals/DraftOffers.svelte';
 	import { getKindCatalogue } from '#lib/kinds-context.ts';
 	import type { ReviewSentence } from '#lib/server/entry-review.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
@@ -237,6 +238,16 @@
 			<div>
 				<EvidencePopover views={row.evidenceViews} caveat={row.evidenceCaveat} {locale} />
 			</div>
+		{/if}
+
+		{#if row.offers && row.outcome === 'pending'}
+			<DraftOffers
+				proposal={row}
+				{universeSlug}
+				{locale}
+				disabled={decisions.busy}
+				onChanged={() => onStale()}
+			/>
 		{/if}
 
 		<p class="sr-only" aria-live="polite">{decisions.announcement}</p>

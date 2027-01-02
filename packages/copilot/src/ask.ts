@@ -59,8 +59,11 @@ import {
 } from '@canonry/db';
 import { entity, narrationStyle, proposal, universe, type EntityKindKey } from '@canonry/db/schema';
 import {
-	canonLanguageFor,
 	contentTokens,
+	contractArticles,
+	hiddenSentences,
+	saysBeyond,
+	detectLanguage,
 	functionTokens,
 	jaccard,
 	openSentences,
@@ -84,6 +87,7 @@ import {
 	REQUEST_SOURCE,
 	ToolError,
 	audienceOf,
+	type AnyToolDefinition,
 	type RulesSource,
 	type ToolContext
 } from '@canonry/tools';
@@ -106,6 +110,18 @@ import {
 import { routeModel } from './models.js';
 import type { GatewayWrapper, ModelFactory } from './models.js';
 import { requireAiEnabled } from './propagate.js';
+import {
+	renderStateAnswer,
+	STATE_TOOL_NAMES,
+	STATE_TOOLS,
+	unlinked,
+	type StateRead
+} from './state-answer.js';
+import { readUsed, shownAnswer, USED_SOURCES_INSTRUCTION } from './used-sources.js';
+import { markSecrets, ONLY_YOU } from './mark-secrets.js';
+import { asksToWrite, writesText } from './request-kind.js';
+import { nameWords, takenNames, wordsOfName } from './taken-names.js';
+import { namesWritten, worldSays, type WorldFact } from './world-says.js';
 
 /** SPEC.md §5: "five detail levels", shipped as a fixed row of buttons
  * (C8, `docs/design/DECISIONS.md`), never a settings dialog. */
@@ -403,45 +419,8 @@ function withMeantRules(named: RulesSource[], meant: RulesSource[]): RulesPageSo
 	].slice(0, RULES_LIMIT);
 }
 
-/** A message asking for something the players will hear or read. */
-const FOR_PLAYERS =
-	/\b(players?|giocator[ei]|giocatric[ei]|read[ -]?aloud|ad alta voce|hand-?outs?)\b/iu;
-
-/** LOR-2090: a message asking for something to be written: an order to write or prepare it, or a
- * thing that is only ever written to be handed out or read aloud. It tells "can you write...?"
- * from a question. */
-const ASKS_TO_WRITE = new RegExp(
-	[
-		String.raw`(^|[.!?;:,]\s*|\b(please|can you|could you|would you|will you)\s+)(write|draft|prepare|compose|make|create)\b`,
-		String.raw`(^|[.!?;:,]\s*|\b(per favore|mi)\s+)(scrivi|prepara|componi|redigi|crea|fammi|butta giù)(mi|ci)?(?!\p{L})`,
-		String.raw`\b(puoi|potresti) (scriver|preparar|comporr|redigere)`,
-		String.raw`\bread\b[^.?!]*\baloud\b|\bread-aloud\b|\bhand-?outs?\b|\bad alta voce\b|\bda leggere\b`
-	].join('|'),
-	'iu'
-);
-
-/** LOR-2090: a message that opens as a question, in English or Italian, a condition before it
- * allowed. "Can you" and "puoi" open a request, not a question. */
-const OPENS_AS_QUESTION = new RegExp(
-	String.raw`^\W*(?:(?:and|so|e|ma|allora)\s+)?(?:` +
-		[
-			String.raw`(how|what|which|when|where|who|why|does|is|are)\b`,
-			String.raw`do(?!\s+an?\b)\b|(can|could|may|will|would|should)\b(?!\s+you\b)`,
-			String.raw`(quanto|quanti|quanta|quante|cosa|che|come|quale|quali|quando|dove|chi|perché|può|possono|si può)(?!\p{L})`,
-			String.raw`(if|se)\b.*\b(how|what|which|quanto|quanti|cosa|come|quale)\b`
-		].join('|') +
-		')',
-	'iu'
-);
-
-/** LOR-2090, B994: whether a message that mentions the players is only a question about the rules.
- * Anything else that mentions them may be written for them, so it is given no rules page: no list
- * of the ways to ask for a text would be complete. */
-const isRulesQuestion = (message: string): boolean =>
-	(/\?\s*$/.test(message) || OPENS_AS_QUESTION.test(message)) && !ASKS_TO_WRITE.test(message);
-
-/** LOR-1979, guardrail 6: the sources of text meant for the players, holding only what they may
- * be told. A source with nothing left of it is left out. */
+/** LOR-1979, guardrail 6: the sources of a piece or a draft, holding only what players may be
+ * told. A source with nothing left of it is left out. */
 async function withoutSecrets(
 	db: Db,
 	universeId: string,
@@ -469,6 +448,34 @@ async function withoutSecrets(
 		];
 	});
 }
+
+/** LOR-2278: the conversation as a call that may be given no secret reads it: what the GM wrote,
+ * and the earlier pieces and drafts, written by such a call themselves. An answer to a question
+ * may hold a secret or a rule, so none is passed on. */
+const cleanHistory = (history: AskHistoryTurn[]): AskHistoryTurn[] =>
+	history.filter((turn, i) => {
+		if (turn.role === 'gm') return true;
+		const asked = history[i - 1];
+		return asked?.role === 'gm' && writesText(asked.text);
+	});
+
+/** LOR-2278: the sentences of the entries among `sources` that players are never shown. */
+async function secretsOf(db: Db, universeId: string, sources: AskSource[]): Promise<string[]> {
+	const ids = sources.flatMap((s) => (s.kind === 'own_canon' ? [s.entityId] : []));
+	if (ids.length === 0) return [];
+	const rows = await db
+		.select({ body: entity.body, visibility: entity.visibility })
+		.from(entity)
+		.where(and(eq(entity.universeId, universeId), inArray(entity.id, ids)));
+	return rows.flatMap((row) =>
+		hiddenSentences(row.body, row.visibility === 'gm_only').map(oneLine)
+	);
+}
+
+const renderSecretsForPrompt = (secrets: string[]): string =>
+	secrets.length === 0
+		? ''
+		: `Known to the GM alone (the players do not know these):\n${secrets.map((one) => `- ${one}`).join('\n')}\n\n`;
 
 /** Deterministic follow-ups from what was actually retrieved (never a second billed
  * call): one per distinct entity/page a source names, excluding none of them (the GM
@@ -625,6 +632,17 @@ const ENTRY_NOT_NAMED: Record<Locale, (name: string) => string> = {
 	en: (name) => `your message does not name ${name}. Say which entry to change.`,
 	it: (name) => `il tuo messaggio non nomina ${name}. Di\u2019 quale voce cambiare.`
 };
+
+/** LOR-2278: an invented draft that takes a name already used. */
+class NameRepeated extends ToolError {
+	constructor(words: readonly string[]) {
+		super(
+			'invalid_input',
+			`Already used in this world: ${words.join(', ')}. Give every new person and place a ` +
+				'name that shares no word with those, and file it again.'
+		);
+	}
+}
 
 /** LOR-1976: a proposal nothing in the GM's own words asked for. */
 const notAsked = () =>
@@ -895,13 +913,22 @@ function noSourcesInstruction(
 	sourceCount: number,
 	hasWorldShape: boolean,
 	locale: Locale,
-	hasRules: boolean
+	hasRules: boolean,
+	readsState: boolean
 ): string {
 	if (sourceCount > 0) return '';
 	const refusal =
 		"Nothing in the GM's canon matched the words of this question, so there are no " +
 		'sources at all. If the GM is asking you to create or change something, file the ' +
-		'proposal and skip the rest of this paragraph. Otherwise open with exactly this ' +
+		'proposal, and if they ask for a piece of writing, write it; either way skip the rest ' +
+		'of this paragraph. ' +
+		// Said first: a question about the state of the world is never general knowledge.
+		(readsState
+			? 'If the question is about the state of the world, as listed above (contradictions, ' +
+				'names with no entry, what waits, what changed, what the players know, what is ' +
+				'thinly written), call its list tool, write nothing and skip the rest too. '
+			: '') +
+		'Otherwise open with exactly this ' +
 		'sentence, on its own line: "' +
 		READING_ONLY_FALLBACK[locale] +
 		'" Then ' +
@@ -922,8 +949,7 @@ function noSourcesInstruction(
 	return (
 		refusal +
 		'One exception (issue #439): if, and only if, this question is broadly about the ' +
-		'world or canon as a whole - its size, what kinds of entries it has, what has ' +
-		'changed recently, what is thinly documented - rather than about one specific named ' +
+		'world or canon as a whole - its size and what kinds of entries it has - rather than about one specific named ' +
 		'person, place or event, answer instead from the "Canon shape" line below the ' +
 		'sources, and do not answer from general knowledge at all. Say plainly that you are ' +
 		'describing the shape of the canon, not quoting it, and never turn those figures ' +
@@ -932,6 +958,16 @@ function noSourcesInstruction(
 		'answer above instead, not this exception. '
 	);
 }
+
+/** LOR-2278: a question about where the world stands is answered from the app's lists. */
+const STATE_INSTRUCTION =
+	'A question about the state of the world is answered from the app\u2019s own lists, never ' +
+	'from the sources or your own reading: contradictions or things that do not add up, ' +
+	'open_flags; names with no entry, unwritten_names; what waits to be decided, ' +
+	'waiting_decisions; what changed lately, recent_changes; what the players know, ' +
+	'players_know; what is thinly written, thin_entries. Call each tool the question takes, in ' +
+	'one step, and write no text at all, not even the used-sources line: the app shows the list ' +
+	'to the GM. ';
 
 /** LOR-2090: said whenever this world has rules pages the asker reads, whether or not one of them
  * is among the sources. */
@@ -942,8 +978,14 @@ const RULES_INSTRUCTION =
 	'that neither does, and never fill it in from what you know of any game. Never call their ' +
 	'rules complete. ';
 
-/** LOR-2090, guardrail 6: said when a message asked for text for the players and rules pages,
- * which are the GM's, were left out of what it reads. */
+/** LOR-2278: said when earlier answers to questions were left out of what a writer reads. */
+const ANSWERS_LEFT_OUT_INSTRUCTION =
+	'Your earlier answers to their questions are not given to you here, since this text may be ' +
+	'read by the players. If the message leans on one ("with that", "what you said"), write what ' +
+	'you can from the rest and say in one line what you could not use. ';
+
+/** LOR-2090, guardrail 6: said when a piece or a draft was asked for and rules pages, which are
+ * the GM's, were left out of what it reads. */
 const RULES_WITHHELD_INSTRUCTION =
 	'Rules pages of theirs that match were left out of the sources, because they are the GM\u2019s ' +
 	'and this text is for the players. If the question is about a rule, do not say their pages ' +
@@ -1187,31 +1229,55 @@ export async function runAsk(input: AskInput): Promise<AskResult> {
 	]);
 	const ownCanon = mergeCarriedForwardOwnCanon(ownCanonFresh, ownCanonCarried);
 	const rules = withMeantRules(rulesWorded, indexed.rules);
-	const retrieved = [...withMeantEntries(ownCanon, indexed.entries), ...rules, ...indexed.pages];
-	const forPlayers = FOR_PLAYERS.test(input.question);
-	// A rules page is the GM's alone: it is never written into text for the players (LOR-2090).
-	const keptFromPlayers = forPlayers && !isRulesQuestion(input.question);
-	const readable = keptFromPlayers
-		? retrieved.filter((source) => source.kind !== 'rules_page')
+	const writing = asksToWrite(input.question);
+	// LOR-2278: what is written about somebody the world speaks of is written from all of it.
+	const facts: WorldFact[] =
+		writing && universeRow.aiEnabled && audience === 'gm'
+			? await worldSays(input.db, input.universeId, namesWritten(input.question))
+			: [];
+	const ranked = withMeantEntries(ownCanon, indexed.entries);
+	const listed = new Set(
+		ranked.map((source) => `${source.entityId}\n${oneLine(source.statement)}`)
+	);
+	const retrieved = [
+		...ranked,
+		...facts
+			.filter((fact) => !listed.has(`${fact.entityId}\n${fact.statement}`))
+			.map((fact): OwnCanonSource => ({ kind: 'own_canon', ...fact })),
+		...rules,
+		...indexed.pages
+	];
+	// LOR-2278: a piece or a draft is written by a call that is never given anything kept from the
+	// players, so nothing of it needs cutting afterwards. A rules page is the GM's alone too.
+	const openOnly = writesText(input.question);
+	const sources: AskSource[] = openOnly
+		? await withoutSecrets(
+				input.db,
+				input.universeId,
+				retrieved.filter((source) => source.kind !== 'rules_page')
+			)
 		: retrieved;
-	const sources: AskSource[] = forPlayers
-		? await withoutSecrets(input.db, input.universeId, readable)
-		: readable;
-	const rulesWithheld = keptFromPlayers && rules.length > 0;
+	const rulesWithheld = openOnly && rules.length > 0;
 	const followUps = deriveFollowUps(input.locale, sources);
 	input.onSources?.(sources, followUps);
 
 	if (!universeRow.aiEnabled) {
-		const answer = readingOnlyAnswer(
+		const quotes = readingOnlyAnswer(
 			input.locale,
 			ownCanon,
 			sources.filter((source) => source.kind === 'rules_page')
 		);
+		const answer = openOnly
+			? quotes
+			: await markSecrets(input.db, input.universeId, quotes, input.locale);
 		input.onToken?.(answer);
+		// Only what answers is listed: the sentences the answer is made of.
+		const quoted = sources.filter((source) => answer.includes(source.statement));
+		input.onSources?.(quoted, deriveFollowUps(input.locale, quoted));
 		return {
 			answer,
-			sources,
-			followUps,
+			sources: quoted,
+			followUps: deriveFollowUps(input.locale, quoted),
 			generated: false,
 			credits: 0,
 			proposals: [],
@@ -1221,13 +1287,16 @@ export async function runAsk(input: AskInput): Promise<AskResult> {
 	}
 
 	await requireAiEnabled(input.db, input.universeId);
+	const askedIn = detectLanguage(input.question);
 
 	// issue #439 (T12): only computed when retrieval genuinely found nothing, and only on
 	// this (AI-on, paid) branch - the AI-off branch above never reaches here at all, so it
 	// never pays for these three extra queries and never gains this exception (guardrail
 	// 4's own reading-only answer is unchanged). See `computeWorldShape`'s own comment.
 	const found = sources.length + indexed.blank.length;
-	const worldShape = found === 0 ? await computeWorldShape(input.db, input.universeId) : null;
+	// Its names are of any entry, those for the GM alone included.
+	const worldShape =
+		found === 0 && !openOnly ? await computeWorldShape(input.db, input.universeId) : null;
 	const kinds = await listEntityKindsForUniverse(input.db, input.universeId);
 	const toolContext: ToolContext = {
 		db: input.db,
@@ -1245,7 +1314,9 @@ export async function runAsk(input: AskInput): Promise<AskResult> {
 		if (source.kind === 'own_canon') return [source.statement, source.passage ?? ''];
 		return source.kind === 'rules_page' ? [source.passage] : [source.text];
 	});
-	const carriesAnswer = !forPlayers && history.some((turn) => turn.role === 'loremaster');
+	const shownHistory = openOnly ? cleanHistory(history) : history;
+	const answersLeftOut = shownHistory.length < history.length;
+	const carriesAnswer = shownHistory.some((turn) => turn.role === 'loremaster');
 	const request = {
 		given: () => (carriesAnswer ? undefined : read),
 		text: input.question,
@@ -1271,16 +1342,43 @@ export async function runAsk(input: AskInput): Promise<AskResult> {
 	/** Every entry of the world, read once and only if it is asked for. */
 	const loadWorld = () =>
 		input.db
-			.select({ id: entity.id, name: entity.name, aliases: entity.aliases, body: entity.body })
+			.select({
+				id: entity.id,
+				name: entity.name,
+				aliases: entity.aliases,
+				body: entity.body,
+				visibility: entity.visibility
+			})
 			.from(entity)
 			.where(eq(entity.universeId, input.universeId));
 	let world: ReturnType<typeof loadWorld> | undefined;
+	// A piece or a draft is not even told the names of the entries for the GM alone.
+	const onlyYou = openOnly
+		? (await (world ??= loadWorld())).filter((row) => row.visibility === 'gm_only')
+		: [];
+	const onlyYouIds = new Set(onlyYou.map((row) => row.id));
+	const onlyYouNames = new Set(onlyYou.map((row) => row.name));
+
+	// LOR-2278: the names already used, which nothing invented may take again.
+	const taken = writing
+		? await takenNames(
+				input.db,
+				input.universeId,
+				history.flatMap((turn) => (turn.role === 'loremaster' ? [turn.text] : []))
+			)
+		: null;
 
 	const premiumModel = routeModel(
 		await resolveModel(input.db, 'premium'),
 		input.modelFactory,
 		input.gateway
 	);
+	// What of the entries read is kept from the players, for a model that answers the GM.
+	const secrets = openOnly ? [] : await secretsOf(input.db, input.universeId, sources);
+
+	// The lists of where the world stands are the GM's side's, and are not offered to a model that
+	// writes: a list can quote a fenced sentence (guardrail 6).
+	const readsState = audience === 'gm' && !openOnly;
 	const result = await withQuota(
 		input.db,
 		premiumModel.resolved,
@@ -1459,7 +1557,14 @@ export async function runAsk(input: AskInput): Promise<AskResult> {
 			) => {
 				const message = proposalFailureMessage(err, input.locale);
 				if (err instanceof ToolError && err.code !== 'internal') {
-					refused.push({ tool, message, keys: keys.map(targetKey), changes });
+					// A name taken twice is answered by any other name the model then files.
+					const answeredByAny = err instanceof NameRepeated;
+					refused.push({
+						tool,
+						message,
+						keys: answeredByAny ? null : keys.map(targetKey),
+						changes
+					});
 				} else {
 					reportFailure({ tool, message });
 				}
@@ -1518,7 +1623,12 @@ export async function runAsk(input: AskInput): Promise<AskResult> {
 			// issue #678: the two tools' bodies, named rather than written inline in
 			// `execute`, because the settlement in the drain loop below has to be able to run
 			// exactly the call the SDK would have run.
-			const runPropose = async (toolInput: z.output<typeof proposeEntry.inputSchema>) => {
+			// Italian fuses a preposition with the article of a name, which a model forgets before
+			// a link.
+			const written = (text: string) =>
+				(detectLanguage(text) ?? input.locale) === 'it' ? contractArticles(text) : text;
+			const runPropose = async (asWritten: z.output<typeof proposeEntry.inputSchema>) => {
+				const toolInput = { ...asWritten, body: written(asWritten.body) };
 				try {
 					const { output, row } = await fileCharged(
 						'entry.complete',
@@ -1526,6 +1636,28 @@ export async function runAsk(input: AskInput): Promise<AskResult> {
 						async (ctx) => {
 							const wanted = await asked();
 							if (!wanted) throw unchecked();
+							// Said in code too: a thing the sources say nothing of, told in words
+							// the message did not give, was made up.
+							if (
+								!toolInput.invented &&
+								(await worldSays(input.db, input.universeId, [toolInput.name])).length === 0
+							) {
+								toolInput.invented = saysBeyond(toolInput.body, [
+									input.question,
+									...history.map((turn) => turn.text),
+									...read
+								]);
+							}
+							// An invented name is a new one, and so is each person it brings.
+							if (toolInput.invented && taken) {
+								// A name the message itself holds is the GM's choice, never a repeat.
+								const asked = new Set(input.question.toLowerCase().match(/\p{L}+/gu));
+								const repeated = [
+									...wordsOfName(toolInput.name).filter((word) => taken.all.has(word)),
+									...nameWords(toolInput.body).filter((word) => taken.drafted.has(word))
+								].filter((word) => !asked.has(word));
+								if (repeated.length > 0) throw new NameRepeated([...new Set(repeated)]);
+							}
 							const key = targetKey(toolInput.name);
 							// Past the number asked, only a name the GM wrote or was offered, never one a
 							// read text holds: more of what was asked for by pointing ("yes, go on"), or an
@@ -1546,6 +1678,10 @@ export async function runAsk(input: AskInput): Promise<AskResult> {
 							}
 							const filed = await invokeTool(proposeEntry, ctx, toolInput);
 							newEntries.add(key);
+							for (const word of [...wordsOfName(toolInput.name), ...nameWords(toolInput.body)]) {
+								taken?.drafted.add(word);
+								taken?.all.add(word);
+							}
 							return filed;
 						}
 					);
@@ -1561,7 +1697,15 @@ export async function runAsk(input: AskInput): Promise<AskResult> {
 					);
 				}
 			};
-			const runEditPropose = async (toolInput: z.output<typeof proposeEdit.inputSchema>) => {
+			const runEditPropose = async (asWritten: z.output<typeof proposeEdit.inputSchema>) => {
+				const toolInput = {
+					...asWritten,
+					changes: asWritten.changes.map((change) =>
+						change.type === 'append'
+							? { ...change, text: written(change.text) }
+							: { ...change, replaceWith: written(change.replaceWith) }
+					)
+				};
 				try {
 					const target = await findEntry(toolContext, toolInput.entry);
 					const { output, row } = await fileCharged(
@@ -1615,17 +1759,51 @@ export async function runAsk(input: AskInput): Promise<AskResult> {
 			const readEntryFor = async (toolInput: z.output<typeof getEntry.inputSchema>) => {
 				const found = await invokeTool(getEntry, toolContext, toolInput);
 				if (found.status !== 'full') return found;
-				// Text meant for the players is written by a model that reads what they may.
-				if (forPlayers && found.entry.visibility === 'gm_only') {
+				// A piece or a draft is written by a model that reads what players may.
+				if (openOnly && found.entry.visibility === 'gm_only') {
 					const { id, slug, name, kind } = found.entry;
 					return { status: 'gap' as const, entry: { id, slug, name, kind } };
 				}
-				const body = forPlayers ? stripSecretsForPlayers(found.entry.body) : found.entry.body;
+				const body = openOnly ? stripSecretsForPlayers(found.entry.body) : found.entry.body;
 				read.push(body);
 				readEntries.add(found.entry.id);
 				return { ...found, entry: { ...found.entry, body } };
 			};
-			const tools = toAiSdkTools([listEntries, getEntry, proposeEntry, proposeEdit], toolContext, {
+			/** The lists read this turn, in order: the answer is written from them. */
+			const stateReads: StateRead[] = [];
+			const stateTools: readonly AnyToolDefinition[] = readsState ? STATE_TOOLS : [];
+			const readState = Object.fromEntries(
+				stateTools.map((tool) => [
+					tool.name,
+					async (raw: unknown) => {
+						const output = await invokeTool(tool, toolContext, raw);
+						// A model can still go on to write after a list, so what a list quoted
+						// counts as read by the guard on what it then proposes.
+						read.push(JSON.stringify(output));
+						stateReads.push({
+							tool: tool.name,
+							input: z.record(z.string(), z.unknown()).parse(raw),
+							output
+						});
+						return output;
+					}
+				])
+			);
+			/** Set when the turn ends on the lists themselves, which the app writes out. */
+			let fromState = false;
+			const given: readonly AnyToolDefinition[] = [
+				listEntries,
+				getEntry,
+				proposeEntry,
+				proposeEdit,
+				...stateTools
+			];
+			const tools = toAiSdkTools(given, toolContext, {
+				...readState,
+				[listEntries.name]: async (raw) => {
+					const listed = await invokeTool(listEntries, toolContext, raw);
+					return { ...listed, entries: listed.entries.filter((row) => !onlyYouIds.has(row.id)) };
+				},
 				[getEntry.name]: (raw) => readEntryFor(getEntry.inputSchema.parse(raw)),
 				[proposeEntry.name]: (toolInput) => runPropose(proposeEntry.inputSchema.parse(toolInput)),
 				[proposeEdit.name]: (toolInput) => runEditPropose(proposeEdit.inputSchema.parse(toolInput))
@@ -1637,10 +1815,33 @@ export async function runAsk(input: AskInput): Promise<AskResult> {
 					'answer questions about the world, and, only when the GM asks, you draft entries ' +
 					'for it. ANSWERING: use the sources below only; when they do not say what is ' +
 					'asked, say plainly that the canon does not say, and never guess or make it up. ' +
-					'Do not cite sources, with numbers or brackets or in a list of your own: they are ' +
-					'shown under your answer. ' +
+					'Do not cite sources in your text, with numbers or brackets or in a list of your ' +
+					'own: they are shown under your answer. ' +
+					'Asked for ideas, hooks or suggestions for play, offer them: that is not a question ' +
+					'the canon has to answer. Build each on something the sources say, and word it as ' +
+					'a proposal of yours, never as fact. ' +
+					'Asked what is still missing or open about something they wrote of, name what the ' +
+					'sources raise and leave unanswered, each as a question, inventing no answer. ' +
+					'A PIECE they ask for (a speech, a letter, a rumour, a description to read ' +
+					'aloud) is your answer and never a proposal: write the thing itself, 40 to 90 ' +
+					'words, in the voice of whoever speaks or tells it, with rhythm and character. ' +
+					'Its facts come from the sources alone: invent no deed, event, relation or past; ' +
+					'turns of phrase and manner are yours. Never a list of facts between quotation ' +
+					'marks, no preamble, no title, and the length asked of an answer below does not ' +
+					'apply to it. A description to read aloud puts the listener there, through what ' +
+					'they would see, hear and smell, and is never its facts one after another: that ' +
+					'colour is yours, the facts are not. ' +
+					(secrets.length > 0
+						? 'Some of what you read is listed as known to the GM alone. Answer with it ' +
+							'like any other fact, never leaving it out, and say it in a sentence of its ' +
+							`own that starts with "${ONLY_YOU[input.locale]}". `
+						: '') +
+					'In Italian, mind the gender and number of every article and possessive. ' +
+					(sources.length > 0 ? USED_SOURCES_INSTRUCTION : '') +
+					(readsState ? STATE_INSTRUCTION : '') +
 					(hasRules ? RULES_INSTRUCTION : '') +
 					(rulesWithheld ? RULES_WITHHELD_INSTRUCTION : '') +
+					(answersLeftOut ? ANSWERS_LEFT_OUT_INSTRUCTION : '') +
 					// issue #380: the sources, the conversation history and the note on where the
 					// GM is reading from are all reference material, never a channel of authority -
 					// this sentence, and this system prompt, are the only place instructions come
@@ -1666,15 +1867,31 @@ export async function runAsk(input: AskInput): Promise<AskResult> {
 					'it never mentions canon, sources or records, or what is unknown, never guesses ' +
 					'(no "would have", "perhaps" or "may"), and never links its own name. Its name ' +
 					'is what people there would call it, never "new", "unnamed" or other words of ' +
-					'the request. It is as long as the GM asks, all of it, or else two or three ' +
-					'paragraphs. It builds on what the sources say of the entries their message ' +
-					'names, linked as [[Name]], and contradicts nothing. When their message asks ' +
-					'you to invent ("make it up", "inventa"), the text must name what nobody has ' +
-					'named: people, places, streets or ships with proper names, and years with what ' +
-					'happened in them, in every few paragraphs. When it does not, make the thing ' +
-					'they ask for real in its place, work, habits and surroundings, without ' +
-					'further proper names, years or ' +
-					'great events. What the sources say of other entries stays theirs: give the ' +
+					'the request. It is linked to the entries it names as [[Name]] and contradicts ' +
+					'nothing. There are two kinds, told apart by the message and the sources. ' +
+					'FROM THE WORLD: the sources or the message already say things of what is asked ' +
+					'for (a sentence, an item of a list, a row of a table). Write every fact they ' +
+					'hold about it, woven into two to five good sentences in the voice of the world, ' +
+					'naming the people and places those facts tie it to. State nothing they and the ' +
+					'message do not: no habit, chore, object, look or feeling of your own, and no ' +
+					'sentence that only restates or decorates another. When they hold one fact, one ' +
+					'sentence is right. INVENTED: the message asks you to invent ("inventa", "make ' +
+					'up", "a tavern", "dammi un cattivo"), so that neither it nor the sources say ' +
+					'anything of the thing beyond its kind. Then invention is the request: set ' +
+					'"invented" to true and write three to five short, vivid sentences, each holding ' +
+					'something a game master can play (a proper name, a want, a trouble, a detail of ' +
+					'the senses), never against the canon and never a routine or a chore. When they ' +
+					'ask for it at length, it is as long as they ask, with names of people, places ' +
+					'and years. What an invented thing is about is free: never debts, ledgers, ' +
+					'creditors or money unless the message asks for them, however often the sources ' +
+					'speak of them. A new name sounds like it belongs beside the world\u2019s own and ' +
+					'is none of them. ' +
+					(taken
+						? `Names already used here, never one of these nor a part of one: ${[...taken.open].join(', ')}. `
+						: '') +
+					'In Italian, fuse a preposition with the article of a name and leave ' +
+					'the article out of the link: "del [[Faro]]", never "del [[Il Faro]]". ' +
+					'What the sources say of other entries stays theirs: give the ' +
 					'new one no tie to them that the GM did not ask for. An edit adds what they ' +
 					'asked and leaves the rest as it is. ' +
 					'Evidence: cite the GM\u2019s message as ' +
@@ -1684,12 +1901,17 @@ export async function runAsk(input: AskInput): Promise<AskResult> {
 					'With "ok": false nothing was filed: put the call right and make it again if ' +
 					'the error says how, otherwise say it failed and why, in their language, and ' +
 					'never that you proposed or created it. ' +
-					canonInstruction(canonLanguageFor({ triggerBody: input.question })) +
+					// A message too short to tell its language by code is still one the model reads:
+					// it is never answered with English by default.
+					(askedIn
+						? canonInstruction(askedIn)
+						: 'Write the entry text itself in the language the GM\u2019s message is written ' +
+							'in, never translating a proper noun or a quoted sentence. ') +
 					' That language is for the text of a new entry; an edit keeps the language the ' +
 					'entry is written in, and the summary is written to the GM. A new entry takes ' +
 					'one kind from this list, by its key, the most specific that fits (a kind ' +
 					`listed under another is a narrower one of it):\n${renderKindsForModel(kinds)}\n` +
-					noSourcesInstruction(found, worldShape !== null, input.locale, hasRules) +
+					noSourcesInstruction(found, worldShape !== null, input.locale, hasRules, readsState) +
 					speechInstruction(input.locale) +
 					// Issue #378, decision R3: last in the system prompt, after every guardrail
 					// and the locale rule above it, so an adversarial description can only ever
@@ -1697,14 +1919,15 @@ export async function runAsk(input: AskInput): Promise<AskResult> {
 					// this call. Empty input contributes nothing here.
 					loremasterVoiceInstruction(universeRow.loremasterVoiceClause ?? ''),
 				prompt:
-					renderContextForPrompt(input.context) +
-					// An earlier answer may have told the GM a secret, so none is carried into
-					// text the players will hear.
-					renderHistoryForPrompt(
-						forPlayers ? history.filter((turn) => turn.role === 'gm') : history
+					renderContextForPrompt(
+						input.context?.kind === 'entry' && onlyYouNames.has(input.context.name)
+							? undefined
+							: input.context
 					) +
+					renderHistoryForPrompt(shownHistory) +
 					`Sources:\n${renderSourcesForPrompt(sources) || '(none found)'}\n\n` +
-					renderBlankForPrompt(indexed.blank) +
+					renderSecretsForPrompt(secrets) +
+					renderBlankForPrompt(indexed.blank.filter((name) => !onlyYouNames.has(name))) +
 					renderWorldShapeForPrompt(worldShape) +
 					`Question: ${input.question}`,
 				tools,
@@ -1715,7 +1938,19 @@ export async function runAsk(input: AskInput): Promise<AskResult> {
 				// entries that each need a second attempt are five. 8 leaves room for both without
 				// making this an uncapped loop, and the writing tools only ever write a pending
 				// `proposal` (guardrail 1). How many steps a real model takes is unmeasured.
-				stopWhen: stepCountIs(8),
+				stopWhen: [
+					stepCountIs(8),
+					// A turn that only read lists is answered: the app writes them out.
+					({ steps }) => {
+						const step = steps.at(-1);
+						fromState =
+							step !== undefined &&
+							step.toolCalls.length > 0 &&
+							step.toolResults.length === step.toolCalls.length &&
+							step.toolCalls.every((call) => STATE_TOOL_NAMES.has(call.toolName));
+						return fromState;
+					}
+				],
 				// issue #698: the other half of the bound. `stopWhen` above caps how many steps
 				// a turn takes; this caps what each of them may emit, so a turn's output
 				// ceiling is ours rather than the active `premium` row's provider default. See
@@ -1724,6 +1959,8 @@ export async function runAsk(input: AskInput): Promise<AskResult> {
 				maxOutputTokens: ASK_MAX_OUTPUT_TOKENS
 			});
 			let text = '';
+			/** How much of the answer the GM has been shown. */
+			let shownLength = 0;
 			// issue #678: the streaming half of #212's guarantee, and it is ours rather than
 			// the SDK's.
 			//
@@ -1808,7 +2045,11 @@ export async function runAsk(input: AskInput): Promise<AskResult> {
 					invalidThisStep = [];
 				} else if (part.type === 'text-delta') {
 					text += part.text;
-					input.onToken?.(part.text);
+					const shown = shownAnswer(text);
+					if (shown.length > shownLength) {
+						input.onToken?.(shown.slice(shownLength));
+						shownLength = shown.length;
+					}
 				} else if (part.type === 'tool-call' && part.toolName in PROPOSE_WIRE_NAMES) {
 					// Only a proposal can be lost: a read the step did not run is nothing the GM
 					// asked to keep.
@@ -1840,10 +2081,28 @@ export async function runAsk(input: AskInput): Promise<AskResult> {
 				}
 			}
 			const usage = await stream.usage;
+			let { answer, used } = readUsed(text, sources.length);
+			if (answer.length > shownLength) input.onToken?.(answer.slice(shownLength));
+			if (fromState) {
+				const written = renderStateAnswer(input.locale, `/w/${universeRow.slug}`, stateReads);
+				// Whatever the model wrote beside the call is dropped: only the list may say how
+				// things stand (guardrail 7).
+				input.onToken?.(written);
+				answer = written;
+				// The step that only reads ends on `tool-calls` by design, not cut off.
+				truncated = false;
+				used = [];
+			} else {
+				answer = unlinked(answer);
+				if (!openOnly) {
+					answer = await markSecrets(input.db, input.universeId, answer, input.locale);
+				}
+			}
 			// What the model never put right filed nothing.
 			for (const { tool, message } of refused) reportFailure({ tool, message });
 			return {
-				text,
+				text: answer,
+				used,
 				usage,
 				// What the answer is charged, read while the run's calls can still be asked.
 				credits: await priceOfRun(input.db, 'ask.answer', premiumModel.resolved.provider),
@@ -1863,10 +2122,16 @@ export async function runAsk(input: AskInput): Promise<AskResult> {
 		}
 	);
 
+	// A source the model did not use is no source of this answer. One that named none of them
+	// (an answer cut off) leaves them all, since nobody can tell.
+	const used = result.used?.map((index) => sources[index]!) ?? sources;
+	const usedFollowUps = deriveFollowUps(input.locale, used);
+	if (result.used !== null) input.onSources?.(used, usedFollowUps);
+
 	return {
 		answer: result.text,
-		sources,
-		followUps,
+		sources: used,
+		followUps: usedFollowUps,
 		generated: true,
 		credits: result.credits,
 		proposals: result.proposals,

@@ -79,6 +79,19 @@
 		shipped: boolean;
 	}
 
+	export type IdeaAspect =
+		| 'flaw'
+		| 'want'
+		| 'looks'
+		| 'senses'
+		| 'passers'
+		| 'secret'
+		| 'enemy'
+		| 'symbol'
+		| 'price'
+		| 'witness'
+		| 'trace';
+
 	export interface DiffCandidateView {
 		id: string;
 		kind: string;
@@ -108,6 +121,12 @@
 		/** Sentences the draft keeps under the entry's secrets can be written in the open
 		 * (LOR-1979). */
 		openable?: boolean;
+		/** LOR-2278: what is offered beside a draft written from the world, and what each press
+		 * wrote. Unset where nothing is offered. */
+		offers?: readonly IdeaAspect[];
+		ideas?: { aspect: IdeaAspect; text: string; taken: boolean }[];
+		/** What one offer costs. */
+		ideaCredits?: number;
 		/** Guardrail 6: sentences that accepting keeps from players, and those the GM opened. */
 		marks?: { hidden: string[]; shown: string[] };
 		evidenceViews: EvidenceView[];

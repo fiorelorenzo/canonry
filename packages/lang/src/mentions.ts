@@ -1,4 +1,4 @@
-import type { EntityAlias } from './aliases.js';
+import { withoutArticle, type EntityAlias } from './aliases.js';
 
 /**
  * `[[Name]]` mention syntax (#105): the display-time counterpart to this package's fence
@@ -98,5 +98,8 @@ export function resolveMentionName<T extends MentionTarget>(
 			fallback ??= target;
 		}
 	}
-	return fallback;
+	if (fallback) return fallback;
+	// A name without its article ("del [[Faro di Capo Sale]]") names the one entry that has it.
+	const bare = targets.filter((target) => mentionKey(withoutArticle(target.name)) === key);
+	return bare.length === 1 ? bare[0] : undefined;
 }
