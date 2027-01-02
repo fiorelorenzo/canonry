@@ -37,6 +37,9 @@ import { revision } from '../schema/revision.js';
 import type { AuthorKind, EntityVisibility, LanguageSource } from '../schema/enums.js';
 import type { EntityKindKey } from '../schema/entity-kind.js';
 import { withdrawHiddenText } from './revealed.js';
+import { lockDerivation } from './derived-claims.js';
+import { keepReadings, standingReadings } from './kept-readings.js';
+import { dropStaleQuotes } from './stale-quotes.js';
 
 export interface EntityLanguageState {
 	language: Locale | null;
@@ -763,6 +766,10 @@ export async function saveEntityBody(
 ): Promise<SaveEntityBodyResult> {
 	const next = nextEntityLanguage(input.current, input.body);
 	return db.transaction(async (tx) => {
+		// LOR-2277: what was read under the text and left there is kept by this save. The
+		// derivation lock comes before the entry's row, as a reading takes the two.
+		const standing = await standingReadings(tx, input.entityId, input.body);
+		if (standing.length > 0) await lockDerivation(tx, input.universeId);
 		if (input.expectedBody !== undefined) {
 			const [now] = await tx
 				.select({ body: entity.body })
@@ -801,6 +808,8 @@ export async function saveEntityBody(
 			})
 			.where(eq(entity.id, input.entityId));
 		await withdrawHiddenText(tx, input.entityId, input.body);
+		await dropStaleQuotes(tx, input);
+		await keepReadings(tx, input.universeId, standing);
 		return { revisionId: rev.id, savedAt: rev.createdAt, ...next };
 	});
 }

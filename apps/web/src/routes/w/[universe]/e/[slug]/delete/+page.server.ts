@@ -7,13 +7,16 @@ import { error, fail, redirect } from '@sveltejs/kit';
 import {
 	entityWithKindBySlug,
 	entryDeletionImpact,
+	gmMentionTargets,
 	EntryDeletionBlockedError,
 	universeAccessBySlug
 } from '@canonry/db';
 import { queueHref } from '#lib/components/proposals/queue.ts';
+import { buildNameIndex } from '#lib/components/entry/live-links.ts';
 import { messages } from '#lib/i18n/index.ts';
 import { db } from '#lib/server/db.ts';
 import { deleteEntryAndLeftovers } from '#lib/server/entry-deletion.ts';
+import { entriesCiting } from '#lib/server/entry-mentions.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 async function loadEntry(locals: App.Locals, universeSlug: string, entrySlug: string) {
@@ -29,10 +32,13 @@ async function loadEntry(locals: App.Locals, universeSlug: string, entrySlug: st
 
 export const load: PageServerLoad = async ({ params, locals }) => {
 	const { conn, world, current } = await loadEntry(locals, params.universe, params.slug);
-	return {
-		entry: { name: current.name, slug: current.slug },
-		impact: await entryDeletionImpact(conn, world.id, current.id)
-	};
+	// LOR-2277: who cites it, as the entry's own "Cited in" counts them.
+	const targets = await gmMentionTargets(conn, world.id);
+	const [impact, citedIn] = await Promise.all([
+		entryDeletionImpact(conn, world.id, current.id),
+		entriesCiting(conn, world.id, current, targets, buildNameIndex(targets))
+	]);
+	return { entry: { name: current.name, slug: current.slug }, impact, citedIn };
 };
 
 export const actions: Actions = {

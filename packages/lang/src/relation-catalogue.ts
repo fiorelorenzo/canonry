@@ -59,6 +59,11 @@ export const RELATION_TYPE_CATALOGUE: Record<Locale, Record<string, RelationType
 		appointed: { label: 'appointed', inverseLabel: 'appointed by' },
 		part_of: { label: 'part of', inverseLabel: 'contains' },
 		protects: { label: 'protects', inverseLabel: 'protected by' },
+		lives_in: { label: 'lives in', inverseLabel: 'home of' },
+		works_at: { label: 'works at', inverseLabel: 'workplace of' },
+		keeps: { label: 'keeps', inverseLabel: 'kept by' },
+		born_in: { label: 'born in', inverseLabel: 'birthplace of' },
+		died_in: { label: 'died in', inverseLabel: 'place of death of' },
 		// LOR-1233: the one shipped predicate that takes a value, which a fact became.
 		statement: { label: 'statement', inverseLabel: 'statement' },
 		status: { label: 'status', inverseLabel: 'status' }
@@ -74,6 +79,11 @@ export const RELATION_TYPE_CATALOGUE: Record<Locale, Record<string, RelationType
 		appointed: { label: 'nomina', inverseLabel: 'nominato da' },
 		part_of: { label: 'parte di', inverseLabel: 'contiene' },
 		protects: { label: 'protegge', inverseLabel: 'protetto da' },
+		lives_in: { label: 'vive a', inverseLabel: 'casa di' },
+		works_at: { label: 'lavora a', inverseLabel: 'dove lavora' },
+		keeps: { label: 'custodisce', inverseLabel: 'custodito da' },
+		born_in: { label: 'nato a', inverseLabel: 'luogo natale di' },
+		died_in: { label: 'morto a', inverseLabel: 'luogo di morte di' },
 		statement: { label: 'fatto', inverseLabel: 'fatto' },
 		status: { label: 'stato', inverseLabel: 'stato' }
 	}

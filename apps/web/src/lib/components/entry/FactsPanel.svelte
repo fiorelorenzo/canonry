@@ -27,6 +27,8 @@
 		authorKind: AuthorKind;
 		/** The machine read it from a sentence. */
 		read: boolean;
+		/** LOR-2277: false for a reading nobody has kept yet. */
+		kept: boolean;
 		/** LOR-1895: the GM keeps it, or nobody has said yet. */
 		onlyYou: boolean;
 		unanswered: boolean;

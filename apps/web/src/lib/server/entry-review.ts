@@ -14,6 +14,7 @@ import {
 	inArray,
 	isNull,
 	dropCandidateFromPlan,
+	quoted,
 	sql,
 	type Db,
 	type ProposalRow
@@ -56,6 +57,8 @@ export interface ReviewSentence {
 	entryName: string;
 	/** The entry the sentence is in, to open it from a card. */
 	entryId?: string;
+	/** What the entry says now instead of the quote, for a draft to be checked. */
+	now?: string;
 }
 
 export interface UndraftedCandidate {
@@ -102,6 +105,8 @@ function sentenceFor(
 	candidate: ProposalCandidate,
 	changes: FactChange[],
 	editedName: string,
+	/** Whether the edited entry still holds a sentence: none other is quoted (LOR-2277). */
+	stands: (sentence: string) => boolean,
 	editedId?: string
 ): ReviewSentence | null {
 	const evidence = Array.isArray(candidate.proposal.evidence)
@@ -113,16 +118,26 @@ function sentenceFor(
 			quote: stripMentionSyntax(mention.sourceSentence),
 			from: 'mentions',
 			entryName: candidate.targetEntity?.name ?? editedName,
-			entryId: candidate.targetEntity?.id ?? editedId
+			entryId: candidate.targetEntity?.id ?? editedId,
+			now: mention.now && stripMentionSyntax(mention.now)
 		};
 	}
-	const quote = mention?.kind === 'mention' ? mention.sourceSentence : changes[0]?.statement;
+	// A changed sentence that stands, the one naming the entry where there is one.
+	const changed = changes.filter((c) => c.kind !== 'removed' && stands(c.statement));
+	const target = candidate.targetEntity?.name.toLowerCase();
+	const quote =
+		mention?.kind === 'mention'
+			? mention.sourceSentence
+			: (changed.find((c) => target && c.statement.toLowerCase().includes(target)) ?? changed[0])
+					?.statement;
 	return quote
 		? {
 				quote: stripMentionSyntax(quote),
 				from: 'changed',
 				entryName: editedName,
-				entryId: editedId
+				entryId: editedId,
+				now:
+					mention?.kind === 'mention' && mention.now ? stripMentionSyntax(mention.now) : undefined
 			}
 		: null;
 }
@@ -266,6 +281,12 @@ export async function entryReview(
 		])
 	]);
 
+	const [current] = await db
+		.select({ body: entity.body })
+		.from(entity)
+		.where(eq(entity.id, entry.id));
+	const stands = quoted(current?.body ?? '');
+
 	const sentenceOf = new Map(
 		candidates.map((candidate, index) => {
 			const { triggerRevisionId } = rows[index]!;
@@ -275,6 +296,7 @@ export async function entryReview(
 					candidate,
 					(triggerRevisionId ? changes.get(triggerRevisionId) : undefined) ?? [],
 					entry.name,
+					stands,
 					entry.id
 				)
 			];
@@ -332,7 +354,8 @@ export async function sentenceForProposal(
 			row: proposal,
 			triggerRevisionId: proposalPlan.triggerRevisionId,
 			editedName: entity.name,
-			editedId: entity.id
+			editedId: entity.id,
+			editedBody: entity.body
 		})
 		.from(proposal)
 		.innerJoin(proposalPlan, eq(proposal.planId, proposalPlan.id))
@@ -344,6 +367,7 @@ export async function sentenceForProposal(
 		candidate!,
 		await savedChanges(db, [found.triggerRevisionId]),
 		found.editedName,
+		quoted(found.editedBody),
 		found.editedId
 	);
 }

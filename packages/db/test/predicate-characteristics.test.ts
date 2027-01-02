@@ -79,7 +79,7 @@ describe('predicate characteristics (LOR-1231)', () => {
 	}
 
 	describe('the shipped catalogue', () => {
-		it('carries its characteristics: ten entity predicates, the statement predicate a fact becomes and the status an entry has', async () => {
+		it('carries its characteristics: fifteen entity predicates, the statement predicate a fact becomes and the status an entry has', async () => {
 			const all = await db.select().from(relationType).where(isNull(relationType.universeId));
 			expect(
 				all
@@ -100,7 +100,7 @@ describe('predicate characteristics (LOR-1231)', () => {
 					selfInverse: row.inverseOf === row.id
 				};
 			};
-			expect(rows).toHaveLength(10);
+			expect(rows).toHaveLength(15);
 			expect(rows.every((row) => row.objectKind === 'entity' && row.valueType === null)).toBe(true);
 			expect(flags('ally_of')).toEqual({
 				symmetric: true,
@@ -117,7 +117,8 @@ describe('predicate characteristics (LOR-1231)', () => {
 				selfInverse: false
 			});
 			expect(flags('located_in')).toMatchObject({ functional: true, temporal: true });
-			// A birth does not end, so a parent is the one shipped predicate that is not temporal.
+			// A birth does not end, so a parent, a birthplace and a place of death are not temporal.
+			expect(flags('born_in')).toMatchObject({ functional: true, temporal: false });
 			expect(flags('parent_of')).toEqual({
 				symmetric: false,
 				transitive: false,

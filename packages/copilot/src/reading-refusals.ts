@@ -32,6 +32,7 @@ const CONDITION_NOUNS = set(
 		'prigioniero prigioniera ostaggio fuggiasco fuggiasca latitante esule esiliato esiliata ' +
 		'rovina relitto cadavere fantasma disperso dispersa fuggitivo fuggitiva evaso evasa'
 );
+const POSTURES = set('stands lies sits rises sorge sta giace');
 /** Words for a state that stands alone before its cause: "dead of fever", "morto di peste". */
 const STATE_WORDS = set(
 	'dead alive lost missing gone held kept bound taken stolen torn burnt broken fallen sunk sunken drowned slain ' +
@@ -90,6 +91,8 @@ export function isStateValue(value: string, sentence: string, language: EntryLan
 	const words = wordsOf(value);
 	if (words.length === 0 || words.length > STATUS_WORD_LIMIT) return false;
 	if (words.some(isNegation)) return false;
+	// LOR-2277: where something stands is no state it is in.
+	if (words.length === 1 && POSTURES.has(words[0]!)) return false;
 	const said = wordsOf(sentence);
 	const at = indexOfWords(said, words);
 	if (at < 0) return false;
@@ -245,4 +248,148 @@ export function placeWritten(
 		}
 	}
 	return place;
+}
+
+// LOR-2277: a link states only what its sentence states, whatever the model made of it. A wrong
+// link costs more than a missed one, so each of these drops or renames what it cannot hold to
+// the words.
+
+/** A sentence that asks, supposes or passes on what somebody says states nothing. */
+const HEDGED =
+	/\?["'»”)\]\s]*$|^\s*(?:if|se|whoever|chi)\s|(?<!\p{L})(?:perhaps|maybe|possibly|rumou?r(?:s|ed)?|some say|they say|it is said|allegedly|forse|si dice|si mormora|si vocifera|c['’]è chi dice|dicono che|pare che|sembra che|a quanto pare)(?!\p{L})/iu;
+/** What ties somebody to a place or a thing no longer, said before it. */
+const ENDED = /(?<!\p{L})(?:used to|formerly|no longer|un tempo|una volta(?! al))(?!\p{L})/iu;
+/** What stands right before a place that is only a direction, a distance, a neighbour or where
+ * somebody comes from. */
+const AWAY = [
+	String.raw`(?<!in the )(?:north|south|east|west)(?:[- ]?(?:east|west))? of`,
+	String.raw`(?:up|down) the (?:coast|river|road) from`,
+	String.raw`(?:days?|hours?|miles?|leagues?)(?: \p{L}+){0,3} from`,
+	String.raw`near(?: to)?|close to|next to|beside|outside(?: of)?|beyond|borders?|bordering|opposite|across from|from|past|towards?`,
+	String.raw`a (?:nord|sud|est|ovest)(?:[- ]?(?:est|ovest))? d(?:i|el|ella|ell['’]|ei|egli|elle)`,
+	String.raw`vicin[oa] a(?:l|lla|ll['’]|i|gli|lle|d)?|accanto a(?:l|lla)?|davanti a(?:l|lla)?|di fronte a(?:l|lla)?|presso|fuori(?: da(?:l|lla)?| di)?|confina con|verso|oltre`,
+	String.raw`(?:di costa|di strada|di cammino|miglia?|giorn[oi]|or[ae]|legh[ae])(?: \p{L}+){0,3} da(?:l|lla)?`,
+	String.raw`(?:viene|vengono|venuto|venuta|arriva) da(?:l|lla)?`
+].join('|');
+/** Keeping, guarding or holding something, which is not owning it. */
+const KEEPS =
+	/(?<!\p{L})(?:(?:safe)?keeping|keeps?|kept|holds?|held|guards?|guarded|looks? after|looked after|watches over|tien[ei]|tengono|tenut[oa]|custodisc\p{L}+|custodit[oa]|conserva\p{L}*|sorveglia\p{L}*|guardia|in mano a|in custodia)(?!\p{L})/iu;
+const OWNS =
+	/(?<!\p{L})(?:owns?|owned|owner|belongs?|belonging|possess\p{L}*|property|proprietari[oa]|proprietà|deed|mistress|master|possied\p{L}+|posseduta?|appartiene|appartengono|padron[ae])(?!\p{L})/iu;
+/** The verbs of a birth, a death and a job, each of which ties somebody to the place that
+ * follows it: "born in", "è morta a", "works at". A noun ("la morte") is none of them. */
+const BORN = String.raw`born|nacque(?:ro)?|nasce|è nat[oa]|sono nat[ie]|nat[oa](?= a)`;
+const DIED = String.raw`died|dies|perished|morì|morirono|muore|(?:è|fu) mort[oa]|sono mort[ie]`;
+const WORKS = String.raw`works?|worked|lavora(?:no)?`;
+
+/** Whether one of `verbs` governs one of the places: it stands before it, with a preposition and
+ * at most two words between ("born and raised in"). */
+function governs(verbs: string, text: string, places: readonly string[]): boolean {
+	const written = places.map((name) => escaped(withoutArticle(name))).filter((name) => name !== '');
+	return (
+		written.length > 0 &&
+		new RegExp(
+			`(?<!\\p{L})(?:${verbs})(?:\\s+\\p{L}+){0,2}?\\s+(?:in|at|a|ad|al|alla|all['’]|nel|nella|nell['’])(?:(?<=['’])|\\s+)(?:(?:the|il|lo|la)\\s+|l['’])?(?:${written.join('|')})(?!\\p{L})`,
+			'iu'
+		).test(text)
+	);
+}
+
+/** Any word of a job: without one, a place somebody is at is where they are, not where they work. */
+const EMPLOYED =
+	/(?<!\p{L})(?:work\p{L}*|serv\p{L}*|runs?|manag\p{L}*|tends?|employ\p{L}*|lavor\p{L}*|gestisc\p{L}*|serve|servizio|impiegat[oa])(?!\p{L})/iu;
+
+/** Watching something is not keeping it. */
+const WATCHES = /(?<!\p{L})(?:d['’]occhio|eyes? on)(?!\p{L})/iu;
+
+export const CONTAINMENT: ReadonlySet<string> = new Set([
+	'located_in',
+	'part_of',
+	'lives_in',
+	'born_in',
+	'died_in',
+	'works_at'
+]);
+
+/** Where one clause of a sentence ends and another starts. */
+const CLAUSE =
+	/[.,;:!?()\u2013\u2014]|\s+(?:and|but|while|whereas|though|although|e|ed|ma|però|mentre|invece)\s+/iu;
+
+/** The clauses of `text` that name one of `names`; the whole of it where none does. A scrap of a
+ * word or two ("Un tempo,") belongs to what follows it. */
+function clausesNaming(text: string, ...names: readonly (readonly string[])[]): string {
+	const clauses: string[] = [];
+	let lead = '';
+	for (const part of text.split(CLAUSE)) {
+		const clause = `${lead}${part}`.trim();
+		if (clause !== '' && !/\s.*\s/u.test(clause)) lead = `${clause} `;
+		else {
+			lead = '';
+			if (clause !== '') clauses.push(clause);
+		}
+	}
+	if (lead !== '') clauses.push(`${clauses.pop() ?? ''} ${lead}`.trim());
+	for (const side of names) {
+		const written = side.map((name) => escaped(withoutArticle(name))).filter((name) => name !== '');
+		if (written.length === 0) continue;
+		const named = new RegExp(`(?<!\\p{L})(?:${written.join('|')})(?!\\p{L})`, 'iu');
+		const found = clauses.filter((clause) => named.test(clause));
+		if (found.length > 0) return found.join(', ');
+	}
+	return text;
+}
+
+/** The predicate a claim read as `predicate` may be written as, or null when the sentence states
+ * no such tie. `subject` and `object` are the names each side goes by, as the sentence may write
+ * them: what a verb says is looked for in the clause of the place, or of who holds the thing. */
+export function statedPredicate(
+	predicate: string,
+	sentence: string,
+	subject: readonly string[],
+	object: readonly string[]
+): string | null {
+	const text = stripMentionSyntax(sentence);
+	if (HEDGED.test(text)) return null;
+	const holds = predicate === 'owns' || predicate === 'keeps';
+	const clause = holds
+		? clausesNaming(text, subject, object)
+		: clausesNaming(text, object, subject);
+	if (predicate !== 'status' && ENDED.test(clause)) return null;
+	if (CONTAINMENT.has(predicate)) {
+		const names = [...subject, ...object]
+			.map((name) => escaped(withoutArticle(name)))
+			.filter((name) => name !== '');
+		const away = new RegExp(
+			`(?<!\\p{L})(?:${AWAY})\\s+(?:(?:the|il|lo|la|i|gli|le)\\s+|l['’])?(?:${names.join('|')})(?!\\p{L})`,
+			'iu'
+		);
+		if (names.length > 0 && away.test(text)) return null;
+	}
+	if (predicate === 'born_in' && !governs(BORN, text, object)) return null;
+	if (predicate === 'died_in' && !governs(DIED, text, object)) return null;
+	if (predicate === 'keeps' && (!KEEPS.test(text) || WATCHES.test(clause))) return null;
+	if (predicate === 'owns' && KEEPS.test(clause) && !OWNS.test(clause)) return 'keeps';
+	if (predicate === 'works_at' && !EMPLOYED.test(clause)) return 'located_in';
+	if (predicate === 'located_in') {
+		if (governs(BORN, text, object)) return 'born_in';
+		if (governs(DIED, text, object)) return 'died_in';
+		if (governs(WORKS, text, object)) return 'works_at';
+	}
+	return predicate;
+}
+
+/** What stands before whoever somebody works for. */
+const FOR = String.raw`works? for|worked for|working for|employed by|in the (?:employ|service) of|lavora(?:no)? per|al servizio di|assunt[oa] da`;
+
+/** Whether the sentence names one of `names` as who somebody works for: the employer, which a
+ * model may write as the one employed. */
+export function isEmployer(sentence: string, names: readonly string[]): boolean {
+	const written = names.map((name) => escaped(withoutArticle(name))).filter((name) => name !== '');
+	return (
+		written.length > 0 &&
+		new RegExp(
+			`(?<!\\p{L})(?:${FOR})\\s+(?:(?:the|il|lo|la|i|gli|le)\\s+|l['’])?(?:${written.join('|')})(?!\\p{L})`,
+			'iu'
+		).test(stripMentionSyntax(sentence))
+	);
 }

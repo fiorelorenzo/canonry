@@ -4179,6 +4179,17 @@ of Lorenzo's until he says so; moving a row means editing it and saying so on th
 | B1131 | Where is "that is fine" to an ended entry kept? (not yet confirmed) | **On the server (`ended_answer`), per entry and status, with an undo.** What is left for `Da decidere` stays in the browser, and the page keeps one line that brings it back. |
 | B1132 | Which capitalised words are no name? (not yet confirmed)            | **A common noun a longer name holds ("la Casa" beside "La Casa dei Mercanti") and what belongs to somebody ("the Quarter's debt").** Alone, the noun may be a name.           |
 
+## What a reading may state, and when a rule builds on it (LOR-2277, 2027-01-01)
+
+A walk through the product found a direction read as containment and custody read as ownership, and
+a second link derived from the first. How was decided by the agent that built it. Not a decision of
+Lorenzo's until he says so; moving a row means editing it and saying so on the card.
+
+| ID    | Question                                          | Answer                                                                                                                                                                                                                                   |
+| ----- | ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| B1143 | When may a rule build on a reading? (not yet confirmed) | **Once kept: "Right", or the next save of its entry with it still listed under the text.** Nothing else waits for it: it shows at once, marked as read, and flags read it. Readings made before this count as kept.                   |
+| B1144 | Which link types are added? (not yet confirmed)   | **`lives_in`, `works_at`, `keeps`, `born_in`, `died_in`, shipped for every world.** A world's own types keep their words. A reading writes residence as `located_in`, which the rules and the map read; `lives_in` is for a link written by hand. |
+| B1145 | What does code refuse? (not yet confirmed)        | **A containment right after a direction, a nearness or an origin; anything asked, supposed or passed on; what is over. A birth or a death only where its verb governs the place. Custody read as `owns` is written as `keeps`.** A missed link costs less than a wrong one.                      |
 ## What a reveal gives away (LOR-2272, 2027-01-01)
 
 A walk through the product found no hidden text on a player's page and a GM who was not told what a

@@ -50,6 +50,8 @@ export interface EntityFact {
 	/** LOR-1299 (guardrail 2): the machine read it from a sentence, rather than somebody asserting or
 	 * accepting it. */
 	read: boolean;
+	/** LOR-2277: false for a reading nobody has kept yet. */
+	kept: boolean;
 	/** The entry that sentence is in, which the span indexes: a reading of one entry's text can say
 	 * a thing about another. */
 	sourceEntry: { id: string; name: string; slug: string };
@@ -64,6 +66,7 @@ export async function factsForEntity(db: Db, entityId: string): Promise<EntityFa
 			spanEnd: claim.spanEnd,
 			sourceRevisionId: claim.sourceRevisionId,
 			sourceKind: claim.sourceKind,
+			keptAt: claim.keptAt,
 			authorKind: claim.authorKind,
 			sourceBody: revision.body,
 			sourceEntry: { id: entity.id, name: entity.name, slug: entity.slug }
@@ -89,6 +92,7 @@ export async function factsForEntity(db: Db, entityId: string): Promise<EntityFa
 		sourceExcerpt: row.sourceBody.slice(row.spanStart ?? 0, row.spanEnd ?? 0),
 		authorKind: row.authorKind,
 		read: row.sourceKind === 'reading',
+		kept: row.sourceKind !== 'reading' || row.keptAt !== null,
 		sourceEntry: row.sourceEntry
 	}));
 }
@@ -143,7 +147,8 @@ export async function claimsHoldingAt(
 				sourceKind: claim.sourceKind,
 				validFrom: claim.validFrom,
 				validTo: claim.validTo,
-				validLabel: claim.validLabel
+				validLabel: claim.validLabel,
+				keptAt: claim.keptAt
 			})
 			.from(claim)
 			.innerJoin(relationType, eq(relationType.id, claim.predicateId))
@@ -167,8 +172,10 @@ export async function claimsHoldingAt(
 	const kindByEntity = new Map<string, string>();
 	const ruled = new Set(predicates.map((predicate) => predicate.id));
 	const premises: StatedClaim[] = [];
-	const world: WorldClaim[] = rows.map(({ subjectKind, objectKind, ...row }) => {
-		if (row.objectEntityId !== null && ruled.has(row.predicateId)) {
+	const world: WorldClaim[] = rows.map(({ subjectKind, objectKind, keptAt, ...row }) => {
+		// LOR-2277: a reading is a premise only once the GM kept it.
+		const premise = row.sourceKind !== 'reading' || keptAt !== null;
+		if (premise && row.objectEntityId !== null && ruled.has(row.predicateId)) {
 			kindByEntity.set(row.subjectEntityId, subjectKind);
 			kindByEntity.set(row.objectEntityId, objectKind!);
 			premises.push({

@@ -161,6 +161,17 @@
 							>
 								{t.entry.relations.intervalEdit}
 							</Button>
+							<Button
+								type="button"
+								variant="ghost"
+								size="sm"
+								class="min-h-11 px-2 text-meta text-muted"
+								aria-expanded={correcting === rowId}
+								aria-label={t.entry.links.correctFor(`${word} ${relation.other.name}`)}
+								onclick={() => (correcting = correcting === rowId ? null : rowId)}
+							>
+								{t.entry.links.correct}
+							</Button>
 							<LinkMark
 								claimIds={relation.claimIds}
 								onlyYou={relation.onlyYou}
@@ -208,17 +219,6 @@
 								</li>
 							{/each}
 						</ul>
-						<Button
-							type="button"
-							variant="ghost"
-							size="sm"
-							class="mt-1 min-h-11"
-							aria-expanded={correcting === rowId}
-							aria-label={t.entry.links.correctFor(`${word} ${relation.other.name}`)}
-							onclick={() => (correcting = correcting === rowId ? null : rowId)}
-						>
-							{t.entry.links.correct}
-						</Button>
 					</details>
 				{/if}
 				{#if correcting === rowId}

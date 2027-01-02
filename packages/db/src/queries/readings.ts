@@ -46,6 +46,7 @@ import {
 	type ReadingCorrection
 } from './reading-corrections.js';
 import { noteClaimSuccessor } from './revealed.js';
+import { quoted } from './stale-quotes.js';
 
 // LOR-1299, design "Readings, and why they need no accept": the one writer of `reading` claims.
 // A reading writes no prose and adds nothing the GM did not say, so it needs no accept, and what
@@ -1197,11 +1198,13 @@ export async function entryOrigin(
 	const source = made ? readingDraftSource(made) : null;
 	if (!source) return null;
 	const [entry] = await db
-		.select({ name: entity.name, slug: entity.slug })
+		.select({ name: entity.name, slug: entity.slug, body: entity.body })
 		.from(entity)
 		.where(and(eq(entity.universeId, universeId), eq(entity.id, source.entityId)))
 		.limit(1);
-	return entry ? { quote: source.quote, entry } : null;
+	// LOR-2277: a sentence the source no longer holds is not quoted.
+	if (!entry || !quoted(entry.body)(source.quote)) return null;
+	return { quote: source.quote, entry: { name: entry.name, slug: entry.slug } };
 }
 
 /**

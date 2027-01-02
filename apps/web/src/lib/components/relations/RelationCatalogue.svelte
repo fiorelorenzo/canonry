@@ -42,7 +42,8 @@
 		form,
 		forkTypeId = null,
 		forkAddFrom = [],
-		forkAddTo = []
+		forkAddTo = [],
+		creating = false
 	}: {
 		types: RelationTypeCatalogueRow[];
 		t: Messages['universe']['relations'];
@@ -55,6 +56,8 @@
 		forkTypeId?: string | null;
 		forkAddFrom?: string[];
 		forkAddTo?: string[];
+		/** The link form's "New link type" opens the catalogue on that question. */
+		creating?: boolean;
 	} = $props();
 
 	const shipped = $derived(types.filter((row) => row.universeId === null));
@@ -73,7 +76,8 @@
 		forkTarget = types.find((row) => row.id === forkTypeId && row.universeId === null) ?? null;
 	});
 	let mergeOpen = $state(false);
-	let createOpen = $state(false);
+	// svelte-ignore state_referenced_locally
+	let createOpen = $state(creating);
 	let mergeFrom = $state<string>();
 	let deleteTarget = $state<RelationTypeCatalogueRow | null>(null);
 	let confirming = $state(false);

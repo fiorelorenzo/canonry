@@ -95,6 +95,10 @@ export const claim = pgTable(
 		// `@canonry/canon`'s `DerivationRule`), null for every other source. The claims it stands
 		// on are `claim_premise`'s rows.
 		rule: text('rule').$type<DerivationRule>(),
+		// LOR-2277: when the GM kept a reading, by saying it is right or by saving the entry again
+		// with it still standing under the text. A rule derives nothing from a reading before that
+		// (guardrail 1). Null for every other source, which needs no keeping.
+		keptAt: timestamp('kept_at', { withTimezone: true }),
 		createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 		updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow()
 	},
