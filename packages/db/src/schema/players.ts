@@ -78,9 +78,7 @@ export interface RevealedLink {
 }
 
 /** A line that opens a secret or GM-note block (`OPEN_FENCE`). */
-const HIDDEN_BLOCK = sql.raw(
-	String.raw`'(^|\n)[ \t\r]*:::(secret|gmnote)[ \t\r]*(\n|$)'`
-);
+const HIDDEN_BLOCK = sql.raw(String.raw`'(^|\n)[ \t\r]*:::(secret|gmnote)[ \t\r]*(\n|$)'`);
 
 /**
  * LOR-1583: an entry as its players read it, copied at the reveal and replaced only when the GM
@@ -91,38 +89,38 @@ const HIDDEN_BLOCK = sql.raw(
 export const revealedEntry = pgTable(
 	'revealed_entry',
 	{
-	entityId: uuid('entity_id')
-		.primaryKey()
-		.references(() => entity.id, { onDelete: 'cascade' }),
-	universeId: uuid('universe_id')
-		.notNull()
-		.references(() => universe.id, { onDelete: 'cascade' }),
-	name: text('name').notNull(),
-	aliases: jsonb('aliases').$type<EntityAlias[]>().notNull(),
-	// Keys, not foreign keys: deleting a kind must not wait on what players have read.
-	kindKey: text('kind_key').notNull(),
-	rootKindKey: text('root_kind_key').notNull(),
-	/** A universe's own kind as it was worded then, null for a shipped one, whose words are the
-	 * interface's, with its readings per locale. */
-	kindLabel: text('kind_label'),
-	kindTranslations: jsonb('kind_translations').$type<Record<string, string>>().notNull(),
-	/** The markdown players read: nothing hidden is in it (LOR-2291), and every reader strips it
-	 * again on the way to a player. */
-	body: text('body').notNull(),
-	/** What the entry hid when the copy was taken, for the GM's side to compare with. No read a
-	 * player's page makes may select it. */
-	withheld: text('withheld').notNull().default(''),
-	links: jsonb('links').$type<RevealedLink[]>().notNull(),
-	/** LOR-1601: for a copy holding only some of the entry's sentences, each one's session (null
-	 * outside one) by its `revealParts` key. Null when the whole entry was revealed. */
-	told: jsonb('told').$type<Record<string, string | null>>(),
-	imageIds: jsonb('image_ids').$type<string[]>().notNull(),
-	coverAssetId: uuid('cover_asset_id'),
-	revealedAt: timestamp('revealed_at', { withTimezone: true }).notNull().defaultNow(),
-	/** Set by a database trigger when the entry's body changes while it holds a fence, cleared by
-	 * `withdrawHiddenText`: a writer of bodies that skips it hides the copy instead of leaving
-	 * text the GM has fenced off on the wiki. */
-	secretsPending: boolean('secrets_pending').notNull().default(false)
+		entityId: uuid('entity_id')
+			.primaryKey()
+			.references(() => entity.id, { onDelete: 'cascade' }),
+		universeId: uuid('universe_id')
+			.notNull()
+			.references(() => universe.id, { onDelete: 'cascade' }),
+		name: text('name').notNull(),
+		aliases: jsonb('aliases').$type<EntityAlias[]>().notNull(),
+		// Keys, not foreign keys: deleting a kind must not wait on what players have read.
+		kindKey: text('kind_key').notNull(),
+		rootKindKey: text('root_kind_key').notNull(),
+		/** A universe's own kind as it was worded then, null for a shipped one, whose words are the
+		 * interface's, with its readings per locale. */
+		kindLabel: text('kind_label'),
+		kindTranslations: jsonb('kind_translations').$type<Record<string, string>>().notNull(),
+		/** The markdown players read: nothing hidden is in it (LOR-2291), and every reader strips it
+		 * again on the way to a player. */
+		body: text('body').notNull(),
+		/** What the entry hid when the copy was taken, for the GM's side to compare with. No read a
+		 * player's page makes may select it. */
+		withheld: text('withheld').notNull().default(''),
+		links: jsonb('links').$type<RevealedLink[]>().notNull(),
+		/** LOR-1601: for a copy holding only some of the entry's sentences, each one's session (null
+		 * outside one) by its `revealParts` key. Null when the whole entry was revealed. */
+		told: jsonb('told').$type<Record<string, string | null>>(),
+		imageIds: jsonb('image_ids').$type<string[]>().notNull(),
+		coverAssetId: uuid('cover_asset_id'),
+		revealedAt: timestamp('revealed_at', { withTimezone: true }).notNull().defaultNow(),
+		/** Set by a database trigger when the entry's body changes while it holds a fence, cleared by
+		 * `withdrawHiddenText`: a writer of bodies that skips it hides the copy instead of leaving
+		 * text the GM has fenced off on the wiki. */
+		secretsPending: boolean('secrets_pending').notNull().default(false)
 	},
 	(t) => [check('revealed_entry_holds_nothing_hidden', sql`${t.body} !~ ${HIDDEN_BLOCK}`)]
 );

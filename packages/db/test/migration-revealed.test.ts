@@ -147,7 +147,18 @@ describe('migrating a world players already read into revealed versions', () => 
 
 		const page = await publicEntityBySlug(db, universeId, 'aldric');
 		if (page?.status !== 'full') throw new Error('aldric was revealed');
-		expect(page.body).toBe(BODY);
+		// LOR-2291: the block left the copies, and is kept beside them for the GM's side.
+		expect(page.body).toBe(`${KEPT} He drinks at [[The Gilded Rat]].`);
+		const copies = await raw.unsafe(
+			`select body as text, withheld from revealed_entry where entity_id = $1
+			 union all select source_body, withheld from revealed_claim where source_body is not null`,
+			[aldric]
+		);
+		expect(copies.length).toBeGreaterThan(1);
+		for (const copy of copies) {
+			expect(copy.text).not.toContain(FENCED);
+		}
+		expect(copies[0]!.withheld).toContain(FENCED);
 		expect(page.images.map((image) => image.id)).toEqual([picture]);
 		expect(page.mentionTargets).toEqual([
 			{ name: 'The Gilded Rat', slug: playerAddress('The Gilded Rat', rat), aliases: [] }

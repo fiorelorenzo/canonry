@@ -1,3 +1,4 @@
+import { stripSecretsForPlayers } from '@canonry/lang';
 /** LOR-1601: the GM reveals an entry sentence by sentence, link by link and fact by fact. */
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -442,7 +443,7 @@ describe('revealing part of an entry (LOR-1601)', () => {
 			sessionEntityId: w.two.id
 		});
 
-		expect((await w.page()).body).toBe(BODY);
+		expect((await w.page()).body).toBe(stripSecretsForPlayers(BODY));
 		expect((await w.offer()).revealed).toBe('whole');
 	});
 
