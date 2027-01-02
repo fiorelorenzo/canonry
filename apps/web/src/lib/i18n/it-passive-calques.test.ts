@@ -82,11 +82,15 @@ describe('the Italian catalogue (issue #569)', () => {
 		expect(offenders.map(([key, line]) => `${key}: ${line}`)).toEqual([]);
 	});
 
-	test('the dock disclosure still says a question gets an answer', () => {
+	test('the disclosure in Settings still says questions and answers are kept', () => {
 		// Guardrail 5: the sentence has to stay true as well as grammatical, so the two
 		// facts it carries are pinned by their own words rather than by the whole line.
-		const disclosure = itMessages.shell.quickAsk.disclosure;
-		expect(disclosure).toMatch(/risposta/i);
-		expect(disclosure).toMatch(/conservat/i);
+		const disclosure = itMessages.universe.settings.loremasterConversations.text(
+			'OpenAI',
+			'DeepInfra',
+			'Voyage AI'
+		);
+		expect(disclosure).toMatch(/rispost/i);
+		expect(disclosure).toMatch(/restano qui finché non le elimini/i);
 	});
 });

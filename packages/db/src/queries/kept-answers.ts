@@ -17,7 +17,7 @@ import { entity } from '../schema/entity.js';
 import { entityKind } from '../schema/entity-kind.js';
 import type { AskDetailLevel, KeptAnswerSourceKind } from '../schema/enums.js';
 import type { EntityKindKey } from '../schema/entity-kind.js';
-import { keptAnswer, keptAnswerSource } from '../schema/ask.js';
+import { conversationTitle, keptAnswer, keptAnswerSource } from '../schema/ask.js';
 import { rulesPage } from '../schema/rules-page.js';
 import { dataSource } from '../schema/source.js';
 
@@ -279,11 +279,6 @@ export interface ListKeptAnswersInput {
 	universeId: string;
 	keptBy: string;
 	limit?: number;
-	/** Issue #531, W3 = B: a case-insensitive substring match against `question` or
-	 * `answer`. Free rather than ranked on purpose - the decision names `kept_answer`
-	 * as already holding both as text, so a substring match costs nothing extra, and a
-	 * ranked search would. Empty/whitespace-only is treated as no filter. */
-	query?: string;
 }
 
 const DEFAULT_LIST_LIMIT = 50;
@@ -310,77 +305,110 @@ export async function listKeptAnswers(
 	return rows.map((row) => toKeptAnswerRecord(row, sources.get(row.id) ?? []));
 }
 
-/** Issue #437, decision T10: one entry in the Ask page's history per conversation rather
- * than per turn - the shape the page actually wants once every turn is kept
- * automatically, because a reader of a conversation wants the conversation, not a pile of
- * loose answers it happened to produce. */
-export interface KeptConversation {
+/** One conversation as the list shows it (LOR-2286): not its words, only what names it. */
+export interface ConversationHead {
 	conversationId: string;
-	/** The latest turn's `keptAt`, so a list of conversations sorts by the same "most
-	 * recently active" rule the old flat list sorted individual answers by. */
+	/** The latest turn's `keptAt`: the list is sorted by it. */
 	keptAt: Date;
-	/** Oldest first: the order the conversation was actually asked in, not the order a
-	 * "newest first" answer list would have put its own rows in. */
-	turns: KeptAnswerRecord[];
+	/** When it was started: of two that would be called the same, the older keeps the name. */
+	startedAt: Date;
+	/** The name the GM gave it, or `null`: then it is read from the two below. */
+	title: string | null;
+	firstQuestion: string;
+	/** The entries the first answer drew on, as they are called now, in the order cited. */
+	cited: string[];
 }
 
 const DEFAULT_CONVERSATION_LIMIT = 50;
-// A generous backstop on the flat row read behind the grouping below, not a real ceiling
-// a GM's own history is expected to hit: 50 conversations averaging a handful of turns
-// each is comfortably under this, and it exists only so one degenerate conversation with
-// thousands of turns cannot starve every other conversation off the page.
-const CONVERSATION_ROWS_LIMIT = 1000;
 
-/** The conversation list `ask/kept` renders (issue #437). Two queries, same shape
- * `listKeptAnswers` already uses, grouped in memory afterward: a `group by` in SQL would
- * still need a second query for `sourcesFor` to run against every turn it found, so
- * nothing is saved by pushing the grouping into Postgres instead of here. */
-export async function listKeptConversations(
+/** This account's conversations in a world, latest first. `query` keeps those where a question,
+ * an answer or the given name holds it, whatever the case. */
+export async function listConversationHeads(
 	db: Db,
-	input: ListKeptAnswersInput
-): Promise<KeptConversation[]> {
-	const trimmedQuery = input.query?.trim();
-	const searchFilter =
-		trimmedQuery && trimmedQuery.length > 0
-			? or(
-					ilike(keptAnswer.question, `%${trimmedQuery}%`),
-					ilike(keptAnswer.answer, `%${trimmedQuery}%`)
-				)
-			: undefined;
+	input: { universeId: string; keptBy: string; query?: string; limit?: number }
+): Promise<ConversationHead[]> {
+	const words = input.query?.trim();
+	const like = words ? `%${words.replace(/[\\%_]/g, '\\$&')}%` : null;
+	const named = and(
+		eq(conversationTitle.universeId, keptAnswer.universeId),
+		eq(conversationTitle.keptBy, keptAnswer.keptBy),
+		eq(conversationTitle.conversationId, keptAnswer.conversationId)
+	);
 	const rows = await db
-		.select()
+		.select({
+			conversationId: keptAnswer.conversationId,
+			keptAt: sql<string>`max(${keptAnswer.keptAt})`,
+			startedAt: sql<string>`min(${keptAnswer.keptAt})`,
+			firstId: sql<string>`(array_agg(${keptAnswer.id} order by ${keptAnswer.keptAt}))[1]`,
+			firstQuestion: sql<string>`(array_agg(${keptAnswer.question} order by ${keptAnswer.keptAt}))[1]`,
+			title: conversationTitle.title
+		})
 		.from(keptAnswer)
-		.where(
-			and(
-				eq(keptAnswer.universeId, input.universeId),
-				eq(keptAnswer.keptBy, input.keptBy),
-				searchFilter
-			)
+		.leftJoin(conversationTitle, named)
+		.where(and(eq(keptAnswer.universeId, input.universeId), eq(keptAnswer.keptBy, input.keptBy)))
+		.groupBy(keptAnswer.conversationId, conversationTitle.title)
+		.having(
+			like
+				? sql`bool_or(${keptAnswer.question} ilike ${like} or ${keptAnswer.answer} ilike ${like}) or ${conversationTitle.title} ilike ${like}`
+				: undefined
 		)
-		.orderBy(asc(keptAnswer.keptAt))
-		.limit(CONVERSATION_ROWS_LIMIT);
+		.orderBy(desc(sql`max(${keptAnswer.keptAt})`))
+		.limit(input.limit ?? DEFAULT_CONVERSATION_LIMIT);
 	if (rows.length === 0) return [];
 
 	const sources = await sourcesFor(
 		db,
-		rows.map((row) => row.id)
+		rows.map((row) => row.firstId)
 	);
-	const byConversation = new Map<string, KeptAnswerRecord[]>();
-	for (const row of rows) {
-		const turns = byConversation.get(row.conversationId) ?? [];
-		turns.push(toKeptAnswerRecord(row, sources.get(row.id) ?? []));
-		byConversation.set(row.conversationId, turns);
-	}
+	return rows.map((row) => ({
+		conversationId: row.conversationId,
+		keptAt: new Date(row.keptAt),
+		startedAt: new Date(row.startedAt),
+		title: row.title,
+		firstQuestion: row.firstQuestion,
+		cited: (sources.get(row.firstId) ?? []).flatMap((source) => source.entity?.name ?? [])
+	}));
+}
 
-	const conversations = [...byConversation.entries()].map(
-		([conversationId, turns]): KeptConversation => ({
-			conversationId,
-			keptAt: turns[turns.length - 1]!.keptAt,
-			turns
-		})
+/** Names one of this account's conversations, or with `null` gives it back its own. `false`
+ * when there is no such conversation of theirs. */
+export async function renameConversation(
+	db: Db,
+	input: { universeId: string; keptBy: string; conversationId: string; title: string | null }
+): Promise<boolean> {
+	const { universeId, keptBy, conversationId, title } = input;
+	if (!(await hasKeptConversation(db, { universeId, keptBy, conversationId }))) return false;
+	if (title === null) {
+		await db.delete(conversationTitle).where(titled(universeId, keptBy, conversationId));
+		return true;
+	}
+	await db
+		.insert(conversationTitle)
+		.values({ universeId, keptBy, conversationId, title: title.trim() })
+		.onConflictDoUpdate({
+			target: [
+				conversationTitle.universeId,
+				conversationTitle.keptBy,
+				conversationTitle.conversationId
+			],
+			set: { title: title.trim() }
+		});
+	return true;
+}
+
+const titled = (universeId: string, keptBy: string, conversationId: string) =>
+	and(
+		eq(conversationTitle.universeId, universeId),
+		eq(conversationTitle.keptBy, keptBy),
+		eq(conversationTitle.conversationId, conversationId)
 	);
-	conversations.sort((a, b) => b.keptAt.getTime() - a.keptAt.getTime());
-	return conversations.slice(0, input.limit ?? DEFAULT_CONVERSATION_LIMIT);
+
+/** One conversation: its turns oldest first, and the name the GM gave it if any. */
+export interface KeptConversation {
+	conversationId: string;
+	keptAt: Date;
+	title: string | null;
+	turns: KeptAnswerRecord[];
 }
 
 export interface GetKeptConversationInput {
@@ -419,7 +447,16 @@ export async function getKeptConversation(
 	const turns: KeptAnswerRecord[] = rows.map((row) =>
 		toKeptAnswerRecord(row, sources.get(row.id) ?? [])
 	);
-	return { conversationId: input.conversationId, keptAt: turns[turns.length - 1]!.keptAt, turns };
+	const [name] = await db
+		.select({ title: conversationTitle.title })
+		.from(conversationTitle)
+		.where(titled(input.universeId, input.keptBy, input.conversationId));
+	return {
+		conversationId: input.conversationId,
+		keptAt: turns[turns.length - 1]!.keptAt,
+		title: name?.title ?? null,
+		turns
+	};
 }
 
 export interface DeleteKeptConversationInput {
@@ -439,17 +476,16 @@ export async function deleteKeptConversation(
 	db: Db,
 	input: DeleteKeptConversationInput
 ): Promise<boolean> {
-	const deleted = await db
-		.delete(keptAnswer)
-		.where(
-			and(
-				eq(keptAnswer.conversationId, input.conversationId),
-				eq(keptAnswer.universeId, input.universeId),
-				eq(keptAnswer.keptBy, input.keptBy)
-			)
-		)
-		.returning({ id: keptAnswer.id });
-	return deleted.length > 0;
+	return db.transaction(async (tx) => {
+		await tx
+			.delete(conversationTitle)
+			.where(titled(input.universeId, input.keptBy, input.conversationId));
+		const deleted = await tx
+			.delete(keptAnswer)
+			.where(keptInConversation(input.universeId, input.keptBy, input.conversationId))
+			.returning({ id: keptAnswer.id });
+		return deleted.length > 0;
+	});
 }
 
 export interface KeptAnswerRefInput {

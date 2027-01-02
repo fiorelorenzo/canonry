@@ -13,6 +13,8 @@ export const quickAskState = $state({
 	requested: 0,
 	turns: [] as Turn[],
 	conversationId: crypto.randomUUID() as string,
+	/** What the conversation is called, once the record has said so. */
+	name: null as string | null,
 	/** What is written in the field and not sent yet. */
 	draft: ''
 });
@@ -42,6 +44,7 @@ export function openField(): void {
 /** A new conversation: nothing carried over, and its rows group under a new id. */
 export function startConversation(): void {
 	quickAskState.turns = [];
+	quickAskState.name = null;
 	quickAskState.conversationId = crypto.randomUUID();
 }
 

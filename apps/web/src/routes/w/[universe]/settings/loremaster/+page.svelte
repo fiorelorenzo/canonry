@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { RERANKER, SEARCH_HOST } from '#lib/ask/recipients.ts';
 	/**
 	 * What the Loremaster may do in this world: its voice (#451 U2), whether it writes (C10, the
 	 * switch named for what it stops) and how much a save may propose (C3, U3).
@@ -201,14 +202,13 @@
 		<SaveState save={voice} class="mt-2" />
 	</div>
 
-	<!-- Issue #437, decision T10: the settings copy check the issue names - a
-	     pointer from the corner of the product where a GM reasons about what the
-	     Loremaster does to the conversation list where the stored record actually
-	     lives (`shell.quickAsk.disclosure`, read in the panel itself before
-	     anything is asked, is the primary disclosure). -->
+	<!-- Guardrail 5 (LOR-2286): how a conversation is treated is said here and on the privacy
+	     page, not on the conversation. -->
 	<div class="rounded-surface bg-panel p-5 md:p-6">
-		<p class="max-w-measure text-body text-ink-2">{t.loremasterConversations.text}</p>
-		<InlineLink href={resolve(`w/${data.current.slug}/ask`)} class="mt-2 inline-block text-body">
+		<p class="max-w-measure text-body text-ink-2">
+			{t.loremasterConversations.text(data.answersProvider, SEARCH_HOST, RERANKER)}
+		</p>
+		<InlineLink href={resolve('privacy')} class="mt-2 inline-block text-body">
 			{t.loremasterConversations.link}
 		</InlineLink>
 	</div>

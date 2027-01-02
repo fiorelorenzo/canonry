@@ -311,19 +311,6 @@ export interface Messages {
 		quickAsk: {
 			name: string;
 			closeLabel: string;
-			context: (pageName: string) => string;
-			/** Issue #437, decision T10, amended by issue #797 (round twenty-one): guardrail
-			 * 5's disclosure. It used to stand on its own line, read before anything is
-			 * asked; it is now the body of a popover an info button opens (`disclosureLabel`
-			 * below), still read before anything is asked but no longer taking a full row on
-			 * every render. Ends with the same policy link
-			 * `universe.ask.keep.noteLinkBefore`/`noteLink` already carries, reused rather
-			 * than duplicated. */
-			disclosure: string;
-			/** Issue #797: the info button's `aria-label`, doubled as the popover's own
-			 * title (`Popover.Title`) - same word either way a reader meets it, the same
-			 * pattern `shell.quota.includedExplainLabel` already uses for its own popover. */
-			disclosureLabel: string;
 			/** R6: three deterministic chips picked by `quick-ask-suggestions.ts` from the
 			 * route and the entity type, never from a model. They fill the composer and
 			 * disappear once the conversation has a turn. */
@@ -3403,8 +3390,6 @@ export interface Messages {
 			askRest: string;
 			/** Sent as the GM's next question by `askRest`. */
 			restQuestion: string;
-			newQuestion: string;
-			conversations: string;
 			proposalLoading: string;
 			proposalFailed: string;
 			/** What is offered under a draft, and what a press writes (LOR-2278). */
@@ -3488,8 +3473,6 @@ export interface Messages {
 			acceptedNew: string;
 			acceptedChange: string;
 			rejected: string;
-			newShort: string;
-			all: string;
 			onEntry: string;
 			onWorld: string;
 			offline: string;
@@ -3528,8 +3511,6 @@ export interface Messages {
 			 * `history.note` ends in. */
 			keep: {
 				failed: string;
-				noteLinkBefore: string;
-				noteLink: string;
 				historyLink: string;
 			};
 			/** #290, reshaped by #437 (T10) into a conversation list. Unread since #531
@@ -3553,32 +3534,23 @@ export interface Messages {
 			 * substring over the question and the answer, with a delete that names what it
 			 * removes. `/ask/kept` redirects here (renders nothing of its own any more);
 			 * `/ask/[conversationId]` reuses every field below scoped to one conversation. */
-			history: {
-				/** Guardrail 5's disclosure, read once at the top of the page as a single
-				 * standing line - not the boxed two-paragraph card this page used to carry.
-				 * Ends in `keep.noteLinkBefore`/`keep.noteLink`. Issue #797 (round twenty-one):
-				 * no longer a standing line either - `noteLabel` below is the info button's
-				 * `aria-label`/popover title that now carries it, same reasoning as
-				 * `shell.quickAsk.disclosureLabel`. */
-				note: string;
-				/** Issue #797: see `note`'s own comment. */
-				noteLabel: string;
-				searchPlaceholder: string;
-				/** `kept_answer` already holds the question and the answer as text, so this
-				 * is a free substring match, not a ranked search - counts matching answers
-				 * (rows), not conversations. */
-				searchResultCount: (query: string, count: number) => string;
-				emptyColdMessage: string;
-				emptySearchMessage: (query: string) => string;
-				turnCount: (count: number) => string;
+			/** The head of the conversation and its panel (LOR-2286). */
+			talk: {
+				conversations: string;
+				search: string;
+				none: string;
+				newConversation: string;
+				close: string;
+				rename: string;
+				actionsNamed: (name: string) => string;
+				renameNamed: (name: string) => string;
 				delete: string;
-				/** Issue #531: deletion asks first and says what goes - the whole
-				 * conversation's own turn count, not however many rows a live search
-				 * currently leaves visible. */
-				deleteConfirmPrompt: (turnCount: number) => string;
-				deleteConfirmCancel: string;
-				deleteFailed: string;
-				deleteNotFound: string;
+				deleteNamed: (name: string) => string;
+				deleted: string;
+				notDeleted: string;
+				renamed: string;
+				today: string;
+				yesterday: string;
 			};
 		};
 		settings: {
@@ -3769,7 +3741,8 @@ export interface Messages {
 			 * Loremaster does, to the conversation list where the stored record actually
 			 * lives. */
 			loremasterConversations: {
-				text: string;
+				/** Guardrail 5: who reads a question, how long it is kept, and training. */
+				text: (provider: string | null, search: string, reranker: string) => string;
 				link: string;
 			};
 			/** RD7: import leaves the rail; this is one of its two doors. */

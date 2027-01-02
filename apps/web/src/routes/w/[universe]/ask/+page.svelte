@@ -1,18 +1,11 @@
 <script lang="ts">
 	/** The Loremaster at full width (LOR-1604): the conversation in progress, or a new one. */
 	import { tabTitle } from '#lib/tab-title.ts';
-	import InfoIcon from '@lucide/svelte/icons/info';
-	import { resolve } from '$app/paths';
-	import { messages } from '#lib/i18n/index.ts';
 	import AskWorkspace from '#lib/components/ask/AskWorkspace.svelte';
-	import { InlineLink } from '#lib/components/ui/link/index.ts';
 	import { Page } from '#lib/components/ui/page/index.ts';
-	import * as Popover from '#lib/components/ui/popover/index.ts';
-	import type { ActionData, PageData } from './$types';
+	import type { PageData } from './$types';
 
-	let { data, form }: { data: PageData; form: ActionData } = $props();
-
-	const t = $derived(messages(data.locale).universe.ask);
+	let { data }: { data: PageData } = $props();
 </script>
 
 <svelte:head>
@@ -21,37 +14,12 @@
 
 <!-- The questions head their own turns, so the page is named for who answers. -->
 <Page width="wide" title="Loremaster">
-	{#snippet titleAdornment()}
-		<!-- Guardrail 5: what happens to a question, one press from the title (#797). -->
-		<Popover.Root>
-			<Popover.Trigger
-				class="inline-flex items-center rounded-sm p-1 text-ink-2 hover:bg-panel-2 hover:text-ink"
-				aria-label={t.history.noteLabel}
-			>
-				<InfoIcon class="size-4" aria-hidden="true" />
-			</Popover.Trigger>
-			<Popover.Content align="start">
-				<Popover.Header>
-					<Popover.Title>{t.history.noteLabel}</Popover.Title>
-					<Popover.Description>
-						{t.history.note}
-						{t.keep.noteLinkBefore}<InlineLink href={resolve('privacy')}>
-							{t.keep.noteLink}
-						</InlineLink>.
-					</Popover.Description>
-				</Popover.Header>
-			</Popover.Content>
-		</Popover.Root>
-	{/snippet}
-
 	<AskWorkspace
 		universeSlug={data.universeSlug}
 		universeName={data.current.name}
 		locale={data.locale}
 		aiEnabled={data.loremaster.aiEnabled}
 		askCredits={data.askCredits}
-		record={data}
 		opened={null}
-		errorMessage={form?.message}
 	/>
 </Page>

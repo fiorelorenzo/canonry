@@ -195,10 +195,6 @@ export const en: Messages = {
 		quickAsk: {
 			name: 'Loremaster',
 			closeLabel: 'Close the Loremaster',
-			context: (pageName) => `about ${pageName}`,
-			disclosure:
-				'Each question and answer is saved until you delete the conversation. Players never see them.',
-			disclosureLabel: 'How your questions are handled',
 			// R6 (round thirteen, #381): three deterministic suggestions, never from a model.
 			// `connects` reads the six-value entity type, the same one-function-per-catalogue
 			// pattern `entityTypeLabel` uses below rather than a key per type.
@@ -3346,8 +3342,6 @@ export const en: Messages = {
 			retry: 'Try again',
 			askRest: 'Ask for the rest',
 			restQuestion: 'Go on from where the last answer stopped.',
-			newQuestion: 'New question',
-			conversations: 'Conversations',
 			proposalLoading: 'Laying out what it proposes…',
 			proposalFailed: 'The proposal could not be shown here.',
 			idea: {
@@ -3409,8 +3403,6 @@ export const en: Messages = {
 			acceptedNew: 'Accepted: it is in your world now.',
 			acceptedChange: 'Accepted: the entry is updated.',
 			rejected: 'Rejected.',
-			newShort: 'New',
-			all: 'All',
 			onEntry: 'On this entry',
 			onWorld: 'On your world',
 			offline: 'You are offline.',
@@ -3439,8 +3431,6 @@ export const en: Messages = {
 			},
 			keep: {
 				failed: 'Could not save the answer.',
-				noteLinkBefore: 'Which company reads your campaign to answer a question is named in the ',
-				noteLink: 'full policy',
 				historyLink: 'Conversations'
 			},
 			kept: {
@@ -3463,36 +3453,22 @@ export const en: Messages = {
 				deleteFailed: 'Could not delete that conversation.',
 				deleteNotFound: 'That conversation is already gone.'
 			},
-			history: {
-				note: 'Saved until you delete them. Nothing enters an entry until you accept it, and players never see them.',
-				noteLabel: 'How your questions are handled',
-				searchPlaceholder: 'Search what you asked…',
-				searchResultCount: (query, count) => {
-					const answers = count === 1 ? '1 answer matches' : `${count} answers match`;
-					return `${answers} "${query}".`;
-				},
-				emptyColdMessage: 'No conversations yet.',
-				emptySearchMessage: (query) => `No answers match "${query}".`,
-				turnCount: (count) => {
-					const n = numberFormat('en', {
-						maximumFractionDigits: 0,
-						useGrouping: 'always'
-					}).format(count);
-					const form = pluralRules('en').select(Math.round(count));
-					return form === 'one' ? `${n} exchange` : `${n} exchanges`;
-				},
+			talk: {
+				conversations: 'Conversations',
+				search: 'Search conversations',
+				none: 'No conversation.',
+				newConversation: 'New conversation',
+				close: 'Close',
+				rename: 'Rename',
+				actionsNamed: (name) => `Actions for ${name}`,
+				renameNamed: (name) => `Rename “${name}”`,
 				delete: 'Delete',
-				deleteConfirmPrompt: (turnCount) => {
-					const n = numberFormat('en', { maximumFractionDigits: 0, useGrouping: 'always' }).format(
-						turnCount
-					);
-					const form = pluralRules('en').select(Math.round(turnCount));
-					const exchanges = form === 'one' ? `${n} exchange` : `${n} exchanges`;
-					return `Delete this conversation and its ${exchanges} for good?`;
-				},
-				deleteConfirmCancel: 'Cancel',
-				deleteFailed: 'Could not delete that conversation.',
-				deleteNotFound: 'That conversation is already gone.'
+				deleteNamed: (name) => `Delete “${name}”`,
+				deleted: 'Conversation deleted.',
+				notDeleted: 'Not deleted: check your connection.',
+				renamed: 'Renamed.',
+				today: 'today',
+				yesterday: 'yesterday'
 			}
 		},
 
@@ -3670,8 +3646,9 @@ export const en: Messages = {
 				pickError: 'Tone not set. Try again.'
 			},
 			loremasterConversations: {
-				text: 'Loremaster panel questions and answers are saved until you delete them.',
-				link: 'See what is kept'
+				text: (provider, search, reranker) =>
+					`Questions and answers stay here until you delete them, and players never see them. Your question, the earlier turns and the passages found, hidden ones included, go through Vercel to ${provider ?? "the model's provider"}, which answers. To search, ${search} indexes the text and ${reranker} puts what is found in order. Only ${reranker} is asked not to train on it, and none of them yet to delete it.`,
+				link: 'Read the privacy page'
 			},
 			bringIn: {
 				heading: 'Import your notes',

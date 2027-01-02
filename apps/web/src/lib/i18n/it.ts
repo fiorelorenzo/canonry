@@ -203,10 +203,6 @@ export const it: Messages = {
 		quickAsk: {
 			name: 'Loremaster',
 			closeLabel: 'Chiudi il Loremaster',
-			context: (pageName) => `${withArticle('su', pageName)}`,
-			disclosure:
-				'Ogni domanda e risposta resta conservata finché non elimini la conversazione. I giocatori non le vedono.',
-			disclosureLabel: 'Come vengono gestite le tue domande',
 			// R6 (round tredici, #381): tre suggerimenti deterministici, mai da un modello.
 			// `connects` legge il tipo di entità (sei valori), lo stesso schema a una
 			// funzione per catalogo di `entityTypeLabel` più sotto, invece di una chiave
@@ -3433,8 +3429,6 @@ export const it: Messages = {
 			retry: 'Riprova',
 			askRest: 'Chiedi il resto',
 			restQuestion: 'Continua da dove si è fermata l’ultima risposta.',
-			newQuestion: 'Nuova domanda',
-			conversations: 'Conversazioni',
 			proposalLoading: 'Preparo quello che propone…',
 			proposalFailed: 'La proposta non si può mostrare qui.',
 			idea: {
@@ -3495,8 +3489,6 @@ export const it: Messages = {
 			acceptedNew: 'Accettata: ora è nel tuo mondo.',
 			acceptedChange: 'Accettata: la voce è aggiornata.',
 			rejected: 'Rifiutata.',
-			newShort: 'Nuova',
-			all: 'Tutte',
 			onEntry: 'Su questa voce',
 			onWorld: 'Sul tuo mondo',
 			offline: 'Sei offline.',
@@ -3527,11 +3519,6 @@ export const it: Messages = {
 			},
 			keep: {
 				failed: 'Risposta non salvata.',
-				// The elision stays on the prefix, so the link's own text is a real word rather
-				// than something starting with an apostrophe.
-				noteLinkBefore:
-					"Quale azienda legge la tua campagna per rispondere a una domanda è indicato nell'",
-				noteLink: 'informativa completa',
 				historyLink: 'Conversazioni'
 			},
 			kept: {
@@ -3554,37 +3541,22 @@ export const it: Messages = {
 				deleteFailed: 'Non è stato possibile eliminare questa conversazione.',
 				deleteNotFound: 'Questa conversazione non esiste più.'
 			},
-			history: {
-				note: 'Restano finché non le elimini. Niente entra in una voce senza il tuo consenso, e i giocatori non le vedono.',
-				noteLabel: 'Come vengono gestite le tue domande',
-				searchPlaceholder: 'Cerca cosa hai chiesto…',
-				searchResultCount: (query, count) => {
-					const answers =
-						count === 1 ? '1 risposta corrisponde a' : `${count} risposte corrispondono a`;
-					return `${answers} "${query}".`;
-				},
-				emptyColdMessage: 'Ancora nessuna conversazione.',
-				emptySearchMessage: (query) => `Nessuna risposta corrisponde a "${query}".`,
-				turnCount: (count) => {
-					const n = numberFormat('it', {
-						maximumFractionDigits: 0,
-						useGrouping: 'always'
-					}).format(count);
-					const form = pluralRules('it').select(Math.round(count));
-					return form === 'one' ? `${n} scambio` : `${n} scambi`;
-				},
+			talk: {
+				conversations: 'Conversazioni',
+				search: 'Cerca tra le conversazioni',
+				none: 'Nessuna conversazione.',
+				newConversation: 'Nuova conversazione',
+				close: 'Chiudi',
+				rename: 'Rinomina',
+				actionsNamed: (name) => `Azioni per ${name}`,
+				renameNamed: (name) => `Rinomina “${name}”`,
 				delete: 'Elimina',
-				deleteConfirmPrompt: (turnCount) => {
-					const n = numberFormat('it', { maximumFractionDigits: 0, useGrouping: 'always' }).format(
-						turnCount
-					);
-					const form = pluralRules('it').select(Math.round(turnCount));
-					const exchanges = form === 'one' ? `${n} scambio` : `${n} scambi`;
-					return `Eliminare per sempre questa conversazione e i suoi ${exchanges}?`;
-				},
-				deleteConfirmCancel: 'Annulla',
-				deleteFailed: 'Non è stato possibile eliminare questa conversazione.',
-				deleteNotFound: 'Questa conversazione non esiste più.'
+				deleteNamed: (name) => `Elimina “${name}”`,
+				deleted: 'Conversazione eliminata.',
+				notDeleted: 'Non eliminata: controlla la connessione.',
+				renamed: 'Nome cambiato.',
+				today: 'oggi',
+				yesterday: 'ieri'
 			}
 		},
 
@@ -3764,8 +3736,9 @@ export const it: Messages = {
 				pickError: 'Tono non impostato. Riprova.'
 			},
 			loremasterConversations: {
-				text: 'Le domande e risposte del pannello restano salvate finché non le elimini.',
-				link: 'Vedi cosa viene conservato'
+				text: (provider, search, reranker) =>
+					`Domande e risposte restano qui finché non le elimini, e i giocatori non le vedono. La domanda, i turni precedenti e i passi trovati, anche quelli nascosti, vanno tramite Vercel a ${provider ?? 'chi fornisce il modello'}, che risponde. Per cercare, ${search} indicizza il testo e ${reranker} mette in ordine i risultati. Solo a ${reranker} chiediamo di non addestrarsi, e a nessuno ancora di cancellarli.`,
+				link: 'Leggi la pagina privacy'
 			},
 			bringIn: {
 				heading: 'Importa i tuoi appunti',

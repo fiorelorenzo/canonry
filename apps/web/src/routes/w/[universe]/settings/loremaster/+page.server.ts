@@ -17,6 +17,7 @@ import { messages } from '#lib/i18n/index.ts';
 import { db } from '#lib/server/db.ts';
 import { scheduleReadingPass } from '#lib/server/jobs/index.ts';
 import { priceShown, providerFor } from '#lib/server/own-key.ts';
+import { providerLabel } from '#lib/providers.ts';
 import { requireMember } from '../access.ts';
 import type { Actions, PageServerLoad } from './$types';
 import { overLimit } from '#lib/server/over-limit.ts';
@@ -36,7 +37,10 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 			.limit(1)
 			.then(([row]) => row)
 	]);
+	const answeredBy = await providerFor(conn, 'premium');
 	return {
+		/** Guardrail 5: who a question of theirs goes to. */
+		answersProvider: answeredBy ? providerLabel(answeredBy) : null,
 		aiEnabled: world.aiEnabled,
 		ownTextKeys: ownTextKeysEnabled(),
 		// LOR-1303: what switching writing back on will read, and what that costs, said beside
