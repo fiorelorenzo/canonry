@@ -3,7 +3,7 @@
  * page and draws nothing: it takes the names that can be opened, the commands that can be run,
  * and whether these words may make something or be asked, so any set of commands can use it.
  */
-import { asksSomething, isTitle } from './intent.ts';
+import { asksSomething, isQuestion, isTitle } from './intent.ts';
 import { CLOSE, EXACT, INSIDE, STARTS, WORDS, fold, mistyped, said, strength } from './match.ts';
 import { learned, type Memory } from './memory.ts';
 
@@ -204,7 +204,9 @@ export function choose(input: {
 		...commands.map(({ item }) => ({ kind: 'command' as const, id: item.id }))
 	];
 	const createAt =
-		input.create && names[0]?.score !== EXACT ? rows.push({ kind: 'create' }) - 1 : -1;
+		input.create && names[0]?.score !== EXACT && (isTitle(text) || !isQuestion(text))
+			? rows.push({ kind: 'create' }) - 1
+			: -1;
 	const askAt = input.ask ? rows.push({ kind: 'ask' }) - 1 : -1;
 	// A question mark is a question even where the words read as a name.
 	const questioned = text.includes('?');

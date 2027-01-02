@@ -47,6 +47,26 @@ describe('what Enter does with what was typed', () => {
 		expect(HELD_OUT.length - wrong.length).toBeGreaterThanOrEqual(53);
 	});
 
+	it('never offers to make an entry out of a question', () => {
+		for (const typed of [
+			'Chi tiene la taverna e chi serviva prima?',
+			'chi serviva prima',
+			'a chi deve soldi Corvin',
+			'Where does the watch sleep',
+			'Mara?'
+		]) {
+			for (const ask of [true, false]) {
+				const { rows } = choose({ ...world, ask, text: typed });
+				expect(
+					rows.map((row) => row.kind),
+					typed
+				).not.toContain('create');
+			}
+		}
+		// A title is a name, whatever word opens it.
+		expect(enter('Where The River Bends', { ask: false })).toBe('create');
+	});
+
 	it('never asks and never offers to where nothing can be asked', () => {
 		for (const [typed] of EXAMPLES) {
 			const { rows } = choose({ ...world, ask: false, text: typed });
