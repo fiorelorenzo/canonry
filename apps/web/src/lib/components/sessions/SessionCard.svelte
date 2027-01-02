@@ -4,6 +4,7 @@
 	on the press, as the desk's own start does.
 -->
 <script lang="ts">
+	import { ownSessionName } from '#lib/sessions/own-name.ts';
 	import PlayIcon from '@lucide/svelte/icons/play';
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
@@ -31,7 +32,9 @@
 
 	const t = $derived(messages(locale).sessions);
 	const name = $derived(
-		card.session?.name ?? messages(locale).table.server.sessionName(card.number)
+		card.session
+			? ownSessionName(card.session.name, locale)
+			: messages(locale).table.server.sessionName(card.number)
 	);
 	const day = $derived(
 		card.date

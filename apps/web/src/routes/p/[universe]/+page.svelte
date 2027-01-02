@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ownSessionName } from '#lib/sessions/own-name.ts';
 	/**
 	 * #530, decision "W2 = A the campaign diary" (round eighteen): the players' wiki index
 	 * is the sessions the party has met, newest first, each carrying the GM's own prose and
@@ -85,7 +86,9 @@
 					<div class="flex items-center gap-4">
 						<KindSymbol kind="session" size="lg" />
 						<div class="min-w-0">
-							<h2 class="font-display text-page-title break-words text-ink">{session.name}</h2>
+							<h2 class="font-display text-page-title break-words text-ink">
+								{ownSessionName(session.name, data.locale)}
+							</h2>
 							<p class="text-meta text-muted">{formatWhen(session.revealedAt)}</p>
 						</div>
 						{#if newNight(session)}
@@ -97,7 +100,7 @@
 						<div class="mt-5">
 							<EntryCover
 								src={resolve(`p/${data.universe.slug}/media/${session.coverImageId}`)}
-								alt={session.name}
+								alt={ownSessionName(session.name, data.locale)}
 								entityType="session"
 							/>
 						</div>

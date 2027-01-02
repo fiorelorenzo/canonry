@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ownSessionName } from '#lib/sessions/own-name.ts';
 	/**
 	 * LOR-1234 (decision B24): when one relationship holds, edited where the GM reads it. A
 	 * relationship says from which session the canon says it and until which, both inclusive and
@@ -54,7 +55,7 @@
 		{ value: 'open', label: t.intervalOpenOption },
 		...sessions.map((session) => ({
 			value: String(session.ordinal),
-			label: t.intervalSessionOption(session.ordinal, session.name)
+			label: t.intervalSessionOption(session.ordinal, ownSessionName(session.name, locale))
 		}))
 	] satisfies { value: string; label: string }[]);
 	const labelOf = (value: string) =>

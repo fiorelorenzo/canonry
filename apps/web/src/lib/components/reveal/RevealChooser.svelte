@@ -7,6 +7,7 @@
 	it.
 -->
 <script lang="ts">
+	import { ownSessionName } from '#lib/sessions/own-name.ts';
 	import * as Select from '#lib/components/ui/select/index.ts';
 	import NativeFallback from '#lib/components/ui/native-fallback/native-fallback.svelte';
 	import { enhance, type SubmitFunction } from '$app/forms';
@@ -71,7 +72,10 @@
 	let sessionId = $state(offer.sessionId ?? '');
 	const sessionOptions = $derived([
 		{ value: '', label: t.noSession },
-		...offer.sessions.map((session) => ({ value: session.id, label: session.name }))
+		...offer.sessions.map((session) => ({
+			value: session.id,
+			label: ownSessionName(session.name, locale)
+		}))
 	]);
 	const sessionLabel = $derived(
 		sessionOptions.find((option) => option.value === sessionId)?.label ?? t.noSession

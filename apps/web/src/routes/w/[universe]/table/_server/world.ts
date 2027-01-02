@@ -4,6 +4,7 @@
  * desk's to decide; a covered screen shows what the players have.
  */
 import {
+	asc,
 	alias,
 	and,
 	claimHoldsAtSql,
@@ -70,7 +71,7 @@ export async function deskWorld(
 			.innerJoin(entityKind, eq(entityKind.id, entity.kindId))
 			.where(and(eq(entity.universeId, universeId), only ? inArray(entity.id, only) : undefined))
 			// The latest written first, which is the order the first desk offers them in.
-			.orderBy(desc(entity.updatedAt)),
+			.orderBy(desc(entity.updatedAt), asc(entity.name), asc(entity.id)),
 		conn
 			.select({ id: revealedEntry.entityId, name: revealedEntry.name, body: revealedEntry.body })
 			.from(revealedEntry)
@@ -124,15 +125,23 @@ export async function deskWorld(
 
 	// A shipped statement is worded from the catalogue in the reader's language (decision L1).
 	const words = messages(locale).relationTypeLabel;
-	// One tie once, as somebody said it rather than as a rule derived it.
-	claims.sort((a, b) => Number(a.source === 'derived') - Number(b.source === 'derived'));
+	// One tie once, as somebody wrote it rather than as it was read or a rule derived it.
+	const rank = (source: string) => (source === 'derived' ? 2 : source === 'reading' ? 1 : 0);
+	claims.sort((a, b) => rank(a.source) - rank(b.source));
 	const ties = new Map<string, DeskTie>();
+	/** Who holds what, however it was worded: to keep a thing and to own it read alike. */
+	const held = new Set<string>();
 	for (const one of claims) {
 		const to = one.to!;
 		const label = relationWord(words, { key: one.key, direction: 'from', label: one.label });
 		const inverse = relationWord(words, { key: one.key, direction: 'to', label: one.inverse });
 		const key = `${one.from}\n${to}\n${label}`;
 		if (ties.has(key) || ties.has(`${to}\n${one.from}\n${inverse}`)) continue;
+		if (one.key === 'owns' || one.key === 'keeps') {
+			const hold = `${one.from}\n${to}`;
+			if (rank(one.source) > 0 && held.has(hold)) continue;
+			held.add(hold);
+		}
 		ties.set(key, {
 			from: one.from,
 			to,

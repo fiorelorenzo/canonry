@@ -9,6 +9,7 @@ import {
 	entity,
 	relationType,
 	relationTypeLabel,
+	revision,
 	SHIPPED_ENTITY_KIND_ID,
 	universe,
 	user
@@ -62,6 +63,30 @@ describe('the word a relation takes from each end (LOR-1582)', () => {
 		await newEntity('Guild', SHIPPED_ENTITY_KIND_ID.faction);
 
 		await state('Sennah', 'owns', 'Rat');
+		// The same hold said again by a reading: one link on the desk, the written one.
+		const [keeps] = await db.select().from(relationType).where(eq(relationType.key, 'keeps'));
+		const [said] = await db
+			.insert(revision)
+			.values({
+				universeId,
+				entityId: ids['Sennah']!,
+				authorKind: 'human',
+				name: 'Sennah',
+				aliases: [],
+				body: 'Keeps the Rat.'
+			})
+			.returning();
+		await db.insert(claim).values({
+			universeId,
+			subjectEntityId: ids['Sennah']!,
+			sourceRevisionId: said!.id,
+			spanStart: 0,
+			spanEnd: 14,
+			predicateId: keeps!.id,
+			objectEntityId: ids['Rat']!,
+			sourceKind: 'reading',
+			authorKind: 'ai_accepted'
+		});
 		await state('Pell', 'member_of', 'Guild');
 		await state('Sennah', 'ally_of', 'Pell');
 		await state('Rat', 'part_of', 'Valdoria');
@@ -150,5 +175,11 @@ describe('the word a relation takes from each end (LOR-1582)', () => {
 		expect(await panelLines('Casa', 'Rat', 'it')).toEqual([
 			{ line: 'Casa contiene Rat', derived: true }
 		]);
+	});
+
+	it('says a hold read again only once, as it was written', async () => {
+		const world = await deskWorld(db, universeId, { atSession: null, locale: 'it' });
+		const held = world.ties.filter((tie) => tie.from === ids['Sennah'] && tie.to === ids['Rat']);
+		expect(held.map((tie) => [tie.label, tie.mark])).toEqual([['possiede', null]]);
 	});
 });

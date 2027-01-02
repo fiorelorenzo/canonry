@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ownSessionName } from '#lib/sessions/own-name.ts';
 	/**
 	 * LOR-1274, RD14: the session the map is shown at. A slider, so it works with a finger and
 	 * with the arrow keys alike, a button that plays the sessions one after another, and how
@@ -71,10 +72,10 @@
 	<div class="min-w-0 flex-1 px-1">
 		<label
 			for="{uid}-range"
-			title={t.sessionAt(now.ordinal, now.name)}
+			title={t.sessionAt(now.ordinal, ownSessionName(now.name, locale))}
 			class="block truncate font-serif text-body font-semibold text-ink"
 		>
-			{t.sessionAt(now.ordinal, now.name)}
+			{t.sessionAt(now.ordinal, ownSessionName(now.name, locale))}
 		</label>
 		{#if sessions.length > 1}
 			<div
@@ -98,7 +99,7 @@
 					max={sessions.length - 1}
 					step="1"
 					value={index}
-					aria-valuetext={t.sessionAt(now.ordinal, now.name)}
+					aria-valuetext={t.sessionAt(now.ordinal, ownSessionName(now.name, locale))}
 					oninput={(event) => {
 						playing = false;
 						onpick(Number(event.currentTarget.value));

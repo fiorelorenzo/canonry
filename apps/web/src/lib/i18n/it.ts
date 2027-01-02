@@ -2772,7 +2772,6 @@ export const it: Messages = {
 			heading: 'In scena',
 			add: 'Qualcuno',
 			improvise: 'Improvvisa',
-			empty: 'Nessuno in scena.',
 			hidden: 'I giocatori non sanno',
 			part: 'Ne sanno una parte',
 			known: 'I giocatori sanno',

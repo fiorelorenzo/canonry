@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ownSessionName } from '#lib/sessions/own-name.ts';
 	/**
 	 * Issue R11, round thirteen, reshaped by issue #530 (round eighteen, W2 = A): the GM's
 	 * side of the players' wiki now reads by session, newest first, matching the shape the
@@ -249,7 +250,11 @@
 									id="session-{group.key || 'untracked'}"
 									class="mb-2 flex items-baseline justify-between gap-3 px-1 text-title font-semibold text-ink"
 								>
-									<span>{group.sessionName ?? t.sessionUnknown}</span>
+									<span>
+										{group.sessionName
+											? ownSessionName(group.sessionName, data.locale)
+											: t.sessionUnknown}
+									</span>
 									<span class="text-meta font-normal text-muted">
 										{formatSessionDate(group.latestAt)}
 									</span>

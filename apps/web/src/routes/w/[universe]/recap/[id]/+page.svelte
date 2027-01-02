@@ -3,6 +3,7 @@
 	let the GM leave; the ones that need a hand say which; the written evening is `EveningView`.
 -->
 <script lang="ts">
+	import { ownSessionName } from '#lib/sessions/own-name.ts';
 	import { goto, refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import Loader from '#lib/components/brand/Loader.svelte';
@@ -33,7 +34,7 @@
 	const people = $derived(
 		recording.answers.filter((one) => one.agreed && !one.withdrawn).map((one) => one.name)
 	);
-	const title = $derived(data.session?.name ?? r.title);
+	const title = $derived(data.session ? ownSessionName(data.session.name, data.locale) : r.title);
 
 	// The server is still working: read the page again.
 	$effect(() => {
