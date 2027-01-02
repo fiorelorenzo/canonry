@@ -81,14 +81,18 @@ export class UnknownProviderError extends Error {
 	}
 }
 
+/** The gateway addresses models as `provider/model`. A modelId that already carries its own
+ * provider prefix is passed through rather than doubled: `model_config` rows written against the
+ * gateway's own catalogue often hold the full slug, and `openai/openai/gpt-...` is a 404 nobody
+ * enjoys debugging. */
+export function modelSlug(provider: string, modelId: string): string {
+	return modelId.includes('/') ? modelId : `${provider}/${modelId}`;
+}
+
 function slug(provider: string, modelId: string, purpose = 'text'): string {
 	const known = providersFor(purpose);
 	if (!known.includes(provider)) throw new UnknownProviderError(provider, known);
-	// The gateway addresses models as `provider/model`. A modelId that already carries its own
-	// provider prefix is passed through rather than doubled: `model_config` rows written against
-	// the gateway's own catalogue often hold the full slug, and `openai/openai/gpt-...` is a 404
-	// nobody enjoys debugging.
-	return modelId.includes('/') ? modelId : `${provider}/${modelId}`;
+	return modelSlug(provider, modelId);
 }
 
 /** `model`, asking for `level` on every call that does not ask for a level of its own
@@ -132,15 +136,7 @@ export function createLanguageModel(
 	return ownKeyModel(withReasoning(model, params.reasoning), provider, modelId);
 }
 
-/**
- * What every Voyage call asks of the gateway (LOR-1894). Voyage's own terms allow training on content
- * unless opted out, and the gateway lists its models as no-training under Vercel's agreement
- * (`has_no_training`): asking for it makes a call fail rather than leak if that ever changes.
- */
-export const NO_TRAINING = { gateway: { disallowPromptTraining: true } } as const;
-
-/** The reranking model a `model_config` row names, for the `rerank` purpose. The caller sends
- * `NO_TRAINING` with each call: the AI SDK wraps no reranking model with default settings. */
+/** The reranking model a `model_config` row names, for the `rerank` purpose. */
 export function createRerankingModel(
 	provider: string,
 	modelId: string,

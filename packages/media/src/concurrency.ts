@@ -50,7 +50,6 @@ export class Semaphore {
 }
 
 export interface ProviderConcurrencyConfig {
-	replicate: number;
 	elevenlabs: number;
 	/** Pictures through the AI Gateway. */
 	gateway: number;
@@ -69,10 +68,9 @@ export interface ProviderConcurrencyConfig {
 export const ELEVENLABS_MEASURED_CONCURRENCY_CEILING = 4;
 
 /**
- * SPEC.md §8.1's own fixture names ElevenLabs at 3 concurrent requests. Replicate has no
- * single published number - 4 is this package's own choice, wide enough that a couple of
- * GMs generating portraits at once do not queue behind each other, narrow enough that a
- * background warm batch (SPEC.md §8.1 trigger 2) cannot starve interactive requests. Both
+ * SPEC.md §8.1's own fixture names ElevenLabs at 3 concurrent requests. The gateway's 4 is
+ * this package's own choice, wide enough that a couple of GMs drawing at once do not queue
+ * behind each other. Both
  * are overridable per deployment (issue #70: "limits live in configuration"), see
  * readProviderConcurrencyConfig below.
  *
@@ -107,7 +105,6 @@ export const ELEVENLABS_MEASURED_CONCURRENCY_CEILING = 4;
  * while a limit under it degrades to queueing.
  */
 export const DEFAULT_PROVIDER_CONCURRENCY: ProviderConcurrencyConfig = {
-	replicate: 4,
 	gateway: 4,
 	elevenlabs: 3
 };
@@ -124,11 +121,6 @@ export function readProviderConcurrencyConfig(
 ): ProviderConcurrencyConfig {
 	return {
 		gateway: readLimit(env, 'MEDIA_CONCURRENCY_GATEWAY', DEFAULT_PROVIDER_CONCURRENCY.gateway),
-		replicate: readLimit(
-			env,
-			'MEDIA_CONCURRENCY_REPLICATE',
-			DEFAULT_PROVIDER_CONCURRENCY.replicate
-		),
 		elevenlabs: readLimit(
 			env,
 			'MEDIA_CONCURRENCY_ELEVENLABS',

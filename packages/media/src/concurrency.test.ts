@@ -102,45 +102,45 @@ describe('Semaphore', () => {
 });
 
 describe('ProviderLimiter', () => {
-	it('keeps replicate and elevenlabs on independent semaphores', async () => {
-		const limiter = new ProviderLimiter({ replicate: 1, elevenlabs: 1, gateway: 1 });
+	it('keeps the gateway and elevenlabs on independent semaphores', async () => {
+		const limiter = new ProviderLimiter({ elevenlabs: 1, gateway: 1 });
 		const gateR = gate();
 		const events: string[] = [];
 
-		const taskR = limiter.run('replicate', async () => {
-			events.push('r:start');
+		const drawing = limiter.run('gateway', async () => {
+			events.push('g:start');
 			await gateR.promise;
-			events.push('r:end');
+			events.push('g:end');
 		});
 
 		await flush();
-		expect(events).toEqual(['r:start']);
+		expect(events).toEqual(['g:start']);
 
-		// elevenlabs must not queue behind replicate's slot - different providers, so it
-		// starts (and finishes, since nothing gates it) immediately.
+		// elevenlabs must not queue behind the gateway's slot: it starts (and finishes, since
+		// nothing gates it) immediately.
 		await limiter.run('elevenlabs', async () => {
 			events.push('e:start');
 			events.push('e:end');
 		});
-		expect(events).toEqual(['r:start', 'e:start', 'e:end']);
+		expect(events).toEqual(['g:start', 'e:start', 'e:end']);
 
 		gateR.resolve();
-		await taskR;
+		await drawing;
 	});
 
 	it('reads configured limits from the environment (#70: limits live in configuration)', () => {
 		const config = readProviderConcurrencyConfig({
-			MEDIA_CONCURRENCY_REPLICATE: '7',
+			MEDIA_CONCURRENCY_GATEWAY: '7',
 			MEDIA_CONCURRENCY_ELEVENLABS: '2'
 		} as NodeJS.ProcessEnv);
-		expect(config).toEqual({ replicate: 7, elevenlabs: 2, gateway: 4 });
+		expect(config).toEqual({ elevenlabs: 2, gateway: 7 });
 	});
 
 	it('falls back to the documented defaults on missing or invalid env values', () => {
 		const config = readProviderConcurrencyConfig({
-			MEDIA_CONCURRENCY_REPLICATE: 'not-a-number'
+			MEDIA_CONCURRENCY_GATEWAY: 'not-a-number'
 		} as NodeJS.ProcessEnv);
-		expect(config.replicate).toBe(4);
+		expect(config.gateway).toBe(4);
 		expect(config.elevenlabs).toBe(3);
 	});
 });

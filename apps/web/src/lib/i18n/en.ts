@@ -3997,8 +3997,12 @@ export const en: Messages = {
 				pickError: 'Tone not set. Try again.'
 			},
 			loremasterConversations: {
-				text: (provider, search, reranker) =>
-					`Questions and answers stay here until you delete them, and players never see them. Your question, the earlier turns and the passages found, hidden ones included, go through Vercel to ${provider ?? "the model's provider"}, which answers. To search, ${search} indexes the text and ${reranker} puts what is found in order. Only ${reranker} is asked not to train on it, and none of them yet to delete it.`,
+				text: (provider, search, reranker, mayKeep, ownTextKeys) =>
+					`Questions and answers stay here until you delete them, and players never see them. Your question, the earlier turns and the passages found, hidden ones included, go through Vercel to ${provider ?? "the model's provider"}, which answers. To search, ${search} indexes the text and ${reranker} puts what is found in order. All of them are asked not to train on it${
+						mayKeep.length === 0
+							? ' and not to keep it.'
+							: ` and not to keep it, except ${mayKeep.join(' and ')}, which cannot be asked to delete it.`
+					}${ownTextKeys ? ' On a key of your own, your agreement with that provider decides.' : ''}`,
 				link: 'Read the privacy page'
 			},
 			bringIn: {

@@ -56,7 +56,6 @@ export function gatewayCost(metadata: unknown): number | undefined {
 
 async function fromGateway(arm: Arm, ask: Ask): Promise<Omit<Picture, 'seconds'>> {
 	requireEnv('AI_GATEWAY_API_KEY');
-	const training = arm.noTraining ? { gateway: { disallowPromptTraining: true } } : {};
 	if (arm.api === 'gateway-language') {
 		const result = await generateText({
 			model: createGateway().languageModel(arm.slug),
@@ -75,7 +74,6 @@ async function fromGateway(arm: Arm, ask: Ask): Promise<Omit<Picture, 'seconds'>
 				}
 			],
 			providerOptions: {
-				...training,
 				google: {
 					responseModalities: ['IMAGE'],
 					imageConfig: { aspectRatio: ask.aspect, imageSize: '1K' },
@@ -104,8 +102,7 @@ async function fromGateway(arm: Arm, ask: Ask): Promise<Omit<Picture, 'seconds'>
 		model: createGateway().imageModel(arm.slug),
 		prompt: ask.images.length > 0 ? { text: ask.prompt, images: [...ask.images] } : ask.prompt,
 		maxRetries: 0,
-		...args,
-		providerOptions: { ...training, ...args.providerOptions }
+		...args
 	});
 	const costUsd = gatewayCost(result.providerMetadata);
 	return {

@@ -4,6 +4,8 @@
 
 export {
 	createGateway,
+	asksZeroRetention,
+	type Gateway,
 	readGatewayCredentials,
 	MissingGatewayEnvError,
 	type GatewayCredentials
@@ -38,16 +40,6 @@ export {
 } from './usage.js';
 
 export {
-	generateImage,
-	readReplicateApiToken,
-	MissingReplicateEnvError,
-	ReplicateRequestError,
-	ReplicatePredictionFailedError,
-	ReplicatePredictionTimeoutError,
-	type GenerateImageInput,
-	type ReplicatePrediction
-} from './replicate.js';
-export {
 	withQuota,
 	warmTierOf,
 	warmSpendAllowed,
@@ -64,8 +56,8 @@ export {
 	createLanguageModel,
 	createEmbeddingModel,
 	createRerankingModel,
+	modelSlug,
 	withReasoning,
-	NO_TRAINING,
 	UnknownProviderError,
 	providersFor,
 	KNOWN_PROVIDERS,

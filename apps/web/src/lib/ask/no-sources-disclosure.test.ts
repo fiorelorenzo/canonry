@@ -113,7 +113,9 @@ describe('the disclosure beside an answer that cited nothing', () => {
 				catalogue.universe.settings.loremasterConversations.text(
 					'OpenAI',
 					'DeepInfra',
-					'Voyage AI'
+					'Voyage AI',
+					['DeepInfra', 'Voyage AI'],
+					false
 				),
 			'universe.ask.disclosure': catalogue.universe.ask.disclosure,
 			'universe.ask.kept.note': catalogue.universe.ask.kept.note

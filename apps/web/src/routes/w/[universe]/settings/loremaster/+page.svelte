@@ -206,7 +206,13 @@
 	     page, not on the conversation. -->
 	<div class="rounded-surface bg-panel p-5 md:p-6">
 		<p class="max-w-measure text-body text-ink-2">
-			{t.loremasterConversations.text(data.answersProvider, SEARCH_HOST, RERANKER)}
+			{t.loremasterConversations.text(
+				data.answersProvider,
+				SEARCH_HOST,
+				RERANKER,
+				data.mayKeep,
+				data.ownTextKeys
+			)}
 		</p>
 		<InlineLink href={resolve('privacy')} class="mt-2 inline-block text-body">
 			{t.loremasterConversations.link}

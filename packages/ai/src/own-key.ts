@@ -3,7 +3,7 @@
  *
  * `withQuota` and `withUsage` run a call as the account it is billed to (`runForAccount`), and
  * each transport takes that account's key for its own provider as it sends: the language models
- * `createLanguageModel` builds (`ownKeyModel`), Replicate and ElevenLabs (`takeOwnKey`). So a
+ * `createLanguageModel` builds (`ownKeyModel`), ElevenLabs (`takeOwnKey`). So a
  * path cannot charge a GM and send the call on Canonry's key by forgetting to pass one along.
  *
  * Text goes through the gateway, which retries a failed own key on Canonry's credentials and

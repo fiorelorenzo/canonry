@@ -3,12 +3,7 @@
  * transcript, the GM's marks and notes and the world's entries; every item names the lines it rests
  * on, so its quoted words are the transcript's and never the model's.
  */
-import {
-	createLanguageModel,
-	NO_TRAINING,
-	type GatewayCredentials,
-	type ResolvedModel
-} from '@canonry/ai';
+import { createLanguageModel, type GatewayCredentials, type ResolvedModel } from '@canonry/ai';
 import { generateText, Output } from 'ai';
 import { z } from 'zod';
 
@@ -135,7 +130,8 @@ export function gatewayReader(
 			prompt: renderReadingPrompt(input),
 			maxOutputTokens: 24_000,
 			abortSignal: AbortSignal.timeout(10 * 60_000),
-			providerOptions: { gateway: { ...NO_TRAINING.gateway, zeroDataRetention: true } }
+			// Asked of a GM's own key too, unlike other calls: the words of consent promise it.
+			providerOptions: { gateway: { zeroDataRetention: true } }
 		});
 		const billed = Number(
 			(result.providerMetadata?.gateway as { cost?: string } | undefined)?.cost

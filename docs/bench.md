@@ -189,12 +189,11 @@ the file and line: it is never read as zero, so mend or remove it.
 
 The scripts of `packages/bench` that do not go through the engine and call the gateway (`models`,
 the sweeps, `embedding-compare`, `pool-ordering`, `loop-cost`, `seed`, the `e2e` runners,
-`scene-images`, the critics' calibration) are under the same cap and the same total: they may bill
+the critics' calibration) are under the same cap and the same total: they may bill
 what is left of the day, or `BENCH_APPROVED_USD`. With a gateway key they do not start unless the
 catalogue that prices a request can be read. `onenote-relations --replay` starts on a spent day too,
-and a `--record` cut at its budget leaves the last recording as it was. Two calls are outside it, because they do not go
-through the gateway: the images `scene-images` asks of Replicate, and `audio-throttle`, which calls
-ElevenLabs.
+and a `--record` cut at its budget leaves the last recording as it was. One call is outside it, because it does not go
+through the gateway: `audio-throttle` calls ElevenLabs.
 
 `image-bench` (the image model study, `docs/models.md`) counts every picture and verdict, Replicate's
 included, into the day's total and into a ledger of its own in `--out` (`spend.jsonl`), which holds

@@ -36,7 +36,7 @@ import {
 	type ToolResultPart,
 	type ToolSet
 } from 'ai';
-import { computeCost, type ModelParams, NO_TRAINING, OwnKeyError } from '@canonry/ai';
+import { computeCost, type ModelParams, OwnKeyError } from '@canonry/ai';
 import { detectLanguage, type Locale } from '@canonry/lang';
 import type {
 	CallCost,
@@ -298,12 +298,6 @@ function estimateWorstCaseCredits(
  * cacheable. */
 const STABLE_PREFIX_CACHE_CONTROL = { gateway: { caching: 'auto' } } as const;
 
-/** What every step asks of the gateway. An imported document is campaign content, so no step
- * that reads one may run on a provider that trains on it (LOR-1792). */
-const STEP_PROVIDER_OPTIONS = {
-	gateway: { ...STABLE_PREFIX_CACHE_CONTROL.gateway, ...NO_TRAINING.gateway }
-} as const;
-
 /** What one `generateText` step produced, narrowed to exactly what the loop needs -
  * named here so nothing downstream has to reach for `ai`'s generic result type. */
 interface StepOutcome {
@@ -482,7 +476,7 @@ async function callStep(
 		tools,
 		maxOutputTokens,
 		abortSignal,
-		providerOptions: STEP_PROVIDER_OPTIONS
+		providerOptions: STABLE_PREFIX_CACHE_CONTROL
 	});
 	const calls: StepToolCall[] = result.toolCalls.map((call) => ({
 		toolCallId: call.toolCallId,
@@ -1447,11 +1441,13 @@ export class GatewayDriver implements ImportDriver {
 		request: StatementsRequest,
 		purpose: ImportModelPurpose
 	): Promise<StatementsAnswer> {
-		return this.ask(purpose, (model) => askForStatements(model, request, STEP_PROVIDER_OPTIONS));
+		return this.ask(purpose, (model) =>
+			askForStatements(model, request, STABLE_PREFIX_CACHE_CONTROL)
+		);
 	}
 
 	async plotSentences(request: PlotRequest, purpose: ImportModelPurpose): Promise<PlotAnswer> {
-		return this.ask(purpose, (model) => askForPlot(model, request, STEP_PROVIDER_OPTIONS));
+		return this.ask(purpose, (model) => askForPlot(model, request, STABLE_PREFIX_CACHE_CONTROL));
 	}
 
 	/** One call outside the loop, priced. */

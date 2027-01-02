@@ -29,7 +29,6 @@ export const variables = defineEnvVars({
 	RECORDINGS_ENCRYPTION_KEY: { schema: (input) => input },
 	AI_GATEWAY_API_KEY: { schema: (input) => input },
 	AI_GATEWAY_BASE_URL: { schema: (input) => input },
-	REPLICATE_API_TOKEN: { schema: (input) => input },
 	ELEVENLABS_API_KEY: { schema: (input) => input },
 	RESEND_API_KEY: { schema: (input) => input },
 	MAIL_FROM: { schema: (input) => input },
