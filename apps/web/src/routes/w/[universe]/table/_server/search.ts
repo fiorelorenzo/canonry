@@ -37,7 +37,7 @@ import { GatewayEmbeddingProvider, type EmbeddingProvider } from '@canonry/media
 import { sourcesFromHits } from '@canonry/tools';
 import { embeddingModelKey, hasLorePoints } from '@canonry/vector';
 import { messages, type Locale } from '#lib/i18n/index.ts';
-import { stripMentionSyntax } from '#lib/markdown.ts';
+import { plainWords } from '@canonry/lang';
 import type { FastLaneHit, RulesHit } from '#lib/components/table/types.ts';
 
 export type SearchResult =
@@ -68,7 +68,7 @@ export async function instantSearch(
 	return hits.map((hit) =>
 		hit.onlyYou
 			? { ...hit, excerpt: '', aliases: [], matchedAlias: null, matchedAliasLanguage: null }
-			: { ...hit, excerpt: stripMentionSyntax(hit.excerpt) }
+			: { ...hit, excerpt: plainWords(hit.excerpt) }
 	);
 }
 

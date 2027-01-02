@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
 	fenceSafeSentences,
-	plainQuote,
+	plainPassages,
+	plainWords,
 	sentenceKey,
 	sentenceSpans,
 	splitIntoSentences,
@@ -133,22 +134,35 @@ describe('a table', () => {
 	});
 });
 
-describe('plainQuote', () => {
+describe('plainWords', () => {
 	it('reads a table row as its cells, and a table joined onto one line the same way', () => {
-		expect(plainQuote('| [[Corvin Ashe]] | 7 |')).toBe('Corvin Ashe \u00b7 7');
-		expect(plainQuote('| Risorsa | Custode | |---|---| | Monete | Corvin |')).toBe(
+		expect(plainWords('| [[Corvin Ashe]] | 7 |')).toBe('Corvin Ashe \u00b7 7');
+		expect(plainWords('| Risorsa | Custode | |---|---| | Monete | Corvin |')).toBe(
 			'Risorsa \u00b7 Custode \u00b7 Monete \u00b7 Corvin'
 		);
 	});
 
 	it('takes the marks off headings, lists, quotes and emphasis', () => {
-		expect(plainQuote('## The **Watch**')).toBe('The Watch');
-		expect(plainQuote('- Aldric Vane, captain - Corvin Ashe, treasurer')).toBe(
+		expect(plainWords('## The **Watch**')).toBe('The Watch');
+		expect(plainWords('- Aldric Vane, captain - Corvin Ashe, treasurer')).toBe(
 			'Aldric Vane, captain; Corvin Ashe, treasurer'
 		);
-		expect(plainQuote('- One\n- Two\n> said')).toBe('One Two said');
-		expect(plainQuote('See [the map](/m) and a well-known *pier*.')).toBe(
+		expect(plainWords('- One\n- Two\n> said')).toBe('One; Two; said');
+		expect(plainWords('See [the map](/m) and a well-known *pier*.')).toBe(
 			'See the map and a well-known pier.'
 		);
+	});
+});
+
+describe('plainPassages', () => {
+	it('keeps paragraphs apart and what is secret marked', () => {
+		expect(
+			plainPassages('One.\n\nTwo.\n\n:::secret\nThree.\n:::\n\n:::gmnote\nFour.\n:::')
+		).toEqual([
+			{ words: 'One.' },
+			{ words: 'Two.' },
+			{ words: 'Three.', secret: 'secret' },
+			{ words: 'Four.', secret: 'gmnote' }
+		]);
 	});
 });

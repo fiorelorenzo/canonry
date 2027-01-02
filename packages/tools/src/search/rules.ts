@@ -9,7 +9,7 @@ import {
 	functionTokens,
 	jaccard,
 	sharedWithQuestion,
-	stripMentionSyntax,
+	plainWords,
 	type Locale
 } from '@canonry/lang';
 import type { Audience } from '../context.js';
@@ -92,7 +92,7 @@ function sourceOf(
 		};
 	}
 	const { unit, shared, score } = best;
-	const statement = stripMentionSyntax(unit.text.replace(/\s*\r?\n\s*/g, ' '));
+	const statement = plainWords(unit.text.replace(/\s*\r?\n\s*/g, ' '));
 	const passage =
 		matched.length > 0
 			? matched.map((chunk) => chunk.text).join('\n\n')

@@ -77,7 +77,7 @@
 <div
 	role="radiogroup"
 	aria-label={t.heading}
-	class={['grid gap-3', narrow ? 'grid-cols-2' : 'grid-cols-2 md:grid-cols-4']}
+	class={['grid', narrow ? 'grid-cols-4 gap-1.5' : 'grid-cols-2 gap-3 md:grid-cols-4']}
 >
 	{#each styles as style (style.id)}
 		<label class={card}>
@@ -99,7 +99,7 @@
 			<BanIcon class="size-8 text-muted" aria-hidden="true" />
 		</span>
 		{@render name(t.none, pressed === '')}
-		<span class="px-2 pb-2 text-meta text-ink-2">{t.noneDescription}</span>
+		<span class={['px-2 pb-2 text-meta text-ink-2', narrow && 'sr-only']}>{t.noneDescription}</span>
 	</label>
 </div>
 

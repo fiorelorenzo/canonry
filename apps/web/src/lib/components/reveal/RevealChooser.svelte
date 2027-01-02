@@ -14,7 +14,7 @@
 	import { resolve } from '$app/paths';
 	import { SvelteSet } from 'svelte/reactivity';
 	import LockIcon from '@lucide/svelte/icons/lock';
-	import { pointsAt, stripMentionSyntax, playerAddress } from '@canonry/lang';
+	import { pointsAt, plainWords, playerAddress } from '@canonry/lang';
 	import type { PlayersThing, RevealedDrift, RevealOffer, RevealOfferClaim } from '@canonry/db';
 	import PublicEntryView from '#lib/components/players/PublicEntryView.svelte';
 	import RevealChanges from '#lib/components/reveal/RevealChanges.svelte';
@@ -317,14 +317,13 @@
 	}
 
 	/** A sentence as a reader meets it: no link syntax, and a picture said to be one. */
-	const said = (text: string) =>
-		stripMentionSyntax(text.replace(/!\[[^\]]*\]\([^)]*\)/g, t.picture));
+	const said = (text: string) => plainWords(text.replace(/!\[[^\]]*\]\([^)]*\)/g, t.picture));
 
 	const linkWords = (claim: RevealOfferClaim) =>
 		`${relationWord(relationWords, claim)} ${claim.otherName}`;
 
 	const claimWords = (claim: RevealOfferClaim) =>
-		claim.kind === 'relation' ? linkWords(claim) : stripMentionSyntax(claim.value ?? '');
+		claim.kind === 'relation' ? linkWords(claim) : plainWords(claim.value ?? '');
 
 	/** The pictures of an entry players have no page of yet are served to its GM only. */
 	const mediaUrl = (id: string) => resolve(`w/${universe.slug}/e/${offer.entity.slug}/media/${id}`);

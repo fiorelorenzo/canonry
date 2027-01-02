@@ -1,4 +1,6 @@
 <script lang="ts" module>
+	import UnitText from '../entry/UnitText.svelte';
+	import { saidInLine } from '../entry/table-rows.ts';
 	import type { DiffCandidateView } from '#lib/components/proposals/ProposalDiffCard.svelte';
 
 	/** Whether accept and reject are all this card asks. Anything more is the queue's card,
@@ -176,24 +178,26 @@
 					<p class="text-meta text-muted">…</p>
 				{:else}
 					<p class={[line.secret && 'bg-panel-2 px-3 py-1']}>
-						{#if line.kind === 'kept'}
-							<span class="text-ink-2">{line.text}</span>
-						{:else if line.kind === 'added'}
-							<span class="sr-only">{t.proposals.diffCard.addedLabel}</span>
-							<span class={added}>{line.text}</span>
-						{:else if line.kind === 'removed'}
-							<span class="sr-only">{t.proposals.diffCard.removedLabel}</span>
-							<span class={removed}>{line.text}</span>
-						{:else}
-							<span class="sr-only">{t.proposals.diffCard.changedLabel}</span>
-							{#each line.spans as span, s (s)}
-								<span
-									class={span.kind === 'added' ? added : span.kind === 'removed' ? removed : ''}
-								>
-									{s > 0 ? ' ' : ''}{span.text}
-								</span>
-							{/each}
-						{/if}
+						<UnitText {locale} row={line} removed={line.kind === 'removed'}>
+							{#if line.kind === 'kept'}
+								<span class="text-ink-2">{saidInLine(line.text)}</span>
+							{:else if line.kind === 'added'}
+								<span class="sr-only">{t.proposals.diffCard.addedLabel}</span>
+								<span class={added}>{saidInLine(line.text)}</span>
+							{:else if line.kind === 'removed'}
+								<span class="sr-only">{t.proposals.diffCard.removedLabel}</span>
+								<span class={removed}>{saidInLine(line.text)}</span>
+							{:else}
+								<span class="sr-only">{t.proposals.diffCard.changedLabel}</span>
+								{#each line.spans as span, s (s)}
+									<span
+										class={span.kind === 'added' ? added : span.kind === 'removed' ? removed : ''}
+									>
+										{s > 0 ? ' ' : ''}{saidInLine(span.text)}
+									</span>
+								{/each}
+							{/if}
+						</UnitText>
 					</p>
 				{/if}
 			{/each}

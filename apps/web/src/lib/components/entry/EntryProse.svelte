@@ -10,6 +10,7 @@
 	import {
 		renderMarkdown,
 		renderMarkdownWithHighlight,
+		withoutCoverPicture,
 		type FactSpan,
 		type MentionSurface,
 		type MentionTarget
@@ -24,7 +25,8 @@
 		mentionTargets,
 		surface,
 		locale,
-		highlightSpan = null
+		highlightSpan = null,
+		cover = null
 	}: {
 		body: string;
 		universeSlug: string;
@@ -35,9 +37,11 @@
 		 * language it is in has guessed. */
 		locale: Locale;
 		highlightSpan?: FactSpan | null;
+		/** The asset drawn as the entry's cover. */
+		cover?: string | null;
 	} = $props();
 
-	let html = $derived(
+	let drawn = $derived(
 		highlightSpan
 			? renderMarkdownWithHighlight(
 					body,
@@ -50,6 +54,7 @@
 				)
 			: renderMarkdown(body, universeSlug, mentionTargets, surface, null, locale)
 	);
+	let html = $derived(withoutCoverPicture(drawn, cover));
 
 	// The mention preview's positioning context (#364), which is why the wrapper below is
 	// `relative`. The card is a child of it rather than a portal, so it scrolls with the

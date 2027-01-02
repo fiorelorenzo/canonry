@@ -10,11 +10,10 @@
 	 * beside its sentence.
 	 */
 	import { resolve } from '$app/paths';
-	import { plainQuote } from '@canonry/lang';
+	import { plainWords } from '@canonry/lang';
 	import { InlineLink } from '#lib/components/ui/link/index.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import { EmptyState } from '#lib/components/ui/empty-state/index.ts';
-	import { stripMentionSyntax } from '#lib/markdown.ts';
 	import LinkMark from './LinkMark.svelte';
 	import type { AuthorKind } from '@canonry/db/schema';
 
@@ -85,7 +84,7 @@
 					onclick={() => onToggle(fact)}
 				>
 					<span class="w-4 flex-none font-mono text-meta text-muted">{i + 1}</span>
-					<span class="min-w-0 break-words text-ink-2">{stripMentionSyntax(fact.statement)}</span>
+					<span class="min-w-0 break-words text-ink-2">{plainWords(fact.statement)}</span>
 					{#if fact.read}
 						<span
 							class="inline-flex h-5 shrink-0 items-center rounded-full border border-line-2 px-2 text-meta text-ink-2"
@@ -101,7 +100,7 @@
 						claimIds={[fact.id]}
 						onlyYou={fact.onlyYou}
 						unanswered={fact.unanswered}
-						line={stripMentionSyntax(fact.statement)}
+						line={plainWords(fact.statement)}
 						{locale}
 					/>
 				</div>
@@ -114,7 +113,7 @@
 						</p>
 					{/if}
 					<p class="mt-2 pl-6 font-serif text-body text-muted italic">
-						&ldquo;{plainQuote(fact.sourceExcerpt)}&rdquo;
+						&ldquo;{plainWords(fact.sourceExcerpt)}&rdquo;
 					</p>
 				{/if}
 			</li>

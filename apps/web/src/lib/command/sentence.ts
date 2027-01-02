@@ -1,5 +1,5 @@
 /** The sentence of a text that says the words searched for, as a reader is shown it. */
-import { plainQuote, splitIntoSentences } from '@canonry/lang';
+import { plainWords, splitIntoSentences } from '@canonry/lang';
 import { fold } from './match.ts';
 
 const LONGEST = 140;
@@ -22,7 +22,7 @@ export function sentenceSaying(body: string, query: string): string {
 	let best = '';
 	let most = 0;
 	for (const sentence of splitIntoSentences(body)) {
-		const plain = plainQuote(sentence);
+		const plain = plainWords(sentence);
 		const folded = fold(plain);
 		// A word begun counts over one standing inside another.
 		const said = words.reduce(

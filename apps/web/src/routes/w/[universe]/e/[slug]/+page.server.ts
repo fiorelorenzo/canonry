@@ -81,7 +81,7 @@ import { db } from '#lib/server/db.ts';
 import { scheduleEntityIndexJob } from '#lib/server/jobs/index.ts';
 import { identityGateway, modelFactory } from '#lib/server/copilot.ts';
 import { writeEntryText } from '#lib/server/entry-save.ts';
-import { stripMentionSyntax } from '#lib/markdown.ts';
+import { plainWords } from '@canonry/lang';
 import {
 	changedSentencesForEntity,
 	pendingUpdateProposalsForEntity,
@@ -203,7 +203,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 				: { name: f.sourceEntry.name, slug: f.sourceEntry.slug },
 		// A quoted excerpt is read as prose, not rendered as markdown, so `[[Name]]` reduces
 		// to `Name` here; the stored span itself (used for the in-body highlight) is untouched.
-		sourceExcerpt: stripMentionSyntax(f.sourceExcerpt)
+		sourceExcerpt: plainWords(f.sourceExcerpt)
 	}));
 	// LOR-1895: which of this entry's links nobody has answered for.
 	const unanswered = await unansweredClaimIds(conn, world.id, [
@@ -300,10 +300,10 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 			...each,
 			/** The GM said it is fine that this entry names it. */
 			fine: fine.has(endingKey(each.entityId, each.value)),
-			quote: each.quote === null ? null : stripMentionSyntax(each.quote)
+			quote: each.quote === null ? null : plainWords(each.quote)
 		})),
 		notEntries,
-		origin: origin && { ...origin, quote: stripMentionSyntax(origin.quote) },
+		origin: origin && { ...origin, quote: plainWords(origin.quote) },
 		// LOR-2263: what a link added by hand may say.
 		verbs,
 		entity: {

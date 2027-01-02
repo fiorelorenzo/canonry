@@ -183,7 +183,8 @@ function draw(state: EditorState): Drawing {
 			} else if (name !== undefined) {
 				if (context!.plain) continue;
 				const target = context!.mentions.get(mentionKey(name));
-				mark(from, to, target ? chip(name) : 'mention-unresolved');
+				const tight = /^[.,;:!?)]/.test(text.slice(from - offset + whole.length));
+				mark(from, to, target ? `${chip(name)}${tight ? ' cm-tight' : ''}` : 'mention-unresolved');
 				hide(from, from + 2);
 				hide(to - 2, to);
 				if (target?.kind) token(from + 2, target.kind);

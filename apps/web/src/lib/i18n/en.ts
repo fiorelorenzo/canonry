@@ -1328,7 +1328,7 @@ export const en: Messages = {
 			emptyNowCharged: 'After 5 empty drafts in a day, an empty draft is charged too:',
 			genericFailure: 'Could not complete the entry',
 			aiOff: 'Writing is off in this world.',
-			notReadYet: 'Not read yet.'
+			notReadYet: 'Links and facts from this text are not up to date yet.'
 		},
 
 		sections: {
@@ -1415,8 +1415,7 @@ export const en: Messages = {
 		history: {
 			empty: 'No versions yet.',
 			explanation: 'A version appears when an edit is saved.',
-			revisionHuman: 'human',
-			revisionAiAccepted: 'ai \u00b7 accepted',
+			revisionAiAccepted: 'proposed by the Loremaster',
 			proposalLink: 'View the proposal',
 			summary: (count, who, when) =>
 				`${count === 1 ? '1 version' : `${count} versions`}, the last ${who ? `by ${who}` : 'from a proposal'}, ${when}.`,
@@ -1649,7 +1648,7 @@ export const en: Messages = {
 				twoThirds: 'Two thirds',
 				full: 'Full'
 			},
-			hidden: 'Only you',
+			hidden: 'Secret',
 			gmNote: 'Note for you',
 			table: 'Table',
 			headerCell: (column) => `Heading, column ${column}`,
@@ -1659,11 +1658,11 @@ export const en: Messages = {
 			removeRow: 'Remove row',
 			removeColumn: 'Remove column',
 			removeTable: 'Remove table',
-			hiddenEnd: 'End of hidden text',
+			hiddenEnd: 'End of the secret',
 			gmNoteEnd: 'End of your note',
 			hiddenInCell: 'Hidden text cannot go into a table your players read.',
-			tableHidden: 'The table is now only for you.',
-			picturesNowHidden: 'The pictures in this passage are now only for you too.',
+			tableHidden: 'The table is now a secret.',
+			picturesNowHidden: 'The pictures in this secret are now only for you.',
 			pictureStillShown:
 				'A picture could not be kept only for you: check it among the entry’s pictures.',
 			picturesLater: 'Save the entry, then add pictures.',
@@ -1682,6 +1681,7 @@ export const en: Messages = {
 
 		room: {
 			more: 'More',
+			kept: 'Draft kept',
 			asPlayers: 'How your players read it',
 			playersHidden: 'Your players do not see this entry.',
 			playersNothing: 'Your players read nothing of this text.',
@@ -1712,8 +1712,8 @@ export const en: Messages = {
 			list: 'Bulleted list',
 			table: 'Table',
 			link: 'Link',
-			hide: 'Hide from players',
-			show: 'Show to players',
+			secret: 'Secret',
+			secretHint: 'Secret: your players never read it',
 			undo: 'Undo',
 			redo: 'Redo'
 		},
@@ -1823,7 +1823,7 @@ export const en: Messages = {
 			linkInverse: (words) => `backwards: ${words}`,
 			linkNoSource: 'No source: decided on its own card.',
 			editNewer: 'The card now says',
-			editHidden: 'Only for you',
+			editHidden: 'Only you',
 			draftLabel: (count) => (count === 1 ? 'Draft the change' : `Draft ${count} changes`),
 			drop: 'Drop',
 			importDone: 'Nothing from this import is waiting.',
@@ -1859,7 +1859,7 @@ export const en: Messages = {
 			pictures: (count) => (count === 1 ? '1 picture' : `${count} pictures`),
 			picturesHint: 'Untick the ones to leave out.',
 			pictureCover: 'Cover',
-			pictureHidden: 'Hidden from players',
+			pictureHidden: 'Only you',
 			linkCount: (count) => (count === 1 ? '1 link' : `${count} links`),
 			linkType: (type, label) =>
 				type === 'new'
@@ -1914,6 +1914,7 @@ export const en: Messages = {
 			unchangedUnits: (count) =>
 				count === 1 ? '1 sentence unchanged' : `${count} sentences unchanged`,
 			removedLabel: 'Removed:',
+			pictureFrom: (address) => `Picture from outside: ${address}`,
 			addedLabel: 'Added:',
 			changedLabel: 'Reworded:',
 			mention: {
@@ -2581,7 +2582,7 @@ export const en: Messages = {
 				savedEntry: 'Now an entry',
 				open: 'Open',
 				more: (count) => (count === 1 ? 'And one more.' : `And ${count} more.`),
-				gmOnly: 'Kept from players',
+				gmOnly: 'Only you',
 				entries: 'Entries of this page:'
 			},
 			errors: {

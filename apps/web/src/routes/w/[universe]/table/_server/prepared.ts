@@ -4,7 +4,7 @@
  * words leave the server when the GM asks, like "Show secrets" (guardrail 6).
  */
 import { offScreenClaimIds, offScreenEntries, waitingPreparedDraft, type Db } from '@canonry/db';
-import { stripMentionSyntax } from '#lib/markdown.ts';
+import { playersParagraphs } from '@canonry/lang';
 import type { PreparedDraft } from '#lib/components/table/types.ts';
 
 /** Null when none waits, or when the place now holds something for the GM alone (LOR-1795):
@@ -23,7 +23,7 @@ export async function preparedCharacter(
 	return {
 		proposalId: draft.id,
 		name: patch.name,
-		body: stripMentionSyntax(patch.body),
+		body: playersParagraphs(patch.body),
 		quote: standsOn?.quote ?? ''
 	};
 }

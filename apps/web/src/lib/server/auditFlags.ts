@@ -31,7 +31,7 @@ import {
 import type { AuditFlagStatement } from '@canonry/copilot';
 import type { FlagView } from '#lib/components/audit/flag-view.js';
 import type { Locale } from '#lib/i18n/index.ts';
-import { stripMentionSyntax } from '#lib/markdown.ts';
+import { plainWords } from '@canonry/lang';
 
 export interface AuditFlagEntityRef {
 	id: string;
@@ -183,12 +183,12 @@ export function flagView(flag: OpenFlag, locale: Locale): FlagView {
 		return {
 			id: flag.proposal.id,
 			source: 'audit',
-			reason: stripMentionSyntax(flag.proposal.rationale),
+			reason: plainWords(flag.proposal.rationale),
 			sides: flag.statements.map((statement, index) => ({
 				key: `${index}`,
 				entityName: flag.entities[index]!.name,
 				entitySlug: flag.entities[index]!.slug,
-				quote: stripMentionSyntax(statement.statement),
+				quote: plainWords(statement.statement),
 				quoteAt: statement.spanStart,
 				secret: flag.secret.has(statement.statement),
 				line: null,
@@ -214,7 +214,7 @@ export function flagView(flag: OpenFlag, locale: Locale): FlagView {
 	return {
 		id: flag.proposal.id,
 		source: 'rules',
-		reason: stripMentionSyntax(renderFlagReason(evidence, locale)),
+		reason: plainWords(renderFlagReason(evidence, locale)),
 		sides: evidence.claims.map((claim) => {
 			const entityId = claim.quote?.entityId ?? claim.subject.id;
 			const entry = flag.entities.get(entityId);
@@ -222,7 +222,7 @@ export function flagView(flag: OpenFlag, locale: Locale): FlagView {
 				key: claim.claimId,
 				entityName: entry?.name ?? claim.quote?.entityName ?? claim.subject.name,
 				entitySlug: entry?.slug ?? null,
-				quote: claim.quote ? stripMentionSyntax(claim.quote.text) : null,
+				quote: claim.quote ? plainWords(claim.quote.text) : null,
 				quoteAt: claim.quote?.spanStart ?? null,
 				secret: claim.quote ? flag.secret.has(claim.quote.text) : false,
 				line: renderClaimLine(claim, locale),

@@ -17,7 +17,7 @@
  * be its own small lie (issue #270).
  */
 
-import { stripMentionSyntax } from '@canonry/lang';
+import { plainWords } from '@canonry/lang';
 
 export type EvidenceReason =
 	| { kind: 'relation'; path: string[]; hops: number; read?: boolean; derived?: boolean }
@@ -126,7 +126,7 @@ function viewForCandidateEvidence(evidence: CandidateEvidenceShape): EvidenceVie
 			};
 		case 'mention':
 			return {
-				quote: stripMentionSyntax(evidence.sourceSentence),
+				quote: plainWords(evidence.sourceSentence),
 				reason: {
 					kind: 'mention',
 					direction: evidence.direction,
@@ -134,12 +134,12 @@ function viewForCandidateEvidence(evidence: CandidateEvidenceShape): EvidenceVie
 				}
 			};
 		case 'embedding':
-			return { quote: stripMentionSyntax(evidence.sourceSentence), reason: { kind: 'embedding' } };
+			return { quote: plainWords(evidence.sourceSentence), reason: { kind: 'embedding' } };
 		case 'instruction':
 			return { quote: evidence.instruction, reason: { kind: 'instruction' } };
 		case 'entry_quote':
 			return {
-				quote: stripMentionSyntax(evidence.quote),
+				quote: plainWords(evidence.quote),
 				reason: { kind: 'entryQuote', entryName: evidence.entityName, entityId: evidence.entityId }
 			};
 		case 'source_quote':
@@ -171,7 +171,7 @@ function isImportEvidence(value: unknown): value is ImportEvidenceShape {
  * channel (the source document itself matched by content), not a stretch. */
 /** A passage of a source as a popover holds it: a span can be a whole page. */
 function shortQuote(quote: string): string {
-	const text = stripMentionSyntax(quote).replace(/\s+/g, ' ').trim();
+	const text = plainWords(quote).replace(/\s+/g, ' ').trim();
 	return text.length > 300 ? `${text.slice(0, 300).trimEnd()}\u2026` : text;
 }
 

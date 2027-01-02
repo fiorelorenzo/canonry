@@ -64,7 +64,7 @@ import {
 	functionTokens,
 	jaccard,
 	openSentences,
-	stripMentionSyntax,
+	plainWords,
 	stripSecretsForPlayers,
 	type Locale
 } from '@canonry/lang';
@@ -502,7 +502,7 @@ const DETAIL_LEVEL_INSTRUCTION: Record<AskDetailLevel, string> = {
 	full: 'Answer in at least four paragraphs: cover everything a "detailed" answer would, then go further with every other relevant detail, caveat and connection the sources support.'
 };
 
-const oneLine = (text: string): string => stripMentionSyntax(text).replace(/\s+/g, ' ').trim();
+const oneLine = (text: string): string => plainWords(text);
 
 /** What the model reads of an entry: always the sentence listed under the answer, and the passage
  * the meaning index matched, which may be another part of the entry (LOR-1791). */

@@ -150,6 +150,8 @@
 	/** CodeMirror and what draws with it, loaded when the first editor opens. */
 	let cm: typeof Live;
 	let notLoaded = $state(false);
+	/** The last thing the GM did to move about was a Tab, not a press. */
+	let tabbing = $state(false);
 	let host: HTMLDivElement | undefined = $state();
 	let wrapper: HTMLDivElement | undefined = $state();
 	let toolbar: HTMLDivElement | undefined = $state();
@@ -420,7 +422,7 @@
 		} else if (command === 'hide') {
 			cm.applyEdit(editor, toggleHidden(text, from, to), 'input.hide');
 		} else if (command === 'table') {
-			const edit = tableEdit(text, to, t.editor.tableHead);
+			const edit = tableEdit(text, to, ['', '']);
 			cm.applyEdit(editor, edit, 'input.table');
 			// The new table's first cell takes the caret.
 			requestAnimationFrame(() => {
@@ -701,14 +703,29 @@
 	});
 </script>
 
+<svelte:window onkeydown={(event) => event.key === 'Tab' && (tabbing = true)} />
+<svelte:document onpointerdown={() => (tabbing = false)} />
+
+<!-- In the room a sheet has no frame: the caret is the focus, and whoever came by Tab sees the
+     toolbar's line drawn under their hand. A boxed editor keeps the ring of a field. -->
 <div
+	data-keys={tabbing ? '' : undefined}
 	class={[
-		'md-editor relative has-[.cm-content:focus-visible]:outline-2 has-[.cm-content:focus-visible]:outline-offset-2 has-[.cm-content:focus-visible]:outline-focus',
-		room ? 'md-room rounded-md' : 'rounded-lg bg-panel-2 p-2'
+		'md-editor relative',
+		room
+			? 'md-room [&[data-keys]:has(.cm-content:focus)_[data-editor-bar]]:border-focus'
+			: 'rounded-lg bg-panel-2 p-2 has-[.cm-content:focus-visible]:outline-2 has-[.cm-content:focus-visible]:outline-offset-2 has-[.cm-content:focus-visible]:outline-focus'
 	]}
 >
 	<!-- Over the text while it scrolls, and under the room's top bar. -->
-	<div bind:this={toolbar} class={['sticky top-0 z-10 py-1', room ? 'bg-panel' : 'bg-panel-2']}>
+	<div
+		bind:this={toolbar}
+		data-editor-bar
+		class={[
+			'sticky top-0 z-10 py-1',
+			room ? 'border-b-2 border-transparent bg-panel' : 'bg-panel-2'
+		]}
+	>
 		<div class="relative overflow-x-auto bg-inherit py-0.5">
 			<FormattingToolbar
 				onCommand={runCommand}
@@ -981,6 +998,14 @@
 		box-decoration-break: clone;
 		-webkit-box-decoration-break: clone;
 	}
+	.md-editor :global([data-cell][data-placeholder]:empty::before) {
+		content: attr(data-placeholder);
+		color: var(--color-muted);
+	}
+	/* Punctuation follows a name with no gap. */
+	.md-editor :global(.cm-mention.cm-tight) {
+		padding-inline-end: 0;
+	}
 	.md-editor :global(.cm-mention.cm-short) {
 		white-space: nowrap;
 	}
@@ -1069,10 +1094,6 @@
 		box-shadow: inset 0 0 0 2px var(--color-ink);
 	}
 	.md-editor :global(.cm-image img) {
-		display: block;
-		max-width: 100%;
-		max-height: 20rem;
-		object-fit: contain;
 		border-radius: 1rem;
 	}
 	/* A table's tools show while the caret is in it, an image's over the picture. */

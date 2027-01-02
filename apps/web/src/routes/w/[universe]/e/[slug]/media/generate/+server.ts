@@ -8,8 +8,7 @@
  */
 import { error } from '@sveltejs/kit';
 import { generatePicture } from '@canonry/media';
-import { stripSecretsForPlayers } from '@canonry/lang';
-import { stripMentionSyntax } from '#lib/markdown.ts';
+import { plainWords } from '@canonry/lang';
 import { COVER_ASPECT_RATIO } from '#lib/components/media/cover-crop.ts';
 import { messages } from '#lib/i18n/index.ts';
 import {
@@ -56,7 +55,7 @@ export const POST: RequestHandler = async ({ request, params, locals }) => {
 				entity: {
 					name: context.entity.name,
 					// LOR-1979: the picture can reach the players, so nothing of a secret goes into it.
-					description: stripMentionSyntax(stripSecretsForPlayers(written || context.entity.body))
+					description: plainWords(written || context.entity.body, { players: true })
 				},
 				draftFor: context.entity.id,
 				again: again === true,

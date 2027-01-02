@@ -34,7 +34,7 @@
 	import EntryKindChip from '#lib/components/entry/EntryKindChip.svelte';
 	import AliasEditor from '#lib/components/entry/AliasEditor.svelte';
 	import { postAction } from '#lib/components/entry/post-action.ts';
-	import { Toast } from '#lib/components/ui/toast/index.ts';
+	import { Toast, toast } from '#lib/components/ui/toast/index.ts';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import { Chip } from '#lib/components/ui/chip/index.ts';
 	import type { EntryRename, LinkChange } from '@canonry/db';
@@ -262,6 +262,7 @@
 
 	/** The way out takes nothing with it: unsaved text is offered back on the page. */
 	function leaveRoom(): void {
+		if (body !== base) toast(t.entry.room.kept);
 		void leaveWriting();
 	}
 
@@ -850,6 +851,7 @@
 							])
 						)}
 						showViewControl={false}
+						cover={data.entity.coverAssetId}
 						flags={data.audit.flags}
 						entrySlug={data.entity.slug}
 						onFlag={showFlag}
@@ -949,6 +951,11 @@
 					{/if}
 				</div>
 
+				{#if view === 'gm'}
+					<div class="entry-names">
+						<AliasEditor aliases={data.entity.aliases} locale={data.locale} />
+					</div>
+				{/if}
 				<div class="entry-side">
 					<div
 						class={[
@@ -1229,7 +1236,10 @@
 
 		{#snippet price()}
 			{#if data.savePrice}
-				<Cost credits={data.savePrice} upTo what={t.credits.paid.save} />
+				<!-- A phone's button is the word alone. -->
+				<span class="max-sm:hidden">
+					<Cost credits={data.savePrice} upTo what={t.credits.paid.save} />
+				</span>
 			{/if}
 		{/snippet}
 
@@ -1362,6 +1372,8 @@
 						});
 						if (then === 'leave') {
 							await leaveWriting();
+							// The saved page is read from its top, unless the save has something to ask.
+							document.getElementById('main')?.scrollTo(0, 0);
 							void afterSave?.reveal();
 						} else {
 							base = data.entity.body;
@@ -1461,6 +1473,15 @@
 	.entry-also {
 		grid-area: also;
 		min-width: 0;
+		display: none;
+	}
+	/* On one column the other names come after the text: an entry opens on its words. */
+	.entry-names {
+		order: 5;
+		margin-top: 1rem;
+		border-radius: var(--radius-surface);
+		background: var(--color-panel);
+		padding: 0.75rem 1.25rem;
 	}
 	@container entry-head (min-width: 30rem) {
 		.entry-top {
@@ -1489,7 +1510,8 @@
 		}
 	}
 	.entry-map {
-		order: 2;
+		order: 6;
+		margin-top: 1rem;
 	}
 	.entry-body {
 		order: 4;
@@ -1499,11 +1521,11 @@
 		margin-top: 1rem;
 	}
 	.entry-links {
-		order: 6;
+		order: 7;
 		margin-top: 1rem;
 	}
 	.entry-about {
-		order: 7;
+		order: 8;
 		margin-top: 1rem;
 	}
 
@@ -1518,6 +1540,15 @@
 		}
 		.entry-head {
 			grid-area: 1 / 1;
+		}
+		.entry-also {
+			display: block;
+		}
+		.entry-names {
+			display: none;
+		}
+		.entry-map {
+			margin-top: 0;
 		}
 		.entry-body {
 			grid-area: 2 / 1;

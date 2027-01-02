@@ -28,6 +28,7 @@ export interface EditorWords {
 	hiddenInCell: string;
 	tableHidden: string;
 	table: string;
+	tableHead: [string, string];
 	headerCell: (column: number) => string;
 	cell: (row: number, column: number) => string;
 	addRow: string;
@@ -211,6 +212,8 @@ function guardCell(cell: HTMLElement, host: HTMLElement, words: EditorWords): vo
 
 interface TableHost extends HTMLElement {
 	table?: TableData;
+	/** Something was typed in it since it was drawn: only then does Tab grow it. */
+	typed?: boolean;
 	at?: { row: number; column: number };
 }
 
@@ -334,6 +337,8 @@ export class TableWidget extends WidgetType {
 				cell.setAttribute('aria-label', name);
 				cell.spellcheck = false;
 				cell.dataset.cell = `${r}:${c}`;
+				// An empty header says what could go there without writing it.
+				if (r === 0) cell.dataset.placeholder = words.tableHead[c] ?? words.headerCell(c + 1);
 				cell.dataset.raw = value;
 				showCell(cell);
 				cell.addEventListener('focus', () => {
@@ -346,6 +351,7 @@ export class TableWidget extends WidgetType {
 				cell.addEventListener('blur', () => showCell(cell));
 				guardCell(cell, host, words);
 				cell.addEventListener('input', () => {
+					host.typed = true;
 					cell.dataset.raw = (cell.textContent ?? '').replace(/\s*\n\s*/g, ' ');
 					// The guard hides the whole table for an opener written in a cell.
 					const hides =
@@ -371,9 +377,13 @@ export class TableWidget extends WidgetType {
 						else undo(view);
 					} else if (key === 'tab') {
 						const next = r * columns + c + (event.shiftKey ? -1 : 1);
-						// Past the last cell, Tab goes on to the table's tools.
-						if (next >= rows * columns) return;
-						if (next < 0) leave(-1);
+						// Past the last cell, Tab writes a new row, as a sheet does. Tabbing through
+						// a table nobody is writing goes on to its tools and changes nothing.
+						if (next >= rows * columns) {
+							if (!host.typed) return;
+							addRow(r);
+							focusCell(r + 1, 0);
+						} else if (next < 0) leave(-1);
 						else focusCell(Math.floor(next / columns), next % columns);
 					} else if (key === 'enter') {
 						if (r === rows - 1) addRow(r);

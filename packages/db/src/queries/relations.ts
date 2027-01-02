@@ -1,4 +1,4 @@
-import { stripMentionSyntax } from '@canonry/lang';
+import { plainWords } from '@canonry/lang';
 import { and, asc, eq, inArray, isNotNull, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { Db } from '../client.js';
@@ -85,7 +85,7 @@ export async function readSentences(db: Db, spans: SourceSpan[]): Promise<ReadSe
 		const source = byRevision.get(span.revisionId)!;
 		return {
 			entry: { id: source.id, name: source.name, slug: source.slug },
-			text: stripMentionSyntax(source.body.slice(span.spanStart, span.spanEnd))
+			text: plainWords(source.body.slice(span.spanStart, span.spanEnd))
 		};
 	});
 }

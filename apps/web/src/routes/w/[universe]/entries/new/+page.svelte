@@ -11,6 +11,7 @@
 	 * A name an entry already goes by saves nothing and offers that entry. What was typed is kept
 	 * in the browser until the entry is made, and offered again once.
 	 */
+	import { toast } from '#lib/components/ui/toast/index.ts';
 	import { onMount, tick } from 'svelte';
 	import { tabTitle } from '#lib/tab-title.ts';
 	import { enhance } from '$app/forms';
@@ -169,6 +170,7 @@
 		cameFromApp = navigation.from !== null;
 	});
 	function leave(): void {
+		if (dirty && !unkept) toast(room.kept);
 		if (cameFromApp) history.back();
 		else void goto(resolve(`w/${data.current.slug}/entries`));
 	}

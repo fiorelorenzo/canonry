@@ -16,7 +16,7 @@ import {
 	aliasTexts,
 	mentionSentences,
 	shippedRelationKey,
-	stripMentionSyntax,
+	plainWords,
 	unlinkMentions,
 	untaggedAliases
 } from '@canonry/lang';
@@ -499,7 +499,7 @@ async function mentionView(
 ): Promise<MentionView> {
 	const { deletedName } = mention;
 	if (row.outcome !== 'pending') {
-		const sentences = mention.sentences.map(stripMentionSyntax);
+		const sentences = mention.sentences.map((text) => plainWords(text));
 		return { deletedName, sentences, linked: false, elsewhere: null };
 	}
 	const body = entry?.body ?? '';
@@ -513,7 +513,7 @@ async function mentionView(
 		deletedName,
 		sentences: mentionSentences(body, match)
 			.filter((sentence) => listed.has(sentence))
-			.map(stripMentionSyntax),
+			.map((text) => plainWords(text)),
 		linked: unlinkMentions(body, match) !== body,
 		elsewhere: other?.name ?? null
 	};

@@ -17,6 +17,8 @@
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import type { ProseDiffRow } from './proseDiff';
+	import UnitText from '../entry/UnitText.svelte';
+	import { saidInLine } from '../entry/table-rows.ts';
 
 	let {
 		rows,
@@ -115,7 +117,7 @@
 			class:font-semibold={row.heading}
 			class:text-ink={row.heading}
 		>
-			{row.text}
+			<UnitText {locale} {row}>{saidInLine(row.text)}</UnitText>
 		</p>
 	{:else}
 		<p
@@ -133,29 +135,31 @@
 						? t.addedLabel
 						: t.changedLabel}&#32;
 			</span>
-			{#if row.kind === 'removed'}
-				<span class="text-muted line-through decoration-[1.5px]">
-					{row.text}
-				</span>
-			{:else if row.kind === 'added'}
-				<span class={added}>{row.text}</span>
-			{:else}
-				<!-- The words inside a reworded sentence, in the order it reads: what leaves is struck
+			<UnitText {locale} {row} removed={row.kind === 'removed'}>
+				{#if row.kind === 'removed'}
+					<span class="text-muted line-through decoration-[1.5px]">
+						{saidInLine(row.text)}
+					</span>
+				{:else if row.kind === 'added'}
+					<span class={added}>{saidInLine(row.text)}</span>
+				{:else}
+					<!-- The words inside a reworded sentence, in the order it reads: what leaves is struck
 				     where it stood, what arrives is bold, and the words that survive carry neither.
 				     The space between two runs is written here rather than left to the markup:
 				     whitespace between sibling blocks does not survive into the rendered text. -->
-				{#each row.spans as span, s (s)}
-					{#if span.kind === 'kept'}
-						<span>{s > 0 ? ' ' : ''}{span.text}</span>
-					{:else if span.kind === 'removed'}
-						<span class="text-muted line-through decoration-[1.5px]">
-							{s > 0 ? ' ' : ''}{span.text}
-						</span>
-					{:else}
-						<span class={added}>{s > 0 ? ' ' : ''}{span.text}</span>
-					{/if}
-				{/each}
-			{/if}
+					{#each row.spans as span, s (s)}
+						{#if span.kind === 'kept'}
+							<span>{s > 0 ? ' ' : ''}{saidInLine(span.text)}</span>
+						{:else if span.kind === 'removed'}
+							<span class="text-muted line-through decoration-[1.5px]">
+								{s > 0 ? ' ' : ''}{saidInLine(span.text)}
+							</span>
+						{:else}
+							<span class={added}>{s > 0 ? ' ' : ''}{saidInLine(span.text)}</span>
+						{/if}
+					{/each}
+				{/if}
+			</UnitText>
 			{#if i === firstChanged}{@render after?.()}{/if}
 		</p>
 	{/if}

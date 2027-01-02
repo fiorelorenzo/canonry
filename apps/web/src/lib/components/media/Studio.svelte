@@ -216,7 +216,11 @@
 
 	async function keep(id: string): Promise<void> {
 		saving = 'keep';
-		if (await post('attach', { mediaAssetId: id })) await refreshAll();
+		if (await post('attach', { mediaAssetId: id })) {
+			await refreshAll();
+			// Back to the picture alone, where using it as the cover is offered.
+			comparing = false;
+		}
 		saving = null;
 	}
 

@@ -9,7 +9,7 @@
 <script lang="ts">
 	import type { PublicFactRow } from '@canonry/db';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
-	import { stripMentionSyntax } from '#lib/markdown.ts';
+	import { plainWords } from '@canonry/lang';
 
 	let { facts, locale }: { facts: Pick<PublicFactRow, 'id' | 'statement'>[]; locale: Locale } =
 		$props();
@@ -22,7 +22,7 @@
 		<ul class="grid gap-1.5">
 			{#each facts as fact (fact.id)}
 				<li class="rounded-lg bg-panel px-4 py-3 text-body text-ink-2">
-					{stripMentionSyntax(fact.statement)}
+					{plainWords(fact.statement)}
 				</li>
 			{/each}
 		</ul>

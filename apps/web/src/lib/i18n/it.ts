@@ -928,7 +928,7 @@ export const it: Messages = {
 		facts: 'Fatti',
 		claimsNote: 'I giocatori non vedono la frase da cui viene un legame o un fatto.',
 		known: (session) => (session ? `Rivelata in ${session}` : 'Rivelata'),
-		secret: 'Segreto: i giocatori non lo ricevono. Togli il blocco segreto per rivelarlo.',
+		secret: 'Segreto: i giocatori non lo ricevono. Per rivelarlo, toglilo dal segreto.',
 		gmNotes: (count) =>
 			count === 1
 				? '1 nota del GM non è in elenco: non arriva ai giocatori.'
@@ -1152,7 +1152,7 @@ export const it: Messages = {
 			map: (name) => `Legami di ${name}`,
 			shownOnMap: (shown, total) => `${shown} di ${total} sulla mappa`,
 			fewerLinks: 'Mostra meno',
-			onlyYou: 'Solo tu',
+			onlyYou: 'Solo per te',
 			unrevealed: 'Nascosta ai giocatori',
 			known: 'I giocatori la conoscono',
 			unrevealedShort: 'Nascosta',
@@ -1345,7 +1345,7 @@ export const it: Messages = {
 			emptyNowCharged: 'Dopo 5 bozze vuote in un giorno, si paga anche una bozza vuota:',
 			genericFailure: 'Voce non completata',
 			aiOff: 'La scrittura è spenta in questo mondo.',
-			notReadYet: 'Non ancora letta.'
+			notReadYet: 'Legami e fatti di questo testo non sono ancora aggiornati.'
 		},
 
 		sections: {
@@ -1441,8 +1441,7 @@ export const it: Messages = {
 		history: {
 			empty: 'Ancora nessuna versione.',
 			explanation: 'Una versione compare quando salvi una modifica.',
-			revisionHuman: 'umano',
-			revisionAiAccepted: 'IA \u00b7 accettata',
+			revisionAiAccepted: 'proposta del Loremaster',
 			proposalLink: 'Vedi la proposta',
 			summary: (count, who, when) =>
 				`${count === 1 ? '1 versione' : `${count} versioni`}, l\u2019ultima ${who ? `di ${who}` : 'da una proposta'}, ${when}.`,
@@ -1700,7 +1699,7 @@ export const it: Messages = {
 				twoThirds: 'Due terzi',
 				full: 'Intera'
 			},
-			hidden: 'Solo per te',
+			hidden: 'Segreto',
 			gmNote: 'Nota per te',
 			table: 'Tabella',
 			headerCell: (column) => `Intestazione, colonna ${column}`,
@@ -1710,11 +1709,11 @@ export const it: Messages = {
 			removeRow: 'Togli riga',
 			removeColumn: 'Togli colonna',
 			removeTable: 'Togli tabella',
-			hiddenEnd: 'Fine del testo nascosto',
+			hiddenEnd: 'Fine del segreto',
 			gmNoteEnd: 'Fine della nota per te',
-			hiddenInCell: 'Il testo nascosto non va in una tabella che i giocatori leggono.',
-			tableHidden: 'La tabella è ora solo per te.',
-			picturesNowHidden: 'Anche le immagini di questo passaggio ora sono solo per te.',
+			hiddenInCell: 'Un segreto non va in una tabella che i giocatori leggono.',
+			tableHidden: 'La tabella ora è un segreto.',
+			picturesNowHidden: 'Le immagini di questo segreto ora sono solo per te.',
 			pictureStillShown:
 				"Non sono riuscito a tenere un'immagine solo per te: controllala tra le immagini della voce.",
 			picturesLater: 'Salva la voce, poi aggiungi le immagini.',
@@ -1733,6 +1732,7 @@ export const it: Messages = {
 
 		room: {
 			more: 'Altro',
+			kept: 'Bozza conservata',
 			asPlayers: 'Come lo leggono i giocatori',
 			playersHidden: 'I giocatori non vedono questa voce.',
 			playersNothing: 'I giocatori non leggono niente di questo testo.',
@@ -1763,8 +1763,8 @@ export const it: Messages = {
 			list: 'Elenco puntato',
 			table: 'Tabella',
 			link: 'Collegamento',
-			hide: 'Nascondi ai giocatori',
-			show: 'Mostra ai giocatori',
+			secret: 'Segreto',
+			secretHint: 'Segreto: i giocatori non lo leggono mai',
 			undo: 'Annulla la modifica',
 			redo: 'Ripeti'
 		},
@@ -1912,7 +1912,7 @@ export const it: Messages = {
 			pictures: (count) => (count === 1 ? '1 immagine' : `${count} immagini`),
 			picturesHint: 'Togli la spunta a quelle da lasciare fuori.',
 			pictureCover: 'Copertina',
-			pictureHidden: 'Nascosta ai giocatori',
+			pictureHidden: 'Solo per te',
 			linkCount: (count) => (count === 1 ? '1 legame' : `${count} legami`),
 			linkType: (type, label) =>
 				type === 'new'
@@ -1974,6 +1974,7 @@ export const it: Messages = {
 			unchangedUnits: (count) =>
 				count === 1 ? '1 frase non modificata' : `${count} frasi non modificate`,
 			removedLabel: 'Rimosso:',
+			pictureFrom: (address) => `Immagine da fuori: ${address}`,
 			addedLabel: 'Aggiunto:',
 			changedLabel: 'Riscritto:',
 			mention: {
@@ -2663,7 +2664,7 @@ export const it: Messages = {
 				savedEntry: 'Ora è una voce',
 				open: 'Apri',
 				more: (count) => (count === 1 ? 'E un’altra.' : `E altre ${count}.`),
-				gmOnly: 'Nascosto ai giocatori',
+				gmOnly: 'Solo per te',
 				entries: 'Voci di questa pagina:'
 			},
 			errors: {
@@ -2736,9 +2737,9 @@ export const it: Messages = {
 			session: (name) => `${name}, al tavolo`,
 			noSession: 'Nessuna sessione dichiarata',
 			changePlace: 'Cambia luogo',
-			end: 'Chiudi la serata',
+			end: 'Chiudi la sessione',
 			endWarning:
-				'Chiude la serata per tutti e azzera il luogo. Le proposte di stasera restano in attesa.',
+				'Chiude la sessione per tutti e azzera il luogo. Le proposte della sessione restano in attesa.',
 			confirmEnd: 'Chiudi',
 			stay: 'Resta al tavolo'
 		},
@@ -2779,7 +2780,7 @@ export const it: Messages = {
 			confirmReveal: (name) => `Rivelare ${name} ai giocatori?`,
 			revealedInPart: 'I giocatori ne conoscono una parte',
 			known: (name) => `I giocatori conoscono già ${name}`,
-			keptFromPlayers: (name) => `Solo tu vedi ${name}`,
+			keptFromPlayers: (name) => `${name}: solo per te`,
 			confirmRevealRest: (name) =>
 				`I giocatori conoscono una parte ${withArticle('di', name)}. Rivelare il resto?`,
 			gets: (things) => `I giocatori leggono subito ${things}.`,
@@ -3343,7 +3344,7 @@ export const it: Messages = {
 					facts: (count) => (count === 1 ? '1 fatto' : `${count} fatti`),
 					moreLinks: (count) => (count === 1 ? 'un altro' : `altri ${count}`),
 					noLinks: 'Ancora nessun legame.',
-					holdsSecret: 'Contiene anche un segreto nascosto ai giocatori.',
+					holdsSecret: 'Contiene anche un segreto.',
 					holdsNote: 'Contiene anche una nota del GM nascosta ai giocatori.',
 					holdsBoth: 'Contiene anche un segreto e una nota del GM nascosti ai giocatori.',
 					noText: 'Ancora niente di scritto.',

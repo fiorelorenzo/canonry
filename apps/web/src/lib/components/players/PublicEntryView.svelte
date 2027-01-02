@@ -127,6 +127,7 @@
 			mentionTargets={view.mentionTargets}
 			surface="public"
 			{locale}
+			cover={coverImageId}
 		/>
 		<PublicFactsList facts={view.entity.facts} {locale} />
 		<PublicRelationsList

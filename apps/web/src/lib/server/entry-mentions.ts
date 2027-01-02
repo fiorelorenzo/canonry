@@ -18,7 +18,7 @@ import {
 	mentionNames,
 	resolveMentionName,
 	splitSecretBlocks,
-	stripMentionSyntax,
+	plainWords,
 	type MentionTarget
 } from '@canonry/lang';
 import { buildNameIndex, knownNames, type NameIndex } from '#lib/components/entry/live-links.ts';
@@ -156,7 +156,7 @@ async function readNamings(conn: Db, universeId: string): Promise<Naming[]> {
 		for (const { text } of readableSentences(row.body)) {
 			for (const slug of namedSlugs({ ...row, body: text }, byKey, rows, index)) {
 				if (!left.delete(slug)) continue;
-				pairs.push({ from: row.id, to: idOf.get(slug)!, sentence: stripMentionSyntax(text) });
+				pairs.push({ from: row.id, to: idOf.get(slug)!, sentence: plainWords(text) });
 			}
 			if (left.size === 0) break;
 		}

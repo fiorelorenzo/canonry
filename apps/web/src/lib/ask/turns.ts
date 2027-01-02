@@ -3,7 +3,7 @@
  * plain functions on it. The same turn is drawn in the Loremaster's bar and on the Ask
  * page, so both shapes a source arrives in end up as one here.
  */
-import { plainQuote } from '@canonry/lang';
+import { plainWords } from '@canonry/lang';
 import type { AskRowView, AskSourceView } from './history.ts';
 import type {
 	AskDetailLevel,
@@ -104,7 +104,7 @@ function rulesRef(key: string, id: string | null, title: string, statement: stri
 }
 
 export function liveSource(source: AskSource, index: number): SourceRef {
-	const statement = plainQuote(source.statement);
+	const statement = plainWords(source.statement);
 	if (source.kind === 'rules_page') {
 		return rulesRef(`${source.pageId}-${index}`, source.pageId, source.pageTitle, statement);
 	}
@@ -130,7 +130,7 @@ export function liveSource(source: AskSource, index: number): SourceRef {
 }
 
 export function keptSource(source: AskSourceView, index: number): SourceRef {
-	const statement = plainQuote(source.statement);
+	const statement = plainWords(source.statement);
 	if (source.kind === 'rules_page') {
 		return rulesRef(`rules-${index}`, source.pageId, source.pageTitle, statement);
 	}

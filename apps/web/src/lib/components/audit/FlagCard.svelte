@@ -6,7 +6,7 @@
 	 * or that the rest is fine (guardrail 7).
 	 */
 	import { resolve } from '$app/paths';
-	import { plainQuote } from '@canonry/lang';
+	import { plainWords } from '@canonry/lang';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
@@ -92,7 +92,7 @@
 				{/if}
 				{#if side.quote !== null}
 					<blockquote class={['font-serif text-ink italic', compact ? 'text-body' : 'text-prose']}>
-						&ldquo;{plainQuote(side.quote)}&rdquo;
+						&ldquo;{plainWords(side.quote)}&rdquo;
 					</blockquote>
 				{/if}
 				{#if side.secret}

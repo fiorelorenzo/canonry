@@ -15,7 +15,8 @@ import {
 	splitIntoSentences,
 	withSecret,
 	type KeptSentence,
-	type Locale
+	type Locale,
+	plainWords
 } from '@canonry/lang';
 import { namesEntityIn } from './candidates.js';
 import { MATERIAL_RULE, canonInstruction, speechInstruction } from './speech.js';
@@ -157,11 +158,15 @@ export async function writeEntityDiff(input: WriteEntityDiffInput): Promise<Writ
 		.map((change) => (hiding ? { kind: change.kind, statement: change.statement } : change));
 	const asText = (changes: FactChange[]) =>
 		changes
+			// A picture is no sentence: a model told of one invents what it shows.
+			.filter((c) => plainWords(c.statement) !== '')
 			.map(
 				(c) =>
-					`${c.kind}: ${c.statement}` +
+					`${c.kind}: ${plainWords(c.statement)}` +
 					// Without the sentence it replaces, "a single week" reads as the whole season.
-					(c.previousStatement === undefined ? '' : `\n  it replaces: ${c.previousStatement}`)
+					(c.previousStatement === undefined
+						? ''
+						: `\n  it replaces: ${plainWords(c.previousStatement)}`)
 			)
 			.join('\n');
 	// #197: `relationLabel` backs the interface-locale label for a shipped key, or the

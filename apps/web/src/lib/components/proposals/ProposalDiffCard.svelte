@@ -1,9 +1,11 @@
 <script lang="ts">
+	import UnitText from '../entry/UnitText.svelte';
+	import PlainPassages from '../entry/PlainPassages.svelte';
+	import { saidInLine } from '../entry/table-rows.ts';
 	/**
 	 * #51: one proposal's diff (C4), evidence (C5) and decision (C6, C7). The focused card
 	 * of the queue and of the entry's pane (`DecisionCard`).
 	 */
-	import { stripMentionSyntax } from '@canonry/lang';
 	import { resolve } from '$app/paths';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import { getKindCatalogue } from '#lib/kinds-context.ts';
@@ -751,13 +753,17 @@
 		<div class="mb-3 max-w-measure space-y-4" data-appended>
 			<div class="rounded-md bg-panel-2 px-4 py-3">
 				<p class="text-meta font-semibold text-ink-2">{t.queue.before}</p>
-				<p class="font-serif text-prose whitespace-pre-wrap text-ink-2">{entryText}</p>
+				<div class="font-serif text-prose text-ink-2">
+					<PlainPassages text={entryText ?? ''} {locale} />
+				</div>
 			</div>
 			<div class={['border-l-2 py-1 pr-2 pl-4', changeBar]}>
 				<p class="text-meta font-semibold text-ink-2">{t.queue.appended}</p>
 				<div class="font-serif text-prose text-ink" data-change>
 					{#each appended as row, i (i)}
-						<p class="mb-1.5"><span class={added}>{row.text}</span></p>
+						<p class="mb-1.5">
+							<UnitText {locale} {row}><span class={added}>{saidInLine(row.text)}</span></UnitText>
+						</p>
 					{/each}
 				</div>
 			</div>
@@ -773,7 +779,7 @@
 								{#each change.before as run, r (r)}<span
 										class={run.changed ? 'line-through decoration-[1.5px]' : ''}
 									>
-										{r > 0 ? ' ' : ''}{run.text}
+										{r > 0 ? ' ' : ''}{saidInLine(run.text)}
 									</span>{/each}
 							</p>
 						</div>
@@ -783,7 +789,7 @@
 							<p class="text-meta font-semibold text-ink-2">{t.queue.after}</p>
 							<p class="font-serif text-prose text-ink" data-change>
 								{#each change.after as run, r (r)}<span class={run.changed ? added : ''}>
-										{r > 0 ? ' ' : ''}{run.text}
+										{r > 0 ? ' ' : ''}{saidInLine(run.text)}
 									</span>{/each}
 							</p>
 						</div>
@@ -846,9 +852,9 @@
 		<Notice class="mb-3">
 			<p>{t.diffCard.movedOn}</p>
 			<p class="mt-2 text-meta font-semibold text-ink-2">{t.diffCard.currentText}</p>
-			<p class="mt-1 font-serif whitespace-pre-wrap" data-current-text>
-				{stripMentionSyntax(candidate.currentText)}
-			</p>
+			<div class="mt-1 font-serif" data-current-text>
+				<PlainPassages text={candidate.currentText} {locale} />
+			</div>
 		</Notice>
 	{/if}
 

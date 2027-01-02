@@ -7,9 +7,23 @@
 	import type { ProseDiff, ProseDiffRow } from '#lib/components/proposals/proseDiff.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import { tableRows, type TableRow } from './table-rows.ts';
+	import UnitText from './UnitText.svelte';
+	import Addresses from './Addresses.svelte';
 
 	let { diff, locale }: { diff: ProseDiff; locale: Locale } = $props();
 	let t = $derived(messages(locale).proposals.diffCard);
+	/** The name of the hidden block a run of rows opens, said once over it. */
+	const opens = (i: number) => {
+		const secretAt = (at: number) => {
+			const block = blocks[at];
+			const row = Array.isArray(block) ? block[0] : block;
+			return row && row.kind !== 'gap' ? row.secret : undefined;
+		};
+		const kind = secretAt(i);
+		if (!kind || secretAt(i - 1) === kind) return null;
+		const words = messages(locale).entry.editor;
+		return kind === 'secret' ? words.hidden : words.gmNote;
+	};
 	/** The rows as drawn: a run of table rows is one table. */
 	let blocks = $derived(
 		diff.rows.reduce<(Exclude<ProseDiffRow, { kind: 'gap' }>[] | ProseDiffRow)[]>((all, row) => {
@@ -28,6 +42,12 @@
 
 <div class="max-w-measure font-serif text-prose text-ink-2">
 	{#each blocks as row, i (i)}
+		{@const hidden = opens(i)}
+		{#if hidden}
+			<p class="mt-2 bg-warn-bg pt-1 pl-3 font-sans text-meta font-semibold text-warn">
+				{hidden}
+			</p>
+		{/if}
 		{#if Array.isArray(row)}
 			<div
 				class="md-table border-l-2 pl-3 {row.some((line) => line.kind !== 'kept')
@@ -61,6 +81,9 @@
 						{/each}
 					</tbody>
 				</table>
+				{#each row as line, l (l)}
+					{#if line.addresses}<Addresses addresses={line.addresses} />{/if}
+				{/each}
 			</div>
 		{:else if row.kind === 'gap'}
 			<p class="my-2 flex items-center gap-2 pl-3 font-mono text-meta text-muted">
@@ -71,34 +94,37 @@
 			<p
 				class={[
 					'mb-1.5 border-l-2 pl-3',
+					row.secret && 'bg-warn-bg',
 					row.kind === 'kept' ? 'border-transparent' : 'border-ink',
 					row.heading && 'font-semibold text-ink'
 				]}
 			>
-				{#if row.kind === 'kept'}
-					{row.text}
-				{:else}
-					<span class="sr-only">
-						{row.kind === 'removed'
-							? t.removedLabel
-							: row.kind === 'added'
-								? t.addedLabel
-								: t.changedLabel}&#32;
-					</span>
-					{#if row.kind === 'removed'}
-						<del class={REMOVED}>{row.text}</del>
-					{:else if row.kind === 'added'}
-						<ins class={ADDED}>{row.text}</ins>
+				<UnitText {locale} {row} removed={row.kind === 'removed'}>
+					{#if row.kind === 'kept'}
+						{row.text}
 					{:else}
-						{#each row.spans as span, s (s)}
-							{s > 0 ? ' ' : ''}{#if span.kind === 'kept'}<span>
-									{span.text}
-								</span>{:else if span.kind === 'removed'}<del class={REMOVED}>
-									{span.text}
-								</del>{:else}<ins class={ADDED}>{span.text}</ins>{/if}
-						{/each}
+						<span class="sr-only">
+							{row.kind === 'removed'
+								? t.removedLabel
+								: row.kind === 'added'
+									? t.addedLabel
+									: t.changedLabel}&#32;
+						</span>
+						{#if row.kind === 'removed'}
+							<del class={REMOVED}>{row.text}</del>
+						{:else if row.kind === 'added'}
+							<ins class={ADDED}>{row.text}</ins>
+						{:else}
+							{#each row.spans as span, s (s)}
+								{s > 0 ? ' ' : ''}{#if span.kind === 'kept'}<span>
+										{span.text}
+									</span>{:else if span.kind === 'removed'}<del class={REMOVED}>
+										{span.text}
+									</del>{:else}<ins class={ADDED}>{span.text}</ins>{/if}
+							{/each}
+						{/if}
 					{/if}
-				{/if}
+				</UnitText>
 			</p>
 		{/if}
 	{/each}

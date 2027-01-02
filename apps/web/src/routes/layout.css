@@ -43,12 +43,12 @@
 	}
 }
 
-/* A `[[name]]` no entry goes by. A wavy line in the error colour, which is none of the
+/* A `[[name]]` no entry goes by. A dotted line in the error colour, which is none of the
  * three lines of RD3's legend (solid is a link, dashed is proposed, dotted is derived).
  * One rule for the reading view, the players' wiki and the editor's highlighted copy. */
 .mention-unresolved {
 	color: var(--color-danger);
-	text-decoration: underline wavy var(--color-danger) 1px;
+	text-decoration: underline dotted var(--color-danger) 2px;
 	text-underline-offset: 4px;
 }
 
@@ -81,10 +81,10 @@
 }
 
 /* LOR-1254: names drawn under the editor's text. Underlines alone, so the glyphs stay where the
-   textarea over them has its own, and none of them one of RD3's three lines: wavy as for a name
+   textarea over them has its own, and none of them one of RD3's three lines: dotted as for a name
    no entry goes by, but in ink since this one is a guess, and double where two entries do. */
 .name-unknown {
-	text-decoration: underline wavy var(--color-muted) 1px;
+	text-decoration: underline dotted var(--color-muted) 2px;
 	text-underline-offset: 0.2em;
 }
 
@@ -282,4 +282,15 @@ html[data-writing-motion] [data-writing-room] [data-title-anchor='write'] {
 html[data-writing-motion]::view-transition-group(*) {
 	animation-duration: var(--transition-duration-panel);
 	animation-timing-function: var(--ease-arrive);
+}
+
+/* A picture in a text has one size, written and read (LOR-2279). */
+.entry-prose img,
+.entry-prose-secrets img,
+.cm-image img {
+	display: block;
+	max-width: 100%;
+	max-height: 26rem;
+	margin-inline: auto;
+	object-fit: contain;
 }

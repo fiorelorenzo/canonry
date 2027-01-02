@@ -1508,7 +1508,6 @@ export interface Messages {
 		history: {
 			empty: string;
 			explanation: string;
-			revisionHuman: string;
 			revisionAiAccepted: string;
 			/** Round sixteen U7 (#453): the link a revision that came from an accepted
 			 * proposal carries to it, so guardrail 3's evidence stays reachable after the
@@ -1784,6 +1783,7 @@ export interface Messages {
 		/** The writing room around the editor (LOR-2264). */
 		room: {
 			more: string;
+			kept: string;
 			asPlayers: string;
 			playersHidden: string;
 			playersNothing: string;
@@ -1816,8 +1816,8 @@ export interface Messages {
 			list: string;
 			table: string;
 			link: string;
-			hide: string;
-			show: string;
+			secret: string;
+			secretHint: string;
 			undo: string;
 			redo: string;
 		};
@@ -2007,6 +2007,7 @@ export interface Messages {
 			 * never in hue (P3), so these three carry the same distinction for a screen
 			 * reader, which sees neither. */
 			removedLabel: string;
+			pictureFrom: (address: string) => string;
 			addedLabel: string;
 			changedLabel: string;
 			/** The card of a deleted entry's mentions (LOR-1319). */

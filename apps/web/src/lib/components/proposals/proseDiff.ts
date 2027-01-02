@@ -32,6 +32,7 @@ import {
 	tokenize,
 	type SecretBlockKind
 } from '@canonry/lang';
+import { inlineRead } from '#lib/markdown.ts';
 
 /** A word-level run inside a reworded unit, in the order the sentence reads: `kept` words
  * stay, `removed` words are struck, `added` words are the new wording. */
@@ -52,8 +53,15 @@ export type ProseDiffRow =
 
 /** What every row but a gap says of its unit. */
 interface ProseUnit {
+	/** The unit's words; a table row keeps its pipes, which `table-rows.ts` reads. */
 	text: string;
 	heading: boolean;
+	/** A list item, drawn with its bullet. */
+	item?: true;
+	/** A picture, a unit of its own, drawn as itself. */
+	picture?: string;
+	/** Addresses an accept would add, drop or swap, which the words alone do not show. */
+	addresses?: { was: string[]; now: string[] };
 	/** The secret or GM-note block the unit is in (LOR-1979). */
 	secret?: SecretBlockKind;
 }
@@ -102,11 +110,33 @@ const SECRET_UNIT = /^\uE000(secret|gmnote)\uE000/;
 
 const unitsOf = (body: string): string[] =>
 	splitSecretBlocks(body).flatMap((segment) => {
-		const units = splitIntoSentences(segment.text);
+		// A list item is a unit of its own, as it is drawn.
+		const units = splitIntoSentences(
+			segment.text.replace(/^(?=[ \t]*(?:[-*+]|\d+[.)])[ \t])/gm, '\n')
+		).flatMap(picturesApart);
 		return segment.kind === 'body'
 			? units
 			: units.map((unit) => `\uE000${segment.kind}\uE000${unit}`);
 	});
+
+/** A unit that is a picture: its address behind this mark. */
+const PICTURE = '\uE001';
+const isPicture = (unit: string) => plainUnit(unit).startsWith(PICTURE);
+
+/** The marks a line opens with, which the parser of a run of text does not read. */
+const LINE_MARK = /^(?:#{1,6}|>|[-*+]|\d+[.)])[ \t]+/;
+const read = (unit: string) => inlineRead(plainUnit(unit).replace(LINE_MARK, ''));
+
+/** The pictures of a unit are units after it, each drawn as itself. A table keeps its own. */
+function picturesApart(unit: string): string[] {
+	if (unit.startsWith('|')) return [unit];
+	const { words, links, pictures } = read(unit);
+	if (pictures.length === 0) return [unit];
+	return [
+		...(words || links.length > 0 ? [unit] : []),
+		...pictures.map((address) => `${PICTURE}${address}`)
+	];
+}
 
 const secretOf = (unit: string) => SECRET_UNIT.exec(unit)?.[1] as SecretBlockKind | undefined;
 
@@ -116,15 +146,29 @@ function isHeading(unit: string): boolean {
 	return HEADING_RE.test(plainUnit(unit));
 }
 
-/** A mention reads as its name: the brackets are how it is stored, not something to review. */
+/** A table row keeps its pipes, which `table-rows.ts` reads. */
 function displayText(unit: string): string {
-	return stripMentionSyntax(plainUnit(unit).replace(HEADING_RE, ''));
+	const text = plainUnit(unit);
+	if (isPicture(unit)) return '';
+	return text.startsWith('|') ? stripMentionSyntax(text) : read(unit).words;
 }
+
+const ITEM_RE = /^(?:[-*+]|\d+[.)])[ \t]/;
+
+/** A picture or a page of this app: any other is somewhere else. */
+export const isOurs = (address: string) => /^[/#](?![/\\])[^\s\\]*$/.test(address);
 
 /** What every row says of its unit. */
 function shownAs(unit: string): ProseUnit {
 	const secret = secretOf(unit);
-	return { text: displayText(unit), heading: isHeading(unit), ...(secret ? { secret } : {}) };
+	const picture = isPicture(unit) ? plainUnit(unit).slice(PICTURE.length) : undefined;
+	return {
+		text: displayText(unit),
+		heading: isHeading(unit),
+		...(secret ? { secret } : {}),
+		...(ITEM_RE.test(plainUnit(unit)) ? { item: true as const } : {}),
+		...(picture ? { picture } : {})
+	};
 }
 
 interface Op {
@@ -194,6 +238,28 @@ export function wordSpans(previous: string, next: string): ProseSpan[] {
 	return spans;
 }
 
+/** What a unit put in or taken out leads to that its words do not show: any link elsewhere, and
+ * a picture set among the cells of a table. */
+function goes(unit: string, side: 'was' | 'now'): { addresses?: { was: string[]; now: string[] } } {
+	if (isPicture(unit)) return {};
+	const { links, pictures } = read(unit);
+	const shown = [
+		...links.filter((address) => !isOurs(address)),
+		...(plainUnit(unit).startsWith('|') ? pictures : [])
+	];
+	return shown.length > 0 ? { addresses: { was: [], now: [], [side]: shown } } : {};
+}
+
+function swapped(before: string, after: string): { addresses?: { was: string[]; now: string[] } } {
+	const all = (unit: string) => {
+		const { links, pictures } = read(unit);
+		return [...links, ...pictures];
+	};
+	const was = all(before);
+	const now = all(after);
+	return was.join('\n') === now.join('\n') ? {} : { addresses: { was, now } };
+}
+
 /** Turns one run of adjacent removals and additions into rows: each removal paired with
  * the addition that rewords it, best pair first, and whatever is left standing alone.
  * A heading never pairs with a sentence, since a retitled section and a rewritten fact
@@ -204,11 +270,13 @@ function rowsForBlock(block: Op[]): ProseDiffRow[] {
 
 	const scored: Array<{ removedIdx: number; addedIdx: number; score: number }> = [];
 	// Once each: a long rewrite pairs every removal with every addition.
-	const addedTokens = added.map((next) => tokenize(plainUnit(next)));
+	const addedTokens = added.map((next) => tokenize(displayText(next)));
 	removed.forEach((previous, removedIdx) => {
-		const previousTokens = tokenize(plainUnit(previous));
+		const previousTokens = tokenize(displayText(previous));
 		added.forEach((next, addedIdx) => {
 			if (isHeading(previous) !== isHeading(next) || secretOf(previous) !== secretOf(next)) return;
+			// A picture is taken away and another put, never reworded.
+			if (isPicture(previous) || isPicture(next)) return;
 			const score = jaccard(previousTokens, addedTokens[addedIdx]!);
 			if (score >= PAIR_SIMILARITY_THRESHOLD) scored.push({ removedIdx, addedIdx, score });
 		});
@@ -228,18 +296,19 @@ function rowsForBlock(block: Op[]): ProseDiffRow[] {
 	// removals above its additions, so the block reads old-then-new without a hue saying so.
 	removed.forEach((previous, removedIdx) => {
 		if (pairedRemoved.has(removedIdx)) return;
-		rows.push({ kind: 'removed', ...shownAs(previous) });
+		rows.push({ kind: 'removed', ...shownAs(previous), ...goes(previous, 'was') });
 	});
 	added.forEach((next, addedIdx) => {
 		const removedIdx = pairedAdded.get(addedIdx);
 		if (removedIdx === undefined) {
-			rows.push({ kind: 'added', ...shownAs(next) });
+			rows.push({ kind: 'added', ...shownAs(next), ...goes(next, 'now') });
 			return;
 		}
 		const previous = removed[removedIdx]!;
 		rows.push({
 			kind: 'changed',
 			...shownAs(next),
+			...swapped(previous, next),
 			previousText: displayText(previous),
 			spans: wordSpans(displayText(previous), displayText(next))
 		});

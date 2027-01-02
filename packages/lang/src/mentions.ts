@@ -21,7 +21,7 @@ export function stripMentionSyntax(text: string): string {
 	return (
 		text
 			// A source file may write `[[Target|label]]`: the label is what its reader saw.
-			.replace(/\[\[([^\]\n]+)\]\]/g, (_, inner: string) => inner.slice(inner.indexOf('|') + 1))
+			.replace(/\[\[([^[\]\n]+)\]\]/g, (_, inner: string) => inner.slice(inner.indexOf('|') + 1))
 			// A quote cut short can end inside a link.
 			.replace(/\[\[(?:[^[\]\n|]*\|)?/g, '')
 	);

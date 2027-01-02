@@ -10,7 +10,12 @@
 import { functionWords } from './function-words.js';
 import type { Locale } from './locale.js';
 import { stripMentionSyntax } from './mentions.js';
-import { splitSecretBlocks, type SourceSegment } from './secret-blocks.js';
+import {
+	splitSecretBlocks,
+	stripSecretsForPlayers,
+	type SecretBlockKind,
+	type SourceSegment
+} from './secret-blocks.js';
 
 const HEADING_RE = /^#{1,6}\s+/;
 // Splits a paragraph after sentence-ending punctuation, but only where the next sentence
@@ -173,32 +178,80 @@ const LINE_MARKS = /^\s*(?:(?:#{1,6}|>|[-*+]|\d+[.)])(?:\s+|$))*/;
 /** A cell of the rule under a header, as a quote joined onto one line carries it. */
 const RULE_CELL = /^:?-+:?$/;
 
-/** A quoted sentence as a reader is shown it: the words, never the Markdown they are stored in.
- * A table row reads as its cells, a list cut out as one sentence as its items. */
-export function plainQuote(quote: string): string {
-	const lines = stripMentionSyntax(quote).split(/\r?\n/);
+/** A picture, whole or cut short by a quote that ends inside it. */
+const PICTURE = /!\[[^[\]\n]*\]\([^)[\n]*(?:\)|$)/gm;
+/** A line drawn across the page. */
+const RULE_LINE = /^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/;
+const ENDS_SAID = /[.,;:!?\u2026]$/;
+
+/**
+ * A text as plain words, for everywhere it is said and not drawn: a quote, a preview, a prompt or
+ * what a model reads of an entry. Never the Markdown it is stored in: pictures and fences are
+ * dropped, a table row reads as its cells, a list as its items. `players` leaves the hidden
+ * passages out, and is what anything a player may see passes.
+ */
+export function plainWords(text: string, { players = false }: { players?: boolean } = {}): string {
+	const source = players ? stripSecretsForPlayers(text) : text;
+	const lines = stripMentionSyntax(source.replace(PICTURE, '')).split(/\r?\n/);
 	const rows = tableLines(lines);
-	return lines
-		.map((line, i) => {
-			if (line.trimStart().startsWith(':::')) return '';
-			if (rows[i]) {
-				return line
-					.split(/(?<!\\)\|/)
-					.map((cell) => cell.trim())
-					.filter((cell) => cell && !RULE_CELL.test(cell))
-					.join(' \u00b7 ');
-			}
-			const said = line.replace(LINE_MARKS, '');
+	let said = '';
+	/** What the next line needs between it and what was said: a block's end is said. */
+	let end = '';
+	lines.forEach((line, i) => {
+		if (line.trimStart().startsWith(':::') || RULE_LINE.test(line)) return;
+		const marked = LINE_MARKS.exec(line)?.[0].trim() ?? '';
+		let words: string;
+		if (rows[i]) {
+			words = line
+				.split(/(?<!\\)\|/)
+				.map((cell) => cell.trim().replace(/\\\|/g, '|'))
+				.filter((cell) => cell && !RULE_CELL.test(cell))
+				.join(' \u00b7 ');
+		} else {
+			words = line.replace(LINE_MARKS, '').trim();
 			// A list joined onto one line keeps the marks between its items.
-			return /^\s*[-*+] /.test(line) ? said.replace(/ [-*+] (?=[\p{Lu}\p{Nd}[])/gu, '; ') : said;
-		})
-		.filter(Boolean)
-		.join(' ')
-		.replace(/!?\[([^\]\n]*)\]\([^)\n]*\)/g, '$1')
+			if (/^\s*[-*+] /.test(line)) {
+				words = words.replace(/ [-*+] (?=[\p{Lu}\p{Nd}[])/gu, '; ');
+			}
+		}
+		if (!words) return;
+		const block = rows[i] || marked !== '';
+		// Between one item or row and the next; anything else reads on as it is.
+		if (said) said += `${block && !ENDS_SAID.test(said.slice(-1)) ? end : ''} `;
+		said += words;
+		end = block && !marked.startsWith('#') ? ';' : '';
+	});
+	return said
+		.replace(/!?\[([^[\]\n]*)\]\([^)[\n]*(?:\)|$)/g, '$1')
 		.replace(/\*\*|__|~~|`/g, '')
 		.replace(/(^|[\s(])[*_](?=\S)([^*_\n]+)[*_](?=$|[\s).,;:!?])/g, '$1$2')
 		.replace(/\s+/g, ' ')
 		.trim();
+}
+
+export interface PlainPassage {
+	words: string;
+	/** The block that keeps it from players. */
+	secret?: SecretBlockKind;
+}
+
+/** `plainWords` where the GM reads a text rather than a line of it: paragraph by paragraph, what
+ * is secret still marked. */
+export function plainPassages(text: string): PlainPassage[] {
+	return splitSecretBlocks(text).flatMap((segment) =>
+		segment.text.split(/\n[ \t]*\n/).flatMap((paragraph): PlainPassage[] => {
+			const words = plainWords(paragraph);
+			if (!words) return [];
+			return [segment.kind === 'body' ? { words } : { words, secret: segment.kind }];
+		})
+	);
+}
+
+/** What a screen the players may see says of a text: its open paragraphs, nothing hidden. */
+export function playersParagraphs(text: string): string {
+	return plainPassages(stripSecretsForPlayers(text))
+		.map((passage) => passage.words)
+		.join('\n\n');
 }
 
 /** What makes two sentences the same sentence: their words, whatever the wrapping. */

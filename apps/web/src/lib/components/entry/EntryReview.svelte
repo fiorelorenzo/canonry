@@ -23,7 +23,7 @@
 	import ModelRunning from '#lib/components/copilot/ModelRunning.svelte';
 	import { citedSentence } from '#lib/components/proposals/sentence.js';
 	import { Button } from '#lib/components/ui/button/index.ts';
-	import { plainQuote } from '@canonry/lang';
+	import { plainWords } from '@canonry/lang';
 	import { InlineLink } from '#lib/components/ui/link/index.ts';
 	import { Notice } from '#lib/components/ui/notice/index.ts';
 	import XIcon from '@lucide/svelte/icons/x';
@@ -288,7 +288,7 @@
 								{#if candidate.sentence}
 									{@const shown = citedSentence(t, candidate.sentence)}
 									<q class="line-clamp-2 font-serif text-meta text-ink-2 italic" title={shown.cite}>
-										{plainQuote(shown.quote)}
+										{plainWords(shown.quote)}
 									</q>
 									{#if candidate.sentence.from === 'mentions'}
 										<p class="text-meta text-muted">{shown.cite}</p>

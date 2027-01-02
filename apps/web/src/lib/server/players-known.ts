@@ -2,6 +2,7 @@
  * What the players' wiki lists and searches (LOR-2273): `playersKnowledge`, which reads copies and
  * nothing live, with the text made plain and the covers held to the picture gate.
  */
+import { mentionPreviewExcerpt } from '#lib/markdown.ts';
 import {
 	playersKnowledge,
 	publicMediaAssetIds,
@@ -12,7 +13,7 @@ import {
 import type { ShippedEntityKind } from '@canonry/db/schema';
 import type { Locale } from '@canonry/lang';
 import { messages } from '#lib/i18n/index.ts';
-import { mentionPreviewExcerpt, stripMentionSyntax } from '#lib/markdown.ts';
+import { plainWords } from '@canonry/lang';
 import { capitalised, loadPlayerDiary } from '#lib/server/players.ts';
 import { SECTIONS, type Section } from '#lib/players/sections.ts';
 
@@ -38,7 +39,7 @@ export interface SearchItem extends Omit<KnownItem, 'kind'> {
 const LINE_LENGTH = 110;
 
 function itemOf(entry: KnownEntryRow, covers: Set<string>, locale: Locale): KnownItem {
-	const facts = entry.facts.map(stripMentionSyntax);
+	const facts = entry.facts.map((text) => plainWords(text));
 	return {
 		slug: entry.slug,
 		name: entry.name,
@@ -141,7 +142,10 @@ export async function loadPlayersSearch(
 	return {
 		items: entries.map((entry) => ({
 			...itemOf(entry, covers, locale),
-			text: [mentionPreviewExcerpt(entry.body, Infinity), ...entry.facts.map(stripMentionSyntax)]
+			text: [
+				mentionPreviewExcerpt(entry.body, Infinity),
+				...entry.facts.map((text) => plainWords(text))
+			]
 				.filter(Boolean)
 				.join(' ')
 		})),

@@ -16,6 +16,7 @@
 	import type { EditableText, EntryChange } from '#lib/server/decision-card.ts';
 	import CardPictures from './CardPictures.svelte';
 	import DiffRows from './DiffRows.svelte';
+	import PlainPassages from '../entry/PlainPassages.svelte';
 	import EvidencePopover from './EvidencePopover.svelte';
 	import { citedSentence } from './sentence.js';
 	import { ticksClash } from './queue.js';
@@ -113,7 +114,9 @@
 	{#if entryText}
 		<div class="mb-4 max-w-measure rounded-md bg-panel-2 px-4 py-3">
 			<p class="text-meta font-semibold text-ink-2">{t.queue.before}</p>
-			<p class="font-serif text-body whitespace-pre-wrap text-ink-2">{entryText}</p>
+			<div class="font-serif text-body text-ink-2">
+				<PlainPassages text={entryText} {locale} />
+			</div>
 		</div>
 	{/if}
 

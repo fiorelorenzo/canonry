@@ -21,6 +21,7 @@
 	import {
 		renderMarkdown,
 		renderMarkdownWithHighlight,
+		withoutCoverPicture,
 		type FactSpan,
 		type MentionTarget
 	} from '#lib/markdown.ts';
@@ -60,7 +61,8 @@
 		flags = [],
 		entrySlug = '',
 		onFlag,
-		linkNames = false
+		linkNames = false,
+		cover = null
 	}: {
 		body: string;
 		universeSlug: string;
@@ -102,6 +104,8 @@
 		onFlag?: (id: string) => boolean;
 		/** In the GM view, a name of `mentionTargets` written without `[[ ]]` is a link too. */
 		linkNames?: boolean;
+		/** The asset drawn as the entry's cover. */
+		cover?: string | null;
 	} = $props();
 
 	const plain = $derived(
@@ -207,7 +211,9 @@
 			})
 			.join('\n')
 	);
-	let shownGmHtml = $derived(marks.length > 0 ? drawMarks(gmHtml, marks, flagLink) : gmHtml);
+	let shownGmHtml = $derived(
+		withoutCoverPicture(marks.length > 0 ? drawMarks(gmHtml, marks, flagLink) : gmHtml, cover)
+	);
 
 	// The public surface, deliberately: this preview's whole point is showing exactly what
 	// the real `/p/**` render produces (this file's own header comment), which means the
@@ -217,13 +223,16 @@
 	// `gm_only` mention resolves to nothing here exactly like it does on `/p/**`, with no
 	// extra fetch on toggle: `publicMentionTargets` arrived with the rest of this page's data.
 	let playerHtml = $derived(
-		renderMarkdown(
-			stripSecretsForPlayers(body),
-			universeSlug,
-			publicMentionTargets,
-			'public',
-			language,
-			locale
+		withoutCoverPicture(
+			renderMarkdown(
+				stripSecretsForPlayers(body),
+				universeSlug,
+				publicMentionTargets,
+				'public',
+				language,
+				locale
+			),
+			cover
 		)
 	);
 

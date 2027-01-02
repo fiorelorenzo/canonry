@@ -1,6 +1,6 @@
 <script lang="ts">
 	/**
-	 * B4 = B: a permanent badge distinguishing `human` from `ai_accepted`, and never in the
+	 * B4 = B: a permanent badge marking what is not a person's own (`ai_accepted`), never in the
 	 * copilot's own hue - that hue means "not yet accepted", and an accepted
 	 * revision from a month ago is exactly the thing this badge must never say that about.
 	 */
@@ -12,8 +12,7 @@
 	let t = $derived(messages(locale));
 </script>
 
-{#if kind === 'human'}
-	<Badge>{t.entry.history.revisionHuman}</Badge>
-{:else}
+<!-- A person's own writing goes without saying. -->
+{#if kind !== 'human'}
 	<Badge variant="ok">{t.entry.history.revisionAiAccepted}</Badge>
 {/if}

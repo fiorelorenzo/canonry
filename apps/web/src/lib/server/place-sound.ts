@@ -17,7 +17,6 @@ import {
 	updateArtifact,
 	type Db
 } from '@canonry/db';
-import { stripSecretsForPlayers } from '@canonry/lang';
 import {
 	AMBIENT_LAYER_OPERATION,
 	AMBIENT_MAX_LAYERS,
@@ -26,7 +25,7 @@ import {
 	generateAmbientPack,
 	parseAmbientLayers
 } from '@canonry/media';
-import { stripMentionSyntax } from '#lib/markdown.ts';
+import { plainWords } from '@canonry/lang';
 import { isAmbientPackPayload } from '#lib/server/ambient-pack.ts';
 import { identityGateway, modelFactory, useDevMockModel } from '#lib/server/copilot.ts';
 import {
@@ -95,7 +94,7 @@ export async function createPlaceSound(
 				return { status: 'short', credits };
 			}
 			// The players hear it, so nothing of a secret goes into it.
-			const scene = `${place.name}\n\n${stripMentionSyntax(stripSecretsForPlayers(place.body))}`;
+			const scene = `${place.name}\n\n${plainWords(place.body, { players: true })}`;
 			const missing = await parseAmbientLayers({
 				db: conn,
 				languageModel,
