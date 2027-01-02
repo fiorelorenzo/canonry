@@ -189,7 +189,7 @@ describe('a covered screen', () => {
 		const last = lastLines(
 			covered,
 			{ sessionId: null, placeId: 'rat', actions },
-			{ revealed: (names) => names, note: (text) => text },
+			{ sentenceOf: (name) => name, revealed: (names) => names, note: (text) => text },
 			true
 		);
 		const held = [

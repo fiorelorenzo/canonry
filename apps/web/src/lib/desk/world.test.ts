@@ -82,7 +82,11 @@ describe('what the desk shows of an entry', () => {
 			sounds: []
 		});
 		const last = { sessionId: 'list', placeId: null, actions: [] };
-		const words = { revealed: (n: string) => n, note: (n: string) => n };
+		const words = {
+			sentenceOf: (n: string) => n,
+			revealed: (n: string) => n,
+			note: (n: string) => n
+		};
 		expect(lastLines(listed, last, words, false)).toEqual(['They left.']);
 	});
 
@@ -95,7 +99,11 @@ describe('what the desk shows of an entry', () => {
 				{ id: 's', evening: 'e', at: '', kind: 'stopped' as const, text: 'At the docks.' }
 			]
 		};
-		const words = { revealed: (n: string) => `Revealed ${n}`, note: (n: string) => `Note ${n}` };
+		const words = {
+			sentenceOf: (n: string) => n,
+			revealed: (n: string) => `Revealed ${n}`,
+			note: (n: string) => `Note ${n}`
+		};
 		expect(lastLines(index, last, words, false)).toEqual(['At the docks.', 'Note He lies']);
 		expect(lastLines(index, last, words, true)).toEqual([]);
 	});
