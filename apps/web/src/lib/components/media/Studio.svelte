@@ -436,7 +436,9 @@
 						{current.generated ? m.generatedBadge : t.uploadedBadge}. {status}
 						{#if waitsForReveal}
 							<InlineLink
-								href={resolve(`w/${data.universe.slug}/players/reveal/${data.entity.slug}`)}
+								href="{resolve(
+									`w/${data.universe.slug}/players/reveal/${data.entity.slug}`
+								)}?picture={current?.id}"
 							>
 								{t.reveal}
 							</InlineLink>

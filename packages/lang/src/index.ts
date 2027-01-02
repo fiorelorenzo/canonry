@@ -79,6 +79,7 @@ export {
 	type SecretSegment,
 	type SourceSegment,
 	maskSecretBlocks,
+	asSecretBlock,
 	OPEN_FENCE,
 	CLOSE_FENCE,
 	type MaskedBody

@@ -1,7 +1,7 @@
 /**
  * SPEC.md §4.4 and §10, decisions E5 = C and E7 = C. Two halves:
  *
- * Write: `revealEntityLive` / `revealClaimLive` are the live tap at the table, and land in
+ * Write: `revealEntityLive` / `revealClaimLive` give a whole entry or a claim, and land in
  * `revelation`; players read only a row with `confirmed_at` set. The first confirmed reveal of
  * an entry or claim also copies it (`revealed.ts`, LOR-1583).
  *
@@ -94,12 +94,8 @@ interface RevealTarget {
 
 export type RevealEntityInput = RevealTarget & {
 	entityId: string;
-	/** Refuse, with `EntryRevealedInPartError`, to give the rest of an entry revealed in part. */
-	keepPart?: boolean;
-	/** The names the GM was shown, the title first: every one goes with the entry, and the reveal is
-	 * refused with `EntryNamesChangedError` when the entry goes by others now. Without it, no other
-	 * name the players never had goes. */
-	namesShown?: readonly string[];
+	/** Its pictures go with it. Without it, none the players do not have does. */
+	pictures?: boolean;
 };
 export type RevealClaimInput = RevealTarget & { claimId: string };
 
@@ -154,7 +150,7 @@ export async function revealEntityLive(db: Db, input: RevealEntityInput): Promis
 			tx,
 			input.sessionEntityId ? [input.entityId, input.sessionEntityId] : [input.entityId]
 		);
-		await ensureEntryVersion(tx, input.entityId, input.keepPart, input.namesShown);
+		await ensureEntryVersion(tx, input.entityId, input.pictures);
 		if (input.sessionEntityId) await ensureSessionVersion(tx, input.sessionEntityId);
 		return revealLiveRow(tx, toRow('entity', input), [
 			revelation.entityId,
@@ -678,7 +674,8 @@ export async function publicEntityBySlug(
 				isNotNull(revelation.confirmedAt)
 			)
 		)
-		.orderBy(desc(revelation.confirmedAt))
+		// When they first knew it: telling them more later does not move it (LOR-2272).
+		.orderBy(asc(revelation.confirmedAt))
 		.limit(1);
 	const copy = revealRow?.confirmedAt ? await copyOf(db, row.id) : undefined;
 	if (!revealRow?.confirmedAt || !copy) {
@@ -983,7 +980,13 @@ export async function sessionDiscoveries(
 				isNotNull(revelation.confirmedAt),
 				inArray(revelation.sessionEntityId, sessionIds),
 				publiclyVisible(diaryEntityRef.visibility),
-				ne(diaryCopy.rootKindKey, 'session')
+				ne(diaryCopy.rootKindKey, 'session'),
+				// An entry is listed in the session they first knew it in, not again.
+				sql`not exists (
+					select 1 from ${revelation} earlier
+					where earlier.entity_id = ${revelation.entityId}
+						and earlier.confirmed_at < ${revelation.confirmedAt}
+				)`
 			)
 		);
 
@@ -1509,13 +1512,12 @@ export async function revealedImageIds(db: Db, entityId: string): Promise<string
 /** Issue #530 (round eighteen, GM half): the one line the GM entry page needs - when this
  * specific entity's own 'entity' revelation was confirmed, and in which session, or
  * `undefined` if it never has been. Same shape as `publicEntityBySlug`'s own inline lookup
- * above (`revealRow`): the latest confirmed row, since the unique index on
+ * above (`revealRow`): the first confirmed row, since the unique index on
  * (entity, session) above allows more than one confirmation of the same entity across
- * different sessions, and "revealed" already means "as of the most recent one" everywhere
- * else this file answers that question. Deliberately its own query rather than a filter
+ * different sessions. Deliberately its own query rather than a filter
  * over `revelationLogForUniverse`'s full-universe result: that call is a member's own
  * page-load cost already, and this one is one entity's. */
-export async function latestEntityRevelation(
+export async function firstEntityRevelation(
 	db: Db,
 	entityId: string
 ): Promise<EntityRevelationRow | undefined> {
@@ -1535,7 +1537,7 @@ export async function latestEntityRevelation(
 				isNotNull(revelation.confirmedAt)
 			)
 		)
-		.orderBy(desc(revelation.confirmedAt))
+		.orderBy(asc(revelation.confirmedAt))
 		.limit(1);
 
 	return row?.confirmedAt

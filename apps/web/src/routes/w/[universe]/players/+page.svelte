@@ -190,12 +190,13 @@
 								{@render entryRow(
 									entry,
 									entry.type,
-									`${entry.partial ? reveal.part : reveal.whole} \u00b7 ${reveal.left(
-										entry.left.sentences,
-										entry.left.relations,
-										entry.left.facts,
-										entry.left.headings
-									)}`,
+									`${entry.partial ? reveal.part : reveal.whole} \u00b7 ${reveal.left({
+										sentences: entry.left.sentences,
+										headings: entry.left.headings,
+										pictures: entry.left.pictures,
+										links: entry.left.relations,
+										facts: entry.left.facts
+									})}`,
 									false,
 									true
 								)}

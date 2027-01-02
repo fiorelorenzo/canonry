@@ -236,7 +236,8 @@ jobs:
 
       # The session pipeline's tests decode and encode real sound (LOR-1265).
       - name: Install ffmpeg
-        if: steps.scope.outputs.full == 'true' || needs.changes.outputs.import == 'true'
+        # `...` in the filter takes dependents too, and packages/import is one of them.
+        if: steps.scope.outputs.full == 'true' || needs.changes.outputs.import == 'true' || contains(steps.scope.outputs.filter, '...')
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
 
       # `src/playbooks.generated.ts` is committed so that every build path has it, including

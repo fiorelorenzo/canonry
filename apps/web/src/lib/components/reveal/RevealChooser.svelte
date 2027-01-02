@@ -1,8 +1,10 @@
 <!--
-	LOR-1601: the GM ticks the titles, sentences, links and facts of one entry that players should
-	learn, beside what they will read. The preview is the server's own reveal, rolled back, drawn with the
-	component `/p` draws with, so it cannot show one thing and publish another. It posts to the
-	route that owns `action`, so any page can hold it.
+	LOR-1601: the one page on which the GM chooses what players read of an entry: its sentences,
+	pictures, names, links and facts, beside what they will read. Nothing goes that is not ticked,
+	and each thing they already have can be hidden again on its own (LOR-2272). The preview is the
+	server's own reveal, rolled back, drawn with the component `/p` draws with, so it cannot show
+	one thing and publish another. It posts to the route that owns `action`, so any page can hold
+	it.
 -->
 <script lang="ts">
 	import * as Select from '#lib/components/ui/select/index.ts';
@@ -13,11 +15,14 @@
 	import { SvelteSet } from 'svelte/reactivity';
 	import LockIcon from '@lucide/svelte/icons/lock';
 	import { pointsAt, stripMentionSyntax, playerAddress } from '@canonry/lang';
-	import type { RevealOffer, RevealOfferClaim } from '@canonry/db';
+	import type { PlayersThing, RevealedDrift, RevealOffer, RevealOfferClaim } from '@canonry/db';
 	import PublicEntryView from '#lib/components/players/PublicEntryView.svelte';
+	import RevealChanges from '#lib/components/reveal/RevealChanges.svelte';
 	import { relationWord } from '#lib/components/relations/types.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
+	import { ConfirmDialog } from '#lib/components/ui/confirm-dialog/index.ts';
 	import { Notice } from '#lib/components/ui/notice/index.ts';
+	import { toast } from '#lib/components/ui/toast/index.ts';
 	import { postAction } from '#lib/components/entry/post-action.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import type { RevealPreview } from '#lib/server/reveal.ts';
@@ -26,6 +31,8 @@
 		universe,
 		offer,
 		preview: initial,
+		drift,
+		asked,
 		plot,
 		locale
 	}: {
@@ -33,6 +40,10 @@
 		offer: RevealOffer;
 		/** What players read today. Null for a kept entry. */
 		preview: RevealPreview | null;
+		/** What a reveal changes in what they already read. */
+		drift: RevealedDrift | null;
+		/** What the link that led here asks to have ticked. */
+		asked: { sentences: string[]; headings: string[]; pictures: string[]; claims: string[] };
 		/** LOR-2085: sentences not yet shown that may give the plot away. */
 		plot: string[];
 		locale: Locale;
@@ -42,10 +53,19 @@
 	let tp = $derived(messages(locale).plot);
 	let relationWords = $derived(messages(locale).relationTypeLabel);
 
-	const sentences = new SvelteSet<string>();
-	const claims = new SvelteSet<string>();
-	/** Titles the GM ticked, and ones they unticked: either beats what their sentences say. */
-	const titlesOn = new SvelteSet<string>();
+	// svelte-ignore state_referenced_locally
+	const sentences = new SvelteSet<string>(asked.sentences);
+	// svelte-ignore state_referenced_locally
+	const claims = new SvelteSet<string>(asked.claims);
+	// svelte-ignore state_referenced_locally
+	const pictures = new SvelteSet<string>(asked.pictures);
+	const names = new SvelteSet<string>();
+	/** The GM ticked the name the entry has now. */
+	let titleTickedByGm = $state(false);
+	/** Titles of the text the GM ticked, and ones they unticked: either beats what their
+	 * sentences say. */
+	// svelte-ignore state_referenced_locally
+	const titlesOn = new SvelteSet<string>(asked.headings);
 	const titlesOff = new SvelteSet<string>();
 	// svelte-ignore state_referenced_locally
 	let sessionId = $state(offer.sessionId ?? '');
@@ -61,50 +81,26 @@
 	/** The preview on screen is not yet the one of what is ticked. */
 	let waiting = $state(false);
 	let failure = $state<string | null>(null);
-	let revealed = $state(false);
+	/** What the last reveal gave, while it can still be undone. */
+	let done = $state<{ text: string; token: string } | null>(null);
 	let pending = $state(false);
+	/** The thing whose "Hide" waits for a yes. */
+	let hiding = $state<{
+		thing: PlayersThing['kind'];
+		value: string;
+		title: string;
+		body: string;
+	} | null>(null);
 
 	const viewId = $props.id();
-	let entryPage = $derived(resolve(`w/${universe.slug}/e/${offer.entity.slug}`));
-	/** LOR-2263: the names are listed when the reveal would give players one they never had. */
-	let listNames = $derived(
-		offer.otherNames.length > 0 &&
-			(!offer.nameSeen || offer.otherNames.some((alias) => !alias.seen))
-	);
-	/** Each name taken off in this visit, with the entries that still write it and its way back. */
-	let removed = $state.raw<
-		{ alias: RevealOffer['otherNames'][number]; writers: { name: string; slug: string }[] }[]
-	>([]);
-	let stillWritten = $derived(
-		messages(locale).entry.identity.stillWritten('\u0000').split('\u0000')
-	);
-	let renaming = $state(false);
-	let namesFailed = $state(false);
-
-	/** Takes another name off the entry, or puts it back. */
-	async function changeNames(alias: RevealOffer['otherNames'][number], back: boolean) {
-		renaming = true;
-		const posted = await postAction<{ writers?: { name: string; slug: string }[] }>(
-			back ? 'restoreName' : 'forgetName',
-			[
-				back
-					? ['aliases', JSON.stringify([{ text: alias.text, language: alias.language }])]
-					: ['name', alias.text]
-			],
-			entryPage
-		);
-		namesFailed = !posted.ok;
-		if (posted.ok) {
-			const rest = removed.filter((each) => each.alias.text !== alias.text);
-			removed = back ? rest : [...rest, { alias, writers: posted.data.writers ?? [] }];
-		}
-		renaming = false;
-	}
 	let base = $derived(resolve(`w/${universe.slug}/players/reveal/${offer.entity.slug}`));
 	let links = $derived(offer.claims.filter((claim) => claim.kind === 'relation'));
 	let facts = $derived(offer.claims.filter((claim) => claim.kind === 'fact'));
+	/** The list a GM ticks from: a sentence that is only a picture is among the pictures. */
 	let parts = $derived(
-		offer.parts.filter((part) => part.kind === 'heading' || part.fence !== 'gmnote')
+		offer.parts.filter(
+			(part) => part.kind === 'heading' || (part.fence !== 'gmnote' && part.pictures === null)
+		)
 	);
 	let gmNotes = $derived(
 		offer.parts.filter((part) => part.kind === 'sentence' && part.fence === 'gmnote').length
@@ -136,6 +132,17 @@
 		close(0);
 		return found;
 	});
+	/** The sentences not yet shown that may give the plot away (LOR-2085): ticked one by one. */
+	let marked = $derived(
+		new Set(
+			parts.flatMap((part) =>
+				part.kind === 'sentence' && !part.known && part.fence === null && pointsAt(part.text, plot)
+					? [part.key]
+					: []
+			)
+		)
+	);
+	let markedTicked = $derived([...marked].filter((key) => sentences.has(key)).length);
 	/** A title goes with the first sentence ticked under it; one over only what they already read
 	 * is never ticked for the GM, since that would tell them something new on its own. */
 	const titleTicked = (key: string) =>
@@ -154,33 +161,76 @@
 			)
 		)
 	]);
+	let first = $derived(offer.revealed === 'none');
+	/** A first reveal takes the entry's name with anything on its page. */
+	let nameGoes = $derived(first && sentences.size + titles.length + pictures.size > 0);
+	let title = $derived((first || offer.formerName !== null) && titleTickedByGm);
+	/** The entry's own name goes with anything on its first page, so it is a thing to tick only
+	 * where it is new to them or there is nothing else. */
+	let listTitle = $derived(
+		offer.formerName !== null ||
+			(first && offer.pictures.length === 0 && !parts.some((part) => part.kind === 'sentence'))
+	);
+
 	let choice = $derived(
 		JSON.stringify({
 			sessionId,
 			sentences: [...sentences],
 			headings: titles,
-			claimIds: [...claims]
+			claimIds: [...claims],
+			imageIds: [...pictures],
+			names: [...names],
+			title
 		})
 	);
-	let hasSentences = $derived(parts.some((part) => part.kind === 'sentence'));
-	let tickedLinks = $derived(links.filter((claim) => claims.has(claim.claimId)).length);
-	let tickedFacts = $derived(claims.size - tickedLinks);
-	/** Nothing is ticked and there is a sentence to tick. */
-	let untouched = $derived(
-		sentences.size + claims.size + titles.length === 0 &&
-			parts.some((part) => part.kind === 'sentence' && part.fence === null && !part.known)
+	let things = $derived.by(() => {
+		const tickedLinks = links.filter((claim) => claims.has(claim.claimId)).length;
+		return t.things({
+			headings: titles.length,
+			sentences: sentences.size,
+			pictures: pictures.size,
+			names: names.size + (offer.formerName !== null && title ? 1 : 0),
+			links: tickedLinks,
+			facts: claims.size - tickedLinks
+		});
+	});
+	let buttonLabel = $derived(
+		things
+			? t.revealThings(things) + (markedTicked > 0 ? t.markedToo(markedTicked) : '')
+			: title
+				? t.revealName
+				: preview?.changes
+					? t.updateRead
+					: t.reveal
 	);
 
 	const clear = () => {
 		sentences.clear();
 		claims.clear();
+		pictures.clear();
+		names.clear();
+		titleTickedByGm = false;
 		titlesOn.clear();
 		titlesOff.clear();
 	};
 
+	/** Ticks everything they do not have but what may give the plot away. It reveals nothing. */
+	function tickAll() {
+		done = null;
+		for (const part of parts) {
+			if (part.kind !== 'sentence' || part.fence !== null || part.known) continue;
+			if (!marked.has(part.key)) sentences.add(part.key);
+		}
+		for (const claim of offer.claims) if (!claim.known) claims.add(claim.claimId);
+		for (const picture of offer.pictures) if (!picture.known) pictures.add(picture.id);
+		for (const alias of offer.otherNames) if (!alias.seen) names.add(alias.text);
+		titlesOff.clear();
+		titleTickedByGm = true;
+	}
+
 	$effect(() => {
 		const body = choice;
-		// Asked again once a reveal has changed what players already read.
+		// Asked again once a reveal or a hiding has changed what players already read.
 		void offer;
 		if (offer.kept) return;
 		let current = true;
@@ -209,12 +259,29 @@
 		};
 	});
 
+	async function undo(token: string) {
+		const posted = await postAction('undo', [['token', token]], base);
+		if (posted.ok) {
+			done = null;
+			toast(t.undone);
+		} else {
+			toast(t.undoFailed);
+		}
+	}
+
 	const submitting: SubmitFunction = () => {
 		pending = true;
 		failure = null;
+		done = null;
+		const gave = things
+			? t.done(things + (markedTicked > 0 ? t.markedToo(markedTicked) : ''))
+			: title
+				? t.doneName
+				: t.updated;
 		return async ({ result }) => {
 			if (result.type === 'success') {
-				revealed = true;
+				const token = String(result.data?.undo);
+				done = { text: gave, token };
 				clear();
 			} else {
 				failure =
@@ -226,16 +293,28 @@
 	};
 
 	const toggle = (set: SvelteSet<string>, value: string) => {
-		revealed = false;
+		done = null;
 		if (!set.delete(value)) set.add(value);
 	};
 
 	const toggleTitle = (key: string) => {
 		const [from, to] = titleTicked(key) ? [titlesOn, titlesOff] : [titlesOff, titlesOn];
-		revealed = false;
+		done = null;
 		from.delete(key);
 		to.add(key);
 	};
+
+	function askHide(thing: PlayersThing['kind'], value: string, what: string) {
+		hiding =
+			thing === 'page'
+				? {
+						thing,
+						value,
+						title: t.hide.pageTitle(offer.entity.name),
+						body: t.hide.pageBody
+					}
+				: { thing, value, title: t.hide.title, body: t.hide.body(what) };
+	}
 
 	/** A sentence as a reader meets it: no link syntax, and a picture said to be one. */
 	const said = (text: string) =>
@@ -243,6 +322,9 @@
 
 	const linkWords = (claim: RevealOfferClaim) =>
 		`${relationWord(relationWords, claim)} ${claim.otherName}`;
+
+	const claimWords = (claim: RevealOfferClaim) =>
+		claim.kind === 'relation' ? linkWords(claim) : stripMentionSyntax(claim.value ?? '');
 
 	/** The pictures of an entry players have no page of yet are served to its GM only. */
 	const mediaUrl = (id: string) => resolve(`w/${universe.slug}/e/${offer.entity.slug}/media/${id}`);
@@ -267,16 +349,48 @@
 	};
 </script>
 
+{#snippet hideButton(thing: PlayersThing['kind'], value: string, what: string)}
+	<Button
+		type="button"
+		variant="ghost"
+		size="sm"
+		class="min-h-11"
+		aria-label={t.hide.named(what)}
+		onclick={() => askHide(thing, value, what)}
+	>
+		{t.hide.action}
+	</Button>
+{/snippet}
+
+<!-- What players already have: no box to untick, one press to take it back. -->
+{#snippet theirs(
+	label: string,
+	since: string | null,
+	thing: PlayersThing['kind'],
+	value: string,
+	title?: boolean
+)}
+	<div
+		class={['mt-2 flex items-start gap-3 rounded-lg bg-selected py-1 pr-2 pl-4', title && 'mt-4']}
+	>
+		<span class={['min-w-0 flex-1 py-2 text-body text-ink', title && 'font-semibold']}>
+			<span class="[overflow-wrap:anywhere]">{label}</span>
+			<span class="mt-0.5 block text-meta font-normal text-ink-2">{t.known(since)}</span>
+		</span>
+		{@render hideButton(thing, value, label)}
+	</div>
+{/snippet}
+
 {#snippet row(
 	label: string,
 	ticked: boolean,
-	known: string | null | undefined,
 	change: () => void,
 	name: string,
 	value: string,
+	note?: string,
 	title?: boolean,
 	held?: boolean,
-	warned?: boolean
+	warned?: string
 )}
 	<label
 		class={[
@@ -289,37 +403,30 @@
 			class="mt-0.5 size-5 shrink-0 accent-ink"
 			{name}
 			{value}
-			checked={known !== undefined || ticked}
-			disabled={known !== undefined || held}
+			checked={ticked}
+			disabled={held}
 			onchange={change}
 			onkeydown={(event) => {
 				// Enter would submit the form, which publishes: a row is ticked with Space.
 				if (event.key === 'Enter') event.preventDefault();
 			}}
 		/>
-		<span class={['min-w-0 flex-1 text-body text-ink', title && 'font-semibold']}>
+		<span
+			class={[
+				'min-w-0 flex-1 text-body [overflow-wrap:anywhere] text-ink',
+				title && 'font-semibold'
+			]}
+		>
 			{label}
 			{#if warned}
-				<span class="mt-0.5 block text-meta font-semibold text-warn" data-plot>{tp.mark}</span>
+				<span class="mt-0.5 block text-meta font-semibold text-warn" data-plot>{warned}</span>
 			{/if}
-			{#if known !== undefined}
-				<span class="mt-0.5 block text-meta font-normal text-ink-2">{t.known(known)}</span>
-			{:else if title}
-				<span class="mt-0.5 block text-meta font-normal text-ink-2">{t.heading}</span>
+			{#if note}
+				<span class="mt-0.5 block text-meta font-normal text-ink-2">{note}</span>
 			{/if}
 		</span>
 	</label>
 {/snippet}
-
-<!-- A form of its own, so pressing Enter in the list below can never mean the whole entry. -->
-<form id="{viewId}-whole" method="POST" action="{base}?/revealWhole" use:enhance={submitting}>
-	<input type="hidden" name="sessionId" value={sessionId} />
-	<input
-		type="hidden"
-		name="names"
-		value={JSON.stringify([offer.entity.name, ...offer.otherNames.map((alias) => alias.text)])}
-	/>
-</form>
 
 <form method="POST" action="{base}?/reveal" use:enhance={submitting}>
 	<input type="hidden" name="fingerprint" value={preview?.fingerprint ?? ''} />
@@ -356,9 +463,7 @@
 							label={t.session}
 						/>
 					</div>
-					<Button type="submit" variant="secondary" form="{viewId}-whole" busy={pending}>
-						{t.revealWhole}
-					</Button>
+					<Button type="button" variant="secondary" onclick={tickAll}>{t.tickAll}</Button>
 				</div>
 
 				{#if offer.sessions.some((session) => session.id === offer.entity.id)}
@@ -372,106 +477,48 @@
 				{/if}
 
 				{#if plot.length > 0}
-					<Notice tone="warn">{tp.reveal(plot.length)}</Notice>
+					<Notice tone="warn">
+						<p>{tp.reveal(plot.length)}</p>
+						{#if marked.size > 0}
+							<p class="mt-1">{t.tickAllLeaves(marked.size)}</p>
+						{/if}
+					</Notice>
 				{/if}
 
-				{#if listNames || removed.length > 0}
-					<section aria-labelledby="{viewId}-names">
-						<h2 id="{viewId}-names" class="font-display text-head text-ink">{t.names.heading}</h2>
-						<p class="mt-1 text-meta text-muted">{t.names.why}</p>
-						<ul class="mt-2">
-							<li class="flex flex-wrap items-center gap-x-2 rounded-lg bg-panel px-4 py-3">
-								<span class="text-body font-semibold [overflow-wrap:anywhere] text-ink">
-									{offer.entity.name}
-								</span>
-								<span class="text-meta text-muted">
-									{t.names.title}{offer.nameSeen ? '' : `, ${t.names.unseen}`}
-								</span>
-							</li>
-							{#each offer.otherNames as alias (alias.text)}
-								<li class="mt-2 flex items-center gap-3 rounded-lg bg-panel py-1 pr-2 pl-4">
-									<span class="min-w-0 flex-1 py-2">
-										<span class="text-body [overflow-wrap:anywhere] text-ink">{alias.text}</span>
-										{#if !alias.seen}
-											<span class="ml-2 text-meta font-semibold text-warn">{t.names.unseen}</span>
-										{/if}
-									</span>
-									<Button
-										type="button"
-										variant="ghost"
-										size="sm"
-										class="min-h-11"
-										disabled={renaming}
-										aria-label={t.names.removeNamed(alias.text)}
-										onclick={() => void changeNames(alias, false)}
-									>
-										{t.names.remove}
-									</Button>
-								</li>
-							{/each}
-						</ul>
-						{#each removed as gone (gone.alias.text)}
-							<div class="mt-2 flex flex-wrap items-center gap-2 text-body text-ink" role="status">
-								<p class="min-w-0 flex-1">
-									{t.names.removed(gone.alias.text)}
-									{#if gone.writers.length > 0}
-										{stillWritten[0]}{#each gone.writers as writer, index (writer.slug)}{index > 0
-												? ', '
-												: ''}<a
-												class="underline underline-offset-4"
-												href={resolve(`w/${universe.slug}/e/${writer.slug}`)}
-											>
-												{writer.name}
-											</a>{/each}{stillWritten[1]}
-									{/if}
-								</p>
-								<Button
-									type="button"
-									variant="secondary"
-									size="sm"
-									class="min-h-11"
-									disabled={renaming}
-									aria-label={t.names.undoNamed(gone.alias.text)}
-									onclick={() => void changeNames(gone.alias, true)}
-								>
-									{t.names.undo}
-								</Button>
-							</div>
-						{/each}
-						{#if namesFailed}
-							<p class="mt-2 text-meta font-medium text-danger" role="alert">{t.names.failed}</p>
-						{/if}
-					</section>
+				{#if drift?.fencedSince}
+					<Notice tone="warn">{messages(locale).entry.older.fenced}</Notice>
 				{/if}
 
 				{#if offer.stale.length > 0}
-					<Notice tone="warn">
-						{t.stale}
-						<ul class="mt-1 list-disc pl-5">
-							{#each offer.stale as sentence, index (index)}
-								<li>{said(sentence)}</li>
-							{/each}
-						</ul>
-					</Notice>
+					<section aria-label={t.stale}>
+						<Notice tone="warn">{t.stale}</Notice>
+						{#each offer.stale as sentence, index (index)}
+							{@render theirs(said(sentence.text), null, 'sentence', sentence.key)}
+						{/each}
+					</section>
 				{/if}
 
 				<section aria-labelledby="{viewId}-sentences">
 					<h2 id="{viewId}-sentences" class="font-display text-head text-ink">{t.sentences}</h2>
-					{#if !hasSentences}
+					{#if !parts.some((part) => part.kind === 'sentence')}
 						<p class="mt-2 text-body text-muted">{t.noSentences}</p>
 					{/if}
 					{#each parts as part, index (index)}
 						{#if part.kind === 'heading'}
-							{@render row(
-								said(part.text),
-								canTitle(part.key) && titleTicked(part.key),
-								part.known ? null : undefined,
-								() => toggleTitle(part.key),
-								'heading',
-								part.key,
-								true,
-								!canTitle(part.key)
-							)}
+							{#if part.known}
+								{@render theirs(said(part.text), null, 'heading', part.key, true)}
+							{:else}
+								{@render row(
+									said(part.text),
+									canTitle(part.key) && titleTicked(part.key),
+									() => toggleTitle(part.key),
+									'heading',
+									part.key,
+									t.heading,
+									true,
+									!canTitle(part.key)
+								)}
+							{/if}
 						{:else if part.fence}
 							<div class="mt-2 flex items-start gap-3 rounded-lg bg-panel-2 px-4 py-3">
 								<LockIcon aria-hidden="true" class="mt-1 size-4 shrink-0 text-muted" />
@@ -480,17 +527,19 @@
 									<span class="mt-0.5 block text-meta text-muted">{t.secret}</span>
 								</span>
 							</div>
+						{:else if part.known}
+							{@render theirs(said(part.text), part.since, 'sentence', part.key)}
 						{:else}
 							{@render row(
 								said(part.text),
 								sentences.has(part.key),
-								part.known ? part.since : undefined,
 								() => toggle(sentences, part.key),
 								'sentence',
 								part.key,
+								undefined,
 								false,
 								false,
-								!part.known && pointsAt(part.text, plot)
+								marked.has(part.key) ? tp.mark : undefined
 							)}
 						{/if}
 					{/each}
@@ -499,6 +548,99 @@
 					{/if}
 				</section>
 
+				{#if offer.pictures.length > 0}
+					<section aria-labelledby="{viewId}-pictures">
+						<h2 id="{viewId}-pictures" class="font-display text-head text-ink">
+							{t.pictures.heading}
+						</h2>
+						<ul class="mt-2 grid gap-2 2xl:grid-cols-2">
+							{#each offer.pictures as picture, index (picture.id)}
+								{@const label = t.pictures.label(index + 1)}
+								<li class="flex items-center rounded-lg bg-panel has-checked:bg-selected">
+									<svelte:element
+										this={picture.known ? 'div' : 'label'}
+										class={[
+											'flex min-w-0 flex-1 items-center gap-3 py-2 pr-2 pl-4',
+											picture.known && 'rounded-lg bg-selected'
+										]}
+									>
+										{#if !picture.known}
+											<input
+												type="checkbox"
+												class="size-5 shrink-0 accent-ink"
+												name="picture"
+												value={picture.id}
+												checked={pictures.has(picture.id)}
+												onchange={() => toggle(pictures, picture.id)}
+												onkeydown={(event) => {
+													if (event.key === 'Enter') event.preventDefault();
+												}}
+											/>
+										{/if}
+										<img
+											src="{mediaUrl(picture.id)}?size=thumb"
+											alt={label}
+											class="size-16 shrink-0 rounded-md object-cover"
+										/>
+										<span class="min-w-0 flex-1 text-body text-ink">
+											{label}
+											{#if picture.cover}
+												<span class="block text-meta text-ink-2">{t.pictures.cover}</span>
+											{/if}
+											{#if picture.known}
+												<span class="block text-meta text-ink-2">{t.known(null)}</span>
+											{/if}
+										</span>
+										{#if picture.known}
+											{@render hideButton('picture', picture.id, label)}
+										{/if}
+									</svelte:element>
+								</li>
+							{/each}
+						</ul>
+					</section>
+				{/if}
+
+				{#if listTitle || offer.otherNames.length > 0}
+					<section aria-labelledby="{viewId}-names">
+						<h2 id="{viewId}-names" class="font-display text-head text-ink">{t.names.heading}</h2>
+						<p class="mt-1 text-meta text-muted">{t.names.why}</p>
+						{#if listTitle}
+							{@render row(
+								offer.entity.name,
+								nameGoes || title,
+								() => {
+									done = null;
+									titleTickedByGm = !titleTickedByGm;
+								},
+								'title',
+								'on',
+								offer.formerName === null ? t.names.title : t.names.newTitle(offer.formerName),
+								false,
+								nameGoes,
+								offer.nameSeen ? undefined : t.names.unseen
+							)}
+						{/if}
+						{#each offer.otherNames as alias (alias.text)}
+							{#if alias.seen}
+								{@render theirs(alias.text, null, 'name', alias.text)}
+							{:else}
+								{@render row(
+									alias.text,
+									names.has(alias.text),
+									() => toggle(names, alias.text),
+									'name',
+									alias.text,
+									undefined,
+									false,
+									false,
+									t.names.unseen
+								)}
+							{/if}
+						{/each}
+					</section>
+				{/if}
+
 				{#each [{ id: 'links', title: t.links, list: links }, { id: 'facts', title: t.facts, list: facts }] as group (group.id)}
 					{#if group.list.length > 0}
 						<section aria-labelledby="{viewId}-{group.id}">
@@ -506,16 +648,17 @@
 								{group.title}
 							</h2>
 							{#each group.list as claim (claim.claimId)}
-								{@render row(
-									claim.kind === 'relation'
-										? linkWords(claim)
-										: stripMentionSyntax(claim.value ?? ''),
-									claims.has(claim.claimId),
-									claim.known ? claim.since : undefined,
-									() => toggle(claims, claim.claimId),
-									'claim',
-									claim.claimId
-								)}
+								{#if claim.known}
+									{@render theirs(claimWords(claim), claim.since, 'claim', claim.claimId)}
+								{:else}
+									{@render row(
+										claimWords(claim),
+										claims.has(claim.claimId),
+										() => toggle(claims, claim.claimId),
+										'claim',
+										claim.claimId
+									)}
+								{/if}
 							{/each}
 						</section>
 					{/if}
@@ -523,12 +666,25 @@
 				{#if offer.claims.length > 0}
 					<p class="text-meta text-muted">{t.claimsNote}</p>
 				{/if}
-				<p class="text-meta text-muted">{t.media}</p>
+
+				{#if drift}
+					<RevealChanges {drift} {locale} />
+				{/if}
+
+				{#if !first}
+					<div>
+						<Button
+							type="button"
+							variant="secondary"
+							onclick={() => askHide('page', '', offer.entity.name)}
+						>
+							{t.hide.page}
+						</Button>
+					</div>
+				{/if}
 			</div>
 
-			<div
-				class="contents lg:sticky lg:top-[calc(var(--page-band-h,0px)+1rem)] lg:flex lg:flex-col lg:gap-4"
-			>
+			<div class="contents lg:sticky lg:top-4 lg:flex lg:flex-col lg:gap-4">
 				<section
 					aria-labelledby="{viewId}-preview"
 					aria-busy={waiting}
@@ -538,34 +694,42 @@
 						<h2 id="{viewId}-preview" class="font-semibold text-ink">{t.preview}</h2>
 						<span class="text-muted">{t.previewWhere}</span>
 					</header>
-					<div class="overflow-y-auto px-5 pt-3 pb-5 lg:max-h-[40vh]" {@attach holdLinks}>
+					<div
+						class="overflow-y-auto px-5 pt-3 pb-5 lg:max-h-[calc(100dvh-23rem)]"
+						{@attach holdLinks}
+					>
 						{#if shown}
-							<p class="mb-2 font-display text-head text-ink">{shown.entity.name}</p>
-							<PublicEntryView {universe} view={shown} {locale} {mediaUrl} />
-							{#if shown.entity.status === 'gap' && preview && preview.claims.length > 0}
-								<p class="mt-4 text-body font-semibold text-ink">{t.previewClaims}</p>
-								<ul class="list-disc pl-5 text-body text-ink-2">
-									{#each preview.claims as claim (claim.claimId)}
-										<li>
-											{claim.kind === 'relation'
-												? linkWords(claim)
-												: stripMentionSyntax(claim.value ?? '')}
-										</li>
-									{/each}
-								</ul>
-							{/if}
+							<PublicEntryView {universe} view={shown} {locale} {mediaUrl}>
+								{#snippet heading()}
+									<p class="mb-2 font-display text-head text-ink">{shown.entity.name}</p>
+									{#if preview && preview.names.length > 0}
+										<p class="mb-2 text-meta text-ink-2">
+											{t.previewNames(preview.names.join(', '))}
+										</p>
+									{/if}
+								{/snippet}
+							</PublicEntryView>
+						{:else}
+							<p class="text-body text-muted">{t.previewNothing}</p>
+						{/if}
+						{#if (!shown || shown.entity.status === 'gap') && preview && preview.claims.length > 0}
+							<p class="mt-4 text-body font-semibold text-ink">{t.previewClaims}</p>
+							<ul class="list-disc pl-5 text-body text-ink-2">
+								{#each preview.claims as claim (claim.claimId)}
+									<li>{claimWords(claim)}</li>
+								{/each}
+							</ul>
 						{/if}
 					</div>
 				</section>
-				<!-- Sticks to the foot of a narrow screen. Beside the list it sits under the preview,
-				     clear of the Loremaster's pill, which floats over the foot of a wide one. -->
+				<!-- Sticks to the foot of a narrow screen. Beside the list it sits under the preview. -->
 				<div class="sticky -bottom-4 z-10 flex flex-col gap-2 bg-paper py-3 md:-bottom-8 lg:static">
 					{#if failure}
 						<Notice tone="danger" role="alert">{failure}</Notice>
 					{/if}
-					{#if revealed}
+					{#if done}
 						<Notice tone="ok" role="status">
-							{t.done}
+							{done.text}
 							<a
 								class="ml-2 underline"
 								href={resolve(
@@ -577,25 +741,34 @@
 								{t.see}
 							</a>
 							<a class="ml-3 underline" href={resolve(`w/${universe.slug}/players`)}>{t.back}</a>
+							<button
+								type="button"
+								class="ml-3 cursor-pointer underline pointer-coarse:min-h-11"
+								onclick={() => done && void undo(done.token)}
+							>
+								{t.undo}
+							</button>
 						</Notice>
 					{/if}
-					<div>
-						<p class="text-body font-semibold text-ink" role="status">
-							{untouched
-								? t.pickOne
-								: t.count(sentences.size, tickedLinks, tickedFacts, titles.length)}
-						</p>
-						<p class="text-meta text-muted">{t.immediate}</p>
-					</div>
-					<Button
-						type="submit"
-						busy={pending}
-						disabled={waiting || sentences.size + claims.size + titles.length === 0}
-					>
-						{t.reveal}
+					<p class="text-meta text-muted">{t.immediate}</p>
+					<Button type="submit" busy={pending} disabled={waiting || !preview?.changes}>
+						{buttonLabel}
 					</Button>
 				</div>
 			</div>
 		</div>
 	{/if}
 </form>
+
+<ConfirmDialog
+	bind:open={() => hiding !== null, (open) => !open && (hiding = null)}
+	title={hiding?.title ?? ''}
+	body={hiding?.body ?? ''}
+	confirmLabel={t.hide.confirm}
+	action="{base}?/hide"
+	fields={{ kind: hiding?.thing ?? '', value: hiding?.value ?? '' }}
+	onDone={() => {
+		done = null;
+		toast(t.hide.done);
+	}}
+/>

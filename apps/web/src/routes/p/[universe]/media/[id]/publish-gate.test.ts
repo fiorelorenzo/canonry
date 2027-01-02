@@ -96,7 +96,8 @@ describe('GET /p/[universe]/media/[id] (#254)', () => {
 	function eventFor(id: string, slug = universeRow.slug, query = '') {
 		return {
 			params: { universe: slug, id },
-			url: new URL(`http://localhost/p/${slug}/media/${id}${query}`)
+			url: new URL(`http://localhost/p/${slug}/media/${id}${query}`),
+			request: new Request(`http://localhost/p/${slug}/media/${id}${query}`)
 		} as Parameters<typeof GET>[0];
 	}
 
@@ -153,7 +154,8 @@ describe('GET /p/[universe]/media/[id] (#254)', () => {
 		await revealEntityLive(db, {
 			universeId: universeRow.id,
 			entityId: revealed.id,
-			sessionEntityId
+			sessionEntityId,
+			pictures: true
 		});
 		await setMediaAssetGmOnly(db, universeRow.id, asset.id, true);
 		const event = eventFor(asset.id);
@@ -181,7 +183,8 @@ describe('GET /p/[universe]/media/[id] (#254)', () => {
 		await revealEntityLive(db, {
 			universeId: universeRow.id,
 			entityId: kept.id,
-			sessionEntityId
+			sessionEntityId,
+			pictures: true
 		});
 		await db.update(entity).set({ visibility: 'gm_only' }).where(eq(entity.id, kept.id));
 
@@ -215,7 +218,8 @@ describe('GET /p/[universe]/media/[id] (#254)', () => {
 		await revealEntityLive(db, {
 			universeId: universeRow.id,
 			entityId: entry.id,
-			sessionEntityId
+			sessionEntityId,
+			pictures: true
 		});
 		const response = await thumb(cover.id);
 		expect(response.headers.get('content-type')).toBe('image/webp');
@@ -227,6 +231,27 @@ describe('GET /p/[universe]/media/[id] (#254)', () => {
 		await db.update(entity).set({ coverAssetId: later.id }).where(eq(entity.id, entry.id));
 		expect(await statusOf(thumb(later.id))).toBe(404);
 		expect((await thumb(cover.id)).status).toBe(200);
+	});
+
+	it('asks the browser to check again, and says a hidden picture is gone (LOR-2272)', async () => {
+		const entry = await makeEntity({ slug: unique('publish-gate-cache') });
+		const asset = await makeAsset({
+			entityId: entry.id,
+			gmOnly: false,
+			bytes: new Uint8Array([7, 8, 9])
+		});
+		await revealEntityLive(db, { universeId: universeRow.id, entityId: entry.id, pictures: true });
+
+		const first = await GET(eventFor(asset.id));
+		expect(first.headers.get('cache-control')).toBe('private, no-cache');
+		const again = () => {
+			const event = eventFor(asset.id);
+			event.request.headers.set('if-none-match', first.headers.get('etag')!);
+			return GET(event);
+		};
+		expect((await again()).status).toBe(304);
+		await setMediaAssetGmOnly(db, universeRow.id, asset.id, true);
+		expect(await statusOf(Promise.resolve(again()))).toBe(404);
 	});
 
 	it('404s for a universe that does not exist, the same as a real 404, no distinguishing signal', async () => {

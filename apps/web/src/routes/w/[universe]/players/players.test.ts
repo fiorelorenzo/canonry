@@ -408,8 +408,8 @@ describe('/w/[universe]/players (issue R11, round thirteen)', () => {
 		expect(data.log[0].key).not.toBe(data.log[1].key);
 	});
 
-	it('lists an entry edited since its reveal, and reveals it again (LOR-1583)', async () => {
-		type Data = { older: Array<{ entityId: string; fingerprint: string }> };
+	it('lists an entry edited since its reveal (LOR-1583)', async () => {
+		type Data = { older: Array<{ entityId: string }> };
 		const older = async () => ((await loadAs(ownerId)) as Data).older;
 		expect(await older()).toEqual([]);
 		const [seen] = await db
@@ -422,24 +422,7 @@ describe('/w/[universe]/players (issue R11, round thirteen)', () => {
 			.update(entity)
 			.set({ body: 'Edited after the reveal.' })
 			.where(eq(entity.id, seen!.id!));
-		const [shown] = await older();
-		expect(shown!.entityId).toBe(seen!.id);
-
-		const post = async (userId: string, fingerprint: string) => {
-			const form = new FormData();
-			form.set('entityId', shown!.entityId);
-			form.set('fingerprint', fingerprint);
-			const event = {
-				params: { universe: universeSlug },
-				locals: { user: { id: userId }, locale: 'en' },
-				request: new Request('http://test.invalid', { method: 'POST', body: form })
-			} as unknown as Parameters<NonNullable<typeof actions.revealAgain>>[0];
-			return actions.revealAgain!(event);
-		};
-		expect(await post(ownerId, 'an older look')).toMatchObject({ status: 409 });
-		expect(await older()).toHaveLength(1);
-		expect(await post(ownerId, shown!.fingerprint)).toEqual({ revealAgain: 'revealed' });
-		expect(await older()).toEqual([]);
+		expect(await older()).toMatchObject([{ entityId: seen!.id }]);
 	});
 
 	it('keeps an entry to the GM and allows it again (LOR-1679)', async () => {

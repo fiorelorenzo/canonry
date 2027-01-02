@@ -14,10 +14,9 @@
 	import NotebookPenIcon from '@lucide/svelte/icons/notebook-pen';
 	import KnowledgeLine from '#lib/components/table/KnowledgeLine.svelte';
 	import OnlyYou from '#lib/components/table/OnlyYou.svelte';
-	import PlotWarning from '#lib/components/table/PlotWarning.svelte';
+	import RevealConfirm from '#lib/components/table/RevealConfirm.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Notice } from '#lib/components/ui/notice/index.ts';
 	import { KindSymbol } from '#lib/components/ui/kind-symbol/index.ts';
 	import { relationWord } from '#lib/components/relations/types.ts';
 	import { getKindCatalogue } from '#lib/kinds-context.ts';
@@ -44,8 +43,11 @@
 		sessionKept: boolean;
 		/** The entry whose reveal is in flight. */
 		revealing: string | null;
-		/** `confirmed` is the GM's yes to giving the rest of an entry known in part. */
-		onReveal: (entityId: string, confirmed: boolean) => void;
+		/** The GM's yes, with what they ticked and what the question was about. */
+		onReveal: (
+			entityId: string,
+			ticked: { pictures: boolean; marked: boolean; asked: string }
+		) => void;
 		onNote: (entityId: string) => void;
 	} = $props();
 
@@ -86,13 +88,6 @@
 			?.querySelector<HTMLElement>('[data-reveal]')
 			?.focus();
 		asking = null;
-	}
-
-	/** The question takes the keyboard, on the answer that changes nothing, and scrolls clear
-	 * of the phone's action bar. */
-	function focusCancel(node: HTMLElement) {
-		node.querySelector<HTMLElement>('[data-cancel]')?.focus({ preventScroll: true });
-		node.scrollIntoView({ block: 'nearest' });
 	}
 
 	/** The link that brought the pin here is already its "why" line. */
@@ -178,38 +173,22 @@
 					</div>
 
 					{#if asking === pin.entityId && canReveal}
-						<div use:focusCancel class="mt-2 max-md:scroll-mb-44">
-							<Notice tone="warn" role="alert">
-								<p>
-									{pin.partial ? t.confirmRevealRest(pin.name) : t.confirmReveal(pin.name)}
-								</p>
-								<p class="mt-1">{sessionKept ? t.diaryKept : t.diaryName}</p>
-								{#if pin.namesHeld > 0}
-									<p class="mt-1">{t.namesHeld(pin.namesHeld)}</p>
-								{/if}
-								<PlotWarning sentences={pin.plot} {locale} />
-								<div class="mt-2 flex flex-wrap gap-2">
-									<Button
-										type="button"
-										class="h-11"
-										onclick={(event: MouseEvent) => {
-											close(event);
-											onReveal(pin.entityId, pin.partial);
-										}}
-									>
-										{t.confirm}
-									</Button>
-									<Button
-										type="button"
-										variant="secondary"
-										class="h-11"
-										data-cancel
-										onclick={close}
-									>
-										{t.cancel}
-									</Button>
-								</div>
-							</Notice>
+						<div class="mt-2">
+							<RevealConfirm
+								{universeSlug}
+								entityId={pin.entityId}
+								slug={pin.slug}
+								name={pin.name}
+								partial={pin.partial}
+								{sessionKept}
+								plot={pin.plot}
+								{locale}
+								onConfirm={(ticked) => {
+									asking = null;
+									onReveal(pin.entityId, ticked);
+								}}
+								onCancel={close}
+							/>
 						</div>
 					{/if}
 
