@@ -3,17 +3,19 @@
  * again is safe, order does not matter, and what is missing can be asked for again.
  */
 import { createHash } from 'node:crypto';
-import { and, eq, renewHold, sql, type Db, type SQL } from '@canonry/db';
+import { and, eq, gte, isNull, renewHold, sql, type Db, type SQL } from '@canonry/db';
 import {
 	recording,
 	recordingChunk,
 	recordingEvent,
 	recordingSegment,
 	recordingTrack,
-	type ExpectedChunks
+	type ExpectedChunks,
+	type RecordingState
 } from '@canonry/db/schema';
 import {
 	CAPS,
+	CLOCK_SKEW_MS,
 	LIVE_CAP_MS,
 	MAX_CHUNK_BYTES,
 	MAX_TRACKS,
@@ -23,14 +25,15 @@ import {
 import { seal, unwrapDataKey } from './crypto.js';
 import {
 	closeBreaks,
+	CONSENT_CUT,
 	consentsOf,
 	ensureHold,
 	findRecording,
+	givenUp,
 	hourPrices,
 	moveTo,
 	requireAi,
 	requireConsent,
-	sinceStart,
 	type RecordingRow
 } from './lifecycle.js';
 
@@ -91,6 +94,11 @@ export interface ChunkInput {
 	seq: number;
 	/** Where the segment starts, from the start of the recording. */
 	startMs: number;
+	/** The moments of the recording the chunk's own sound lies between: a live one says both. */
+	fromMs?: number | undefined;
+	toMs?: number | undefined;
+	/** The device that captured it. */
+	holder?: string | undefined;
 	/** The voice of a track of its own, or an uploaded file's name. */
 	name?: string | undefined;
 	bytes: Uint8Array;
@@ -166,16 +174,60 @@ async function requireRoom(
 	}
 }
 
+/**
+ * Whether a live recording may keep a chunk, judged by when its sound was captured and never by
+ * when it arrives: a device that was out of reach sends what it heard after a no, a pause or a
+ * take over, and none of it stays.
+ */
+async function requireKeepable(tx: Db, row: RecordingRow, input: ChunkInput): Promise<void> {
+	const { fromMs, toMs, holder } = input;
+	if (fromMs === undefined || toMs === undefined || toMs < fromMs) {
+		throw new SessionError('invalid', 'A chunk says when its sound was captured.');
+	}
+	const holders = row.holders;
+	if (
+		holders &&
+		!holders.some((one, at) => one.id === holder && toMs <= (holders[at + 1]?.fromMs ?? Infinity))
+	) {
+		throw new SessionError('taken', 'Another device is recording it now.');
+	}
+	const pauses = await tx
+		.select({
+			atMs: recordingEvent.atMs,
+			endMs: recordingEvent.endMs,
+			text: recordingEvent.text
+		})
+		.from(recordingEvent)
+		.where(and(eq(recordingEvent.recordingId, row.id), eq(recordingEvent.kind, 'pause')));
+	for (const { atMs, endMs, text } of pauses) {
+		const end = endMs ?? Infinity;
+		// A piece that straddles an answer holds words said after it: none of it is kept.
+		if (text === CONSENT_CUT && toMs > atMs - CLOCK_SKEW_MS && fromMs < end) {
+			throw new SessionError('consent', 'That sound was captured after an answer stopped it.');
+		}
+		// The GM's own pause: the piece that was being recorded when it was pressed stays.
+		if (text !== CONSENT_CUT && fromMs > atMs && fromMs < end) {
+			throw new SessionError('paused', 'That sound was captured during a pause.');
+		}
+	}
+}
+
+/** `state` is the recording's once the chunk is in: a device learns from it that an answer to
+ * the consent question paused the recording. */
 export async function putChunk(
 	s: SessionStore,
 	input: ChunkInput
-): Promise<{ duplicate: boolean }> {
-	const { recordingId, track, segment, seq, startMs, bytes } = input;
+): Promise<{ duplicate: boolean; state: RecordingState }> {
+	const { recordingId, track, segment, seq, startMs, fromMs, toMs, bytes } = input;
+	const moment = (value: number | undefined) =>
+		value === undefined || within(value, 24 * 3_600_000);
 	if (
 		!within(track, MAX_TRACKS - 1) ||
-		!within(segment, 999) ||
+		!within(segment, 99_999) ||
 		!within(seq, 100_000) ||
-		!within(startMs, 24 * 3_600_000)
+		!within(startMs, 24 * 3_600_000) ||
+		!moment(fromMs) ||
+		!moment(toMs)
 	) {
 		throw new SessionError('invalid', 'No such track, segment or chunk number.');
 	}
@@ -201,9 +253,9 @@ export async function putChunk(
 		eq(recordingChunk.segment, segment),
 		eq(recordingChunk.seq, seq)
 	);
-	let duplicate: boolean;
+	let kept: { duplicate: boolean; state: RecordingState };
 	try {
-		duplicate = await s.db.transaction(async (handle) => {
+		kept = await s.db.transaction(async (handle) => {
 			const tx = handle as unknown as Db;
 			const [locked] = await tx
 				.select()
@@ -220,8 +272,9 @@ export async function putChunk(
 						'A different chunk was already received under that number.'
 					);
 				}
-				return true;
+				return { duplicate: true, state: locked.state };
 			}
+			let state = locked.state;
 			const [segmentRow] = await tx
 				.select()
 				.from(recordingSegment)
@@ -232,20 +285,11 @@ export async function putChunk(
 						eq(recordingSegment.segment, segment)
 					)
 				);
-			// Nothing said while paused is kept: no run of the recorder starts inside a pause.
-			if (locked.source === 'live' && !segmentRow) {
+			if (locked.source === 'live') {
 				if (startMs > LIVE_CAP_MS) {
 					throw new SessionError('tooLarge', 'The recording is over its longest length.');
 				}
-				const paused = await tx
-					.select({ atMs: recordingEvent.atMs, endMs: recordingEvent.endMs })
-					.from(recordingEvent)
-					.where(
-						and(eq(recordingEvent.recordingId, recordingId), eq(recordingEvent.kind, 'pause'))
-					);
-				if (paused.some((one) => startMs > one.atMs && startMs < (one.endMs ?? Infinity))) {
-					throw new SessionError('paused', 'That sound was captured during a pause.');
-				}
+				await requireKeepable(tx, locked, input);
 			}
 			await requireRoom(s, tx, locked, bytes.length);
 			await tx
@@ -260,21 +304,36 @@ export async function putChunk(
 				.insert(recordingChunk)
 				.values({ recordingId, track, segment, seq, sha256, bytes: bytes.length });
 			await tx.update(recording).set({ lastSignAt: s.now() }).where(eq(recording.id, recordingId));
-			if (locked.state === 'interrupted') {
-				await closeBreaks(tx, recordingId, sinceStart(locked, s.now()));
-				await moveTo(tx, recordingId, 'recording', s.now());
+			if (locked.state === 'interrupted' || givenUp(locked)) {
+				// Where this chunk's sound starts. A run that began before a gap went through it: only
+				// the link was down, and the gap the server guessed is none.
+				const from = segmentRow?.startMs ?? startMs;
+				if (segmentRow) {
+					await tx
+						.delete(recordingEvent)
+						.where(
+							and(
+								eq(recordingEvent.recordingId, recordingId),
+								eq(recordingEvent.kind, 'gap'),
+								isNull(recordingEvent.endMs),
+								gte(recordingEvent.atMs, from)
+							)
+						);
+				}
+				await closeBreaks(tx, recordingId, from);
+				await moveTo(tx, recordingId, (state = 'recording'), s.now());
 			} else if (locked.state === 'finishing' || locked.state === 'waiting_for_device') {
 				const missing = await missingChunks(tx, recordingId, locked.expected);
-				if (missing.length === 0) await moveTo(tx, recordingId, 'queued', s.now());
+				if (missing.length === 0) await moveTo(tx, recordingId, (state = 'queued'), s.now());
 			}
-			return false;
+			return { duplicate: false, state };
 		});
 	} catch (refusal) {
 		// The file is this request's alone unless a chunk with the same bytes was kept.
-		const [kept] = await s.db.select().from(recordingChunk).where(here);
-		if (kept?.sha256 !== sha256) await s.files.removeChunk(at);
+		const [other] = await s.db.select().from(recordingChunk).where(here);
+		if (other?.sha256 !== sha256) await s.files.removeChunk(at);
 		throw refusal;
 	}
 	if (row.holdId) await renewHold(s.db, row.holdId);
-	return { duplicate };
+	return kept;
 }

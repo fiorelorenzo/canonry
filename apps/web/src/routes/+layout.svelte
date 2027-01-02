@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { keepOnlyAccount } from '#lib/desk/offline-page.ts';
 	import './layout.css';
 	import { transitionPages } from '#lib/components/shell/page-transition.ts';
 	import { Toaster } from '#lib/components/ui/toast/index.ts';
@@ -56,6 +57,11 @@
 	// Another tab signing out takes this one with it (LOR-2257).
 	$effect(() => {
 		if (data.user) return watchSession(data.user.id);
+	});
+
+	// A desk kept for a reload without a network goes with its account (LOR-2283).
+	$effect(() => {
+		if (data.user !== undefined) void keepOnlyAccount(data.user?.id ?? null);
 	});
 
 	// The same thing for the theme (#752), and for the same reason: `app.html` carries
@@ -122,6 +128,7 @@
 	{@render children()}
 {/snippet}
 
+{#if data.Sign}<data.Sign locale={data.locale} />{/if}
 {#if data.Shell}
 	<data.Shell children={content} />
 {:else}

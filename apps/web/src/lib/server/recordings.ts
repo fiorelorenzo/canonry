@@ -58,6 +58,7 @@ const STATUS: Record<SessionErrorCode, number> = {
 	state: 409,
 	consent: 409,
 	paused: 409,
+	taken: 409,
 	conflict: 409,
 	credits: 402,
 	tooLarge: 413,
@@ -81,11 +82,17 @@ export async function answering(work: () => Promise<unknown>): Promise<Response>
 interface GmEvent {
 	params: { universe?: string };
 	locals: { user: { id: string } | null; locale: Locale };
+	request?: Request;
 }
+
+/** The account whose browser captured what is being sent. */
+export const ACCOUNT_HEADER = 'x-account';
 
 /**
  * The world, for its GM (owner or editor) and nobody else: a viewer, a stranger and a server with
- * recording off all get the same 404. A `+server.ts` inherits no layout's check.
+ * recording off all get the same 404. A `+server.ts` inherits no layout's check. What one account
+ * captured is taken from that account alone: a tab left open while somebody else signed in sends
+ * nothing under their name.
  */
 export async function requireRecordingAccess(
 	event: GmEvent
@@ -95,6 +102,8 @@ export async function requireRecordingAccess(
 	if (!recordingEnabled() || !event.locals.user || !slug) error(404, notFound);
 	const access = await universeAccessBySlug(db(), slug, event.locals.user.id);
 	if (!access || access.role === 'viewer') error(404, notFound);
+	const captured = event.request?.headers.get(ACCOUNT_HEADER);
+	if (captured && captured !== event.locals.user.id) error(403, notFound);
 	return { ...access, userId: event.locals.user.id };
 }
 

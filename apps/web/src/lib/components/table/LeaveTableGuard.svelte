@@ -22,8 +22,9 @@
 	let {
 		universeSlug,
 		evening,
+		closing,
 		locale
-	}: { universeSlug: string; evening: boolean; locale: Locale } = $props();
+	}: { universeSlug: string; evening: boolean; closing: boolean; locale: Locale } = $props();
 
 	const t = $derived(messages(locale).table.leave);
 
@@ -36,7 +37,10 @@
 		const to = navigation.to?.url;
 		if (!to || navigation.willUnload) return;
 		if (to.href === allowed) return;
-		if (!leavesTable(to.pathname, resolve(`w/${universeSlug}/table`), evening)) return;
+		const table = resolve(`w/${universeSlug}/table`);
+		if (!leavesTable(to.pathname, table, evening)) return;
+		// LOR-2283: the recap is the next step of a close.
+		if (closing && to.pathname.startsWith(table.replace(/table$/, 'recap/'))) return;
 		navigation.cancel();
 		asking = { url: to, delta: navigation.type === 'popstate' ? navigation.delta : null };
 	});

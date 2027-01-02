@@ -16,6 +16,7 @@ import {
 import { entity, proposal, type TranscriptLine } from '@canonry/db/schema';
 import {
 	aliasTexts,
+	contractArticles,
 	readAliases,
 	stripSecretsForPlayers,
 	withoutArticle,
@@ -296,8 +297,11 @@ function mentioned(sentence: string, entries: readonly WorldEntry[]): string {
 	return text;
 }
 
+// A reading can say one secret twice, as an entry's note and as its change: written once.
 const gmBlock = (lines: readonly string[]) =>
-	lines.length ? `:::gmnote\n${lines.map((line) => `- ${line}`).join('\n')}\n:::` : '';
+	lines.length
+		? `:::gmnote\n${[...new Set(lines)].map((line) => `- ${line}`).join('\n')}\n:::`
+		: '';
 
 const joined = (...parts: string[]) => parts.filter(Boolean).join('\n\n');
 
@@ -318,6 +322,16 @@ export interface WriteProposalsInput {
 	transcript: readonly TranscriptLine[];
 	provider: string;
 	modelId: string;
+	/** Which recording of its session this is, from one. */
+	part: number;
+}
+
+/** The heading of a recording's recap: a second recording of one session has its own part. */
+function recapHeading(word: string, part: number, body: string): string {
+	let at = part;
+	const heading = () => (at > 1 ? `${word} ${at}` : word);
+	while (new RegExp(`^## ${heading()}[ \\t]*$`, 'm').test(body)) at++;
+	return heading();
 }
 
 export async function writeProposals(
@@ -327,6 +341,9 @@ export async function writeProposals(
 	const { universeId, session, language, world } = input;
 	const reading = plain(input.reading);
 	const words = WORDS[language];
+	// The model writes "al Il Ratto Dorato": Italian joins the two. A mention still finds its
+	// entry without the article.
+	const prose = (text: string) => (language === 'it' ? contractArticles(text) : text);
 	const sessionLabel = session?.ordinal
 		? `${words.session} ${session.ordinal}`
 		: (session?.name ?? words.session);
@@ -352,7 +369,7 @@ export async function writeProposals(
 	const item = (text: string, names: readonly string[], numbers: readonly number[]): Item => {
 		const quotes = quotesOf(numbers);
 		return {
-			text,
+			text: prose(text),
 			atMs: quotes[0]?.atMs ?? 0,
 			entryIds: entriesNamed(names).map((entry) => entry.id),
 			quotes
@@ -380,8 +397,8 @@ export async function writeProposals(
 		if (!name || index.has(key(name)) || answered.has(key(name))) continue;
 		newEntries.set(key(name), {
 			raw: { ...raw, name },
-			open: raw.note.trim() ? [raw.note.trim()] : [],
-			hidden: raw.gm_note.trim() ? [raw.gm_note.trim()] : [],
+			open: raw.note.trim() ? [prose(raw.note.trim())] : [],
+			hidden: raw.gm_note.trim() ? [prose(raw.gm_note.trim())] : [],
 			lines: [...raw.lines]
 		});
 	}
@@ -398,8 +415,8 @@ export async function writeProposals(
 			}
 			target = grouped;
 		}
-		const detail = change.detail.trim();
-		const gmDetail = change.gm_detail.trim();
+		const detail = prose(change.detail.trim());
+		const gmDetail = prose(change.gm_detail.trim());
 		if (!target) {
 			unfiled.push({
 				text: `${change.entry}: ${[detail, gmDetail].filter(Boolean).join(' ')}`,
@@ -455,12 +472,12 @@ export async function writeProposals(
 
 	const hiddenNotes = [...view.gmOnly.map((one) => one.text), ...unfiled.map((one) => one.text)];
 	if (session && (view.recap.length > 0 || hiddenNotes.length > 0)) {
-		const told = view.recap
-			.map((one, at) => `- ${mentioned(one.text, entriesNamed(recap[at]!.entries))}`)
+		const told = recap
+			.map((one) => `- ${prose(mentioned(one.sentence, entriesNamed(one.entries)))}`)
 			.join('\n');
 		const after = joined(
 			session.body.trimEnd(),
-			told ? `## ${words.recap}\n\n${told}` : '',
+			told ? `## ${recapHeading(words.recap, input.part, session.body)}\n\n${told}` : '',
 			gmBlock(hiddenNotes)
 		);
 		add({

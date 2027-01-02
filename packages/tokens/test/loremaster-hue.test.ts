@@ -38,10 +38,10 @@ const ALLOWED: Record<string, string> = {
 	'web/src/lib/components/proposals/EntryChanges.svelte': 'what each change would add',
 	'web/src/lib/components/proposals/ImportJobNotice.svelte': 'the extraction at work',
 	'web/src/lib/components/proposals/ProposalDiffCard.svelte': 'what a proposal would change',
+	'web/src/lib/components/recording/EveningView.svelte':
+		'the dashed line under a recap he wrote, until it is kept (C1)',
 	'web/src/lib/components/shell/PhoneNav.svelte': 'the count of what is proposed (RD7)',
 	'web/src/lib/components/shell/Sidebar.svelte': 'the count of what is proposed (RD7)',
-	'web/src/lib/components/table/WhoIsHere.svelte':
-		'the badges of what a model wrote: a brief, a proposal',
 	'web/src/lib/components/ui/badge/badge.svelte': 'defines the `lore` variant',
 	'web/src/lib/components/ui/button/button.svelte': 'defines the `lore` variant',
 	'web/src/lib/components/overview/WaitingCard.svelte': 'what waits on the GM, on the overview',
@@ -50,8 +50,7 @@ const ALLOWED: Record<string, string> = {
 	'web/src/lib/components/ui/kind-symbol/kind-symbol.svelte': 'the symbol of a proposed entry',
 	'web/src/lib/components/ui/proposal-frame/proposal-frame.svelte': 'the frame of a proposal',
 	'web/src/routes/dev/ai-marking/+page.svelte': 'gallery of the AI marks',
-	'web/src/routes/dev/ui/+page.svelte': 'gallery of the line grammar and variants',
-	'web/src/routes/w/[universe]/table/+page.svelte': 'the mark on the place brief a model wrote'
+	'web/src/routes/dev/ui/+page.svelte': 'gallery of the line grammar and variants'
 };
 
 const UTILITY =

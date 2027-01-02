@@ -4,8 +4,18 @@
  */
 import { goto } from '$app/navigation';
 import { resolve } from '$app/paths';
+import { forgetOfflinePages } from '#lib/desk/offline-page.ts';
+import { forgetDesk } from '#lib/desk/queue.ts';
 import { sendWaitingDeletes } from '../copilot/pending-deletes.ts';
+import { forgetRecordingsOf } from '../recording/storage.ts';
 import { forgetDrafts, whyNotSaved } from '../entry/writing-draft.ts';
+
+/** Everything of an account this browser holds and has not sent. */
+function forgetLocal(userId: string | undefined): Promise<void> {
+	forgetDrafts(localStorage, userId);
+	forgetDesk(localStorage, userId);
+	return forgetOfflinePages();
+}
 
 const CHANNEL = 'canonry-session';
 
@@ -40,7 +50,7 @@ export async function endSession(userId?: string): Promise<boolean> {
 		() => false
 	);
 	if (!ended) return false;
-	forgetDrafts(localStorage, userId);
+	await forgetLocal(userId);
 	tellOtherTabs();
 	location.replace(resolve('/'));
 	return true;
@@ -58,7 +68,8 @@ export function deletionAsked(userId: string): void {
 export async function forgetDeletedAccount(fetcher: typeof fetch = fetch): Promise<void> {
 	const userId = localStorage.getItem(DELETING);
 	if (!userId || (await whyNotSaved(fetcher)) !== 'signedOut') return;
-	forgetDrafts(localStorage, userId);
+	await forgetLocal(userId);
+	await forgetRecordingsOf(userId);
 	localStorage.removeItem(DELETING);
 	tellOtherTabs();
 }
@@ -68,7 +79,7 @@ export async function forgetDeletedAccount(fetcher: typeof fetch = fetch): Promi
 export function watchSession(userId?: string): () => void {
 	const channel = new BroadcastChannel(CHANNEL);
 	channel.onmessage = () => {
-		if (userId) forgetDrafts(localStorage, userId);
+		if (userId) void forgetLocal(userId);
 		location.reload();
 	};
 	listening = channel;

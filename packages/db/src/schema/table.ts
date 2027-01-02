@@ -3,7 +3,9 @@
 // Valdoria"), and `warm_artifact` is the material computed before it was asked for.
 import { sql } from 'drizzle-orm';
 import {
+	bigserial,
 	boolean,
+	date,
 	index,
 	integer,
 	jsonb,
@@ -12,8 +14,7 @@ import {
 	text,
 	timestamp,
 	uniqueIndex,
-	uuid,
-	date
+	uuid
 } from 'drizzle-orm/pg-core';
 import { entity } from './entity.js';
 import { warmArtifactKindEnum } from './enums.js';
@@ -126,4 +127,24 @@ export const warmJob = pgTable(
 		uniqueIndex('warm_job_night_key').on(t.universeId, t.night),
 		index('warm_job_due_idx').on(t.status, t.runAfter)
 	]
+);
+
+/** LOR-2283: what the GM did at the desk, one row per press, as the device sent it. The id is the
+ * device's own, so a thing sent twice is filed once; `seq` is the order it arrived in, which is
+ * the order it is read back in. `evening_id` is the session context it belongs to, ended or not. */
+export const tableAction = pgTable(
+	'table_action',
+	{
+		id: uuid('id').primaryKey(),
+		seq: bigserial('seq', { mode: 'number' }).notNull(),
+		universeId: uuid('universe_id')
+			.notNull()
+			.references(() => universe.id, { onDelete: 'cascade' }),
+		eveningId: uuid('evening_id')
+			.notNull()
+			.references(() => sessionContext.id, { onDelete: 'cascade' }),
+		action: jsonb('action').$type<Record<string, unknown>>().notNull(),
+		createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
+	},
+	(t) => [index('table_action_evening_idx').on(t.universeId, t.eveningId, t.seq)]
 );

@@ -2,7 +2,7 @@
  * The Web Audio engine behind issue #69: continuous layers loop natively (never
  * restarted on `ended`), packs crossfade on the audio clock via
  * `GainNode.gain.linearRampToValueAtTime`, and oneshot/interval layers fire on top.
- * Framework-free by design - `AmbientPlayer.svelte` owns the UI and localStorage
+ * Framework-free by design - `desk/sound.svelte.ts` owns the state and localStorage
  * preferences, this file only knows about `AudioContext` and the layer shapes
  * `packages/media/src/audio/generate.ts`'s `AmbientLayerResult` already defines.
  *
@@ -30,6 +30,8 @@ export interface LayerSpec {
 	/** Server-suggested baseline volume (0-1), used until a device preference overrides
 	 * it. */
 	volume: number;
+	/** The sound in plain words; `null` in a pack made before layers were named. */
+	name?: string | null;
 	prompt: string;
 }
 
@@ -397,7 +399,7 @@ export class AmbientEngine {
 	}
 
 	/** Fades the active pack to silence and stops it, with no incoming pack to fade into
-	 * - the transition `AmbientPlayer.svelte` uses when the GM declares a place with no
+	 * - the transition the desk uses when the GM declares a place with no
 	 * ambient pack generated for it yet, rather than cutting the previous place's sound
 	 * off mid-waveform. Same audio-clock ramp as `crossfadeTo`'s outgoing half. */
 	async stopWithFade(durationSeconds = DEFAULT_CROSSFADE_SECONDS): Promise<void> {

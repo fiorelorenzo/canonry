@@ -5,14 +5,14 @@ import { recipientsOf, type Recipients } from '@canonry/import';
 import { consentWording, preparedPrivacySentences } from './consent-words.ts';
 import { db } from './db.ts';
 
-const everywhere = (language: 'en' | 'it', to: Recipients) => {
+/** What is read aloud and on a player's phone names the companies; the full notice and the GM's
+ * text name the models too. */
+const surfaces = (language: 'en' | 'it', to: Recipients) => {
 	const { words } = consentWording(language, to);
-	return [
-		words.player.who,
-		words.gm.recipients,
-		words.saidAloud.gm,
-		preparedPrivacySentences(language, to).join('\n')
-	];
+	return {
+		short: [words.player.who, words.saidAloud.gm],
+		full: [words.gm.recipients, preparedPrivacySentences(language, to).join('\n')]
+	};
 };
 
 describe('who the words of consent name', () => {
@@ -21,10 +21,13 @@ describe('who the words of consent name', () => {
 		expect(to.sound.provider).toBe('microsoft');
 		expect(to.text.provider).toBe('openai');
 		for (const language of ['en', 'it'] as const) {
-			for (const text of everywhere(language, to)) {
-				for (const name of ['Vercel', 'Microsoft', 'OpenAI', to.sound.model, to.text.model]) {
-					expect(text).toContain(name);
-				}
+			const { short, full } = surfaces(language, to);
+			for (const text of [...short, ...full]) {
+				for (const name of ['Vercel', 'Microsoft', 'OpenAI']) expect(text).toContain(name);
+			}
+			for (const model of [to.sound.model, to.text.model]) {
+				for (const text of full) expect(text).toContain(model);
+				for (const text of short) expect(text).not.toContain(model);
 			}
 		}
 	});
@@ -35,7 +38,8 @@ describe('who the words of consent name', () => {
 		for (const language of ['en', 'it'] as const) {
 			const after = consentWording(language, moved);
 			expect(after.version).not.toBe(consentWording(language, to).version);
-			for (const text of everywhere(language, moved)) {
+			const { short, full } = surfaces(language, moved);
+			for (const text of [...short, ...full]) {
 				expect(text).toContain('Anthropic');
 				expect(text).not.toContain('OpenAI');
 			}

@@ -12,7 +12,7 @@
 	import { EvidenceQuote } from '#lib/components/ui/evidence-quote/index.ts';
 	import { ProposalFrame } from '#lib/components/ui/proposal-frame/index.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
-	import type { ProposalSummary } from './types';
+	import type { TableDraft } from './types';
 
 	let {
 		draft,
@@ -21,7 +21,7 @@
 		universeSlug,
 		locale
 	}: {
-		draft: NonNullable<ProposalSummary['draft']>;
+		draft: TableDraft['draft'];
 		/** No model ran: an empty card from a template. */
 		scaffold: boolean;
 		/** A character drafted ahead stands on a sentence of the place's entry, not only its name. */

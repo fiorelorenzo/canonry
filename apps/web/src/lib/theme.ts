@@ -46,6 +46,13 @@ export function tableThemeCookie(theme: TableTheme): string {
 	return `${TABLE_THEME_COOKIE}=${theme}; Path=/; Max-Age=31536000; SameSite=Lax`;
 }
 
+/** A desk the players can see stays covered, from the server's first draw (LOR-2283). */
+export const DESK_COVER_COOKIE = 'canonry_desk_cover';
+
+export function deskCoverCookie(covered: boolean): string {
+	return `${DESK_COVER_COOKIE}=${covered ? 1 : 0}; Path=/; Max-Age=31536000; SameSite=Lax`;
+}
+
 const THEME_PREFERENCES: readonly ThemePreference[] = ['light', 'dark', 'system'];
 
 export function isThemePreference(value: string | null | undefined): value is ThemePreference {

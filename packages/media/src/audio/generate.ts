@@ -46,6 +46,7 @@ export const AMBIENT_LAYER_OPERATION = 'audio.layer';
 
 export interface AmbientLayerResult {
 	mediaAssetId: string;
+	name?: string;
 	prompt: string;
 	loopType: 'continuous' | 'oneshot' | 'interval';
 	intervalMinSeconds?: number;
@@ -188,6 +189,7 @@ function layerResultFrom(
 ): AmbientLayerResult {
 	const result: AmbientLayerResult = {
 		mediaAssetId: asset.id,
+		...(layer.name ? { name: layer.name } : {}),
 		prompt: layer.prompt,
 		loopType: layer.loopType,
 		volume: layer.volume,

@@ -9,7 +9,6 @@ import { aliasLabel } from '#lib/aliasLabel.ts';
 import type { EntryLink } from '#lib/components/copilot/entry-links.svelte.ts';
 import type { UniverseSummary } from '#lib/components/shell/types.ts';
 import { messages, type Locale } from '#lib/i18n/index.ts';
-import { tableEntryPath, tableRulesPath } from '#lib/table-view.ts';
 import { choose, type ChoiceKind, type Chosen } from './choose.ts';
 import { Answers } from './answers.ts';
 import { arrange } from './arrange.ts';
@@ -32,7 +31,6 @@ export interface Line {
 	entryKind?: string;
 	/** Another name the entry goes by, when that is what was typed. */
 	alias?: string;
-	onlyYou?: boolean;
 	/** The sentence that says the words, on a line found in the text. */
 	sentence?: string;
 	/** The text says the words from a word's start, not only inside one. */
@@ -50,7 +48,6 @@ export interface FieldInput {
 	universes: UniverseSummary[];
 	locale: Locale;
 	/** On the table screen: its own pages, and what only the GM sees marked. */
-	onTable: boolean;
 	/** A question can be sent: a world, the Loremaster writing, online. */
 	canAsk: boolean;
 	/** The world's writing is off, where he would otherwise be asked. */
@@ -103,13 +100,13 @@ export class Field {
 		});
 
 		$effect(() => {
-			const { shown, universeSlug, text, onTable } = this.#input();
+			const { shown, universeSlug, text } = this.#input();
 			const words = text.trim();
 			if (!shown || !universeSlug || words.length < TEXT_FROM) return;
 			let done = () => {};
 			this.#searching = new Promise((resolve) => (done = resolve));
 			const timer = setTimeout(
-				() => void this.#search(universeSlug, words, onTable).then(done),
+				() => void this.#search(universeSlug, words).then(done),
 				TEXT_SEARCH_PAUSE
 			);
 			return () => {
@@ -131,28 +128,19 @@ export class Field {
 		else if (this.#names?.world !== world) this.#names = { world, entries: [] };
 	}
 
-	/** At the table only the rules pages' titles: a sentence could be one the players must not
-	 * read on that screen. */
-	async #search(world: string, text: string, onTable: boolean) {
-		const ticket = this.#answers.ask({ world, onTable, text });
-		const response = await fetch(
-			`/w/${world}/palette-search?${onTable ? '' : 'text&'}q=${encodeURIComponent(text)}`,
-			{ signal: AbortSignal.timeout(NAMES_WAIT) }
-		).catch(() => null);
+	async #search(world: string, text: string) {
+		const ticket = this.#answers.ask({ world, text });
+		const response = await fetch(`/w/${world}/palette-search?text&q=${encodeURIComponent(text)}`, {
+			signal: AbortSignal.timeout(NAMES_WAIT)
+		}).catch(() => null);
 		const body = response?.ok
-			? ((await response.json().catch(() => null)) as {
-					found?: Found[];
-					rules?: { id: string; title: string }[];
-				} | null)
+			? ((await response.json().catch(() => null)) as { found?: Found[] } | null)
 			: null;
-		const hits =
-			body?.found ?? body?.rules?.map((page) => ({ ...page, sentence: '', starts: false })) ?? [];
-		if (this.#answers.keep(ticket, hits)) this.#answered += 1;
+		if (this.#answers.keep(ticket, body?.found ?? [])) this.#answered += 1;
 	}
 
 	#chosen = $derived.by((): Chosen & { lines: Line[]; line: Line | null; searched: boolean } => {
-		const { text, universeSlug, universes, locale, onTable, canAsk, off, commands, browse } =
-			this.#input();
+		const { text, universeSlug, universes, locale, canAsk, off, commands, browse } = this.#input();
 		const t = messages(locale).shell.command;
 		const words = text.trim();
 		const names = universeSlug && this.#names?.world === universeSlug ? this.#names.entries : null;
@@ -180,7 +168,6 @@ export class Field {
 				return { key, kind: 'open', words: t.open(universe.name), href: resolve(`w/${id}`) };
 			}
 			const entry = names!.find((candidate) => candidate.slug === id)!;
-			const onlyYou = onTable && entry.onlyYou;
 			const byName = strength(words, entry.name);
 			const alias =
 				byName === null || byName > CLOSE
@@ -190,11 +177,9 @@ export class Field {
 				key,
 				kind: 'open',
 				words: t.open(entry.name),
-				href: resolve(onTable ? tableEntryPath(universeSlug, id) : `w/${universeSlug}/e/${id}`),
+				href: resolve(`w/${universeSlug}/e/${id}`),
 				entryKind: entry.kind,
-				// A name only the GM knows must not show on the screen the table reads.
-				alias: alias && !onlyYou ? aliasLabel(alias) : undefined,
-				onlyYou
+				alias: alias ? aliasLabel(alias) : undefined
 			};
 		};
 
@@ -240,8 +225,7 @@ export class Field {
 			if (universeSlug) {
 				const offered = browsed({
 					entries: (names ?? []).map((entry) => ({ id: entry.slug, updatedAt: entry.updatedAt })),
-					commands,
-					onTable
+					commands
 				});
 				lines.push(...offered.entries.map(opened), ...offered.commands.map(ran));
 			} else {
@@ -253,9 +237,7 @@ export class Field {
 		}
 
 		void this.#answered;
-		const answer = universeSlug
-			? this.#answers.get({ world: universeSlug, onTable, text: words })
-			: null;
+		const answer = universeSlug ? this.#answers.get({ world: universeSlug, text: words }) : null;
 		const searched = !universeSlug || words.length < TEXT_FROM || answer !== null;
 		const hits = answer ?? [];
 		const found = hits.flatMap((hit): Line[] => {
@@ -279,12 +261,9 @@ export class Field {
 					key: `text:${hit.id}`,
 					kind: 'text',
 					words: t.open(hit.title),
-					href: resolve(
-						onTable ? tableRulesPath(universeSlug!, hit.id) : `w/${universeSlug}/rules/${hit.id}`
-					),
+					href: resolve(`w/${universeSlug}/rules/${hit.id}`),
 					sentence: hit.sentence,
-					starts: hit.starts,
-					onlyYou: onTable
+					starts: hit.starts
 				}
 			];
 		});

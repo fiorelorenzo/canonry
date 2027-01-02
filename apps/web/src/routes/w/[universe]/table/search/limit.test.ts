@@ -1,6 +1,6 @@
 /**
- * LOR-1972: the table's search by meaning is free to the GM, so it is bounded per member and in
- * size; the search by name, which costs nothing to anyone, is neither.
+ * LOR-1972: the desk's search by meaning is free to the GM, so it is bounded per member and in
+ * size.
  */
 import { randomUUID } from 'node:crypto';
 import { closeDb, createDb, eq, type Db } from '@canonry/db';
@@ -41,10 +41,8 @@ describe('the table search by meaning is bounded (LOR-1972)', () => {
 		await closeDb(db);
 	});
 
-	async function search(query: string, lane: 'fast' | 'instant') {
-		const url = new URL(
-			`http://localhost/w/${slug}/table/search?q=${encodeURIComponent(query)}&lane=${lane}`
-		);
+	async function search(query: string) {
+		const url = new URL(`http://localhost/w/${slug}/table/search?q=${encodeURIComponent(query)}`);
 		const response = await GET({
 			url,
 			request: new Request(url),
@@ -54,18 +52,13 @@ describe('the table search by meaning is bounded (LOR-1972)', () => {
 		return (await response.json()) as { unavailableReason?: string };
 	}
 
-	it('refuses a query too long, then a member past the limit, and never the search by name', async () => {
-		const long = await search('a'.repeat(MAX_SEARCH_CHARS + 1), 'fast');
+	it('refuses a query too long, then a member past the limit', async () => {
+		const long = await search('a'.repeat(MAX_SEARCH_CHARS + 1));
 		expect(long.unavailableReason).toContain('500 characters');
 
 		// All but the last of the minute's searches, counted without the requests.
 		for (let i = 1; i < MEMBER_LIMITS.tableSearch; i += 1) memberMay('tableSearch', userId);
-		expect((await search('scar', 'fast')).unavailableReason).toBe(
-			'nothing indexed yet in this world'
-		);
-		expect((await search('scar', 'fast')).unavailableReason).toBe(
-			'Too many searches. Wait a minute.'
-		);
-		expect((await search('scar', 'instant')).unavailableReason).toBeUndefined();
+		expect((await search('scar')).unavailableReason).toBe('nothing indexed yet in this world');
+		expect((await search('scar')).unavailableReason).toBe('Too many searches. Wait a minute.');
 	});
 });
