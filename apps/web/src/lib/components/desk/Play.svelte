@@ -191,12 +191,7 @@
 		})
 	);
 	const made = $derived(evening.made.filter((one) => one.here));
-	const asking = $derived(
-		isFirstDesk(evening.done, {
-			placeId: evening.placeId,
-			people: present.length + made.length
-		})
-	);
+	const asking = $derived(isFirstDesk(evening.done, { people: present.length + made.length }));
 	const anyoneElse = $derived(
 		firstAsked(index, { safe: desk.safe, present: evening.present, recent }).people.length > 0
 	);
@@ -560,6 +555,7 @@
 		placeId={evening.placeId}
 		{sessionNumber}
 		{startedAt}
+		worldTime={evening.time}
 		{now}
 		safe={desk.safe}
 		{sound}
@@ -681,8 +677,6 @@
 									: 'enter '
 						)}
 				/>
-			{:else if !present.length && !made.length}
-				<p class="pb-3 text-prose text-muted">{t.room.empty}</p>
 			{/if}
 			<div class={['mt-3 grid gap-3', asking && anyoneElse ? '' : 'grid-cols-2']}>
 				<!-- While the room asks who is there, its own chips add somebody. -->

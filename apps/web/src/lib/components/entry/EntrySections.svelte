@@ -8,6 +8,7 @@
 </script>
 
 <script lang="ts">
+	import { ownSessionName } from '#lib/sessions/own-name.ts';
 	/**
 	 * LOR-2237: everything about an entry that is not its text or its links, quiet and in one
 	 * order, under the text: who can see it, the facts and the history. The pictures are above, with the text (LOR-2263). Each
@@ -81,7 +82,9 @@
 	let revealedInLabel = $derived(
 		revealedIn
 			? (revealedIn.partial ? t.entry.sections.revealedInPart : t.entry.sections.revealedIn)(
-					revealedIn.sessionName ?? t.universe.players.sessionUnknown,
+					revealedIn.sessionName
+						? ownSessionName(revealedIn.sessionName, locale)
+						: t.universe.players.sessionUnknown,
 					dateFormat(locale, { dateStyle: 'medium' }).format(asDate(revealedIn.confirmedAt))
 				)
 			: t.entry.sections.notRevealed

@@ -1,18 +1,15 @@
 /**
- * LOR-2288: what the first desk offers, and when. A session begun with nowhere and nobody keeps
- * asking while the GM does nothing but bring people and places; any screen with nowhere and
- * nobody asks.
+ * LOR-2288: what the first desk offers, and when. It asks while nobody is in the scene, and a
+ * session begun with nowhere and nobody keeps asking while the GM does nothing but bring people
+ * and places.
  */
 import type { Action } from './evening.ts';
 import type { IndexedEntry, WorldIndex } from './world.ts';
 
 const SETTING_UP: ReadonlySet<Action['kind']> = new Set(['start', 'place', 'here', 'made', 'gone']);
 
-export function isFirstDesk(
-	done: readonly Action[],
-	scene: { placeId: string | null; people: number }
-): boolean {
-	if (!scene.placeId && !scene.people) return true;
+export function isFirstDesk(done: readonly Action[], scene: { people: number }): boolean {
+	if (!scene.people) return true;
 	const start = done.find((one) => one.kind === 'start');
 	return (
 		!!start &&

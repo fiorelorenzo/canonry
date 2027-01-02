@@ -32,7 +32,8 @@ export const POST: RequestHandler = async (event) => {
 		outcome = await createPlaceSound(conn, {
 			universe: access.universe,
 			userId: access.userId,
-			placeId: context.placeEntityId
+			placeId: context.placeEntityId,
+			locale: event.locals.locale
 		});
 	} catch (err) {
 		if (err instanceof InsufficientCreditsError) error(402, t.soundNoCredits);

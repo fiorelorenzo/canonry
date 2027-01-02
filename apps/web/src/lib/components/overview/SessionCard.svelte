@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ownSessionName } from '#lib/sessions/own-name.ts';
 	/** The next session, or the one at the table now, and the way to the table. */
 	import PlayIcon from '@lucide/svelte/icons/play';
 	import { resolve } from '$app/paths';
@@ -39,7 +40,7 @@
 				href={resolve(`w/${slug}/e/${session.session.slug}`)}
 				class="block font-serif text-head break-words hover:underline hover:underline-offset-4"
 			>
-				{session.session.name}
+				{ownSessionName(session.session.name, locale)}
 			</a>
 		{:else}
 			<p class="font-serif text-head">{t.tableRunning}</p>

@@ -25,7 +25,7 @@ import {
 	generateAmbientPack,
 	parseAmbientLayers
 } from '@canonry/media';
-import { plainWords } from '@canonry/lang';
+import { LOCALE_NAMES, plainWords, type Locale } from '@canonry/lang';
 import { isAmbientPackPayload } from '#lib/server/ambient-pack.ts';
 import { identityGateway, modelFactory, useDevMockModel } from '#lib/server/copilot.ts';
 import {
@@ -54,9 +54,11 @@ export async function createPlaceSound(
 		universe: { id: string; aiEnabled: boolean };
 		userId: string;
 		placeId: string;
+		/** The interface's, which the sounds are named in. */
+		locale: Locale;
 	}
 ): Promise<PlaceSoundOutcome> {
-	const { universe, userId, placeId } = input;
+	const { universe, userId, placeId, locale } = input;
 	const key = `${universe.id}:${placeId}`;
 	if (running.has(key)) return { status: 'running' };
 	running.add(key);
@@ -101,6 +103,7 @@ export async function createPlaceSound(
 				description: scene.slice(0, MAX_SCENE_CHARS),
 				userId,
 				universeId,
+				nameLanguage: LOCALE_NAMES[locale],
 				maxLayers: AMBIENT_MAX_LAYERS
 			});
 			// The table shows the description: the place's name, not the text it was made from.

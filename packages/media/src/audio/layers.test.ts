@@ -192,6 +192,30 @@ describe('parseAmbientLayers (#68, SPEC.md §8.2)', () => {
 
 		expect(seen).toEqual([{ provider: 'test-provider', modelId: 'test-cheap' }]);
 	});
+
+	it('asks for the names in the language it is told', async () => {
+		const model = scriptedModel({
+			layers: [
+				{
+					name: 'Pioggia',
+					prompt: 'rain',
+					loopType: 'continuous',
+					intervalMinSeconds: null,
+					intervalMaxSeconds: null,
+					volume: 0.5
+				}
+			]
+		}) as unknown as MockLanguageModelV4;
+		await parseAmbientLayers({
+			db,
+			languageModel: () => model as unknown as LanguageModel,
+			description: 'A wet quay.',
+			userId,
+			universeId,
+			nameLanguage: 'Italian'
+		});
+		expect(JSON.stringify(model.doGenerateCalls[0]!.prompt)).toContain('name in Italian');
+	});
 });
 
 /**

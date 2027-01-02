@@ -2683,7 +2683,6 @@ export const en: Messages = {
 			heading: 'In the room',
 			add: 'Someone',
 			improvise: 'Improvise',
-			empty: 'Nobody in the room.',
 			hidden: 'Hidden from players',
 			part: 'Players know part',
 			known: 'Players know',

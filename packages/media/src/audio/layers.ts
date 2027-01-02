@@ -95,7 +95,7 @@ const AMBIENT_LAYERS_SYSTEM_PROMPT = `You decompose an ambient soundscape descri
 - For interval layers, set realistic intervals (thunder: 15-45s, bird chirps: 5-15s, dripping: 3-8s)
 - Volume reflects the sound's prominence in the scene
 - Prompts are specific and describe the sound itself, not the scene it belongs to
-- Names are for a person, not a sound generator: a few everyday words in the description's language`;
+- Names are for a person, not a sound generator: a few everyday words`;
 
 export interface ParsedAmbientLayer {
 	/** The sound in the GM's words. A pack written before layers were named has none. */
@@ -121,6 +121,9 @@ export interface ParseAmbientLayersInput {
 	description: string;
 	userId: string;
 	universeId: string;
+	/** The language, named in English, the layers' names are written in: the GM's interface,
+	 * since the names are ours. The description's own where not said. */
+	nameLanguage?: string;
 	/** Layers past this many are dropped. */
 	maxLayers?: number;
 }
@@ -149,7 +152,7 @@ export async function parseAmbientLayers(
 			generateObject({
 				model: languageModel,
 				schema: layerSchema,
-				system: AMBIENT_LAYERS_SYSTEM_PROMPT,
+				system: `${AMBIENT_LAYERS_SYSTEM_PROMPT}\nWrite each name in ${input.nameLanguage ?? "the description's language"}.`,
 				prompt: `Decompose this ambient soundscape into layers:\n\n${input.description}`
 			}),
 		{

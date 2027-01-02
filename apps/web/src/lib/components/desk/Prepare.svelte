@@ -16,6 +16,7 @@
 	import { reduce } from '#lib/desk/evening.ts';
 	import { hiddenSentences, type WorldIndex } from '#lib/desk/world.ts';
 	import { dateFormat, messages, type Locale } from '#lib/i18n/index.ts';
+	import { ownSessionName } from '#lib/sessions/own-name.ts';
 	import Avatar from './Avatar.svelte';
 	import Peek from './Peek.svelte';
 
@@ -137,15 +138,17 @@
 	{/if}
 	<header class="flex flex-wrap items-center gap-3">
 		<h1 class="font-display text-page-title text-ink">
-			{session ? session.name : m.desk.session(newNumber)}
+			{session ? ownSessionName(session.name, locale) : m.desk.session(newNumber)}
 		</h1>
 		<Select.Root type="single" value={sessionId} onValueChange={(value) => (chosen = value)}>
 			<Select.Trigger class="h-11 min-w-40" aria-label={t.session}>
-				{session ? session.name : t.newSession(newNumber)}
+				{session ? ownSessionName(session.name, locale) : t.newSession(newNumber)}
 			</Select.Trigger>
 			<Select.Content>
 				{#each [...sessions].reverse() as one (one.id)}
-					<Select.Item value={one.id} label={one.name}>{one.name}</Select.Item>
+					<Select.Item value={one.id} label={ownSessionName(one.name, locale)}>
+						{ownSessionName(one.name, locale)}
+					</Select.Item>
 				{/each}
 				<Select.Item value={NEW} label={t.newSession(newNumber)}>
 					{t.newSession(newNumber)}

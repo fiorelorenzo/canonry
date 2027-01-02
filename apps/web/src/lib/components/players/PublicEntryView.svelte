@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ownSessionName } from '#lib/sessions/own-name.ts';
 	/**
 	 * An entry as its players read it: everything under the title of `/p/<universe>/<entry>`.
 	 * That route and the GM's "Players view" of the entry draw this from the same loader
@@ -128,7 +129,7 @@
 	{#if view.entity.status === 'full'}
 		<span>
 			{t.players.revealed}{view.entity.revealedInSession
-				? ` \u00b7 ${view.entity.revealedInSession}`
+				? ` \u00b7 ${ownSessionName(view.entity.revealedInSession, locale)}`
 				: ''}
 		</span>
 	{/if}
@@ -173,7 +174,7 @@
 				<li class="flex min-h-11 items-center gap-3 rounded-lg bg-panel px-4 py-2 text-body">
 					<KindSymbol kind="session" size="sm" />
 					<InlineLink href={resolve(`p/${universe.slug}#s-${session.slug}`)}>
-						{session.name}
+						{ownSessionName(session.name, locale)}
 					</InlineLink>
 				</li>
 			{/each}

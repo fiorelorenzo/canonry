@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ownSessionName } from '#lib/sessions/own-name.ts';
 	/**
 	 * "Sessioni" (LOR-2287): the session to come or being played, those still to come, which
 	 * trade places by a drag or by their buttons, those played, and the acts and scenes of one
@@ -81,7 +82,10 @@
 	async function notPlayed(session: { id: string; name: string }) {
 		const fields = { session: session.id };
 		if (!(await postBack('?/unplayed', fields))) return;
-		toast(t.markedNotPlayed(session.name), () => void postBack('?/replayed', fields));
+		toast(
+			t.markedNotPlayed(ownSessionName(session.name, data.locale)),
+			() => void postBack('?/replayed', fields)
+		);
 		await tick();
 		document.querySelector<HTMLElement>('[data-session-card] button')?.focus();
 	}
@@ -166,7 +170,7 @@
 										href={resolve(`w/${slug}/e/${session.slug}`)}
 										class="inline-flex min-h-11 items-center underline-offset-4 hover:underline"
 									>
-										{session.name}
+										{ownSessionName(session.name, data.locale)}
 									</a>
 								</h3>
 								{#if session.excerpt}
@@ -207,7 +211,7 @@
 									href={resolve(`w/${slug}/e/${session.slug}`)}
 									class="after:absolute after:inset-0 after:rounded-lg"
 								>
-									{session.name}
+									{ownSessionName(session.name, data.locale)}
 								</a>
 							</h3>
 							{#if session.excerpt}
@@ -366,7 +370,7 @@
 	<DropdownMenu.Root>
 		<DropdownMenu.Trigger
 			class={[buttonVariants({ variant: 'ghost', size: 'icon' }), 'absolute top-2 right-2 z-10']}
-			aria-label={t.rowMenu(session.name)}
+			aria-label={t.rowMenu(ownSessionName(session.name, data.locale))}
 		>
 			<EllipsisIcon aria-hidden="true" />
 		</DropdownMenu.Trigger>
@@ -442,7 +446,9 @@
 			size="icon"
 			disabled={!other}
 			data-move="{session.id}:{way}"
-			aria-label={way === 'up' ? t.moveEarlier(session.name) : t.moveLater(session.name)}
+			aria-label={way === 'up'
+				? t.moveEarlier(ownSessionName(session.name, data.locale))
+				: t.moveLater(ownSessionName(session.name, data.locale))}
 		>
 			{#if way === 'up'}<ArrowUpIcon aria-hidden="true" />{:else}<ArrowDownIcon
 					aria-hidden="true"

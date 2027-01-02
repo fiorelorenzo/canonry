@@ -15,6 +15,7 @@
 	import VolumeIcon from '@lucide/svelte/icons/volume-2';
 	import VolumeXIcon from '@lucide/svelte/icons/volume-x';
 	import GlobeIcon from '@lucide/svelte/icons/earth';
+	import ClockIcon from '@lucide/svelte/icons/clock';
 	import CloudOffIcon from '@lucide/svelte/icons/cloud-off';
 	import Cost from '#lib/components/credits/Cost.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
@@ -34,6 +35,7 @@
 		placeId,
 		sessionNumber,
 		startedAt,
+		worldTime,
 		now,
 		safe,
 		sound,
@@ -63,6 +65,8 @@
 		placeId: string | null;
 		sessionNumber: number | null;
 		startedAt: string | null;
+		/** The time in the world, in the GM's words; empty while none was said. */
+		worldTime: string;
 		now: number;
 		safe: boolean;
 		sound: DeskSound;
@@ -139,6 +143,14 @@
 			<span class="block truncate text-body text-muted tabular-nums">
 				{[place ? session : '', clock, elapsed].filter(Boolean).join(' · ')}
 			</span>
+			<!-- The time in the world, as the GM last said it: their words, so never on a covered
+			     screen. -->
+			{#if worldTime && !safe}
+				<span class="flex items-center gap-1.5 text-body text-ink" data-world-time>
+					<ClockIcon aria-hidden="true" class="size-4 shrink-0 text-muted" />
+					<span class="truncate first-letter:uppercase">{worldTime}</span>
+				</span>
+			{/if}
 		</span>
 	</button>
 

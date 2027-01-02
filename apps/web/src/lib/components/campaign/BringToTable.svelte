@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ownSessionName } from '#lib/sessions/own-name.ts';
 	/**
 	 * "Porta al tavolo" (LOR-1599): declares the place and the session through the table's own
 	 * `POST /table/context`, then opens the table. Both start on what the page knows best, and
@@ -48,7 +49,7 @@
 		{ value: '', label: noSession },
 		...sessions.map((session) => ({
 			value: session.id,
-			label: `${session.ordinal}. ${session.name}`
+			label: `${session.ordinal}. ${ownSessionName(session.name, locale)}`
 		}))
 	]);
 	let bringing = $state(false);

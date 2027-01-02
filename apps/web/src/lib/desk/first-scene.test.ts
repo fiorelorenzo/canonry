@@ -49,13 +49,17 @@ const ids = (list: { id: string }[]) => list.map((one) => one.id);
 
 describe('the first desk', () => {
 	it('asks while a session begun with nothing is still being set up', () => {
-		expect(isFirstDesk([start], { placeId: null, people: 0 })).toBe(true);
-		expect(isFirstDesk([start, came], { placeId: 'Inn', people: 1 })).toBe(true);
-		expect(isFirstDesk([start, came, noted], { placeId: 'Inn', people: 1 })).toBe(false);
-		expect(isFirstDesk([{ ...start, placeId: 'Inn' }], { placeId: 'Inn', people: 0 })).toBe(false);
-		expect(isFirstDesk([{ ...start, placeId: 'Inn' }, noted], { placeId: null, people: 0 })).toBe(
-			true
-		);
+		expect(isFirstDesk([start], { people: 0 })).toBe(true);
+		expect(isFirstDesk([start, came], { people: 1 })).toBe(true);
+		expect(isFirstDesk([start, came, noted], { people: 1 })).toBe(false);
+		expect(isFirstDesk([{ ...start, placeId: 'Inn' }, came], { people: 1 })).toBe(false);
+		expect(isFirstDesk([{ ...start, placeId: 'Inn' }, noted], { people: 0 })).toBe(true);
+	});
+
+	it('keeps asking while nobody is in the scene, whatever was done', () => {
+		const roll: Action = { ...base, id: 'r', kind: 'roll', label: 'd20', total: 4, rolls: [4] };
+		const inn = { ...start, placeId: 'Inn' };
+		expect(isFirstDesk([inn, roll, noted], { people: 0 })).toBe(true);
 	});
 
 	it('offers the last session’s first, drops who is there, and on a covered screen the known', () => {

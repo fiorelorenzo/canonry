@@ -2686,7 +2686,6 @@ export interface Messages {
 			heading: string;
 			add: string;
 			improvise: string;
-			empty: string;
 			hidden: string;
 			part: string;
 			known: string;
