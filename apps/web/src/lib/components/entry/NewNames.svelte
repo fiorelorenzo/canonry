@@ -10,7 +10,7 @@
 	import { refreshAll } from '$app/navigation';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import { resolve } from '$app/paths';
-	import { plainQuote } from '@canonry/lang';
+	import { plainWords } from '@canonry/lang';
 	import { getKindCatalogue } from '#lib/kinds-context.ts';
 	import { KindSymbol } from '#lib/components/ui/kind-symbol/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
@@ -152,7 +152,7 @@
 							<q
 								class="line-clamp-2 flex-1 font-serif text-meta text-ink-2 italic max-sm:order-last max-sm:basis-full"
 							>
-								{plainQuote(chip.quote)}
+								{plainWords(chip.quote)}
 							</q>
 							<Button
 								type="button"

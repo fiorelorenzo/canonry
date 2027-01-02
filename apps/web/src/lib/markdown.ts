@@ -19,8 +19,8 @@ import MarkdownIt from 'markdown-it';
 import type { Env, Token } from 'markdown-it';
 import {
 	resolveMentionName,
+	plainWords,
 	stripMentionSyntax,
-	stripSecretsForPlayers,
 	type MentionTarget
 } from '@canonry/lang';
 import {
@@ -336,6 +336,28 @@ md.inline.ruler.before('image', 'sized-image', (state, silent) => {
 	return true;
 });
 
+/** A run of text as the reading view parses it: the words it draws and every address in it, so
+ * that what is said of it and where it leads cannot disagree (LOR-2279). */
+export function inlineRead(text: string): {
+	words: string;
+	links: string[];
+	pictures: string[];
+} {
+	const env: MentionEnv = { universeSlug: '', targets: [], surface: 'public' };
+	const links: string[] = [];
+	const pictures: string[] = [];
+	let words = '';
+	for (const token of md.parseInline(text, env)[0]?.children ?? []) {
+		if (token.type === 'text' || token.type === 'code_inline') words += token.content;
+		else if (token.type === 'softbreak' || token.type === 'hardbreak') words += ' ';
+		else if (token.type === 'mention') words += stripMentionSyntax(`[[${token.content}]]`);
+		else if (token.type === 'link_open') links.push(String(token.attrGet('href')));
+		// A picture is drawn, never said.
+		else if (token.type === 'image') pictures.push(String(token.attrGet('src')));
+	}
+	return { words: words.replace(/\s+/g, ' ').trim(), links, pictures };
+}
+
 /** Full block render: paragraphs, headings, lists, the lot. Used for the entry read view. */
 export function renderMarkdown(
 	source: string,
@@ -453,6 +475,16 @@ export function renderMarkdownWithHighlight(
 	return renderMarkdown(source, universeSlug, targets, surface, language, locale, plain);
 }
 
+/** The cover stands over the entry already: the text does not open on it again (LOR-2279).
+ * Only the first picture of the text, and only when it is the cover. */
+export function withoutCoverPicture(html: string, cover: string | null | undefined): string {
+	if (!cover) return html;
+	// The paragraph goes with it only when the picture is all it holds.
+	return html.replace(/<p><img [^>]*><\/p>|<img [^>]*>/, (first) =>
+		first.includes(`/media/${cover}"`) ? '' : first
+	);
+}
+
 /**
  * Save-time normalisation (#105 acceptance): every `[[Name]]` that resolves, by canonical
  * name or by alias, is rewritten to `[[Canonical Name]]`. Run once here rather than trusted
@@ -488,18 +520,7 @@ export function normalizeMentions(
  * is one close enough to the limit, and adds an ellipsis so a cut sentence reads as cut.
  */
 export function mentionPreviewExcerpt(body: string, limit = 200): string {
-	const plain = stripMentionSyntax(stripSecretsForPlayers(body))
-		// Thematic breaks first: `---` is not a list bullet and must not become one.
-		.replace(/^[ \t]{0,3}(?:-{3,}|\*{3,}|_{3,})[ \t]*$/gm, ' ')
-		// An image's alt text is a description of a picture, not the entry's prose.
-		.replace(/!\[[^\]\n]*\]\([^)\n]*\)/g, ' ')
-		.replace(/\[([^\]\n]*)\]\([^)\n]*\)/g, '$1')
-		.replace(/^[ \t]{0,3}#{1,6}[ \t]+/gm, '')
-		.replace(/^[ \t]{0,3}>[ \t]?/gm, '')
-		.replace(/^[ \t]{0,3}(?:[-*+]|\d+[.)])[ \t]+/gm, '')
-		.replace(/\*\*|__|~~|`+|[*_]/g, '')
-		.replace(/\s+/g, ' ')
-		.trim();
+	const plain = plainWords(body, { players: true });
 	if (plain.length <= limit) return plain;
 	const cut = plain.slice(0, limit);
 	const lastSpace = cut.lastIndexOf(' ');

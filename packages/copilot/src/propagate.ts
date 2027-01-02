@@ -17,6 +17,7 @@ import {
 	canonLanguageFor,
 	MAX_ENTRY_BODY_CHARS,
 	openSentences,
+	plainWords,
 	stripMentionSyntax,
 	type Locale
 } from '@canonry/lang';
@@ -332,7 +333,10 @@ export async function generatePlanDiffs(
 	const words = (text: string) => stripMentionSyntax(text).replace(/\s+/g, ' ').trim();
 	const openNow = new Set(openSentences(editedEntityRow?.body ?? '').map(words));
 	const current = input.diff.filter(
-		(change) => change.hidden || change.kind === 'removed' || openNow.has(words(change.statement))
+		(change) =>
+			// A picture is no sentence of the world: a model told of one invents what it shows.
+			plainWords(change.statement) !== '' &&
+			(change.hidden || change.kind === 'removed' || openNow.has(words(change.statement)))
 	);
 
 	// LOR-1979: everything a GM-only entry says is a secret.

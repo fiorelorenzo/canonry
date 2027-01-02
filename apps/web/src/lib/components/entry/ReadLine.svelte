@@ -14,7 +14,7 @@
 	 * that opens. Leaving it is agreeing: "Right" keeps it now, the next save keeps what stands,
 	 * and "Wrong" takes it out for good.
 	 */
-	import { plainQuote } from '@canonry/lang';
+	import { plainWords } from '@canonry/lang';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
@@ -48,7 +48,7 @@
 			<li class="flex flex-wrap items-center gap-x-3 py-1">
 				<div class="min-w-48 flex-1">
 					<p class="text-body text-ink">{thing.words}</p>
-					<q class="font-serif italic">{plainQuote(thing.quote)}</q>
+					<q class="font-serif italic">{plainWords(thing.quote)}</q>
 				</div>
 				<div class="ml-auto flex items-center gap-1">
 					<Button

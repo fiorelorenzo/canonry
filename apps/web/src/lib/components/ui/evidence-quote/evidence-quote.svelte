@@ -5,7 +5,7 @@
 	 * some evidence is a reason with no sentence to quote.
 	 */
 	import type { Snippet } from 'svelte';
-	import { plainQuote } from '@canonry/lang';
+	import { plainWords } from '@canonry/lang';
 
 	let {
 		quote,
@@ -19,7 +19,7 @@
 
 <span data-slot="evidence-quote" class="block border-l-[3px] border-selected-strong pl-3">
 	{#if quote}
-		<q class="block font-serif text-body text-ink">{plainQuote(quote)}</q>
+		<q class="block font-serif text-body text-ink">{plainWords(quote)}</q>
 	{/if}
 	<cite class="block text-meta text-muted not-italic">{@render children()}</cite>
 </span>

@@ -24,7 +24,8 @@ export function shortChange(diff: ProseDiff): SentenceChange[] | null {
 	for (const row of diff.rows) {
 		if (row.kind === 'gap') continue;
 		// A kept passage says where it starts and ends, which only the inline diff draws.
-		if (row.secret) return null;
+		// So are pictures and addresses.
+		if (row.secret || row.picture || row.addresses) return null;
 		if (row.kind === 'kept') continue;
 		if (row.heading) return null;
 		if (row.kind === 'removed') {

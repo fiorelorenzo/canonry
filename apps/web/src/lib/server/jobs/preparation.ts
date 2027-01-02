@@ -21,7 +21,7 @@ import {
 	type WarmJobRow
 } from '@canonry/db';
 import { entity, universe } from '@canonry/db/schema';
-import { splitIntoSentences, stripMentionSyntax, stripSecretsForPlayers } from '@canonry/lang';
+import { splitIntoSentences, plainWords } from '@canonry/lang';
 import { createDbWarmBudgetPort, prepare, type WarmGenerator } from '@canonry/warm';
 import { generateObject, type LanguageModel } from 'ai';
 import { eq } from 'drizzle-orm';
@@ -74,7 +74,7 @@ function generatorFor(writing: Writing): WarmGenerator {
 	return async (candidate) => {
 		const [row] = await db.select().from(entity).where(eq(entity.id, candidate.subjectEntityId!));
 		if (!row) throw new Error(`no entry ${candidate.subjectEntityId}`);
-		const text = stripMentionSyntax(stripSecretsForPlayers(row.body)).slice(0, TEXT_LIMIT);
+		const text = plainWords(row.body, { players: true }).slice(0, TEXT_LIMIT);
 
 		if (candidate.kind === 'npc_draft') {
 			return buildNpcDraftGenerator({

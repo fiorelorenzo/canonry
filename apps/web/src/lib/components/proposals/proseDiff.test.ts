@@ -173,3 +173,47 @@ describe('mentions in a difference (LOR-1725)', () => {
 		expect(diff.regions).toBeGreaterThan(0);
 	});
 });
+
+describe('proseDiff, what an accept could slip in (LOR-2279)', () => {
+	const rowsOf = (before: string, after: string) =>
+		proseDiff(before, after).rows.filter((row) => row.kind !== 'kept' && row.kind !== 'gap');
+
+	it('draws an added or removed picture as a picture, even inside a sentence', () => {
+		const added = rowsOf('The tower stands.', 'The tower ![t](https://evil.test/p.gif) stands.');
+		expect(added.some((row) => row.picture === 'https://evil.test/p.gif')).toBe(true);
+		const removed = rowsOf('![a](/w/u/e/x/media/one)\n\nText.', 'Text.');
+		expect(removed).toMatchObject([{ kind: 'removed', picture: '/w/u/e/x/media/one' }]);
+	});
+
+	it('shows both addresses where only an address differs', () => {
+		const [row] = rowsOf(
+			'Read [the map](/w/u/e/map) first.',
+			'Read [the map](https://evil.test/map) first.'
+		);
+		expect(row?.addresses).toEqual({ was: ['/w/u/e/map'], now: ['https://evil.test/map'] });
+	});
+
+	it('shows where an added link or a picture in a table goes', () => {
+		const [link] = rowsOf('', 'See [here](https://evil.test/a).');
+		expect(link?.addresses?.now).toEqual(['https://evil.test/a']);
+		const table = rowsOf('', '| a |\n| --- |\n| ![x](https://evil.test/c.png) |');
+		expect(table.flatMap((row) => row.addresses?.now ?? [])).toEqual(['https://evil.test/c.png']);
+	});
+});
+
+describe('proseDiff reads an address as the entry does (LOR-2279)', () => {
+	it('names the host of a crafted address and leaves none of it in the words', () => {
+		const [row] = proseDiff(
+			'Ask the Duke.',
+			'Ask [the Duke](https://evil.example/a(b(c))).'
+		).rows.filter((each) => each.kind === 'changed');
+		expect(row?.addresses?.now).toEqual(['https://evil.example/a(b(c))']);
+		expect(row?.text).toBe('Ask the Duke.');
+	});
+
+	it('takes time in proportion to a long run of spaces in an address', () => {
+		const started = performance.now();
+		proseDiff('', `See [a](/x${' '.repeat(100_000)}y) and ![b](/w${' '.repeat(100_000)}=).`);
+		expect(performance.now() - started).toBeLessThan(500);
+	}, 60_000);
+});

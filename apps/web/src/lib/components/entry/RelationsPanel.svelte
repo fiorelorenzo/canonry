@@ -20,7 +20,7 @@
 	 */
 	import { resolve } from '$app/paths';
 	import type { Snippet } from 'svelte';
-	import { plainQuote } from '@canonry/lang';
+	import { plainWords } from '@canonry/lang';
 	import XIcon from '@lucide/svelte/icons/x';
 	import { InlineLink } from '#lib/components/ui/link/index.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
@@ -215,7 +215,7 @@
 									<InlineLink href={resolve(`w/${universeSlug}/e/${sentence.entry.slug}`)}>
 										{sentence.entry.name}
 									</InlineLink>:
-									<span class="italic">&ldquo;{plainQuote(sentence.text)}&rdquo;</span>
+									<span class="italic">&ldquo;{plainWords(sentence.text)}&rdquo;</span>
 								</li>
 							{/each}
 						</ul>

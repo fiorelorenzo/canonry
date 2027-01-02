@@ -7,7 +7,7 @@
  * A `[[mention]]` is left out of the matching, since it names another entry, not this one.
  */
 import type { EntityKindKey } from '@canonry/db/schema';
-import { splitIntoSentences, stripMentionSyntax } from '@canonry/lang';
+import { splitIntoSentences, plainWords } from '@canonry/lang';
 import { LOCALES, messages } from '#lib/i18n/index.ts';
 import type { KindCatalogue } from '#lib/kinds.ts';
 
@@ -66,7 +66,7 @@ export function kindFromWriting(
 			})
 			.sort((a, b) => Number(b.own) - Number(a.own) || a.at - b.at)[0];
 		if (found) {
-			return { kind: found.kind, quote: stripMentionSyntax(unit.text), from: unit.from };
+			return { kind: found.kind, quote: plainWords(unit.text), from: unit.from };
 		}
 	}
 	return null;

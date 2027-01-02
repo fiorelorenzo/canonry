@@ -15,7 +15,7 @@ import {
 	functionTokens,
 	jaccard,
 	sharedWithQuestion,
-	stripMentionSyntax,
+	plainWords,
 	type Locale
 } from '@canonry/lang';
 import { embeddingModelKey, hasLorePoints } from '@canonry/vector';
@@ -148,7 +148,7 @@ export async function lexicalSearch(
 			if (!best || shared > best.shared || (shared === best.shared && score > best.score)) {
 				best = {
 					entry: entryRef({ id: row.id, slug: row.slug, name: row.name, kind: row.kind }),
-					statement: stripMentionSyntax(sentence.text),
+					statement: plainWords(sentence.text),
 					span: { start: sentence.start, end: sentence.end },
 					shared,
 					score

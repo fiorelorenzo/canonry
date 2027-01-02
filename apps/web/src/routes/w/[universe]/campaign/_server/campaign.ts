@@ -36,8 +36,7 @@ import {
 	work,
 	workNode
 } from '@canonry/db/schema';
-import { stripSecretsForPlayers } from '@canonry/lang';
-import { stripMentionSyntax } from '#lib/markdown.ts';
+import { plainWords, stripSecretsForPlayers } from '@canonry/lang';
 
 export interface TableTarget {
 	/** The table that is running right now, `null` between evenings. */
@@ -136,10 +135,11 @@ const EXCERPT_LENGTH = 220;
 /** The first paragraph that is prose, cut at a word. */
 export function excerptOf(body: string): string {
 	const paragraph =
-		stripMentionSyntax(body)
-			.split('\n')
-			.map((line) => line.trim())
-			.find((line) => line !== '' && !line.startsWith('#') && !line.startsWith(':::')) ?? '';
+		body
+			.split(/\n\s*\n/)
+			.filter((block) => !block.trimStart().startsWith('#'))
+			.map((block) => plainWords(block))
+			.find((words) => words !== '') ?? '';
 	if (paragraph.length <= EXCERPT_LENGTH) return paragraph;
 	return `${paragraph.slice(0, paragraph.lastIndexOf(' ', EXCERPT_LENGTH))}…`;
 }

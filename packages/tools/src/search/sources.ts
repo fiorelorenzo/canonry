@@ -13,7 +13,7 @@ import {
 	quotedSentenceFromChunk,
 	rulesPageIdOfUrl,
 	sharedWithQuestion,
-	stripMentionSyntax,
+	plainWords,
 	type EntityAlias,
 	type Locale
 } from '@canonry/lang';
@@ -229,7 +229,7 @@ function entrySource(
 		where.question,
 		where.locale
 	);
-	const statement = stripMentionSyntax(best.text);
+	const statement = plainWords(best.text);
 	return {
 		kind: 'entry',
 		entry: entryRef(entry),

@@ -20,7 +20,7 @@ import {
 import { entity, proposal } from '@canonry/db/schema';
 import type { FlagView } from '#lib/components/audit/flag-view.js';
 import type { Locale } from '#lib/i18n/index.ts';
-import { stripMentionSyntax } from '#lib/markdown.ts';
+import { plainWords } from '@canonry/lang';
 import { flagById, flagView } from '#lib/server/auditFlags.ts';
 import {
 	sentenceForProposal,
@@ -216,7 +216,7 @@ export async function decisionCard(
 				id: row.id,
 				name: patch.name,
 				kind: patch.type,
-				quote: stripMentionSyntax(first?.quote ?? '')
+				quote: plainWords(first?.quote ?? '')
 			},
 			entryName: source?.name ?? null,
 			outcome: row.outcome
@@ -257,7 +257,7 @@ export async function decisionCard(
 		id,
 		name,
 		path,
-		excerpt: stripMentionSyntax(text).slice(0, 280)
+		excerpt: plainWords(text).slice(0, 280)
 	}));
 	const sentence = await sentenceForProposal(db, proposalId);
 	const changes = await entryChanges(db, row, locale);
@@ -288,7 +288,7 @@ export async function decisionCard(
 		...(links.length > 0 ? { links } : {}),
 		...(editable ? { editable } : {}),
 		...(pictures ? { pictures } : {}),
-		...(entryText ? { entryText: stripMentionSyntax(entryText) } : {}),
+		...(entryText ? { entryText } : {}),
 		...(changes.length > 0 ? { changes } : {})
 	};
 }

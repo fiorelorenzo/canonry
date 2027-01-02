@@ -132,35 +132,36 @@
 		>
 			<span aria-hidden="true">{t.toolbar.italicGlyph}</span>
 		</button>
+		<!-- Third, so that it is on the row a phone shows before any scrolling. -->
+		{@render link(item('link'))}
 		{@render icon('list', ListIcon, t.toolbar.list)}
 		{@render icon('table', TableIcon, t.toolbar.table)}
 		{#if imageInsertEnabled}
 			{@render icon('image', ImageIcon, t.editor.image)}
 		{/if}
-		{@render link(item('link'))}
 		<!-- A phone has no key for it. -->
 		{@render icon('undo', UndoIcon, t.toolbar.undo, 'sm:hidden')}
 		{@render icon('redo', RedoIcon, t.toolbar.redo, 'sm:hidden')}
-		<!-- Hiding stays in sight on a phone, where the rest of the row scrolls under it. -->
+		<!-- Hiding stays in sight on a phone, where the rest of the row scrolls under a faded
+		     edge. One word whether the lines are secret or not, so the row never moves. -->
 		{#if hideable}
-			<div class="sticky right-0 flex items-center bg-inherit">
+			<div
+				class="sticky right-0 flex items-center bg-inherit before:pointer-events-none before:absolute before:inset-y-0 before:right-full before:w-8 before:bg-inherit before:[mask-image:linear-gradient(to_right,transparent,black)] sm:before:hidden"
+			>
 				<div class="mx-1 h-6 w-px shrink-0 bg-line-2" role="separator"></div>
 				<button
 					{...item('hide')}
 					class={[TOOL, 'gap-2']}
 					aria-pressed={!!pressed.hide}
-					title={pressed.hide ? t.toolbar.show : t.toolbar.hide}
+					title={t.toolbar.secretHint}
 					onclick={() => onCommand('hide')}
 				>
 					{#if pressed.hide}
-						<EyeIcon aria-hidden="true" class="size-5" /><span class="max-sm:sr-only">
-							{t.toolbar.show}
-						</span>
+						<EyeIcon aria-hidden="true" class="size-5" />
 					{:else}
-						<EyeOffIcon aria-hidden="true" class="size-5" /><span class="max-sm:sr-only">
-							{t.toolbar.hide}
-						</span>
+						<EyeOffIcon aria-hidden="true" class="size-5" />
 					{/if}
+					<span class="max-sm:sr-only">{t.toolbar.secret}</span>
 				</button>
 			</div>
 		{/if}

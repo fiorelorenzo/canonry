@@ -36,7 +36,7 @@ import {
 	type FactChange
 } from '@canonry/copilot';
 import { messages, type Locale } from '#lib/i18n/index.ts';
-import { stripMentionSyntax } from '#lib/markdown.ts';
+import { plainWords } from '@canonry/lang';
 import { identityGateway, modelFactory } from '#lib/server/copilot.ts';
 import { latestSaveJob, type SaveJob } from '#lib/server/jobs/store.ts';
 import {
@@ -115,11 +115,11 @@ function sentenceFor(
 	const mention = evidence.find((item) => item.kind === 'mention');
 	if (mention?.kind === 'mention' && mention.direction === 'reverse') {
 		return {
-			quote: stripMentionSyntax(mention.sourceSentence),
+			quote: plainWords(mention.sourceSentence),
 			from: 'mentions',
 			entryName: candidate.targetEntity?.name ?? editedName,
 			entryId: candidate.targetEntity?.id ?? editedId,
-			now: mention.now && stripMentionSyntax(mention.now)
+			now: mention.now && plainWords(mention.now)
 		};
 	}
 	// A changed sentence that stands, the one naming the entry where there is one.
@@ -132,12 +132,11 @@ function sentenceFor(
 					?.statement;
 	return quote
 		? {
-				quote: stripMentionSyntax(quote),
+				quote: plainWords(quote),
 				from: 'changed',
 				entryName: editedName,
 				entryId: editedId,
-				now:
-					mention?.kind === 'mention' && mention.now ? stripMentionSyntax(mention.now) : undefined
+				now: mention?.kind === 'mention' && mention.now ? plainWords(mention.now) : undefined
 			}
 		: null;
 }
@@ -232,7 +231,7 @@ async function newNamesFor(db: Db, universeId: string, entityId: string): Promis
 			id: row.id,
 			name: patch.name,
 			kind: patch.type,
-			quote: stripMentionSyntax(first!.quote)
+			quote: plainWords(first!.quote)
 		};
 	});
 }

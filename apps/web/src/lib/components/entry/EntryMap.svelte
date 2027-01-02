@@ -44,10 +44,12 @@
 	let canvas: HTMLCanvasElement | undefined = $state();
 
 	const graph = $derived.by(() => {
-		const drawn: Entry[] = [entry, ...neighbours];
+		// One order whatever order they arrive in: the shape is the same at every visit.
+		const around = neighbours.toSorted((a, b) => a.id.localeCompare(b.id));
+		const drawn: Entry[] = [entry, ...around];
 		const here = new Set(drawn.map((each) => each.id));
 		for (const each of named ?? []) if (!here.has(each.id)) drawn.push(each);
-		const links: EngineLink[] = neighbours.flatMap((each, i) =>
+		const links: EngineLink[] = around.flatMap((each, i) =>
 			each.links.map((link) => ({ a: 0, b: i + 1, byModel: false, ...link }))
 		);
 		const nodes = drawn.map((each) => ({

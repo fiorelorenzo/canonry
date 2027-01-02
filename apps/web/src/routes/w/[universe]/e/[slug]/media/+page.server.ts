@@ -2,6 +2,7 @@
  * The pictures of one entry (LOR-2265): every version the GM has of them, and what the screen
  * needs to draw, retouch and decide who sees them.
  */
+import { imageUrlsIn } from '#lib/markdown.ts';
 import {
 	firstEntityRevelation,
 	listImageStylePresets,
@@ -9,8 +10,7 @@ import {
 	revealedImageIds
 } from '@canonry/db';
 import { pictureDescription } from '@canonry/media';
-import { stripSecretsForPlayers } from '@canonry/lang';
-import { imageUrlsIn, stripMentionSyntax } from '#lib/markdown.ts';
+import { plainWords } from '@canonry/lang';
 import { db } from '#lib/server/db.ts';
 import { isDrawing } from '#lib/server/drawing.ts';
 import { pictureOffer } from '#lib/server/picture-offer.ts';
@@ -62,7 +62,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		drawing,
 		// What a new picture is drawn from unless the GM rewrites it. Nothing of a secret
 		// (LOR-1979).
-		look: pictureDescription(stripMentionSyntax(stripSecretsForPlayers(entity.body))),
+		look: pictureDescription(plainWords(entity.body, { players: true })),
 		/** Null while nobody has chosen a style for the world. */
 		style:
 			universe.imageStyleId !== null

@@ -25,7 +25,7 @@ import {
 	revealedEntry,
 	revision
 } from '@canonry/db/schema';
-import { isPlayerVisibleSpan, RELATION_TYPE_CATALOGUE, stripMentionSyntax } from '@canonry/lang';
+import { isPlayerVisibleSpan, RELATION_TYPE_CATALOGUE, plainWords } from '@canonry/lang';
 import { audienceOf, type Audience, type ToolContext } from '../context.js';
 import type { ClaimView, EntryRef, Evidence, Predicate } from '../schemas.js';
 
@@ -407,7 +407,7 @@ function toView(
 		// read from, which the GM may have left out of what they read (LOR-1601).
 		if (audience === 'gm') {
 			span = { start: row.spanStart, end: row.spanEnd };
-			excerpt = stripMentionSyntax(row.sourceBody.slice(row.spanStart, row.spanEnd));
+			excerpt = plainWords(row.sourceBody.slice(row.spanStart, row.spanEnd));
 		}
 	}
 	const sourceRef = quoted ? toRef(row.source) : null;

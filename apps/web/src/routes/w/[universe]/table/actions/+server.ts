@@ -14,7 +14,7 @@ import {
 	type Db
 } from '@canonry/db';
 import { messages } from '#lib/i18n/index.ts';
-import { stripMentionSyntax } from '#lib/markdown.ts';
+import { playersParagraphs } from '@canonry/lang';
 import { identityGateway, modelFactory } from '#lib/server/copilot.js';
 import { db } from '#lib/server/db.ts';
 import { keepUndo, undoReveal } from '#lib/server/reveal.ts';
@@ -147,7 +147,7 @@ export const POST: RequestHandler = async (event) => {
 					// from, which is the place's name and none of its text.
 					draft: {
 						name: patch.name ?? '',
-						body: stripMentionSyntax(patch.body ?? ''),
+						body: playersParagraphs(patch.body ?? ''),
 						place: placeName
 					},
 					proposalId: result.proposal.id,

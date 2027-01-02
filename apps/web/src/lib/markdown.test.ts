@@ -344,7 +344,7 @@ describe('mentionPreviewExcerpt (#364)', () => {
 			].join('\n')
 		);
 		expect(excerpt).toBe(
-			'The Ledger Founded in the year of the long rain Holds the debt of the Quarter They lend at knife point.'
+			'The Ledger Founded in the year of the long rain; Holds the debt of the Quarter; They lend at knife point.'
 		);
 	});
 

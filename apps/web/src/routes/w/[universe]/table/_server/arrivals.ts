@@ -15,7 +15,7 @@ import {
 	type Db
 } from '@canonry/db';
 import { entity, proposal, revelation, SCAFFOLD_MODEL_ID } from '@canonry/db/schema';
-import { stripMentionSyntax } from '#lib/markdown.ts';
+import { playersParagraphs } from '@canonry/lang';
 import type { Arrival } from '#lib/components/table/types.ts';
 
 /** What the table filed since `since` that still waits: the GM's notes and what a button asked
@@ -118,7 +118,7 @@ export async function eveningArrivals(
 				type: 'draft',
 				draft: {
 					name: patch.name,
-					body: stripMentionSyntax(patch.body),
+					body: playersParagraphs(patch.body),
 					place: from.placeName ?? ''
 				},
 				scaffold: row.modelId === SCAFFOLD_MODEL_ID
