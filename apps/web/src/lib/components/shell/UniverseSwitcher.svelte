@@ -71,6 +71,11 @@
 
 	const t = $derived(messages(locale).universe.switcher);
 	const name = $derived(current ? current.name : t.allUniverses);
+	/** The head is narrow: a name of up to some eighteen letters stands whole, set smaller the
+	 * longer it is, and only past that is it cut. */
+	const nameSize = $derived(
+		name.length <= 12 ? 'text-title' : name.length <= 15 ? 'text-body' : 'text-meta'
+	);
 
 	let query = $state('');
 	let searchEl: HTMLInputElement | null = $state(null);
@@ -133,8 +138,9 @@
 		bind:this={triggerEl}
 		type="button"
 		class={cn(
-			'flex min-h-14 w-full items-center gap-2.5 overflow-hidden rounded-lg px-2 text-left hover:bg-frame',
-			!inline && 'pr-12 rail-closed:pr-2'
+			'flex min-h-14 w-full items-center gap-2 overflow-hidden rounded-lg pl-1 text-left hover:bg-frame rail-closed:pl-2',
+			// The fold button's icon stands in this room, its wider hit area over the chevron's.
+			inline ? 'pr-2' : 'pr-8 rail-closed:pr-2'
 		)}
 		aria-haspopup="true"
 		aria-expanded={open}
@@ -151,16 +157,16 @@
 		{:else}
 			<span class="flex-none"><Mark size={36} /></span>
 		{/if}
-		<span class="flex min-w-0 flex-1 items-center gap-1.5 rail-closed:sr-only">
+		<span class="flex min-w-0 flex-1 items-center gap-0.5 rail-closed:sr-only">
 			<span class="min-w-0">
-				<span class="block truncate font-serif text-title font-semibold text-ink" title={name}>
+				<span class={cn('block truncate font-serif font-semibold text-ink', nameSize)} title={name}>
 					{name}
 				</span>
 				{#if current?.kind === 'derived'}
 					<span class="block truncate text-meta text-muted">{t.derivedBadge}</span>
 				{/if}
 			</span>
-			<ChevronDownIcon class="size-4 flex-none text-muted" aria-hidden="true" />
+			<ChevronDownIcon class="size-3.5 flex-none text-muted" aria-hidden="true" />
 		</span>
 	</button>
 {/snippet}

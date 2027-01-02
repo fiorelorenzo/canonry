@@ -27,6 +27,13 @@
 	const t = $derived(messages(locale).auth.picture);
 
 	let canvas: HTMLCanvasElement;
+	/** Writes the names again, once there is a map to write them on. */
+	let rename: ((to: Locale) => void) | undefined;
+	// The language can change under the page, which stays mounted.
+	$effect(() => {
+		const to = locale;
+		rename?.(to);
+	});
 	/** No map to show, so no label announces one. */
 	let failedMap = $state(false);
 	// The server draws him small, so a phone downloads the small art only.
@@ -44,9 +51,10 @@
 		async function draw() {
 			if (map || !wide.matches) return;
 			try {
-				const { createMiniMap } = await import('@canonry/map');
+				const { createMiniMap, miniData } = await import('@canonry/map');
 				if (gone || map) return;
 				map = createMiniMap(canvas, doorEntries(locale), DOOR_LINKS, { ground: 'frame' });
+				rename = (to) => map?.setData(miniData(doorEntries(to), DOOR_LINKS));
 				// Once it has arrived, one entry changes and the wave runs to what it touches.
 				wave = window.setTimeout(() => map?.wave(0, { hops: 1 }), 1400);
 			} catch {
@@ -64,6 +72,7 @@
 			wide.removeEventListener('change', fit);
 			clearTimeout(rest);
 			clearTimeout(wave);
+			rename = undefined;
 			map?.destroy();
 		};
 	});
