@@ -7,7 +7,6 @@ import {
 	publicEntityBySlug,
 	publicSessionDiary,
 	revealOffer,
-	revealAgain,
 	revealClaimLive,
 	revealedDrift,
 	revealEntityLive,
@@ -20,7 +19,7 @@ import { entity } from '../src/schema/entity.js';
 import { SHIPPED_ENTITY_KIND_ID } from '../src/schema/entity-kind.js';
 import { revelation, revealedClaim } from '../src/schema/players.js';
 import { relationType } from '../src/schema/relation.js';
-import { insertHomebrewUniverse, testDb, unique } from './helpers.js';
+import { insertHomebrewUniverse, testDb, unique, revealUpdate } from './helpers.js';
 import { addressOf } from './player-address.js';
 
 describe('an entry the GM keeps to themselves (LOR-1679)', () => {
@@ -172,14 +171,8 @@ describe('an entry the GM keeps to themselves (LOR-1679)', () => {
 		return { ...w, night, bo, keep, inTower, reveal };
 	}
 
-	const revealBoAgain = async (universeId: string, bo: { id: string }) => {
-		const [waiting] = await revealedDrift(db, universeId, bo.id);
-		return revealAgain(db, {
-			universeId,
-			entityId: bo.id,
-			fingerprint: waiting!.fingerprint
-		});
-	};
+	const revealBoAgain = (universeId: string, bo: { id: string }) =>
+		revealUpdate(db, { universeId, entityId: bo.id });
 
 	const relationsOf = async (universeId: string, row: { slug: string }) => {
 		const found = await page(universeId, row);

@@ -14,7 +14,6 @@ import {
 	entriesRevealedInPart,
 	eq,
 	latestArtifact,
-	namesHeldBack,
 	markShown,
 	offScreenClaimIds,
 	offScreenEntries,
@@ -104,7 +103,6 @@ export const load: LayoutServerLoad = async (event) => {
 		sessions,
 		revealedPlaces,
 		partialPlaces,
-		placeNamesHeld,
 		ambientArtifact,
 		scene,
 		placeMarks,
@@ -156,7 +154,6 @@ export const load: LayoutServerLoad = async (event) => {
 			.limit(20),
 		placeId ? revealedAmong(conn, [placeId]) : new Set<string>(),
 		placeId ? entriesRevealedInPart(conn, [placeId]) : new Set<string>(),
-		placeId ? namesHeldBack(conn, [placeId]) : new Map<string, number>(),
 		// Issue #69: the declared place's most recent ambient pack, if one has ever been
 		// generated for it - summary only (id, description, layer count), never the layers
 		// themselves. `AmbientPlayer.svelte` fetches the full layer list from
@@ -255,7 +252,6 @@ export const load: LayoutServerLoad = async (event) => {
 					sessionOnlyYou: sessionEntity?.onlyYou ?? false,
 					placeRevealed: placeId !== null && revealedPlaces.has(placeId),
 					placePartial: partialPlaces.size > 0,
-					placeNamesHeld: placeId ? (placeNamesHeld.get(placeId) ?? 0) : 0,
 					placePlot: placeId ? (placeMarks.get(placeId) ?? []) : [],
 					sessionEntityId: context.sessionEntityId,
 					sessionName: sessionEntity?.name ?? null,

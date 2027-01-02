@@ -7,14 +7,17 @@
 import { error } from '@sveltejs/kit';
 import {
 	EntryHiddenError,
-	EntryRevealedInPartError,
 	revealedDrift,
-	runningSessionContext
+	runningSessionContext,
+	tapOffer,
+	undoable,
+	type Db
 } from '@canonry/db';
 import { messages } from '#lib/i18n/index.ts';
 import { stripMentionSyntax } from '#lib/markdown.ts';
 import { identityGateway, modelFactory } from '#lib/server/copilot.js';
 import { db } from '#lib/server/db.ts';
+import { keepUndo, undoReveal } from '#lib/server/reveal.ts';
 import { publishTableEvent } from '#lib/server/table-stream.ts';
 import { requireTableAccess } from '../_server/guard.js';
 import {
@@ -28,19 +31,47 @@ import { overLimit } from '#lib/server/over-limit.ts';
 import { MAX_NAME_CHARS } from '#lib/bounds.ts';
 
 interface ActionBody {
-	kind?: 'npc' | 'location' | 'reveal';
+	kind?: 'npc' | 'location' | 'reveal' | 'undo';
 	label?: string;
 	/** The place on the screen the button was pressed on. */
 	placeEntityId?: string;
 	/** Who or what `reveal` publishes; the declared place when absent. */
 	entityId?: string;
-	/** The GM's yes to giving players the rest of an entry they know in part. */
-	confirmed?: boolean;
+	/** Names what the screen's question was about, so the press is held to it. */
+	asked?: string;
+	/** The GM ticked the entry's pictures. Without it none go. */
+	pictures?: boolean;
+	/** The GM ticked the sentences that may give the plot away. Without it none go. */
+	marked?: boolean;
+	/** Names the reveal `undo` takes back. */
+	token?: string;
 }
 
 function isActionBody(value: unknown): value is ActionBody {
 	return typeof value === 'object' && value !== null;
 }
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** What a reveal of one entry from the table would give its players and what would stay, counted
+ * for the question the screen asks (LOR-2272). */
+export const GET: RequestHandler = async (event) => {
+	const access = await requireTableAccess(event);
+	const t = messages(event.locals.locale).table.server;
+	const entityId = event.url.searchParams.get('entity') ?? '';
+	const tap = UUID.test(entityId) ? await tapOffer(db(), access.universe.id, entityId) : undefined;
+	if (!tap) error(404, t.entryNotFound);
+	return Response.json(
+		{
+			sentences: tap!.sentences.length,
+			marked: tap!.marked.length,
+			pictures: tap!.pictures.length,
+			names: tap!.names,
+			asked: tap!.asked
+		},
+		{ headers: { 'cache-control': 'no-store' } }
+	);
+};
 
 export const POST: RequestHandler = async (event) => {
 	const access = await requireTableAccess(event);
@@ -49,6 +80,16 @@ export const POST: RequestHandler = async (event) => {
 	const body = isActionBody(raw) ? raw : {};
 
 	const conn = db();
+	// Taken back from wherever the table is now: it names what it undoes.
+	if (body.kind === 'undo') {
+		const undone = await undoReveal(conn, {
+			userId: access.userId,
+			universeId: access.universe.id,
+			token: String(body.token ?? '')
+		});
+		if (!undone) error(409, messages(event.locals.locale).reveal.undoFailed);
+		return Response.json({ ok: true });
+	}
 	const context = await runningSessionContext(conn, access.universe.id);
 	if (!context?.placeEntityId) {
 		error(400, t.declareBeforeAction);
@@ -161,24 +202,46 @@ export const POST: RequestHandler = async (event) => {
 		if (!target) error(404, t.entryNotFound);
 		// The players' wiki would drop it anyway; saying so beats a tap that does nothing.
 		if (target.visibility === 'gm_only') error(400, t.gmOnly(target.name));
+		const ticked = {
+			pictures: body.pictures === true,
+			marked: body.marked === true,
+			asked: String(body.asked ?? '')
+		};
 		try {
-			const revelation = await fireMarkAsRevealed(
-				actionContext,
-				target.id,
-				access.userId,
-				body.confirmed === true
+			const { result, snapshot } = await undoable(
+				conn,
+				{
+					universeId: access.universe.id,
+					entityId: target.id,
+					sessionEntityId: context.sessionEntityId
+				},
+				(tx: Db) =>
+					fireMarkAsRevealed({ ...actionContext, db: tx }, target.id, access.userId, ticked)
 			);
+			// Nothing was written: no device is told of a reveal that did not happen.
+			if (result === 'changed') {
+				const tap = await tapOffer(conn, access.universe.id, target.id);
+				const things = messages(event.locals.locale).reveal.things({
+					sentences: (tap?.sentences.length ?? 0) + (ticked.marked ? (tap?.marked.length ?? 0) : 0),
+					pictures: ticked.pictures ? (tap?.pictures.length ?? 0) : 0
+				});
+				error(409, t.askedChanged(target.name, things));
+			}
+			// Told before and edited since: a tap leaves players on the copy they had (RD11).
+			const older = (await revealedDrift(conn, access.universe.id, target.id)).length > 0;
+			if (result === 'nothing') {
+				const home = messages(event.locals.locale).table.home;
+				error(409, older ? home.revealedOlder(target.name) : t.nothingToGive(target.name));
+			}
 			publishTableEvent(access.universe.id, 'reveal', {
 				entityId: target.id,
 				name: target.name,
-				confirmedAt: revelation.confirmedAt?.toISOString() ?? null,
-				// Told before and edited since: a tap leaves players on the copy they had (RD11).
-				older: (await revealedDrift(conn, access.universe.id, target.id)).length > 0
+				confirmedAt: new Date().toISOString(),
+				older
 			});
-			return Response.json({ ok: true, revelation });
+			return Response.json({ ok: true, undo: keepUndo(access.userId, snapshot) });
 		} catch (err) {
 			if (err instanceof NoSessionDeclaredError) error(400, err.message);
-			if (err instanceof EntryRevealedInPartError) error(409, t.knownInPart(target.name));
 			if (err instanceof EntryHiddenError) {
 				error(400, messages(event.locals.locale).table.server.placeKept);
 			}

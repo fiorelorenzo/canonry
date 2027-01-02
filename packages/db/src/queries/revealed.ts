@@ -1,7 +1,8 @@
 // LOR-1583, SPEC.md §10: what the players read is a copy taken at the reveal (`revealed_entry`,
-// `revealed_claim`). This file is its only writer: a reveal fills it once, `revealAgain` replaces
-// it after the GM has seen the difference (`revealedDrift`), and `withdrawHiddenText` takes out of
-// it what the GM has since fenced off, the one change that reaches players with no reveal.
+// `revealed_claim`). This file is its only writer: a reveal fills it (`replaceCopy`), brings it up
+// to date after the GM has seen the difference (`revealedDrift`, `updateClaimCopies`), and takes
+// one thing out again or undoes the lot (`hideFromPlayers`, `restorePlayers`). The one change
+// that reaches players with no press of the GM's is `withdrawHiddenText`.
 import { createHash } from 'node:crypto';
 import {
 	composeRevealed,
@@ -31,7 +32,6 @@ import { revision } from '../schema/revision.js';
 import { entityKindRootKey } from './entity-kinds.js';
 import { keptToGm } from './link-marks.js';
 import { entityRevealedExists, publiclyVisible } from './visibility.js';
-import { plotMarks } from './plot.js';
 
 type Tx = Pick<Db, 'select' | 'insert' | 'update' | 'delete'>;
 
@@ -113,7 +113,13 @@ export async function currentEntryVersions(
 	const images = await db
 		.select({ id: mediaAsset.id, entityId: mediaAsset.entityId })
 		.from(mediaAsset)
-		.where(and(inArray(mediaAsset.entityId, [...entityIds]), eq(mediaAsset.gmOnly, false)))
+		.where(
+			and(
+				inArray(mediaAsset.entityId, [...entityIds]),
+				eq(mediaAsset.gmOnly, false),
+				eq(mediaAsset.kind, 'image')
+			)
+		)
 		.orderBy(asc(mediaAsset.createdAt), asc(mediaAsset.id));
 	const universeIds = [...new Set(rows.map((row) => row.universeId))];
 	// What a `[[Name]]` may name, as the players' wiki has always resolved it: any entry that is not
@@ -324,12 +330,21 @@ export function partOf(
 }
 
 /** What the players of an entry have been given it goes by, from their copy of it. */
-const namesHad = (copy: { name: string; aliases: EntityAlias[] } | null | undefined) =>
+export const namesHad = (copy: { name: string; aliases: EntityAlias[] } | null | undefined) =>
 	new Set((copy ? [copy.name, ...copy.aliases.map((alias) => alias.text)] : []).map(mentionKey));
 
-/** `version` without the other names its players never had (LOR-2263): a press that shows no list
- * of names leaves them with the GM, and only the reveal page, which lists them, sends one. A name
- * changed in secret stays as another name. The title goes with the entry. */
+/** The cover players get with `imageIds`: the entry's (`now`) where they have that picture, or
+ * else the one they had (`was`), and none where the entry shows them none. */
+export const coverAmong = (
+	imageIds: readonly string[],
+	now: string | null,
+	was: string | null = null
+): string | null =>
+	now === null ? null : ([now, was].find((id) => id !== null && imageIds.includes(id)) ?? null);
+
+/** `version` without the other names its players never had (LOR-2263): only a reveal that lists
+ * them sends one. A name changed in secret stays as another name. The title goes with the
+ * entry. */
 function withoutNewNames(
 	version: EntryVersion,
 	copy: { name: string; aliases: EntityAlias[] } | null | undefined
@@ -341,32 +356,17 @@ function withoutNewNames(
 	};
 }
 
-/** How many names of each entry a press that lists none would keep back; an entry with none is
- * not in the map. */
-export async function namesHeldBack(
-	db: Pick<Db, 'select'>,
-	entityIds: readonly string[]
-): Promise<Map<string, number>> {
-	const held = new Map<string, number>();
-	if (entityIds.length === 0) return held;
-	const rows = await db
-		.select({
-			id: entity.id,
-			aliases: entity.aliases,
-			copyName: revealedEntry.name,
-			copyAliases: revealedEntry.aliases
-		})
-		.from(entity)
-		.leftJoin(revealedEntry, eq(revealedEntry.entityId, entity.id))
-		.where(inArray(entity.id, [...entityIds]));
-	for (const row of rows) {
-		const had = namesHad(
-			row.copyName === null ? null : { name: row.copyName, aliases: row.copyAliases! }
-		);
-		const count = row.aliases.filter((alias) => !had.has(mentionKey(alias.text))).length;
-		if (count > 0) held.set(row.id, count);
-	}
-	return held;
+/** `version` without the pictures its players do not have (LOR-2272). */
+function withoutNewPictures(
+	version: EntryVersion,
+	copy: Pick<EntryVersion, 'imageIds' | 'coverAssetId'> | null | undefined
+): EntryVersion {
+	const imageIds = version.imageIds.filter((id) => copy?.imageIds.includes(id));
+	return {
+		...version,
+		imageIds,
+		coverAssetId: coverAmong(imageIds, version.coverAssetId, copy?.coverAssetId)
+	};
 }
 
 /** Writes the entry's copy whole or in part (`told`), in place of any it has. */
@@ -379,76 +379,43 @@ export async function replaceCopy(
 		.values(version)
 		.onConflictDoUpdate({
 			target: revealedEntry.entityId,
-			set: { ...version, revealedAt: new Date(), secretsPending: false }
+			// The database's clock, as a picture's own: which one is newer says what is new.
+			set: { ...version, revealedAt: sql`now()`, secretsPending: false }
 		});
 	await dropStaleClaims(tx, version.entityId);
 }
 
-/** A reveal of the whole entry was asked for and the entry is revealed in part: it would publish
- * what the GM left out, and the caller said to ask first. */
-export class EntryRevealedInPartError extends Error {
-	constructor(readonly entityId: string) {
-		super(`entry ${entityId} is revealed in part`);
-		this.name = 'EntryRevealedInPartError';
-	}
-}
-
-/** The entry goes by other names than the ones the GM was shown before saying yes. */
-export class EntryNamesChangedError extends Error {
-	constructor(readonly entityId: string) {
-		super(`the names of entry ${entityId} changed since they were shown`);
-		this.name = 'EntryNamesChangedError';
-	}
-}
-
-/** A whole reveal copies the entry, and gives the rest of one revealed in part unless `keepPart`,
- * when it refuses; a copy of the whole entry is left alone (`revealAgain` is what replaces it),
- * save for the names when `namesShown` lists them. Called before the revelation is recorded: a
- * session whose copy was only taken for the diary (`ensureSessionVersion`) is copied afresh when it
- * is revealed itself. Without `namesShown` no name the players never had goes with it. */
+/** A whole reveal copies the entry, and gives the rest of one revealed in part; a copy of the
+ * whole entry is left alone. Called before the revelation is recorded: a session whose copy was
+ * only taken for the diary (`ensureSessionVersion`) is copied afresh when it is revealed itself.
+ * No name the players never had goes with it, and no picture unless `pictures`. */
 export async function ensureEntryVersion(
 	tx: Tx,
 	entityId: string,
-	keepPart = false,
-	namesShown?: readonly string[]
+	pictures = false
 ): Promise<void> {
 	await holdText(tx, [entityId]);
 	await refuseKept(tx, [entityId]);
-	if (namesShown) {
-		// Read under the hold above, which a change of names waits for.
-		const [now] = await tx
-			.select({ name: entity.name, aliases: entity.aliases })
-			.from(entity)
-			.where(eq(entity.id, entityId));
-		const names = now ? [now.name, ...now.aliases.map((alias) => alias.text)] : [];
-		if (JSON.stringify(names) !== JSON.stringify(namesShown)) {
-			throw new EntryNamesChangedError(entityId);
-		}
-	}
 	const [copy] = await tx
 		.select({
 			told: revealedEntry.told,
 			name: revealedEntry.name,
 			aliases: revealedEntry.aliases,
+			imageIds: revealedEntry.imageIds,
+			coverAssetId: revealedEntry.coverAssetId,
 			revealed: entityRevealedExists(sql`"revealed_entry"."entity_id"`)
 		})
 		.from(revealedEntry)
 		.where(eq(revealedEntry.entityId, entityId));
 	const known = copy?.revealed ? copy : undefined;
-	if (known && known.told === null) {
-		if (namesShown) {
-			await tx
-				.update(revealedEntry)
-				.set({ aliases: sql`(select aliases from ${entity} where ${entity.id} = ${entityId})` })
-				.where(eq(revealedEntry.entityId, entityId));
-		}
-		return;
-	}
-	if (known && keepPart) throw new EntryRevealedInPartError(entityId);
+	if (known && known.told === null) return;
 	const version = (await currentEntryVersions(tx, [entityId])).get(entityId);
 	if (!version) return;
+	const named = withoutNewNames(version, copy);
 	await replaceCopy(tx, {
-		...(namesShown ? version : withoutNewNames(version, copy)),
+		...(pictures ? named : withoutNewPictures(named, copy)),
+		// A new name of an entry they know is one they never had: the reveal page gives it.
+		name: known?.name ?? named.name,
 		told: null
 	});
 }
@@ -728,21 +695,18 @@ export interface RevealedDrift {
 	/** Only some of the entry's sentences were revealed: the rest are not yet revealed, which is
 	 * no older version, and revealing again never adds one of them. */
 	partial: boolean;
-	/** Text has been put in a secret or GM-note block since the reveal. A sentence reworded before
-	 * it was fenced cannot be told apart, so what players read may still hold it. */
+	/** Text has been put in a secret or GM-note block since the reveal, and players still read
+	 * something the entry no longer says in the open: a sentence reworded before it was fenced
+	 * cannot be told apart, so it may be that. */
 	fencedSince: boolean;
 	before: PlayersReading;
+	/** What they would read: with the pictures added since the reveal, which are theirs only when
+	 * the GM ticks them. */
 	after: PlayersReading;
-	/** Names `after`, so a reveal publishes what the GM was shown and nothing later. */
-	fingerprint: string;
-	/** LOR-2085: sentences of the entry to mark before it is revealed again. */
-	plot?: string[];
 }
 
 interface DriftState extends RevealedDrift {
 	changed: boolean;
-	/** Null for an entry with no copy, whose claims alone are revealed again. */
-	version: EntryVersion | null;
 	/** What a reveal does to the copy of each claim players were told about the entry. */
 	claims: ClaimChange[];
 }
@@ -872,6 +836,17 @@ async function driftStates(
 
 	const ids = [...copies.map((row) => row.copy.entityId), ...claimOnly.map((row) => row.id)];
 	const current = await currentEntryVersions(db, ids);
+	const pictured = [...current.values()].flatMap((version) => version.imageIds);
+	const drawn = new Map(
+		pictured.length
+			? (
+					await db
+						.select({ id: mediaAsset.id, createdAt: mediaAsset.createdAt })
+						.from(mediaAsset)
+						.where(inArray(mediaAsset.id, pictured))
+				).map((row) => [row.id, row.createdAt])
+			: []
+	);
 	const nextOf = (copy: (typeof claimCopies)[number]): ClaimVersion | null => {
 		const found =
 			claims.get(copy.claimId) ??
@@ -1038,10 +1013,17 @@ async function driftStates(
 		};
 	};
 
+	/** The text players read holds a sentence that `live` no longer says in the open. */
+	const saysMore = (read: string, live: string) => {
+		const open = new Set(readableKeys(live));
+		return readableKeys(read).some((key) => !open.has(key));
+	};
+
 	const state = (
 		entry: { id: string; slug: string; name: string },
 		copy: EntryVersion | null,
 		next: EntryVersion,
+		liveBody: string,
 		partial = false
 	): DriftState => {
 		const touches = (row: { subjectEntityId: string; objectEntityId: string | null }) =>
@@ -1089,17 +1071,20 @@ async function driftStates(
 			claimsOnly: copy === null,
 			partial: partial,
 			fencedSince:
-				(copy !== null && newlyFenced(copy.body, next.body).length > 0) ||
-				own.some(
-					(row) =>
-						row.sourceBody !== null &&
-						newlyFenced(row.sourceBody, sourceBodies.get(row.sourceEntityId!)!).length > 0
-				),
+				(copy !== null &&
+					newlyFenced(copy.body, liveBody).length > 0 &&
+					saysMore(copy.body, liveBody)) ||
+				own.some((row) => {
+					if (row.sourceBody === null) return false;
+					const live = sourceBodies.get(row.sourceEntityId!)!;
+					return (
+						newlyFenced(row.sourceBody, live).length > 0 &&
+						saysMore(row.sourceBody.slice(row.spanStart!, row.spanEnd!), live)
+					);
+				}),
 			before,
 			after,
-			fingerprint: createHash('sha256').update(JSON.stringify(after)).digest('hex'),
 			changed,
-			version: copy ? next : null,
 			claims: replacements
 		};
 	};
@@ -1108,9 +1093,20 @@ async function driftStates(
 		...copies.flatMap(({ copy, slug, currentName, discovered: hasPage }) => {
 			const found = current.get(copy.entityId);
 			if (!found) return [];
-			const { revealedAt: _revealedAt, secretsPending: _pending, told, ...version } = copy;
-			// Revealing again is one press: a name they never had waits for the reveal page.
-			const next = withoutNewNames(found, copy);
+			const { revealedAt, secretsPending: _pending, told, ...version } = copy;
+			// A name they never had, and a picture left out of the last reveal, are still to reveal
+			// and make nothing older. One added since does.
+			const imageIds = found.imageIds.filter(
+				(id) => copy.imageIds.includes(id) || drawn.get(id)! > revealedAt
+			);
+			const next = withoutNewNames(
+				{
+					...found,
+					imageIds,
+					coverAssetId: coverAmong(imageIds, found.coverAssetId, copy.coverAssetId)
+				},
+				copy
+			);
 			// Of an entry revealed in part, only the sentences players read are compared.
 			const theirs = told === null ? next : partOf(next, new Set(), copy.body);
 			// A diary-only session copy has no page, so no pictures. One that holds no text has
@@ -1124,13 +1120,14 @@ async function driftStates(
 					{ id: copy.entityId, slug, name: currentName },
 					version,
 					hasPage ? theirs : { ...diary, imageIds: [], coverAssetId: null },
+					found.body,
 					told !== null
 				)
 			];
 		}),
 		...claimOnly.flatMap((entry) => {
 			const next = current.get(entry.id);
-			return next ? [state(entry, null, next)] : [];
+			return next ? [state(entry, null, next, next.body)] : [];
 		})
 	].sort((a, b) => a.name.localeCompare(b.name));
 }
@@ -1143,60 +1140,310 @@ export async function revealedDrift(
 	entityId?: string
 ): Promise<RevealedDrift[]> {
 	const changed = (await driftStates(db, universeId, entityId)).filter((state) => state.changed);
-	const marks = await plotMarks(
-		db,
-		universeId,
-		changed.map((state) => state.entityId)
-	);
-	return changed.map(({ changed: _changed, version: _version, claims: _claims, ...drift }) => ({
-		...drift,
-		plot: marks.get(drift.entityId) ?? []
-	}));
+	return changed.map(({ changed: _changed, claims: _claims, ...drift }) => drift);
 }
 
-export type RevealAgainOutcome = 'revealed' | 'changed' | 'not_revealed';
+/** Brings the copies of the claims players were told about an entry to what they are now: one
+ * retracted, or whose sentence is gone, leaves, and one a reading rewrote is replaced by its
+ * successor. Whether anything was written. */
+export async function updateClaimCopies(
+	tx: Tx & Pick<Db, 'selectDistinct'>,
+	universeId: string,
+	entityId: string
+): Promise<boolean> {
+	// A save of an entry a claim was read from waits, so what is written is what was compared.
+	const sources = await tx
+		.selectDistinct({ entityId: revision.entityId })
+		.from(claim)
+		.innerJoin(revision, eq(revision.id, claim.sourceRevisionId))
+		.where(or(eq(claim.subjectEntityId, entityId), eq(claim.objectEntityId, entityId)));
+	await holdText(
+		tx,
+		sources.map((row) => row.entityId)
+	);
+	const [state] = await driftStates(tx, universeId, entityId);
+	const before = new Map(
+		(
+			await tx
+				.select()
+				.from(revealedClaim)
+				.where(
+					or(
+						eq(revealedClaim.subjectEntityId, entityId),
+						eq(revealedClaim.objectEntityId, entityId)
+					)
+				)
+		).map((row) => [row.claimId, row])
+	);
+	let wrote = false;
+	for (const { claimId, next, movedTo, stays } of state?.claims ?? []) {
+		if (stays) continue;
+		const was = before.get(claimId);
+		if (was && next && sameCopy(was, next)) continue;
+		wrote ||= was !== undefined || next !== null;
+		await tx.delete(revealedClaim).where(eq(revealedClaim.claimId, claimId));
+		if (movedTo) await moveRevelations(tx, claimId, movedTo);
+		if (!next) continue;
+		await tx
+			.insert(revealedClaim)
+			.values(next)
+			.onConflictDoUpdate({
+				target: revealedClaim.claimId,
+				set: { ...next, revealedAt: sql`now()`, secretsPending: false }
+			});
+		if (next.claimId !== claimId) await moveRevelations(tx, claimId, next.claimId);
+	}
+	return wrote;
+}
 
-/** The GM reveals an entry again: its copy, and the copies of the claims players were told that
- * touch it, become what they are now. `'changed'` when that is no longer what `fingerprint` named,
- * and nothing is written. */
-export async function revealAgain(
+const stable = (value: unknown): string =>
+	JSON.stringify(value, (_key, v) =>
+		v !== null && typeof v === 'object' && !Array.isArray(v) && !(v instanceof Date)
+			? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)))
+			: v
+	);
+
+/** Whether the copy `was` already says all of `next`. */
+export function sameCopy(was: object, next: object): boolean {
+	return Object.entries(next).every(
+		([key, value]) => stable((was as Record<string, unknown>)[key]) === stable(value)
+	);
+}
+
+/** The first confirmed revelation of the entry itself: when its players first knew it. */
+export async function firstReveal(db: Pick<Db, 'select'>, entityId: string) {
+	const [row] = await db
+		.select({
+			sessionEntityId: revelation.sessionEntityId,
+			sessionName: revelation.sessionName
+		})
+		.from(revelation)
+		.where(and(eq(revelation.entityId, entityId), isNotNull(revelation.confirmedAt)))
+		.orderBy(asc(revelation.confirmedAt))
+		.limit(1);
+	return row;
+}
+
+/** One thing players have been given of an entry. `page` is the entry itself: its name, kind and
+ * everything under them. */
+export type PlayersThing =
+	| { kind: 'sentence'; key: string }
+	| { kind: 'heading'; key: string }
+	| { kind: 'picture'; id: string }
+	| { kind: 'name'; text: string }
+	| { kind: 'claim'; claimId: string }
+	| { kind: 'page' };
+
+/** Takes one thing back from the players of an entry (LOR-2272). What was taken is still to be
+ * revealed, never an older version. False when they did not have it. */
+export async function hideFromPlayers(
 	db: Db,
-	input: { universeId: string; entityId: string; fingerprint: string }
-): Promise<RevealAgainOutcome> {
+	{ universeId, entityId, thing }: { universeId: string; entityId: string; thing: PlayersThing }
+): Promise<boolean> {
 	return db.transaction(async (tx) => {
-		// A save of the entry, or of one its claims were read from, waits, so what is written is
-		// what was compared.
-		const sources = await tx
-			.selectDistinct({ entityId: revision.entityId })
-			.from(claim)
-			.innerJoin(revision, eq(revision.id, claim.sourceRevisionId))
-			.where(
-				or(eq(claim.subjectEntityId, input.entityId), eq(claim.objectEntityId, input.entityId))
-			);
-		await holdText(tx, [input.entityId, ...sources.map((row) => row.entityId)]);
-		const [state] = await driftStates(tx, input.universeId, input.entityId);
-		if (!state) return 'not_revealed';
-		if (state.fingerprint !== input.fingerprint) return 'changed';
-		if (state.version) {
-			await tx
-				.update(revealedEntry)
-				.set({ ...state.version, revealedAt: new Date(), secretsPending: false })
-				.where(eq(revealedEntry.entityId, input.entityId));
+		await holdText(tx, [entityId]);
+		if (thing.kind === 'claim') {
+			const gone = await tx
+				.delete(revealedClaim)
+				.where(
+					and(
+						eq(revealedClaim.universeId, universeId),
+						eq(revealedClaim.claimId, thing.claimId),
+						or(
+							eq(revealedClaim.subjectEntityId, entityId),
+							eq(revealedClaim.objectEntityId, entityId)
+						)
+					)
+				)
+				.returning({ claimId: revealedClaim.claimId });
+			if (gone.length === 0) return false;
+			// Without its record it is not offered back as a claim they were told.
+			await tx.delete(revelation).where(eq(revelation.claimId, thing.claimId));
+			return true;
 		}
-		for (const { claimId, next, movedTo, stays } of state.claims) {
-			if (stays) continue;
-			await tx.delete(revealedClaim).where(eq(revealedClaim.claimId, claimId));
-			if (movedTo) await moveRevelations(tx, claimId, movedTo);
-			if (!next) continue;
+
+		const [copy] = await tx
+			.select()
+			.from(revealedEntry)
+			.where(and(eq(revealedEntry.universeId, universeId), eq(revealedEntry.entityId, entityId)))
+			.for('update');
+		if (!copy) return false;
+		const write = async (set: Partial<typeof revealedEntry.$inferInsert>) => {
+			await tx.update(revealedEntry).set(set).where(eq(revealedEntry.entityId, entityId));
+			return true;
+		};
+
+		if (thing.kind === 'page') {
 			await tx
-				.insert(revealedClaim)
-				.values(next)
-				.onConflictDoUpdate({
-					target: revealedClaim.claimId,
-					set: { ...next, revealedAt: new Date(), secretsPending: false }
+				.delete(revelation)
+				.where(and(eq(revelation.entityId, entityId), eq(revelation.universeId, universeId)));
+			// The diary still names a session things were learned in.
+			const [night] = await tx
+				.select({ id: revelation.id })
+				.from(revelation)
+				.where(eq(revelation.sessionEntityId, entityId))
+				.limit(1);
+			if (night) {
+				return write({
+					body: '',
+					told: null,
+					aliases: [],
+					links: [],
+					imageIds: [],
+					coverAssetId: null
 				});
-			if (next.claimId !== claimId) await moveRevelations(tx, claimId, next.claimId);
+			}
+			await tx.delete(revealedEntry).where(eq(revealedEntry.entityId, entityId));
+			return true;
 		}
-		return 'revealed';
+		if (thing.kind === 'picture') {
+			if (!copy.imageIds.includes(thing.id)) return false;
+			const imageIds = copy.imageIds.filter((id) => id !== thing.id);
+			return write({ imageIds, coverAssetId: coverAmong(imageIds, copy.coverAssetId) });
+		}
+		if (thing.kind === 'name') {
+			const aliases = copy.aliases.filter(
+				(alias) => mentionKey(alias.text) !== mentionKey(thing.text)
+			);
+			return aliases.length === copy.aliases.length ? false : write({ aliases });
+		}
+
+		const parts = revealParts(copy.body);
+		const keys = (kind: 'sentence' | 'heading') =>
+			new Set(
+				parts.flatMap((part) =>
+					part.kind === kind && (part.kind === 'heading' || part.fence === null) ? [part.key] : []
+				)
+			);
+		const sentences = keys('sentence');
+		const headings = keys('heading');
+		if (!(thing.kind === 'sentence' ? sentences : headings).delete(thing.key)) return false;
+		const body = composeRevealed(copy.body, sentences, '', headings);
+		const written = new Set(mentionNames(stripSecretsForPlayers(body)));
+		const first = await firstReveal(tx, entityId);
+		return write({
+			body,
+			links: copy.links.filter((link) => written.has(link.written)),
+			told: Object.fromEntries(
+				readableKeys(body).map((key) => [key, copy.told?.[key] ?? first?.sessionEntityId ?? null])
+			)
+		});
+	});
+}
+
+/** Everything a reveal of one entry writes. */
+async function playersState(
+	tx: Pick<Db, 'select'>,
+	universeId: string,
+	entityIds: readonly string[]
+) {
+	const [entityId] = entityIds;
+	const entries = await tx
+		.select()
+		.from(revealedEntry)
+		.where(inArray(revealedEntry.entityId, [...entityIds]))
+		.orderBy(asc(revealedEntry.entityId));
+	const touches = or(
+		eq(revealedClaim.subjectEntityId, entityId!),
+		eq(revealedClaim.objectEntityId, entityId!)
+	);
+	const claims = await tx
+		.select()
+		.from(revealedClaim)
+		.where(and(eq(revealedClaim.universeId, universeId), touches))
+		.orderBy(asc(revealedClaim.claimId));
+	const revelations = await tx
+		.select()
+		.from(revelation)
+		.where(
+			and(
+				eq(revelation.universeId, universeId),
+				or(
+					eq(revelation.entityId, entityId!),
+					sql`${revelation.claimId} in (
+						select id from ${claim} where subject_entity_id = ${entityId!} or object_entity_id = ${entityId!}
+						union select claim_id from ${revealedClaim} where subject_entity_id = ${entityId!} or object_entity_id = ${entityId!}
+					)`
+				)
+			)
+		)
+		.orderBy(asc(revelation.id));
+	return { entries, claims, revelations };
+}
+
+const stateHash = (state: Awaited<ReturnType<typeof playersState>>): string =>
+	createHash('sha256').update(stable(state)).digest('hex');
+
+/** What a reveal replaced, to put back. */
+export interface PlayersSnapshot {
+	universeId: string;
+	/** The entry, then the session it was revealed in. */
+	entityIds: string[];
+	before: Awaited<ReturnType<typeof playersState>>;
+	/** Names what the reveal left, so nothing done since is undone with it. */
+	after: string;
+}
+
+/** Runs a reveal of one entry and keeps what it replaced, for `restorePlayers`. */
+export async function undoable<T>(
+	db: Db,
+	input: { universeId: string; entityId: string; sessionEntityId?: string | null },
+	write: (tx: Db) => Promise<T>
+): Promise<{ result: T; snapshot: PlayersSnapshot }> {
+	const { universeId } = input;
+	const entityIds = input.sessionEntityId
+		? [input.entityId, input.sessionEntityId]
+		: [input.entityId];
+	return db.transaction(async (transaction) => {
+		const tx = transaction as unknown as Db;
+		await holdText(tx, entityIds);
+		const before = await playersState(tx, universeId, entityIds);
+		const result = await write(tx);
+		const after = stateHash(await playersState(tx, universeId, entityIds));
+		return { result, snapshot: { universeId, entityIds, before, after } };
+	});
+}
+
+/** Undoes a reveal. False, and nothing written, when what players have was changed since. */
+export async function restorePlayers(db: Db, snapshot: PlayersSnapshot): Promise<boolean> {
+	const { universeId, entityIds, before, after } = snapshot;
+	return db.transaction(async (tx) => {
+		await holdText(tx, entityIds);
+		const now = await playersState(tx, universeId, entityIds);
+		if (stateHash(now) !== after) return false;
+		if (now.revelations.length > 0) {
+			await tx.delete(revelation).where(
+				inArray(
+					revelation.id,
+					now.revelations.map((row) => row.id)
+				)
+			);
+		}
+		if (now.claims.length > 0) {
+			await tx.delete(revealedClaim).where(
+				inArray(
+					revealedClaim.claimId,
+					now.claims.map((row) => row.claimId)
+				)
+			);
+		}
+		await tx.delete(revealedEntry).where(inArray(revealedEntry.entityId, entityIds));
+		if (before.entries.length > 0) await tx.insert(revealedEntry).values(before.entries);
+		if (before.claims.length > 0) await tx.insert(revealedClaim).values(before.claims);
+		if (before.revelations.length > 0) await tx.insert(revelation).values(before.revelations);
+		// What the GM has fenced off since the copy that is back was taken stays off it.
+		const live = await tx
+			.select({ id: entity.id, body: entity.body })
+			.from(entity)
+			.where(
+				inArray(entity.id, [
+					...new Set([
+						...entityIds,
+						...before.claims.flatMap((row) => (row.sourceEntityId ? [row.sourceEntityId] : []))
+					])
+				])
+			);
+		for (const row of live) await withdrawHiddenText(tx, row.id, row.body);
+		return true;
 	});
 }

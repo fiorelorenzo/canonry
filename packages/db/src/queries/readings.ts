@@ -10,7 +10,20 @@ import {
 	hiddenSentences,
 	detectLanguage
 } from '@canonry/lang';
-import { and, asc, desc, eq, gte, inArray, isNull, ne, or, sql, type SQL } from 'drizzle-orm';
+import {
+	and,
+	asc,
+	desc,
+	eq,
+	gte,
+	inArray,
+	isNull,
+	ne,
+	notInArray,
+	or,
+	sql,
+	type SQL
+} from 'drizzle-orm';
 import type { Db } from '../client.js';
 import { claim, type ClaimLiteral } from '../schema/claim.js';
 import { entity } from '../schema/entity.js';
@@ -736,6 +749,32 @@ export async function applyReading(db: Db, input: ApplyReadingInput): Promise<Ap
 			else lose(row);
 		}
 
+		// LOR-2272: a link or a fact the GM stated and that still holds is not read a second time.
+		const about = [...new Set((result?.claims ?? []).flatMap(endIds))];
+		const stated = new Set(
+			about.length
+				? (
+						await tx
+							.select({
+								subjectEntityId: claim.subjectEntityId,
+								predicateId: claim.predicateId,
+								objectEntityId: claim.objectEntityId,
+								objectLiteral: claim.objectLiteral
+							})
+							.from(claim)
+							.where(
+								and(
+									eq(claim.universeId, universeId),
+									eq(claim.status, 'active'),
+									notInArray(claim.sourceKind, ['reading', 'derived']),
+									isNull(claim.validTo),
+									or(inArray(claim.subjectEntityId, about), inArray(claim.objectEntityId, about))
+								)
+							)
+					).map(tripleKey)
+				: []
+		);
+
 		let corrected = 0;
 		const inserts: (typeof claim.$inferInsert)[] = [];
 		const taken = new Set<string>();
@@ -748,7 +787,7 @@ export async function applyReading(db: Db, input: ApplyReadingInput): Promise<Ap
 				continue;
 			}
 			const identity = `${span.start}|${key}`;
-			if (standing.has(identity)) continue;
+			if (stated.has(key) || standing.has(identity)) continue;
 			standing.add(identity);
 
 			// What the GM set on the claim of the sentence this one replaces.

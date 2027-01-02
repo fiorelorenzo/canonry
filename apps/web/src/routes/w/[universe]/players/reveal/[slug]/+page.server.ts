@@ -1,18 +1,21 @@
-/** LOR-1601: the GM chooses, from one entry, what players will read of it. */
-import { error, fail } from '@sveltejs/kit';
+/** LOR-1601: the one page on which the GM chooses what players read of an entry, whatever led
+ * there: its sentences, pictures, names, links and facts, what changed since, and what to take
+ * back (LOR-2272). */
+import { fail } from '@sveltejs/kit';
 import {
 	EntryHiddenError,
-	EntryNamesChangedError,
+	hideFromPlayers,
+	newText,
 	plotMarks,
-	revealEntityLive,
+	revealedDrift,
 	revealOffer,
-	sessionsForUniverse
+	type PlayersThing
 } from '@canonry/db';
-import { commitReveal, previewReveal } from '#lib/server/reveal.ts';
-import { choiceFrom, revealContext } from './context.js';
+import { commitReveal, previewReveal, undoReveal } from '#lib/server/reveal.ts';
+import { choiceFrom, revealContext, UUID } from './context.js';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ params, locals }) => {
+export const load: PageServerLoad = async ({ params, locals, url }) => {
 	const context = await revealContext(params, locals);
 	const { conn, universe, entry, place } = context;
 	const offer = (await revealOffer(conn, universe.id, entry.id, locals.locale))!;
@@ -20,7 +23,10 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		sessionId: offer.sessionId ?? '',
 		sentences: [],
 		headings: [],
-		claimIds: []
+		claimIds: [],
+		imageIds: [],
+		names: [],
+		title: false
 	})!;
 	// A kept entry has no page for players, so there is nothing to preview.
 	const preview = offer.kept
@@ -28,8 +34,43 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		: (await previewReveal(conn, nothing, place, locals.locale)).preview;
 	// LOR-2085: what the import pointed at, marked again before the reveal.
 	const plot = (await plotMarks(conn, universe.id, [entry.id])).get(entry.id) ?? [];
-	return { universe: { slug: universe.slug, name: universe.name }, offer, preview, plot };
+	const [drift] = await revealedDrift(conn, universe.id, entry.id);
+	// What the link that led here asks to have ticked: the new text of an older version, a picture,
+	// a link. Nothing of it goes before the GM presses.
+	const text = url.searchParams.has('update')
+		? newText(offer, plot)
+		: { sentences: [], headings: [] };
+	const unknown = (id: string | null, things: readonly { id: string; known: boolean }[]) =>
+		things.flatMap((thing) => (thing.id === id && !thing.known ? [thing.id] : []));
+	return {
+		universe: { slug: universe.slug, name: universe.name },
+		offer,
+		preview,
+		plot,
+		drift: drift ?? null,
+		asked: {
+			...text,
+			pictures: unknown(url.searchParams.get('picture'), offer.pictures),
+			claims: unknown(
+				url.searchParams.get('claim'),
+				offer.claims.map((claim) => ({ id: claim.claimId, known: claim.known }))
+			)
+		}
+	};
 };
+
+/** The thing a press on "Hide" names, or null. */
+function thingFrom(data: FormData): PlayersThing | null {
+	const kind = String(data.get('kind'));
+	const value = String(data.get('value') ?? '');
+	const uuid = UUID.test(value);
+	if (kind === 'page') return { kind };
+	if (kind === 'sentence' || kind === 'heading') return { kind, key: value };
+	if (kind === 'name') return { kind, text: value };
+	if (kind === 'picture' && uuid) return { kind, id: value };
+	if (kind === 'claim' && uuid) return { kind, claimId: value };
+	return null;
+}
 
 export const actions: Actions = {
 	/** Reveals what is ticked, if players would read what the preview showed. */
@@ -40,57 +81,45 @@ export const actions: Actions = {
 			sessionId: data.get('sessionId'),
 			sentences: data.getAll('sentence'),
 			headings: data.getAll('heading'),
-			claimIds: data.getAll('claim')
+			claimIds: data.getAll('claim'),
+			imageIds: data.getAll('picture'),
+			names: data.getAll('name'),
+			title: data.get('title') === 'on'
 		});
 		const fingerprint = data.get('fingerprint');
 		if (!choice || typeof fingerprint !== 'string') return fail(400, { outcome: 'changed' });
 		try {
-			const outcome = await commitReveal(
+			const made = await commitReveal(
 				context.conn,
 				choice,
 				context.place,
 				locals.locale,
 				fingerprint
 			);
-			if (outcome !== 'revealed') return fail(409, { outcome });
-			return { outcome };
+			if (made.outcome !== 'revealed') return fail(409, { outcome: made.outcome });
+			return made;
 		} catch (cause) {
 			if (cause instanceof EntryHiddenError) return fail(409, { outcome: 'changed' });
 			throw cause;
 		}
 	},
 
-	/** The whole entry in one press, as a tap at the table does. */
-	revealWhole: async ({ request, params, locals }) => {
-		const { conn, universe, entry, userId } = await revealContext(params, locals);
-		const data = await request.formData();
-		const sessionId = String(data.get('sessionId') ?? '');
-		const sessions = await sessionsForUniverse(conn, universe.id);
-		if (sessionId && !sessions.some((session) => session.id === sessionId)) {
-			error(400, 'No such session');
+	/** Takes a reveal back, whole, while it can. */
+	undo: async ({ request, params, locals }) => {
+		const { conn, universe, userId } = await revealContext(params, locals);
+		const token = String((await request.formData()).get('token') ?? '');
+		if (!(await undoReveal(conn, { userId, universeId: universe.id, token }))) {
+			return fail(409, { undone: false });
 		}
-		// The names the page listed beside the button.
-		let names: unknown;
-		try {
-			names = JSON.parse(String(data.get('names') ?? ''));
-		} catch {
-			return fail(409, { outcome: 'changed' });
-		}
-		if (!Array.isArray(names)) return fail(409, { outcome: 'changed' });
-		try {
-			await revealEntityLive(conn, {
-				universeId: universe.id,
-				entityId: entry.id,
-				sessionEntityId: sessionId || null,
-				confirmedBy: userId,
-				namesShown: names
-			});
-		} catch (cause) {
-			if (cause instanceof EntryHiddenError || cause instanceof EntryNamesChangedError) {
-				return fail(409, { outcome: 'changed' });
-			}
-			throw cause;
-		}
-		return { outcome: 'revealed' };
+		return { undone: true };
+	},
+
+	/** Takes one thing back from players. */
+	hide: async ({ request, params, locals }) => {
+		const { conn, universe, entry } = await revealContext(params, locals);
+		const thing = thingFrom(await request.formData());
+		if (!thing) return fail(400, { hidden: false });
+		await hideFromPlayers(conn, { universeId: universe.id, entityId: entry.id, thing });
+		return { hidden: true };
 	}
 };

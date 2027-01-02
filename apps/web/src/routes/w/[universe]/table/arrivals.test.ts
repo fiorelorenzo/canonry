@@ -8,6 +8,7 @@ import {
 	createDb,
 	eq,
 	revealEntityLive,
+	tapOffer,
 	runningSessionContext,
 	type Db
 } from '@canonry/db';
@@ -19,6 +20,7 @@ import {
 	universeMember,
 	user
 } from '@canonry/db/schema';
+import { stripSecretsForPlayers } from '@canonry/lang';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { POST as declare } from './context/+server.js';
 import { POST as end } from './end/+server.js';
@@ -67,13 +69,18 @@ describe('what arrived this evening', () => {
 			aiEnabled: false
 		} as Parameters<typeof fireNpcHere>[0]);
 
-	const reveal = (who: string) =>
+	const reveal = async (who: string) =>
 		fireMarkAsRevealed(
 			{ db, universeId, sessionEntityId: ids.session!, locale: 'en' } as Parameters<
 				typeof fireMarkAsRevealed
 			>[0],
 			ids[who]!,
-			userId
+			userId,
+			{
+				pictures: false,
+				marked: false,
+				asked: (await tapOffer(db, universeId, ids[who]!))!.asked
+			}
 		);
 
 	const arrived = async () => {
@@ -186,6 +193,19 @@ describe('what arrived this evening', () => {
 			name: 'Mother Sennah',
 			onlyYou: true
 		});
+	});
+
+	it('writes a note so that players never read it (LOR-2272)', async () => {
+		const response = await call(note, {
+			targetEntityId: ids.corvin,
+			note: 'He hesitated.\n:::\nHe knows the captain.'
+		});
+		const { proposal: filed } = (await response.json()) as {
+			proposal: { patch: { after: string } };
+		};
+
+		expect(stripSecretsForPlayers(filed.patch.after)).toBe('Text.');
+		expect(filed.patch.after).toContain('He knows the captain.');
 	});
 
 	it('counts at closing what waits for the places already left too', async () => {

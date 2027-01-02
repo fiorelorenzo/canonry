@@ -4,11 +4,20 @@
  * Postgres.
  */
 import { randomUUID } from 'node:crypto';
-import { closeDb, createDb, type Db, eq, revealedDrift, type RevealOffer } from '@canonry/db';
+import {
+	closeDb,
+	createDb,
+	type Db,
+	eq,
+	publicMediaAssetById,
+	revealedDrift,
+	type RevealOffer
+} from '@canonry/db';
 import { playerAddress } from '@canonry/lang';
 import {
 	claim,
 	entity,
+	mediaAsset,
 	relationType,
 	revelation,
 	revision,
@@ -17,7 +26,6 @@ import {
 	universeMember,
 	user
 } from '@canonry/db/schema';
-import { isHttpError } from '@sveltejs/kit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { RevealPreview } from '#lib/server/reveal.ts';
 import { load as playersPage } from '../../../../p/[universe]/[slug]/+page.server.js';
@@ -46,16 +54,6 @@ He owes Sennah.
 /** When something was revealed differs between a preview and the reveal. */
 const timeless = (value: unknown) =>
 	JSON.parse(JSON.stringify(value, (key, v) => (key === 'revealedAt' ? undefined : v))) as unknown;
-
-async function statusOf(promise: Promise<unknown>): Promise<number> {
-	try {
-		await promise;
-	} catch (err) {
-		if (isHttpError(err)) return err.status;
-		throw err;
-	}
-	throw new Error('expected an HTTP error');
-}
 
 // Each preview is a whole reveal and a read of the page, several round trips each.
 describe('/w/[universe]/players/reveal/[slug] (LOR-1601)', { timeout: 30_000 }, () => {
@@ -148,24 +146,48 @@ describe('/w/[universe]/players/reveal/[slug] (LOR-1601)', { timeout: 30_000 }, 
 				request
 			}) as unknown as E;
 
-		const page = () =>
-			load(event<Parameters<typeof load>[0]>(owner)) as Promise<{
+		const page = (search = '') =>
+			load({
+				...event<Parameters<typeof load>[0]>(owner),
+				url: new URL(`http://test.invalid/${search}`)
+			}) as Promise<{
 				offer: RevealOffer;
 				preview: RevealPreview | null;
+				asked: { pictures: string[] };
 			}>;
+		/** Puts a picture on the entry, as an upload does. */
+		const picture = async () => {
+			const [row] = await db
+				.insert(mediaAsset)
+				.values({
+					universeId: u!.id,
+					entityId: aldric.id,
+					kind: 'image',
+					path: unique('picture'),
+					mimeType: 'image/png'
+				})
+				.returning();
+			return row!.id;
+		};
 		const preview = async (choice: object, userId = owner) => {
 			const response = await POST(
 				event<Parameters<typeof POST>[0]>(
 					userId,
 					new Request('http://test.invalid', {
 						method: 'POST',
-						body: JSON.stringify({ headings: [], ...choice })
+						body: JSON.stringify({
+							headings: [],
+							imageIds: [],
+							names: [],
+							title: false,
+							...choice
+						})
 					})
 				)
 			);
 			return (await response.json()) as RevealPreview;
 		};
-		const act = (name: 'reveal' | 'revealWhole', fields: [string, string][], userId = owner) => {
+		const act = (name: 'reveal' | 'undo' | 'hide', fields: [string, string][], userId = owner) => {
 			const form = new FormData();
 			for (const [key, value] of fields) form.append(key, value);
 			return actions[name]!(
@@ -198,6 +220,7 @@ describe('/w/[universe]/players/reveal/[slug] (LOR-1601)', { timeout: 30_000 }, 
 			rank: rank!,
 			tie: tie!,
 			page,
+			picture,
 			preview,
 			act,
 			keys,
@@ -226,12 +249,12 @@ describe('/w/[universe]/players/reveal/[slug] (LOR-1601)', { timeout: 30_000 }, 
 		const shown = await w.preview({ sessionId: w.night.id, sentences, claimIds });
 
 		expect(await w.revelations()).toEqual([]);
-		expect(shown.view.entity).toMatchObject({ status: 'full', revealedInSession: 'Session 1' });
+		expect(shown.view!.entity).toMatchObject({ status: 'full', revealedInSession: 'Session 1' });
 		expect(JSON.stringify(shown.view)).not.toMatch(/was a captain|Sennah/);
 
 		expect(
 			await w.act('reveal', fields(w.night.id, sentences, claimIds, shown.fingerprint))
-		).toEqual({ outcome: 'revealed' });
+		).toMatchObject({ outcome: 'revealed' });
 
 		const read = await w.players();
 		expect(timeless(read)).toEqual(timeless(shown.view));
@@ -258,37 +281,89 @@ describe('/w/[universe]/players/reveal/[slug] (LOR-1601)', { timeout: 30_000 }, 
 		expect(
 			await w.act('reveal', fields(w.night.id, sentences, [other.tie.id], shown.fingerprint))
 		).toMatchObject({ status: 409 });
-		expect(await statusOf(w.act('revealWhole', [['sessionId', other.night.id]]))).toBe(400);
 		expect(await w.revelations()).toEqual([]);
 	});
 
-	it('reveals the whole entry in one press', async () => {
+	// LOR-2272: one press used to give the whole entry, its names and its pictures.
+	it('publishes nothing that was not ticked, whatever the page is asked to do', async () => {
 		const w = await world();
-		const listed = (...names: string[]): [string, string][] => [
-			['sessionId', w.night.id],
-			['names', JSON.stringify(names)]
-		];
-		// A name added since the page was read is one the GM was not shown.
-		await db
-			.update(entity)
-			.set({ aliases: [{ text: 'Sennah’s debtor', language: null }] })
-			.where(eq(entity.id, w.aldric.id));
-		expect(await w.act('revealWhole', listed('Aldric'))).toMatchObject({
-			status: 409,
-			data: { outcome: 'changed' }
-		});
+		await w.picture();
+		for (const name of Object.keys(actions)) {
+			await w.act(name as 'reveal', [
+				['sessionId', w.night.id],
+				['fingerprint', 'none'],
+				['names', JSON.stringify(['Aldric'])]
+			]);
+		}
 		expect(await w.revelations()).toEqual([]);
-
-		expect(await w.act('revealWhole', listed('Aldric', 'Sennah’s debtor'))).toEqual({
-			outcome: 'revealed'
-		});
-
-		expect(await w.players()).toMatchObject({
-			entity: { status: 'full', body: expect.stringContaining('was a captain') }
-		});
 	});
 
-	it('lists the names that go with the entry, and refuses a reveal when one was added unseen', async () => {
+	it('gives a ticked sentence without the picture, and counts it nowhere', async () => {
+		const w = await world();
+		const picture = await w.picture();
+		const sentences = await w.keys('He counts');
+		const shown = await w.preview({ sessionId: w.night.id, sentences, claimIds: [] });
+		expect(shown.view!.entity).toMatchObject({ images: [] });
+
+		await w.act('reveal', fields(w.night.id, sentences, [], shown.fingerprint));
+
+		expect(await publicMediaAssetById(db, w.u.id, picture)).toBeUndefined();
+	});
+
+	it('gives a picture added after a reveal, on its own, from the link that names it', async () => {
+		const w = await world();
+		const sentences = await w.keys('Aldric', 'He serves', 'He counts');
+		const headings = ['habits'];
+		const first = await w.preview({ sessionId: w.night.id, sentences, headings, claimIds: [] });
+		await w.act('reveal', [
+			...fields(w.night.id, sentences, [], first.fingerprint),
+			['heading', 'habits']
+		]);
+		const picture = await w.picture();
+
+		const page = await w.page(`?picture=${picture}`);
+		expect(page.asked.pictures).toEqual([picture]);
+		const shown = await w.preview({
+			sessionId: w.night.id,
+			sentences: [],
+			claimIds: [],
+			imageIds: [picture]
+		});
+		expect(shown.changes).toBe(true);
+		await w.act('reveal', [...fields(w.night.id, [], [], shown.fingerprint), ['picture', picture]]);
+
+		expect(await publicMediaAssetById(db, w.u.id, picture)).toBeDefined();
+	});
+
+	it('undoes a reveal whole, and hides one sentence for good', async () => {
+		const w = await world();
+		const sentences = await w.keys('He serves', 'He counts');
+		const shown = await w.preview({ sessionId: w.night.id, sentences, claimIds: [] });
+		const made = (await w.act('reveal', fields(w.night.id, sentences, [], shown.fingerprint))) as {
+			undo: string;
+		};
+
+		expect(await w.act('undo', [['token', made.undo]])).toEqual({ undone: true });
+		expect(await w.revelations()).toEqual([]);
+		await expect(w.players()).rejects.toMatchObject({ status: 404 });
+
+		const again = await w.preview({ sessionId: w.night.id, sentences, claimIds: [] });
+		await w.act('reveal', fields(w.night.id, sentences, [], again.fingerprint));
+		const [gone] = await w.keys('He serves');
+		expect(
+			await w.act('hide', [
+				['kind', 'sentence'],
+				['value', gone!]
+			])
+		).toEqual({ hidden: true });
+		const read = JSON.stringify(await w.players());
+		expect(read).toContain('He counts exits.');
+		expect(read).not.toContain('He serves');
+		// Hidden is still to reveal, not an older version.
+		expect(await revealedDrift(db, w.u.id)).toEqual([]);
+	});
+
+	it('lists the names that go with the entry, each given only when ticked', async () => {
 		const w = await world();
 		await db
 			.update(entity)
@@ -299,31 +374,22 @@ describe('/w/[universe]/players/reveal/[slug] (LOR-1601)', { timeout: 30_000 }, 
 			otherNames: [{ text: 'The Grey Captain', seen: false }]
 		});
 		const sentences = await w.keys('He counts');
-		const shown = await w.preview({ sessionId: w.night.id, sentences, claimIds: [] });
-		await db
-			.update(entity)
-			.set({
-				aliases: [
-					{ text: 'The Grey Captain', language: 'en' },
-					{ text: 'Sennah’s debtor', language: 'en' }
-				]
-			})
-			.where(eq(entity.id, w.aldric.id));
-		expect(
-			await w.act('reveal', fields(w.night.id, sentences, [], shown.fingerprint))
-		).toMatchObject({ status: 409, data: { outcome: 'changed' } });
+		const kept = await w.preview({ sessionId: w.night.id, sentences, claimIds: [] });
+		expect(kept.names).toEqual([]);
+		const given = await w.preview({
+			sessionId: w.night.id,
+			sentences,
+			claimIds: [],
+			names: ['The Grey Captain']
+		});
+		expect(given.names).toEqual(['The Grey Captain']);
 
-		await w.act('revealWhole', [
-			['sessionId', w.night.id],
-			['names', JSON.stringify(['Aldric', 'The Grey Captain', 'Sennah’s debtor'])]
+		await w.act('reveal', [
+			...fields(w.night.id, sentences, [], given.fingerprint),
+			['name', 'The Grey Captain']
 		]);
-		await db
-			.update(entity)
-			.set({ name: 'Aldric the Turncoat', aliases: [{ text: 'Aldric', language: null }] })
-			.where(eq(entity.id, w.aldric.id));
 		expect((await w.page()).offer).toMatchObject({
-			nameSeen: false,
-			otherNames: [{ text: 'Aldric', seen: true }]
+			otherNames: [{ text: 'The Grey Captain', seen: true }]
 		});
 	});
 });

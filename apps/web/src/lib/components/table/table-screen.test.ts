@@ -87,7 +87,6 @@ describe('the eye', () => {
 		knows: [],
 		revealed: false,
 		partial: false,
-		namesHeld: 0,
 		plot: [],
 		onlyYou: false,
 		pending: null,
@@ -125,7 +124,9 @@ describe('the eye', () => {
 		const dock = (placeKnown: boolean, placeOnlyYou = false) =>
 			render(ActionDock, {
 				props: {
+					universeSlug: 'valdoria',
 					placeId: 'rat',
+					placeSlug: 'the-gilded-rat',
 					placeName: 'The Gilded Rat',
 					locale: 'en',
 					canReveal: true,
@@ -134,7 +135,6 @@ describe('the eye', () => {
 					placeKnown,
 					placeOnlyYou,
 					placePartial: false,
-					placeNamesHeld: 0,
 					placePlot: [],
 					npcPending: false,
 					npcPrice: 0,
