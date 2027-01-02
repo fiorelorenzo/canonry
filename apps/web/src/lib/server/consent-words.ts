@@ -28,6 +28,12 @@ const COMPANIES: Record<string, string> = {
 
 const company = (provider: string) => COMPANIES[provider] ?? provider;
 
+/** What is asked of both companies, on every call (`@canonry/ai`'s `createGateway`). */
+const ASKED: Record<Language, string> = {
+	en: 'Both are asked not to train models on it and not to keep it.',
+	it: 'A tutti e due chiediamo di non usarli per addestrare modelli e di non conservarli.'
+};
+
 /** The companies alone: what is read aloud at the table and what a player reads on a phone. */
 const companies: Record<Language, (to: Recipients) => string> = {
 	en: ({ sound, text }) =>
@@ -77,7 +83,10 @@ export interface ConsentWords {
 
 const words = (language: Language, to: Recipients): ConsentWords => {
 	const write = language === 'it' ? italian : english;
-	return write(whoGets[language](to), companies[language](to));
+	return write(
+		`${whoGets[language](to)} ${ASKED[language]}`,
+		`${companies[language](to)} ${ASKED[language]}`
+	);
 };
 
 const italian = (recipients: string, short: string): ConsentWords => ({
@@ -85,7 +94,7 @@ const italian = (recipients: string, short: string): ConsentWords => ({
 		title: 'Registrare la sessione',
 		what: 'Canonry registra le voci del tavolo, le trascrive e ne ricava proposte per il riassunto e per il tuo mondo. Niente entra nel mondo senza il tuo sì.',
 		kept: 'L’audio viene cancellato appena è trascritto, al massimo entro 7 giorni se qualcosa va storto. La trascrizione la vedi solo tu e puoi cancellarla quando vuoi.',
-		recipients: `${recipients} Le voci non sono usate per addestrare modelli.`,
+		recipients,
 		later: 'Chiederò il consenso a chiunque arrivi dopo.',
 		ask: 'Chiedi il consenso al tavolo'
 	},
@@ -121,7 +130,7 @@ const english = (recipients: string, short: string): ConsentWords => ({
 		title: 'Record this session',
 		what: 'Canonry records the voices at the table, writes them down and drafts a recap and changes to your world. Nothing enters your world unless you accept it.',
 		kept: 'The audio is deleted as soon as it is written out, and within 7 days at the latest if something fails. Only you can see the transcript, and you can delete it at any time.',
-		recipients: `${recipients} Your voices are not used to train models.`,
+		recipients,
 		later: 'I will ask anyone who joins later.',
 		ask: 'Ask the table for consent'
 	},
@@ -168,12 +177,12 @@ export function preparedPrivacySentences(language: Language, recipients: Recipie
 	return language === 'it'
 		? [
 				'Se chi conduce il gioco registra una sessione e i presenti acconsentono, le voci vengono registrate, trascritte e usate per scrivere il riassunto e proporre modifiche al mondo. L’audio è cifrato e viene cancellato appena è trascritto, al massimo dopo 7 giorni.',
-				`${to} A tutti e due chiediamo di non usarli per addestrare modelli e di non conservarli. Il trattamento può avvenire fuori dall’Unione europea.`,
+				`${to} ${ASKED.it} Il trattamento può avvenire fuori dall’Unione europea.`,
 				'La trascrizione è visibile solo a chi conduce, che può cancellarla. I nomi e le risposte sul consenso restano finché esiste la registrazione. Chi ha dato il consenso può ritirarlo dal proprio link.'
 			]
 		: [
 				'If the game master records a session and those at the table agree, their voices are recorded, written down and used to draft the recap and suggest changes to the world. The audio is encrypted and deleted as soon as it is written out, after 7 days at the latest.',
-				`${to} Both are asked not to train models on it and not to keep it. Processing may happen outside the European Union.`,
+				`${to} ${ASKED.en} Processing may happen outside the European Union.`,
 				'Only the game master can see the transcript, and can delete it. Names and consent answers are kept as long as the recording exists. Anyone who agreed can withdraw from their own link.'
 			];
 }

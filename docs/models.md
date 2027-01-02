@@ -1809,8 +1809,6 @@ pnpm bench run --tier full --suite ask --model premium=provider/id        # `--c
 # then read packages/bench/.data/answers/<run>/ask/
 git clone --depth 1 https://github.com/offendingcommit/valdris .data/corpus/valdris
 pnpm --filter @canonry/bench embedding-compare -- --vault=.data/corpus/valdris   # `--sweep` too
-pnpm --filter @canonry/bench scene-images                       # every arm, 30 images
-pnpm --filter @canonry/bench scene-images -- --arm seedream-4   # one arm
 # the image study (LOR-2270): everything that is missing under --out, then the sheets and report
 BENCH_APPROVED_USD=5 vera secret run canonry-env -- \
   pnpm --filter @canonry/bench image-bench -- --out <dir>
@@ -1818,8 +1816,41 @@ BENCH_APPROVED_USD=5 vera secret run canonry-env -- \
 
 Needs `AI_GATEWAY_API_KEY` and a `DATABASE_URL` whose name ends in `_bench`
 or `_e2e`; the runner refuses anything else, because it writes real proposals, revisions and
-`model_call` rows on purpose. `scene-images` additionally needs `REPLICATE_API_TOKEN` and
-spends about EUR 0.65 for a full sweep, so `--arm` exists to avoid re-running
-the arms that were fine. The images themselves land in `packages/bench/.data/scene/<arm>/`,
-which is gitignored: a run is evidence for one afternoon and the table above is what gets
-committed.
+`model_call` rows on purpose.
+
+## Keeping nothing, training on nothing (LOR-2290, 2 January 2027)
+
+Every call asks the gateway for `disallowPromptTraining` and `zeroDataRetention`
+(`packages/ai/src/gateway.ts`). One small call per model in use, with both:
+
+| purpose | model | answered by | with both |
+| --- | --- | --- | --- |
+| cheap, multimodal | `google/gemini-3.1-flash-lite` | Vertex (Google AI Studio is skipped) | yes |
+| premium | `openai/gpt-6.1-terra` | OpenAI (Azure also qualifies, Bedrock is skipped) | yes |
+| import | `anthropic/claude-haiku-5.5` | Anthropic | yes |
+| transcription | `microsoft/mai-transcribe-2.5` | Azure | yes |
+| picture | `meta/muse-image-2.0` | Meta | yes |
+| embedding | `alibaba/qwen3-embedding-4b` | DeepInfra | no, refused: no zero retention |
+| rerank | `voyage/rerank-2.5` | Voyage | no, refused: no zero retention |
+| picture fallback, removed the same day | `bytedance/seedream-5.5` | ByteDance | no, refused: no zero retention |
+
+Text and pictures answer `enabledZeroDataRetention` and `enabledDisallowPromptTraining` in their
+gateway metadata. A rerank and a transcription answer neither, so for those the proof is the
+refusal of a model that does not qualify (Voyage above; `openai/whisper-1` and `deepgram/nova-3`
+for transcription).
+
+The search index and the order of results are asked for no training alone, and stay on their
+models (Lorenzo, 2 January 2027: the product is better with them). The picture fallback is gone
+(the same day): when Muse does not answer there is no picture and no charge. The closest that
+qualify for the two that stay, and what moving would change:
+
+- **Search index: `alibaba/qwen3-embedding-8b`** (Nebius or Fireworks; same family and licence).
+  Every vector is written again, 4096 numbers instead of 2560, and the threshold and top-k are
+  derived again. `pnpm --filter @canonry/bench embedding-compare -- --vault=docs`, MRR 4b against
+  8b: on the gold chunks alone, 8b is ahead in all four directions (0.770 to 0.803 becomes 0.803 to
+  0.831); among 1264 chunks of this repository's docs it is behind in all four (en to it 0.483 to
+  0.430, it to it 0.735 to 0.643). Those distractors are not a game world: re-run over a community
+  vault before choosing. A query took 408 ms at the median against 285.
+- **Order of results: `cohere/rerank-v3.5`** (Bedrock). On 20 cross-language gold questions among
+  47 passages: MRR 0.416 against Voyage's 0.491, first in 4 against 5, in the first six in 16
+  against 17, 306 ms against 240, and 0.002 USD a search against 0.00017.

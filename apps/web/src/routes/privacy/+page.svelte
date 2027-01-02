@@ -98,12 +98,9 @@
 				Vercel AI Gateway
 			</strong>. The description of a new picture also goes, through the gateway, to the provider
 			that makes the search vectors, to look for a picture already made. Retouching sends the
-			picture you chose and the words you wrote the same way. If the gateway says Meta’s model is
-			unavailable, the same goes to ByteDance’s Seedream 5.5 instead; a request Meta’s model refuses
-			is never sent on to another one. For the image models we ask the gateway to use only providers
-			that do not train on what they are sent. Vercel states that its gateway does not keep prompts
-			or responses and does not train on them. How long Meta or ByteDance keep what they receive is
-			set by their own terms.
+			picture you chose and the words you wrote the same way. For the image models we ask the
+			gateway to use only providers that do not train on what they are sent. Vercel states that its
+			gateway does not keep prompts or responses and does not train on them.
 		</p>
 		<p>
 			A picture starts private to you: it never flows automatically into the players’ wiki, it stays
@@ -243,48 +240,36 @@
 			We do not run production imports or generation on a shared consumer subscription; a
 			convenience like that stays in development, never a real job. Our own logs never record what
 			was in your files, only that a call happened: which job, which agent, how many tokens. Never
-			the content, never a credential. What we do not yet do is guarantee that the model provider
-			behind every call that writes text skips training on your prompts: of those, only the calls
-			that extract from an imported document ask for that - see "Retention, honestly" below for
-			exactly what that gap is and how it gets closed.
+			the content, never a credential.
 		</p>
 
 		<h2>Retention, honestly</h2>
 		<p>
-			This is the one place where "we do not know yet" changed shape rather than went away. Which
-			vendor and plan carries text and embeddings is decided now: Vercel AI Gateway, routing to
-			whichever model provider a job names (see "Text" above). So the open question is no longer
-			who, it is which protections we turn on for that connection. Today the reordering call to
-			Voyage and the calls that extract from an imported document ask for no training; for the other
-			calls that write text, for the search index and for the embeddings that compare what an import
-			proposes with the entries you already have, neither protection is on yet.{#if data.ownTextKeys}
-				&#32;On a key of your own, your agreement with that provider decides.{/if}
+			Every request to a model goes through Vercel and asks for a provider that does not train on
+			the content and does not keep it. A provider may hold repeated text in a temporary cache for
+			up to a day, so as not to read it twice.
 		</p>
 		<p>
-			For those calls, Vercel AI Gateway offers two controls we have not switched on: <strong>
-				Zero Data Retention
-			</strong>, which deletes a prompt and its response once the request completes and, as a side
-			effect, also stops the provider training on it; and a narrower, free
-			<strong>no-training</strong> setting that stops training without deleting the request log. Turning
-			Zero Data Retention on would also narrow which model providers a job can actually reach, because
-			a provider that has not signed Vercel's zero-retention terms is silently excluded from routing under
-			it rather than surfaced as a choice - so it is a real trade-off, not a free upgrade, and it is not
-			ours to flip silently. Until one of those switches is on, the honest default is the one Vercel itself
-			states for an unconfigured request: if a provider's training stance is not already covered by one
-			of these agreements, assume it trains.
+			Some cannot be asked not to keep it: DeepInfra, which indexes your text for search, and Voyage
+			AI, which puts results in order. They too are asked not to train on it.
+		</p>
+		<p>On a key of your own, your agreement with that provider decides.</p>
+		<p>
+			ElevenLabs, which makes sounds, gets the description of a sound directly from us and keeps it
+			under its own terms. We no longer send Replicate anything.
 		</p>
 		<p>
-			What is not in question, regardless of that switch: your entries live in our own database
-			under your account, and any image or sound you generate or import is a file on our server, not
-			a link. The database also holds every question you ask the Loremaster and the answer it gives,
-			kept automatically now, grouped by conversation, until you delete it - a world's own
-			Loremaster conversations are the searchable record on that world’s Conversations page, at <code>
-				/w/&lt;world&gt;/ask
-			</code>, with a delete control on each conversation there. It is a note in our database
-			exactly like an entry, never sent anywhere but through the same gateway call that answered the
-			question in the first place. ElevenLabs, called directly for sound, sits outside this gateway
-			control entirely - we do not have a stated no-training guarantee from it yet, and this page
-			will say so plainly the day one exists rather than assume it.
+			What is not in question: your entries live in our own database under your account, and any
+			image or sound you generate or import is a file on our server, not a link. The database also
+			holds every question you ask the Loremaster and the answer it gives, kept automatically now,
+			grouped by conversation, until you delete it. It is a note in our database exactly like an
+			entry, never sent anywhere but through the same gateway call that answered the question in the
+			first place.
+		</p>
+		<p>
+			Your conversations with a world's Loremaster open from their name, above the field or on the
+			world's page that gathers them: there you search, rename and delete them. The name you give a
+			conversation is kept with it and deleted with it.
 		</p>
 
 		<h2>Bring your own key</h2>

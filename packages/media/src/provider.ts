@@ -5,7 +5,6 @@
  */
 import {
 	createGateway,
-	NO_TRAINING,
 	withQuota,
 	type GatewayCredentials,
 	type ModelCallAgent,
@@ -22,15 +21,13 @@ export interface GeneratedImage {
 }
 
 export interface GeneratedPicture extends GeneratedImage {
-	/** The model that drew it: the row's, or its fallback when the gateway had no Muse. */
+	/** The model that drew it. */
 	model: ResolvedModel;
 }
 
 export interface ImageGenerateInput {
 	prompt: string;
 	model: ResolvedModel;
-	/** The model to ask when the gateway says `model` is unavailable, and only then. */
-	fallback?: ResolvedModel;
 	userId: string;
 	universeId: string;
 	operation: string;
@@ -48,7 +45,7 @@ export interface ImageProvider {
 	generate<T>(input: ImageGenerateInput, keep: KeepPicture<T>): Promise<T>;
 }
 
-/** The model's provider declined the words or the picture. Never answered by another model. */
+/** The model's provider declined the words or the picture. */
 export class PictureRefusedError extends Error {
 	constructor(cause: unknown) {
 		super('the picture model refused the request', { cause });
@@ -97,12 +94,6 @@ export function isRefusal(error: unknown): boolean {
 		: false;
 }
 
-/** The gateway saying it has no such model to offer just now, which alone earns the fallback. */
-export function isUnavailable(error: unknown): boolean {
-	const { name, statusCode } = failure(error);
-	return name === 'GatewayModelNotFoundError' || statusCode === 503;
-}
-
 function asPictureError(error: unknown): unknown {
 	if (isRefusal(error)) return new PictureRefusedError(error);
 	const { name, statusCode } = failure(error);
@@ -132,21 +123,8 @@ export class GatewayImageProvider implements ImageProvider {
 	constructor(private readonly deps: GatewayImageProviderDeps) {}
 
 	async generate<T>(input: ImageGenerateInput, keep: KeepPicture<T>): Promise<T> {
-		try {
-			return await this.ask(input, input.model, keep);
-		} catch (error) {
-			if (!input.fallback || !(error instanceof PictureFailedError)) throw error;
-			if (!isUnavailable(error.cause)) throw error;
-			return this.ask(input, input.fallback, keep);
-		}
-	}
-
-	private ask<T>(
-		input: ImageGenerateInput,
-		model: ResolvedModel,
-		keep: KeepPicture<T>
-	): Promise<T> {
 		const { db, credentials, limiter, agent } = this.deps;
+		const { model } = input;
 		// A picture that arrived was paid to its provider, whatever happens to it next.
 		let arrived = false;
 		return withQuota(
@@ -169,12 +147,7 @@ export class GatewayImageProvider implements ImageProvider {
 								: input.prompt,
 							size: pictureSize(input.aspectRatio),
 							maxRetries: 0,
-							abortSignal: AbortSignal.timeout(this.deps.timeoutMs ?? PICTURE_TIMEOUT_MS),
-							providerOptions: {
-								...NO_TRAINING,
-								// BytePlus stamps a visible mark unless told not to.
-								...(model.provider === 'bytedance' ? { bytedance: { watermark: false } } : {})
-							}
+							abortSignal: AbortSignal.timeout(this.deps.timeoutMs ?? PICTURE_TIMEOUT_MS)
 						})
 					);
 					image = { bytes: result.image.uint8Array, mimeType: result.image.mediaType };

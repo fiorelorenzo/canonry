@@ -60,6 +60,16 @@ const en = {
 		name: 'canonry_theme',
 		after: ' remembers that choice for a year. There is no analytics and no advertising cookie.'
 	},
+	models: {
+		heading: 'AI models',
+		paragraphs: [
+			'Every request to a model goes through Vercel and asks for a provider that does not train on the content and does not keep it. A provider may hold repeated text in a temporary cache for up to a day, so as not to read it twice.',
+			'Some cannot be asked not to keep it: DeepInfra, which indexes your text for search, and Voyage AI, which puts results in order. They too are asked not to train on it.',
+			'On a key of your own, your agreement with that provider decides.',
+			'ElevenLabs, which makes sounds, gets the description of a sound directly from us and keeps it under its own terms. We no longer send Replicate anything.',
+			'Your conversations with a world’s Loremaster open from their name, above the field or on the world’s page that gathers them: there you search, rename and delete them. The name you give a conversation is kept with it and deleted with it.'
+		]
+	},
 	product: {
 		before:
 			'That is all this site asks of you. For accounts, campaign content and AI providers there is ',
@@ -121,6 +131,16 @@ const it: typeof en = {
 		before: 'Questo sito mette un cookie solo se premi il pulsante del tema chiaro o scuro: ',
 		name: 'canonry_theme',
 		after: ' ricorda la scelta per un anno. Non ci sono cookie di statistiche né di pubblicità.'
+	},
+	models: {
+		heading: 'I modelli di AI',
+		paragraphs: [
+			'Ogni richiesta a un modello passa da Vercel e chiede un fornitore che non usi il contenuto per addestrare modelli e non lo conservi. Un fornitore può tenere per un massimo di un giorno una copia temporanea del testo ripetuto, per non rileggerlo.',
+			'Ad alcuni non si può chiedere di non conservarlo: DeepInfra, che indicizza il testo per la ricerca, e Voyage AI, che mette in ordine i risultati. Anche a loro chiediamo di non addestrarsi.',
+			'Con una tua chiave decide il tuo accordo con quel fornitore.',
+			'ElevenLabs, che crea i suoni, riceve direttamente da noi la descrizione del suono e la conserva secondo le sue condizioni. A Replicate non inviamo più niente.',
+			'Le conversazioni con il Loremaster di un mondo si aprono dal loro nome, sopra il campo o alla pagina del mondo che le raccoglie: lì le cerchi, le rinomini e le elimini. Il nome che dai a una conversazione è conservato con lei e cancellato con lei.'
+		]
 	},
 	product: {
 		before:

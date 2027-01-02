@@ -26,12 +26,11 @@
  * unrecorded model refuses rather than guesses, and adding one is a curl and a line here.
  */
 
-/** The shapes Muse Image 2 and Seedream 5.5 draw through the gateway, both from 1:4 to 4:1. */
+/** The shapes Muse Image 2 draws through the gateway, from 1:4 to 4:1. */
 const GATEWAY_SHAPES = ['1:1', '3:4', '4:3', '16:9', '9:16', '3:2', '2:3', '21:9'];
 
 export const IMAGE_MODEL_ASPECT_RATIOS: Record<string, readonly string[]> = {
 	'meta/muse-image-2.0': GATEWAY_SHAPES,
-	'bytedance/seedream-5.5': GATEWAY_SHAPES,
 	// portrait (migration 0011) and every variants alternate have to agree on a shape, so
 	// these two enums are read together: their intersection is what `portrait` can be set to.
 	'prunaai/p-image': ['1:1', '16:9', '9:16', '4:3', '3:4', '3:2', '2:3', 'custom'],

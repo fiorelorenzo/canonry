@@ -88,7 +88,9 @@ describe('the Italian catalogue (issue #569)', () => {
 		const disclosure = itMessages.universe.settings.loremasterConversations.text(
 			'OpenAI',
 			'DeepInfra',
-			'Voyage AI'
+			'Voyage AI',
+			['DeepInfra', 'Voyage AI'],
+			false
 		);
 		expect(disclosure).toMatch(/rispost/i);
 		expect(disclosure).toMatch(/restano qui finché non le elimini/i);

@@ -4091,8 +4091,12 @@ export const it: Messages = {
 				pickError: 'Tono non impostato. Riprova.'
 			},
 			loremasterConversations: {
-				text: (provider, search, reranker) =>
-					`Domande e risposte restano qui finché non le elimini, e i giocatori non le vedono. La domanda, i turni precedenti e i passi trovati, anche quelli nascosti, vanno tramite Vercel a ${provider ?? 'chi fornisce il modello'}, che risponde. Per cercare, ${search} indicizza il testo e ${reranker} mette in ordine i risultati. Solo a ${reranker} chiediamo di non addestrarsi, e a nessuno ancora di cancellarli.`,
+				text: (provider, search, reranker, mayKeep, ownTextKeys) =>
+					`Domande e risposte restano qui finché non le elimini, e i giocatori non le vedono. La domanda, i turni precedenti e i passi trovati, anche quelli nascosti, vanno tramite Vercel a ${provider ?? 'chi fornisce il modello'}, che risponde. Per cercare, ${search} indicizza il testo e ${reranker} mette in ordine i risultati. A tutti chiediamo di non usarli per addestrare modelli${
+						mayKeep.length === 0
+							? ' e di non conservarli.'
+							: ` e di non conservarli, tranne a ${mayKeep.join(' e a ')}, a cui non si può chiedere di cancellarli.`
+					}${ownTextKeys ? ' Con una tua chiave decide il tuo accordo con quel provider.' : ''}`,
 				link: 'Leggi la pagina privacy'
 			},
 			bringIn: {

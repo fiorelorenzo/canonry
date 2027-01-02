@@ -154,8 +154,7 @@ async function gatewayObject<T>(
 		reasoning,
 		maxOutputTokens: 16_000,
 		maxRetries: 3,
-		abortSignal: AbortSignal.timeout(240_000),
-		providerOptions: { gateway: { disallowPromptTraining: true } }
+		abortSignal: AbortSignal.timeout(240_000)
 	});
 	const cost = z.object({ gateway: z.object({ cost: z.string() }) }).parse(result.providerMetadata);
 	const usd = Number(cost.gateway.cost);

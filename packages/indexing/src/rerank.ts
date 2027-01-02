@@ -8,7 +8,6 @@ import type { Db } from '@canonry/db';
 import {
 	createRerankingModel,
 	ModelNotConfiguredError,
-	NO_TRAINING,
 	resolveModel,
 	withUsage,
 	type GatewayCredentials,
@@ -66,7 +65,6 @@ export function createGatewayReranker(deps: GatewayRerankerDeps): Reranker {
 					model: createRerankingModel(model.provider, model.modelId, deps.credentials),
 					query,
 					documents: passages,
-					providerOptions: NO_TRAINING,
 					abortSignal: AbortSignal.any([
 						AbortSignal.timeout(deps.timeoutMs ?? RERANK_TIMEOUT_MS),
 						...(signal ? [signal] : [])

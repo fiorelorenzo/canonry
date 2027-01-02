@@ -12,7 +12,15 @@ import {
 	upsertUniverseNarrationStyle
 } from '@canonry/db';
 import { narrationStyle, universe } from '@canonry/db/schema';
-import { ownTextKeysEnabled } from '@canonry/ai';
+import {
+	asksZeroRetention,
+	ModelNotConfiguredError,
+	modelSlug,
+	ownTextKeysEnabled,
+	resolveModel
+} from '@canonry/ai';
+import type { Db } from '@canonry/db';
+import { RERANKER, SEARCH_HOST } from '#lib/ask/recipients.ts';
 import { messages } from '#lib/i18n/index.ts';
 import { db } from '#lib/server/db.ts';
 import { scheduleReadingPass } from '#lib/server/jobs/index.ts';
@@ -22,6 +30,29 @@ import { requireMember } from '../access.ts';
 import type { Actions, PageServerLoad } from './$types';
 import { overLimit } from '#lib/server/over-limit.ts';
 import { MAX_INSTRUCTION_CHARS, MAX_NAME_CHARS } from '#lib/bounds.ts';
+
+/** Of the search index's company and the reranker, who the model in use cannot be asked to keep
+ * nothing: the gateway's own list, read for the active row. */
+async function mayKeep(conn: Db): Promise<string[]> {
+	const names = await Promise.all(
+		(
+			[
+				['embedding', SEARCH_HOST],
+				['rerank', RERANKER]
+			] as const
+		).map(async ([purpose, name]) => {
+			try {
+				const { provider, modelId } = await resolveModel(conn, purpose);
+				return asksZeroRetention(modelSlug(provider, modelId)) ? [] : [name];
+			} catch (error) {
+				// No active row: nothing is sent there.
+				if (error instanceof ModelNotConfiguredError) return [];
+				throw error;
+			}
+		})
+	);
+	return names.flat();
+}
 
 export const load: PageServerLoad = async ({ params, locals }) => {
 	const { universe: world } = await requireMember(params, locals);
@@ -41,6 +72,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 	return {
 		/** Guardrail 5: who a question of theirs goes to. */
 		answersProvider: answeredBy ? providerLabel(answeredBy) : null,
+		mayKeep: await mayKeep(conn),
 		aiEnabled: world.aiEnabled,
 		ownTextKeys: ownTextKeysEnabled(),
 		// LOR-1303: what switching writing back on will read, and what that costs, said beside

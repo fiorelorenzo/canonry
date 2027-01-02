@@ -10,7 +10,7 @@
 import type { ResolvedModel } from '@canonry/ai';
 import { mediaAssetById, type Db, type MediaAssetRow } from '@canonry/db';
 import { AiDisabledError, PICTURE_OPERATION } from './generate.js';
-import { fallbackModel, imageModelFromRow, readImageModelParams } from './models.js';
+import { imageModelFromRow } from './models.js';
 import { resolveImageModelRow } from './models.js';
 import { keepPicture } from './keep.js';
 import { blendRegion, isRegion, modelInput, workingCopy, type Region } from './region.js';
@@ -72,25 +72,23 @@ export async function retouchPicture(input: RetouchPictureInput): Promise<Retouc
 		throw new MediaAssetNotOwnedError(input.assetId, input.universeId);
 	}
 	const model = imageModelFromRow(row);
-	const fallback = fallbackModel(readImageModelParams(row.params));
 	// One decoded copy serves the model's input and the blend.
 	const original = await workingCopy(await input.storage.read(parent.path));
 	const source = await modelInput(original);
 	const prompt = retouchPrompt(instruction, region);
 
-	const { asset, drawnBy } = await input.images.generate(
+	const asset = await input.images.generate(
 		{
 			prompt,
 			model,
-			...(fallback ? { fallback } : {}),
 			userId: input.userId,
 			universeId: input.universeId,
 			operation: PICTURE_OPERATION,
 			aspectRatio: source.aspectRatio,
 			picture: source.jpeg
 		},
-		async (picture) => ({
-			asset: await keepPicture(
+		async (picture) =>
+			keepPicture(
 				input,
 				region
 					? { ...(await blendRegion(original, picture.bytes, region)), model: picture.model }
@@ -104,10 +102,8 @@ export async function retouchPicture(input: RetouchPictureInput): Promise<Retouc
 					// What was held from the players stays held in its new version.
 					gmOnly: parent.gmOnly
 				}
-			),
-			drawnBy: picture.model
-		})
+			)
 	);
 
-	return { asset, model: drawnBy, prompt };
+	return { asset, model, prompt };
 }

@@ -95,8 +95,7 @@ describe('seeded image prices (issue #333)', () => {
 				{
 					currency: 'USD',
 					pricePerImage: 0.01,
-					aspectRatio: '3:4',
-					fallback: { modelId: 'bytedance/seedream-5.5', pricePerImage: 0.04 }
+					aspectRatio: '3:4'
 				}
 			]
 		]);

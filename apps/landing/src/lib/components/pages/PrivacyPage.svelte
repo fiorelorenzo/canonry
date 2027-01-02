@@ -11,7 +11,7 @@
 	let t = $derived(PRIVACY[locale]);
 
 	let sections = $derived(
-		(['controller', 'stored', 'who', 'use', 'removal', 'cookie'] as const).map((id) => ({
+		(['controller', 'stored', 'who', 'use', 'removal', 'cookie', 'models'] as const).map((id) => ({
 			id,
 			heading: t[id].heading
 		}))
@@ -56,6 +56,11 @@
 
 	<h2 id="cookie" class={HEADING}>{t.cookie.heading}</h2>
 	<p>{t.cookie.before}<code>{t.cookie.name}</code>{t.cookie.after}</p>
+
+	<h2 id="models" class={HEADING}>{t.models.heading}</h2>
+	{#each t.models.paragraphs as paragraph (paragraph)}
+		<p class="mt-3 first-of-type:mt-0">{paragraph}</p>
+	{/each}
 
 	<div class="mt-10 flex gap-3 rounded-lg bg-info-bg p-4">
 		<Icon name="info" class="mt-0.5 text-info" />

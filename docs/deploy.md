@@ -52,8 +52,8 @@ from the old `canonry-landing` repository and ships from here since LOR-1328.
 Two independent stacks live on prodbox, `prod` and `preview`, each its own
 directory under `/opt/apps/canonry/<stack>`, its own Postgres, its
 own secrets file, never sharing a compose project. The one thing the two secrets
-files hold in common on purpose is the provider credentials: `AI_GATEWAY_API_KEY`,
-`REPLICATE_API_TOKEN` and `ELEVENLABS_API_KEY` are the same value in both, one
+files hold in common on purpose is the provider credentials: `AI_GATEWAY_API_KEY` and
+`ELEVENLABS_API_KEY` are the same value in both, one
 account per provider, decided on issue #609 and written up in
 `docker/deploy/secrets.env.example`.
 
@@ -87,8 +87,8 @@ hard failure.
 
 ## Own text keys (`BYO_TEXT_KEYS`)
 
-A GM can save provider keys at `/settings/keys`. Image and sound keys go straight to
-Replicate and ElevenLabs and are always used. A text key goes through Vercel AI Gateway,
+A GM can save provider keys at `/settings/keys`. A sound key goes straight to
+ElevenLabs and is always used. A text key goes through Vercel AI Gateway,
 which retries a failed own key on Canonry's account and reports afterwards whose key
 served the call, so text keys are off unless a stack's `secrets.env` sets
 `BYO_TEXT_KEYS=on`. Before setting it:
@@ -204,8 +204,8 @@ Everything below happens once per stack. Run as a user with docker access.
    chmod 600 /opt/apps/canonry/prod/shared/secrets.env
    # edit it: real POSTGRES_PASSWORD, DATABASE_URL, BETTER_AUTH_SECRET, social
    # provider credentials, STAFF_EMAILS, a real Vercel AI_GATEWAY_API_KEY (not a
-   # leftover Cloudflare one - see the template's own comment), Replicate and
-   # ElevenLabs credentials, ORIGIN, and for preview a distinct port block
+   # leftover Cloudflare one - see the template's own comment), ElevenLabs
+   # credentials, ORIGIN, and for preview a distinct port block
    # (WEB_PORT=5296 per docker/Caddyfile.example's convention).
    ```
 

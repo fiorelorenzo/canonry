@@ -36,9 +36,6 @@ export type Arm = (GatewayImageArm | GatewayLanguageArm | ReplicateArm) & {
 	/** Takes the picture to retouch and reference pictures. Without it a retouch is a new
 	 * picture from the text, which is what the product does today. */
 	takesImages: boolean;
-	/** Whether the gateway or the provider states it does not train on what it is sent. The
-	 * product asks the gateway for that on every call, so `unstated` is not usable as it is. */
-	noTraining: boolean;
 };
 
 export const SIZE: Record<Aspect, `${number}x${number}`> = {
@@ -59,7 +56,6 @@ const bytedance = (
 	usd,
 	usdPerInput,
 	takesImages: true,
-	noTraining: true,
 	api: 'gateway-image',
 	// BytePlus stamps a visible "AI generated" mark unless told not to.
 	args: (aspect) => ({ size: SIZE[aspect], providerOptions: { bytedance: { watermark: false } } })
@@ -74,7 +70,6 @@ export const ARMS: readonly Arm[] = [
 		usd: 0.005,
 		usdPerInput: 0,
 		takesImages: false,
-		noTraining: false,
 		api: 'replicate',
 		input: (prompt, _images, aspect) => ({ prompt, aspect_ratio: aspect })
 	},
@@ -85,7 +80,6 @@ export const ARMS: readonly Arm[] = [
 		usd: 0.008,
 		usdPerInput: 0,
 		takesImages: true,
-		noTraining: false,
 		api: 'replicate',
 		input: (prompt, images, aspect) => ({
 			prompt,
@@ -102,7 +96,6 @@ export const ARMS: readonly Arm[] = [
 		usd: 0.01,
 		usdPerInput: 0,
 		takesImages: true,
-		noTraining: true,
 		api: 'gateway-image',
 		args: (aspect) => ({ size: SIZE[aspect] })
 	},
@@ -113,7 +106,6 @@ export const ARMS: readonly Arm[] = [
 		usd: 0.012,
 		usdPerInput: 0.008,
 		takesImages: true,
-		noTraining: false,
 		api: 'replicate',
 		input: (prompt, images, aspect) => ({
 			prompt,
@@ -129,7 +121,6 @@ export const ARMS: readonly Arm[] = [
 		usd: 0.0125,
 		usdPerInput: 0.002,
 		takesImages: true,
-		noTraining: true,
 		api: 'gateway-image',
 		args: (aspect) => ({ size: SIZE[aspect] })
 	},
@@ -142,7 +133,6 @@ export const ARMS: readonly Arm[] = [
 		usd: 0.11,
 		usdPerInput: 0,
 		takesImages: true,
-		noTraining: false,
 		api: 'gateway-image',
 		args: (aspect) => ({
 			aspectRatio: aspect,
@@ -159,7 +149,6 @@ export const ARMS: readonly Arm[] = [
 		usd: 0.034,
 		usdPerInput: 0.001,
 		takesImages: true,
-		noTraining: true,
 		api: 'gateway-language'
 	}
 ];
@@ -173,7 +162,6 @@ export const REFERENCE_ARM: Arm = {
 	usd: 0.03,
 	usdPerInput: 0,
 	takesImages: true,
-	noTraining: true,
 	api: 'gateway-image',
 	args: (aspect) => ({
 		size: aspect === '16:9' ? '1536x1024' : '1024x1536',

@@ -12,7 +12,7 @@ import type { ResolvedModel } from '@canonry/ai';
 import { mediaAssetsByIds, worldStyleWords, type Db, type MediaAssetRow } from '@canonry/db';
 import { keepPicture } from './keep.js';
 import { composePrompt } from './prompt.js';
-import { fallbackModel, imageModelFromRow, readImageModelParams } from './models.js';
+import { imageModelFromRow, readImageModelParams } from './models.js';
 import { resolveImageModelRow } from './models.js';
 import { findSimilarMedia, recordMediaVector, type SimilarityCacheDeps } from './similarity.js';
 import type { EmbeddingProvider } from './embedding.js';
@@ -102,27 +102,23 @@ export async function generatePicture(input: GeneratePictureInput): Promise<Gene
 		if (asset && !theirs) return { asset, reusedFromCache: true, model, prompt };
 	}
 
-	const fallback = fallbackModel(params);
 	const pointId = randomUUID();
-	const { asset, drawnBy } = await input.images.generate(
+	const asset = await input.images.generate(
 		{
 			prompt,
 			model,
-			...(fallback ? { fallback } : {}),
 			userId: input.userId,
 			universeId: input.universeId,
 			operation: PICTURE_OPERATION,
 			aspectRatio
 		},
-		async (picture) => ({
-			asset: await keepPicture(input, picture, {
+		(picture) =>
+			keepPicture(input, picture, {
 				universeId: input.universeId,
 				prompt,
 				similarityKey: pointId,
 				draftOf: input.draftFor ?? null
-			}),
-			drawnBy: picture.model
-		})
+			})
 	);
 	// Only the cache: a picture it does not learn of is still the GM's.
 	await recordMediaVector(input.similarity, {
@@ -134,5 +130,5 @@ export async function generatePicture(input: GeneratePictureInput): Promise<Gene
 		mediaAssetIds: [asset.id]
 	}).catch((error: unknown) => console.error('picture cache: not recorded:', error));
 
-	return { asset, reusedFromCache: false, model: drawnBy, prompt };
+	return { asset, reusedFromCache: false, model, prompt };
 }

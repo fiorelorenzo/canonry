@@ -79,9 +79,7 @@ export async function vote(
 		model: benchModelFactory({ purpose: 'premium', provider, modelId, params: {} }),
 		schema: verdict,
 		prompt,
-		maxOutputTokens: CRITIC_MAX_OUTPUT_TOKENS,
-		// What is judged can be a private world's text.
-		providerOptions: { gateway: { disallowPromptTraining: true } }
+		maxOutputTokens: CRITIC_MAX_OUTPUT_TOKENS
 	});
 	return { ...object, costUsd: Number(providerMetadata?.gateway?.cost ?? 0) };
 }

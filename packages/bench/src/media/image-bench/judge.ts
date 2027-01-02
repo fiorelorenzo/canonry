@@ -36,7 +36,6 @@ export async function judge<T>(
 		output: Output.object({ schema: question.schema }),
 		maxOutputTokens: 4000,
 		maxRetries: 1,
-		providerOptions: { gateway: { disallowPromptTraining: true } },
 		messages: [
 			{
 				role: 'user',
