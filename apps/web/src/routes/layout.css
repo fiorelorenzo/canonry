@@ -272,6 +272,24 @@ html[data-nav='back'] {
 	}
 }
 
+/* LOR-2287: the dot of the session being played breathes; where motion was asked for less it
+   stands still. */
+@keyframes breathe {
+	50% {
+		opacity: 0.35;
+	}
+}
+@media (prefers-reduced-motion: no-preference) {
+	.motion-breathe {
+		animation: breathe calc(var(--transition-duration-spring) * 4) ease-in-out infinite;
+	}
+}
+
+/* LOR-2287: pressing Gioca turns the sessions page's card into the desk: both carry the mark. */
+html[data-nav] [data-session-stage] {
+	view-transition-name: session-stage;
+}
+
 /* LOR-2264: the entry's name travels between its page and the writing room's bar. Set only while
    one turns into the other, and where motion was asked for less it is never set. */
 html[data-writing-motion]:not(:has([data-writing-room])) [data-title-anchor='read'] > :first-child,

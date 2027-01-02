@@ -36,7 +36,7 @@
 		locale: Locale;
 	} = $props();
 
-	const t = $derived(messages(locale).campaign);
+	const t = $derived(messages(locale).sessions);
 	const tControls = $derived(messages(locale).controls);
 	const noSession = $derived(messages(locale).table.declareContext.noSessionOption);
 	const uid = $props.id();

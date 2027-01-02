@@ -7,7 +7,7 @@ const { navDirection, startsAtTop } = await import('./page-transition.ts');
 describe('navDirection', () => {
 	it('reads the rail from top to bottom', () => {
 		expect(navDirection('/w/a', '/w/a/entries')).toBe('down');
-		expect(navDirection('/w/a/campaign', '/w/a/proposals')).toBe('up');
+		expect(navDirection('/w/a/sessions', '/w/a/proposals')).toBe('up');
 		expect(navDirection('/w/a/players', '/w/a')).toBe('up');
 	});
 

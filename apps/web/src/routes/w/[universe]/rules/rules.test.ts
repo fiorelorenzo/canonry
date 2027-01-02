@@ -10,7 +10,7 @@ import { MAX_RULES_PAGE_CHARS } from '@canonry/import';
 import { isHttpError, isRedirect } from '@sveltejs/kit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { GET as paletteSearch } from '../palette-search/+server.js';
-import { load as list } from './+page.server.js';
+import { rulesList } from '#lib/server/rules-list.ts';
 import { actions as createActions } from './new/+page.server.js';
 import { actions as pageActions, load as show } from './[id]/+page.server.js';
 import { actions as editActions, load as edit } from './[id]/edit/+page.server.js';
@@ -102,7 +102,7 @@ describe('who gets a world’s rules pages', () => {
 		const as = { id: page.id, userId: stranger };
 		const form = { title: 'Mine', body: 'x', version: page.updatedAt.toISOString() };
 		for (const run of [
-			() => list(event(slug, as)),
+			() => rulesList(locals(as.userId), slug, ''),
 			() => show(event(slug, as)),
 			() => edit(event(slug, as)),
 			() => createActions.default!(event(slug, { userId: stranger, form })),
@@ -134,7 +134,7 @@ describe('the list', () => {
 			origin: 'gm'
 		});
 
-		const all = await answer(() => list(event(slug)));
+		const all = await answer(() => rulesList(locals(owner), slug, ''));
 		expect(all).toMatchObject({
 			empty: false,
 			pages: [
@@ -142,10 +142,10 @@ describe('the list', () => {
 				{ title: 'Resting', from: 'Written by you', line: 'Only in a safe place.' }
 			]
 		});
-		expect(await answer(() => list(event(slug, { q: 'lantern' })))).toMatchObject({
+		expect(await answer(() => rulesList(locals(owner), slug, 'lantern'))).toMatchObject({
 			pages: [{ title: 'Harbour prices' }]
 		});
-		expect(await answer(() => list(event(slug, { q: 'dragon' })))).toMatchObject({
+		expect(await answer(() => rulesList(locals(owner), slug, 'dragon'))).toMatchObject({
 			empty: false,
 			pages: []
 		});
@@ -159,7 +159,7 @@ describe('the list', () => {
 			)
 		);
 		expect(await getRulesPage(db, id, page.id)).toBeNull();
-		expect(await answer(() => list(event(slug, { q: 'rope' })))).toMatchObject({
+		expect(await answer(() => rulesList(locals(owner), slug, 'rope'))).toMatchObject({
 			empty: true,
 			pages: []
 		});
@@ -270,7 +270,7 @@ describe('deleting a page', () => {
 		const version = now.updatedAt.toISOString();
 		expect(
 			await answer(() => pageActions.delete!(event(slug, { id: page.id, form: { version } })))
-		).toEqual({ status: 303, location: `/w/${slug}/rules` });
+		).toEqual({ status: 303, location: `/w/${slug}/entries?view=rules` });
 		expect(await getRulesPage(db, id, page.id)).toBeNull();
 	});
 });

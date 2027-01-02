@@ -101,7 +101,7 @@ const SHELL_ROUTES = [
 	'./w/[universe]/ask/+page.svelte',
 	'./w/[universe]/ask/[conversationId]/+page.svelte',
 	'./w/[universe]/settings/+layout.svelte',
-	'./w/[universe]/campaign/+page.svelte',
+	'./w/[universe]/sessions/+page.svelte',
 	'./w/[universe]/works/[work]/[node]/+page.svelte',
 	'./w/[universe]/table/+page.svelte',
 	'./admin/indexing/+page.svelte',

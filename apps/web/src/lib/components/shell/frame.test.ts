@@ -51,11 +51,12 @@ const link = (body: string, href: string) =>
 	body.match(new RegExp(`<a [^>]*href="[^"]*${href}"[^>]*>`, 'g')) ?? [];
 
 describe('where you are', () => {
-	it('keeps Settings marked on a section of it, and Entries on an entry', () => {
+	it('keeps the account menu marked on the world’s settings, and Entries on an entry', () => {
 		const settings = shellAt('/w/[universe]/settings/kinds', '/w/valdoria/settings/kinds', {
 			...inWorld
 		});
-		expect(link(settings, 'w/valdoria/settings')[0]).toContain('aria-current="true"');
+		const menu = settings.match(/<button [^>]*aria-label="[^"]*GM[^"]*"[^>]*>/)?.[0];
+		expect(menu).toContain('aria-current="true"');
 
 		const entry = shellAt('/w/[universe]/e/[slug]', '/w/valdoria/e/aldric', inWorld);
 		const [rail, bar] = link(entry, 'w/valdoria/entries');
@@ -66,6 +67,34 @@ describe('where you are', () => {
 	it('calls only the page on screen the current page', () => {
 		const body = shellAt('/w/[universe]/entries', '/w/valdoria/entries', inWorld);
 		expect(link(body, 'w/valdoria/entries')[0]).toContain('aria-current="page"');
+	});
+});
+
+describe('what waits and what is played (LOR-2287)', () => {
+	const count = (body: string, needle: string) => body.split(needle).length - 1;
+
+	it('says the queue’s number once in the rail, and not at all where the page says it', () => {
+		const waiting = { ...inWorld, navCounts: { entries: 3, proposals: 12 } };
+		const rail = (body: string) => body.match(/<aside[\s\S]*?<\/aside>/)?.[0] ?? '';
+		const voci = rail(shellAt('/w/[universe]/entries', '/w/valdoria/entries', waiting));
+		expect(count(voci.replace(/<[^>]*>/g, ' '), '12')).toBe(1);
+		const home = rail(shellAt('/w/[universe]', '/w/valdoria', waiting));
+		expect(home).toContain('w/valdoria/proposals');
+		expect(count(home.replace(/<[^>]*>/g, ' '), '12')).toBe(0);
+	});
+
+	it('lists what waits only while something does', () => {
+		const body = shellAt('/w/[universe]/entries', '/w/valdoria/entries', inWorld);
+		expect(body.match(/<aside[\s\S]*?<\/aside>/)?.[0]).not.toContain('w/valdoria/proposals');
+	});
+
+	it('marks the session being played once in the rail and once on the phone’s bar', () => {
+		const body = shellAt('/w/[universe]/entries', '/w/valdoria/entries', {
+			...inWorld,
+			live: { runningSince: new Date(Date.now() - 60_000).toISOString(), recents: [] }
+		});
+		expect(count(body, 'data-running')).toBe(2);
+		expect(count(body.match(/<aside[\s\S]*?<\/aside>/)![0], 'data-running')).toBe(1);
 	});
 });
 

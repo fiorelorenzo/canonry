@@ -2,7 +2,8 @@
 	/**
 	 * `/w/[universe]/entries`: the browser, O1 = C (#283), rebuilt as LOR-1597: search, the
 	 * filters with their counts, the table, and on a wide screen the selected entry read
-	 * beside it. Writing a new one is a page of its own, `entries/new`.
+	 * beside it. Writing a new one is a page of its own, `entries/new`. The rules pages are
+	 * one more filter, with their own list (LOR-2287).
 	 */
 	import { tabTitle } from '#lib/tab-title.ts';
 	import * as Select from '#lib/components/ui/select/index.ts';
@@ -19,6 +20,7 @@
 	import EntryFilters from '#lib/components/entries/EntryFilters.svelte';
 	import EntryPreview from '#lib/components/entries/EntryPreview.svelte';
 	import EntryTable from '#lib/components/entries/EntryTable.svelte';
+	import RulesList from '#lib/components/rules/RulesList.svelte';
 	import {
 		browseQuery,
 		DEFAULT_SORT,
@@ -34,6 +36,12 @@
 	const t = $derived(messages(data.locale).universe.index);
 	const entriesT = $derived(t.entries);
 	const navT = $derived(messages(data.locale).universe.nav);
+	const rulesT = $derived(messages(data.locale).rules);
+	const rulesChip = $derived({
+		label: rulesT.title,
+		count: data.rulesCount,
+		selected: data.rules !== null
+	});
 
 	const base = $derived(resolve(`w/${data.current.slug}/entries`));
 	const newHref = $derived(resolve(`w/${data.current.slug}/entries/new`));
@@ -108,7 +116,7 @@
 
 	// `n` writes a new entry, standing aside for a modifier or a text field (G3 = B).
 	function onKeydown(event: KeyboardEvent) {
-		if (event.key !== 'n' || event.metaKey || event.ctrlKey || event.altKey) return;
+		if (data.rules || event.key !== 'n' || event.metaKey || event.ctrlKey || event.altKey) return;
 		const target = event.target as HTMLElement | null;
 		if (target?.closest('input, textarea, select, [contenteditable], [role="dialog"]')) return;
 		event.preventDefault();
@@ -117,20 +125,32 @@
 </script>
 
 <svelte:head>
-	<title>{tabTitle(entriesT.title, data.current.name)}</title>
+	<title>{tabTitle(data.rules ? rulesT.title : entriesT.title, data.current.name)}</title>
 </svelte:head>
 
 <Page width="wide" title={entriesT.title}>
 	{#snippet actions()}
-		<!-- RD7 and RD13: import starts here and from the world's settings. On a phone the
-		     bottom bar's plus writes the entry. -->
-		<Button variant="secondary" href={resolve(IMPORT_ITEM.href(data.current.slug))}>
-			{navT.import}
-		</Button>
-		<Button class="max-md:hidden" href={newHref} hint="N">{entriesT.write}</Button>
+		{#if data.rules}
+			{#if !data.rules.empty}
+				<Button href={resolve(`w/${data.current.slug}/rules/new`)}>{rulesT.newPage}</Button>
+			{/if}
+		{:else}
+			<!-- RD7 and RD13: import starts here and from the world's settings. On a phone the
+			     header's plus writes the entry. -->
+			<Button variant="secondary" href={resolve(IMPORT_ITEM.href(data.current.slug))}>
+				{navT.import}
+			</Button>
+			<Button class="max-md:hidden" href={newHref} hint="N">{entriesT.write}</Button>
+		{/if}
 	{/snippet}
 
-	{#if data.filterCounts.total === 0}
+	{#if data.rules}
+		{@render filters()}
+		<RulesList list={data.rules} slug={data.current.slug} locale={data.locale} />
+	{:else if data.filterCounts.total === 0}
+		{#if data.rulesCount > 0}
+			{@render filters()}
+		{/if}
 		<EmptyState kind="cold" message={t.emptyColdMessage}>
 			{#snippet action()}
 				<Button href={newHref}>{entriesT.write}</Button>
@@ -200,16 +220,7 @@
 					</InputGroup.Root>
 				</form>
 
-				<div class="grid gap-1">
-					<EntryFilters
-						universeSlug={data.current.slug}
-						counts={data.counts}
-						filterCounts={data.filterCounts}
-						params={data.params}
-						t={entriesT}
-						filtersT={t.filters}
-					/>
-				</div>
+				{@render filters()}
 
 				<div class="mt-3 flex items-center gap-2 text-meta text-muted sm:hidden">
 					<label for="entries-sort">{entriesT.sortLabel}</label>
@@ -288,3 +299,17 @@
 </Page>
 
 <svelte:window onkeydown={onKeydown} />
+
+{#snippet filters()}
+	<div class="grid gap-1">
+		<EntryFilters
+			universeSlug={data.current.slug}
+			counts={data.counts}
+			filterCounts={data.filterCounts}
+			params={data.params}
+			t={entriesT}
+			filtersT={t.filters}
+			rules={rulesChip}
+		/>
+	</div>
+{/snippet}

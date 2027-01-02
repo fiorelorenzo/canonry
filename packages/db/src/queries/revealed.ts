@@ -601,12 +601,12 @@ const holds = (bounds: { validFrom: number | null; validTo: number | null }, at:
 
 /** A renumbered session is the same session, so renumbering is no edit and shows players nothing
  * new and takes nothing from them: the copies' bounds move with the session, and one the new order
- * would flip is set so that it does not. `current` is the players' current session before and
- * after the move. */
+ * would flip is set so that it does not. `renumbered` maps each old number to its new one, and
+ * `current` is the players' current session before and after. */
 export async function keepRevealedIntervals(
 	tx: Tx,
 	universeId: string,
-	move: { from: number; to: number },
+	renumbered: ReadonlyMap<number, number>,
 	current: { before: number | null; after: number | null }
 ): Promise<void> {
 	const rows = await tx
@@ -624,8 +624,8 @@ export async function keepRevealedIntervals(
 		);
 	for (const row of rows) {
 		const moved = {
-			validFrom: row.validFrom === move.from ? move.to : row.validFrom,
-			validTo: row.validTo === move.from ? move.to : row.validTo
+			validFrom: row.validFrom === null ? null : (renumbered.get(row.validFrom) ?? row.validFrom),
+			validTo: row.validTo === null ? null : (renumbered.get(row.validTo) ?? row.validTo)
 		};
 		const shown = holds(row, current.before);
 		if (current.after !== null && holds(moved, current.after) !== shown) {

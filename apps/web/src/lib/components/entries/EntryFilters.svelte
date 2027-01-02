@@ -11,7 +11,11 @@
 	 *
 	 * The active chip is `aria-current="true"` and not `"page"` (#731): it belongs to a set of
 	 * filters, and the pager below is the set of pages.
+	 *
+	 * "Regole" ends the kinds (LOR-2287): the rules pages, which are no entries, so it combines
+	 * with no kind and no state.
 	 */
+	import ScrollTextIcon from '@lucide/svelte/icons/scroll-text';
 	import { resolve } from '$app/paths';
 	import type { EntityBrowserCounts } from '@canonry/db';
 	import type { EntityKindKey } from '@canonry/db/schema';
@@ -27,7 +31,8 @@
 		filterCounts,
 		params,
 		t,
-		filtersT
+		filtersT,
+		rules
 	}: {
 		universeSlug: string;
 		/** Entries per kind key, each with the kinds below it rolled in (`KindCatalogue.rollUp`). */
@@ -36,6 +41,7 @@
 		params: BrowseParams;
 		t: Messages['universe']['index']['entries'];
 		filtersT: Messages['universe']['index']['filters'];
+		rules: { label: string; count: number; selected: boolean };
 	} = $props();
 
 	const base = $derived(resolve(`w/${universeSlug}/entries`));
@@ -82,8 +88,8 @@
 >
 	<Chip
 		href={href({ type: null })}
-		selected={params.type === null}
-		aria-current={params.type === null ? 'true' : undefined}
+		selected={params.type === null && !rules.selected}
+		aria-current={params.type === null && !rules.selected ? 'true' : undefined}
 	>
 		{filtersT.all}
 		{filterCounts.total}
@@ -102,22 +108,35 @@
 			{counts[type] ?? 0}
 		</Chip>
 	{/each}
+	<Chip
+		href="{base}?view=rules"
+		selected={rules.selected}
+		aria-current={rules.selected ? 'true' : undefined}
+	>
+		{#snippet leading()}
+			<ScrollTextIcon aria-hidden="true" class="size-4" />
+		{/snippet}
+		{rules.label}
+		{rules.count}
+	</Chip>
 </div>
-<!-- One line that scrolls on a phone, wrapped from `sm` up. -->
-<div
-	class="relative -mx-4 flex [scrollbar-width:none] gap-2 overflow-x-auto px-4 py-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 [&>*]:shrink-0"
-	role="group"
-	aria-label={t.stateGroupLabel}
->
-	{#each states as state (state.label)}
-		<Chip
-			href={href(state.changes)}
-			selected={state.on}
-			aria-current={state.on ? 'true' : undefined}
-		>
-			{state.label}
-			{state.count}
-		</Chip>
-	{/each}
-</div>
+{#if !rules.selected}
+	<!-- One line that scrolls on a phone, wrapped from `sm` up. -->
+	<div
+		class="relative -mx-4 flex [scrollbar-width:none] gap-2 overflow-x-auto px-4 py-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 [&>*]:shrink-0"
+		role="group"
+		aria-label={t.stateGroupLabel}
+	>
+		{#each states as state (state.label)}
+			<Chip
+				href={href(state.changes)}
+				selected={state.on}
+				aria-current={state.on ? 'true' : undefined}
+			>
+				{state.label}
+				{state.count}
+			</Chip>
+		{/each}
+	</div>
+{/if}
 <!-- eslint-enable svelte/no-navigation-without-resolve -->

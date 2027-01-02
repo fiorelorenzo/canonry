@@ -30,7 +30,7 @@
 		aria-label={t.works.tree.ariaLabel}
 	>
 		<a
-			href="{resolve(`w/${data.current.slug}/campaign`)}?work={data.work.slug}"
+			href="{resolve(`w/${data.current.slug}/sessions`)}?work={data.work.slug}"
 			class="mb-1 flex min-h-11 items-center gap-2 px-2 text-body font-semibold text-ink"
 		>
 			<ArrowLeftIcon aria-hidden="true" class="size-4 shrink-0" />

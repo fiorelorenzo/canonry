@@ -9,15 +9,19 @@ import DownloadIcon from '@lucide/svelte/icons/download';
 import GlobeIcon from '@lucide/svelte/icons/globe';
 import KeyRoundIcon from '@lucide/svelte/icons/key-round';
 import LanguagesIcon from '@lucide/svelte/icons/languages';
+import PlayIcon from '@lucide/svelte/icons/play';
 import PlusIcon from '@lucide/svelte/icons/plus';
+import ScrollTextIcon from '@lucide/svelte/icons/scroll-text';
 import SunMoonIcon from '@lucide/svelte/icons/sun-moon';
 import UserIcon from '@lucide/svelte/icons/user';
 import { resolve } from '$app/paths';
 import { messages, type Locale } from '#lib/i18n/index.ts';
+import { prepareSession } from '#lib/components/sessions/prepare.ts';
 import {
 	ACCOUNT_NAV_ITEMS,
+	DECIDE_ITEM,
 	IMPORT_ITEM,
-	NAV_GROUPS,
+	NAV_PLACES,
 	SETTINGS_ITEM,
 	type NavId
 } from '#lib/components/shell/nav.ts';
@@ -45,11 +49,12 @@ const ALSO: Record<string, readonly string[]> = {
 		'proposals',
 		'decide'
 	],
-	'nav-home': ['home', 'inizio', 'overview'],
+	'nav-home': ['home', 'inizio', 'panoramica', 'overview'],
 	'nav-entries': ['tutte le voci', 'elenco voci', 'all entries', 'entry list'],
 	'nav-map': ['map', 'mappa', 'legami', 'links'],
-	'nav-table': ['gioca', 'tavolo', 'inizia a giocare', 'play', 'table', 'start playing'],
-	'nav-campaign': ['sessioni', 'sessions'],
+	play: ['gioca', 'tavolo', 'inizia a giocare', 'play', 'table', 'start playing'],
+	'nav-sessions': ['campagna', 'campagne', 'campaign', 'campaigns'],
+	rules: ['regole', 'pagine di regole', 'rules', 'rules pages'],
 	'nav-players': ['giocatori', 'gestione giocatori', 'players'],
 	'nav-settings': ['preferenze', 'preferences'],
 	'nav-import': [
@@ -164,11 +169,7 @@ export function appCommands(
 	const commands: PlaceCommand[] = [];
 
 	if (universeSlug) {
-		for (const item of [
-			...NAV_GROUPS.flatMap((group) => group.items),
-			SETTINGS_ITEM,
-			IMPORT_ITEM
-		]) {
+		for (const item of [DECIDE_ITEM, ...NAV_PLACES, SETTINGS_ITEM, IMPORT_ITEM]) {
 			commands.push(
 				command(
 					`nav-${item.id}`,
@@ -196,12 +197,22 @@ export function appCommands(
 				'act',
 				PlusIcon
 			),
+			{
+				id: 'new-session',
+				label: t.shell.command.newSession,
+				run: () => void prepareSession(universeSlug, locale),
+				group: 'act',
+				icon: CalendarPlusIcon,
+				keywords: alsoNames('new-session'),
+				browse: BROWSED.has('new-session')
+			},
+			command('play', t.sessions.play, resolve(`w/${universeSlug}/table`), 'act', PlayIcon),
 			command(
-				'new-session',
-				t.shell.command.newSession,
-				`${resolve(`w/${universeSlug}/entries/new`)}?kind=session`,
-				'act',
-				CalendarPlusIcon
+				'rules',
+				t.rules.title,
+				`${resolve(`w/${universeSlug}/entries`)}?view=rules`,
+				'go',
+				ScrollTextIcon
 			)
 		);
 	} else {

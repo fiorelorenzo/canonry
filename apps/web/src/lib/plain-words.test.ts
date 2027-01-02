@@ -4,7 +4,7 @@
  */
 import { plainWords } from '@canonry/lang';
 import { describe, expect, it } from 'vitest';
-import { excerptOf } from '../routes/w/[universe]/campaign/_server/campaign.ts';
+import { excerptOf } from '../routes/w/[universe]/sessions/_server/campaign.ts';
 import { plainPreview } from './components/entries/plain-preview.ts';
 import { mentionPreviewExcerpt, withoutCoverPicture } from './markdown.ts';
 

@@ -33,13 +33,17 @@ export const heardNames = (status: Pick<Status, 'consent'>): string =>
 		.map((one) => one.name)
 		.join(', ');
 
-/** The desk of the world being recorded has its own strip; every other page gets the sign. */
+/** The desk of the world being recorded has its own strip, and on that world's other pages the
+ * rail and the phone's bar say the recording's state on "Sessioni" while a session runs
+ * (LOR-2287); every other page gets the sign. */
 export function signShows(
 	state: RecorderState,
 	world: string | null,
 	routeId: string | null,
-	pageWorld: string | undefined
+	pageWorld: string | undefined,
+	sessionMarked = false
 ): boolean {
 	if (state !== 'on' && state !== 'paused' && state !== 'trouble') return false;
-	return !(routeId === '/w/[universe]/table' && pageWorld === world);
+	const there = pageWorld === world && (routeId?.startsWith('/w/[universe]') ?? false);
+	return !(there && (sessionMarked || routeId === '/w/[universe]/table'));
 }

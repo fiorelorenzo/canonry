@@ -48,13 +48,13 @@ export const SHORTCUTS: readonly Shortcut[] = [
 		scope: 'global'
 	},
 	{ id: 'save', description: 'Save', modifiers: ['mod'], key: 's', scope: 'global' },
-	// RD7. `.` is unshifted on the US and Italian layouts, and neither the browser nor the
-	// editor takes `mod+.`.
+	// LOR-2287, Lorenzo's key. In a text being written it is bold, so the shell leaves it there
+	// (`AppShell.svelte`).
 	{
 		id: 'rail',
 		description: 'Open or close the rail',
 		modifiers: ['mod'],
-		key: '.',
+		key: 'b',
 		scope: 'global'
 	},
 	// LOR-2260: the choice on an underlined name, with the caret in it.

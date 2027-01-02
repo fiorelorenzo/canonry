@@ -88,7 +88,7 @@ describe('what Enter does with what was typed', () => {
 		expect(listed('k')).toEqual(['create', 'ask']);
 		// "il Custode" and "Cairnmouth Harbour" are other names: "c" is Corvin, the Casa after its
 		// article, then the pages.
-		expect(listed('c')).toEqual(['open:corvin', 'open:casa', 'go:nav-campaign', 'create', 'ask']);
+		expect(listed('c')).toEqual(['open:corvin', 'open:casa', 'create', 'ask']);
 		expect(enter('c')).toBe('open:corvin');
 		expect(enter('i')).toBe('open:iselde');
 	});

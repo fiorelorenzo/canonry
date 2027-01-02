@@ -12,6 +12,6 @@
 	universeSlug={data.current.slug}
 	universeName={data.current.name}
 	locale={data.locale}
-	cancelHref={resolve(`w/${data.current.slug}/rules`)}
+	cancelHref={`${resolve(`w/${data.current.slug}/entries`)}?view=rules`}
 	{form}
 />

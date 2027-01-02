@@ -36,6 +36,10 @@ export {
 	nextSessionAfterPlayed,
 	playedSessionIds,
 	firstActiveEvenings,
+	lastPlayedEvening,
+	markSessionUnplayed,
+	unmarkSessionUnplayed,
+	unplayedSessionIds,
 	setSessionOrdinal,
 	existingSessionOrdinals,
 	SessionNotFoundError,
@@ -46,6 +50,7 @@ export {
 	type BlockingClaim,
 	type SessionOrdinalRow
 } from './queries/sessions.js';
+export { recentEntries, recordVisit, RECENTS_KEPT, type RecentEntry } from './queries/recents.js';
 export {
 	readSentences,
 	relationsFor,
@@ -938,6 +943,7 @@ export {
 	findRulesPages,
 	getRulesPage,
 	hasRulesPages,
+	countRulesPages,
 	heldRulesPageIds,
 	keepRulesPage,
 	listRulesPages,

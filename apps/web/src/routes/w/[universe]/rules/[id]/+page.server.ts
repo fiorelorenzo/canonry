@@ -35,6 +35,6 @@ export const actions: Actions = {
 		if (!gone && id && (await getRulesPage(conn, world.id, id))) {
 			return fail(409, { message: messages(locals.locale).rules.deleteChanged });
 		}
-		redirect(303, `/w/${world.slug}/rules`);
+		redirect(303, `/w/${world.slug}/entries?view=rules`);
 	}
 };

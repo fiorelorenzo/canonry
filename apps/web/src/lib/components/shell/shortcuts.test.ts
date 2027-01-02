@@ -21,7 +21,7 @@ describe('the shortcut list', () => {
 			shortcutGroups(messages('en').shell.shortcuts, platform).flatMap((group) =>
 				group.rows.flatMap((row) => row.keys)
 			);
-		expect(keys('other')).toEqual(expect.arrayContaining(['Ctrl+K', 'Ctrl+.', 'Ctrl+S']));
+		expect(keys('other')).toEqual(expect.arrayContaining(['Ctrl+K', 'Ctrl+B', 'Ctrl+S']));
 		expect(keys('mac')).toContain('⌘+Shift+A'.replace('Shift', '⇧'));
 	});
 });

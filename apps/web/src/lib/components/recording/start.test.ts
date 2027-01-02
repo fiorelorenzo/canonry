@@ -55,5 +55,8 @@ describe('the sign of a recording', () => {
 		expect(signShows('paused', 'w', '/w/[universe]/e/[slug]', 'w')).toBe(true);
 		expect(signShows('on', 'w', '/settings', undefined)).toBe(true);
 		expect(signShows('off', 'w', '/settings', undefined)).toBe(false);
+		// Where "Sessioni" already says the recording, on a page of its world.
+		expect(signShows('on', 'w', '/w/[universe]/e/[slug]', 'w', true)).toBe(false);
+		expect(signShows('on', 'w', '/w/[universe]/e/[slug]', 'other', true)).toBe(true);
 	});
 });

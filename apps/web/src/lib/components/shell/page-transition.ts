@@ -16,24 +16,17 @@ import { onNavigate } from '$app/navigation';
 export type NavDirection = 'up' | 'down' | 'deeper' | 'back';
 
 /** The sections of a world in the rail's order; `''` is its overview. */
-const SECTIONS = [
-	'proposals',
-	'',
-	'entries',
-	'map',
-	'rules',
-	'campaign',
-	'table',
-	'players',
-	'settings'
-];
+const SECTIONS = ['proposals', '', 'entries', 'map', 'sessions', 'players', 'settings'];
 
-/** Where a path stands in the rail: an entry belongs to the entries, anything else unknown
- * comes after the last section. */
+/** The sections that are pages of another one in the rail. */
+const PAGE_OF: Record<string, string> = { e: 'entries', rules: 'entries', table: 'sessions' };
+
+/** Where a path stands in the rail: an entry belongs to the entries, the desk to the sessions,
+ * anything else unknown comes after the last section. */
 function position(path: string): number {
 	const [, root, , section = ''] = path.split('/');
 	if (root !== 'w') return 0;
-	const index = SECTIONS.indexOf(section === 'e' ? 'entries' : section);
+	const index = SECTIONS.indexOf(PAGE_OF[section] ?? section);
 	return index === -1 ? SECTIONS.length : index;
 }
 

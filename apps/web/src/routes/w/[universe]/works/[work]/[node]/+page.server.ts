@@ -23,7 +23,7 @@ import {
 import type { WorkNodeKind } from '@canonry/db/schema';
 import { messages } from '#lib/i18n/index.ts';
 import { db } from '#lib/server/db.ts';
-import { tableTarget } from '../../../campaign/_server/campaign.js';
+import { tableTarget } from '../../../sessions/_server/campaign.js';
 import { normalizeMentions, resolveMentionName, type MentionTarget } from '#lib/markdown.ts';
 import type { Actions, PageServerLoad } from './$types';
 
