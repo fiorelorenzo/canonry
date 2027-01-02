@@ -7,6 +7,7 @@
 	it.
 -->
 <script lang="ts">
+	import HoldButton from '#lib/components/desk/HoldButton.svelte';
 	import { ownSessionName } from '#lib/sessions/own-name.ts';
 	import * as Select from '#lib/components/ui/select/index.ts';
 	import NativeFallback from '#lib/components/ui/native-fallback/native-fallback.svelte';
@@ -86,7 +87,7 @@
 	let waiting = $state(false);
 	let failure = $state<string | null>(null);
 	/** What the last reveal gave, while it can still be undone. */
-	let done = $state<{ text: string; token: string } | null>(null);
+	let done = $state<{ text: string; token: string; secret?: boolean } | null>(null);
 	let pending = $state(false);
 	/** The thing whose "Hide" waits for a yes. */
 	let hiding = $state<{
@@ -103,7 +104,10 @@
 	/** The list a GM ticks from: a sentence that is only a picture is among the pictures. */
 	let parts = $derived(
 		offer.parts.filter(
-			(part) => part.kind === 'heading' || (part.fence !== 'gmnote' && part.pictures === null)
+			(part) =>
+				part.kind === 'heading' ||
+				// A secret one is given below, on its own hold.
+				(part.fence !== 'gmnote' && (part.fence === null || offer.kept) && part.pictures === null)
 		)
 	);
 	let gmNotes = $derived(
@@ -266,8 +270,10 @@
 	async function undo(token: string) {
 		const posted = await postAction('undo', [['token', token]], base);
 		if (posted.ok) {
+			const secret = done?.secret;
 			done = null;
-			toast(t.undone);
+			toast(secret ? t.undoneSecret : t.undone);
+			await refreshAll();
 		} else {
 			toast(t.undoFailed);
 		}
@@ -295,6 +301,26 @@
 			pending = false;
 		};
 	};
+
+	/** LOR-2289: one secret sentence, on its own hold. */
+	async function give(asked: string) {
+		if (pending) return;
+		pending = true;
+		failure = null;
+		done = null;
+		const posted = await postAction<{ undo: string; outcome: 'changed' | 'closed' }>(
+			'secret',
+			[
+				['asked', asked],
+				['sessionId', sessionId]
+			],
+			base
+		);
+		if (posted.ok) done = { text: t.doneSecret, token: posted.data.undo, secret: true };
+		else failure = posted.data?.outcome === 'closed' ? t.secretHow : t.changed;
+		await refreshAll();
+		pending = false;
+	}
 
 	const toggle = (set: SvelteSet<string>, value: string) => {
 		done = null;
@@ -552,6 +578,29 @@
 						<p class="mt-2 px-2 text-meta text-muted">{t.gmNotes(gmNotes)}</p>
 					{/if}
 				</section>
+
+				{#if offer.secrets.length > 0}
+					<section aria-label={t.wasSecret}>
+						{#each offer.secrets as secret (secret.asked)}
+							<div class="mt-2 rounded-lg bg-panel-2 px-4 py-3" data-secret-row>
+								<p class="flex items-center gap-2 text-meta font-semibold text-muted">
+									<LockIcon aria-hidden="true" class="size-4 shrink-0" />{t.wasSecret}
+								</p>
+								<p class="mt-1 text-body break-words whitespace-pre-line text-ink">
+									{secret.text.startsWith('|') ? secret.text : said(secret.text)}
+								</p>
+								<HoldButton
+									disabled={pending}
+									keyed
+									onheld={() => give(secret.asked)}
+									class="mt-2 min-h-11"
+								>
+									{messages(locale).desk.reveal.hold}
+								</HoldButton>
+							</div>
+						{/each}
+					</section>
+				{/if}
 
 				{#if offer.pictures.length > 0}
 					<section aria-labelledby="{viewId}-pictures">

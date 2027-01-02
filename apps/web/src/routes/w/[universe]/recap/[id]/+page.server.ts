@@ -334,11 +334,15 @@ export const actions: Actions = {
 	unpublish: async (event) => {
 		const { access, conn } = await recording(event);
 		const token = String((await event.request.formData()).get('token') ?? '');
-		const undone = await undoReveal(conn, {
-			userId: access.userId,
-			universeId: access.universe.id,
-			token
-		});
+		const undone = await undoReveal(
+			conn,
+			{
+				userId: access.userId,
+				universeId: access.universe.id,
+				token
+			},
+			event.locals.locale
+		);
 		return undone ? { undone } : fail(409, { undone });
 	}
 };

@@ -4,9 +4,7 @@
  */
 import {
 	plainWords,
-	pointsAt,
-	saysSomething,
-	secretLines,
+	secretSentences,
 	splitFences,
 	splitIntoSentences,
 	withoutSecretLines
@@ -166,21 +164,20 @@ export function indexWorld(world: DeskWorld): WorldIndex {
 /** The sentences of an entry, outside every fence, that the players do not have. */
 export function hiddenSentences(entry: DeskEntry): string[] {
 	if (entry.onlyYou) return [];
-	const labelled = secretLines(entry.body);
-	// Players know it whole: only what the GM wrote as a secret may still be kept from them.
-	if (entry.players === 'whole' && labelled.length === 0) return [];
-	const told = entry.playersText ? wordsOf(plainWords(entry.playersText)) : '';
 	const found: string[] = [];
-	for (const paragraph of unfenced(entry.body).split(/\n+/)) {
-		const line = paragraph.trim();
-		if (!line || line.startsWith('#') || line.startsWith('![')) continue;
-		for (const sentence of splitIntoSentences(line)) {
-			if (!saysSomething(sentence)) continue;
-			const plain = plainWords(sentence).replace(/^[-*]\s+/, '');
-			if (!plain || told.includes(wordsOf(plain).trim())) continue;
-			if (entry.players !== 'whole' || pointsAt(plain, labelled)) found.push(plain);
+	// Of one players know whole only a secret is still kept from them.
+	if (entry.players !== 'whole') {
+		const told = entry.playersText ? wordsOf(plainWords(entry.playersText)) : '';
+		for (const paragraph of openText(entry.body).split(/\n+/)) {
+			const line = paragraph.trim();
+			if (!line || line.startsWith('#') || line.startsWith('![')) continue;
+			for (const sentence of splitIntoSentences(line)) {
+				const plain = plainWords(sentence).replace(/^[-*]\s+/, '');
+				if (plain && !told.includes(wordsOf(plain).trim())) found.push(plain);
+			}
 		}
 	}
+	for (const secret of secretSentences(entry.body)) found.push(plainWords(secret.text));
 	return found;
 }
 

@@ -4,7 +4,7 @@ import { closeDb, sql, type Db } from '@canonry/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { toAiSdkTools } from './adapters/ai-sdk.js';
-import { READ_TOOLS, toolsForScopes } from './registry.js';
+import { ALL_TOOLS, READ_TOOLS, toolsForScopes } from './registry.js';
 import { ToolError, defineTool, invokeTool } from './tool.js';
 import { openTestDb } from './test-db.js';
 import { contextFor, seedWorld, type World } from './test-fixtures.js';
@@ -303,5 +303,14 @@ describe('through the AI SDK end to end', () => {
 		});
 		expect(result.text).toBe('not allowed');
 		expect(secondPrompt).toContain('only available to the GM');
+	});
+});
+
+describe('what no tool can do', () => {
+	it('gives players nothing: a secret leaves its block on the GM’s own press alone', () => {
+		expect(ALL_TOOLS.filter((tool) => /reveal|secret/i.test(tool.name))).toEqual([]);
+		expect(new Set(ALL_TOOLS.map((tool) => tool.scope))).toEqual(
+			new Set(['canon:read', 'canon:propose'])
+		);
 	});
 });

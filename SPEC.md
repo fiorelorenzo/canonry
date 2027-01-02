@@ -1019,8 +1019,10 @@ back and read as their page is read, and nothing goes that is not ticked. Pictur
 players never saw and sentences that may give the plot away are never ticked for the GM. A copy
 of part of an entry holds the chosen sentences in their order and nothing of the others; a
 sentence left out, or written later, is not yet revealed rather than an older version. A tap at
-the table asks first and counts what would go and what stays. A sentence in a secret block is
-revealed only after it is taken out of the block.
+the table asks first and counts what would go and what stays. A secret sentence is given on
+its own hold, never ticked with others: it alone leaves its block or loses its mark, and undo
+puts the text and their page back (decision B1208). Hidden from the players later, it goes under a
+secret block again, or stays marked for the GM where it cannot. Not for an entry kept to the GM.
 
 **What was given can be taken back**: a reveal is undone for a few minutes, and after that each
 sentence, picture, name, link, fact or the whole page is hidden on its own, after one confirm

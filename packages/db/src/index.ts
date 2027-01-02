@@ -936,6 +936,13 @@ export {
 	type RevealOfferClaim,
 	type RevealOfferPart
 } from './queries/reveal-choice.js';
+export {
+	restoreReveal,
+	revealSecret,
+	secretOpens,
+	takeBack,
+	type RevealSnapshot
+} from './queries/reveal-secret.js';
 export type { ImportDocumentPages } from './schema/source.js';
 export {
 	createRulesPage,

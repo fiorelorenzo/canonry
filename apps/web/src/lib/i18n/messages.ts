@@ -1016,6 +1016,10 @@ export interface Messages {
 		/** What "Tick all" does not tick: sentences that may give the plot away. */
 		tickAllLeaves: (count: number) => string;
 		/** LOR-2288: how a secret sentence comes to be one players can be given. */
+		/** LOR-2289: one secret sentence given, and taken back. */
+		wasSecret: string;
+		undoneSecret: string;
+		doneSecret: string;
 		secretHow: string;
 		openSentence: string;
 		/** Added to the button's count when a sentence that may give the plot away is ticked. */

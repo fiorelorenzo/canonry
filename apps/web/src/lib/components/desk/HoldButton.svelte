@@ -12,6 +12,7 @@
 		onheld,
 		label,
 		disabled = false,
+		keyed = false,
 		class: className,
 		children
 	}: {
@@ -19,6 +20,8 @@
 		/** The whole of what holding does, where the words on it are shorter. */
 		label?: string;
 		disabled?: boolean;
+		/** Takes Ctrl or Cmd and Enter itself, where no card around it listens for them. */
+		keyed?: boolean;
 		class?: string;
 		children: Snippet;
 	} = $props();
@@ -41,6 +44,12 @@
 		clearTimeout(timer);
 	}
 
+	function onkeydown(event: KeyboardEvent) {
+		if (!keyed || disabled || event.key !== 'Enter' || !(event.ctrlKey || event.metaKey)) return;
+		event.preventDefault();
+		onheld();
+	}
+
 	$effect(() => () => clearTimeout(timer));
 </script>
 
@@ -50,6 +59,7 @@
 	aria-label={label}
 	title={label}
 	class={cn(buttonVariants(), 'relative touch-none overflow-hidden select-none', className)}
+	{onkeydown}
 	onpointerdown={start}
 	onpointerup={stop}
 	onpointerleave={stop}

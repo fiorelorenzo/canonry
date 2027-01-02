@@ -8,6 +8,7 @@ import {
 	mentionKey,
 	pointsAt,
 	revealParts,
+	secretSentences,
 	type EntityAlias,
 	type RevealHeading,
 	type RevealSentence
@@ -79,6 +80,9 @@ export interface RevealOffer {
 	revealed: 'none' | 'part' | 'whole';
 	parts: RevealOfferPart[];
 	claims: RevealOfferClaim[];
+	/** LOR-2289: the secret sentences that can be given one at a time: each as players would
+	 * read it, and what names it, as the entry reads now, for the press that gives it. */
+	secrets: { text: string; asked: string }[];
 	/** Sentences players read that the entry no longer says. Revealing more drops them. */
 	stale: { key: string; text: string }[];
 	/** `kept`: the GM keeps the session, so the players' diary shows nothing of it. */
@@ -86,6 +90,16 @@ export interface RevealOffer {
 	/** The session the table is running, or the last one anything was revealed in. */
 	sessionId: string | null;
 }
+
+/** Names the secret sentences of `body` by where each stands, so a press is held to the text that
+ * was shown. */
+export function secretNames(body: string): (from: number) => string {
+	const text = createHash('sha256').update(body).digest('base64url');
+	return (from) => `${from}.${text}`;
+}
+
+const askable = (secrets: { text: string; from: number }[], name: (from: number) => string) =>
+	secrets.map(({ text, from }) => ({ text, asked: name(from) }));
 
 const PICTURE = /!\[[^\]]*\]\(([^)\s]+)[^)]*\)/g;
 
@@ -359,6 +373,7 @@ export async function revealOffer(
 		pictures,
 		kept,
 		revealed: !copy ? 'none' : copy.told === null ? 'whole' : 'part',
+		secrets: kept ? [] : askable(secretSentences(row.body), secretNames(row.body)),
 		parts,
 		claims,
 		stale,

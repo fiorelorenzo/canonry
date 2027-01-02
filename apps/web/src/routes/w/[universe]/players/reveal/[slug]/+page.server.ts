@@ -4,14 +4,14 @@
 import { fail } from '@sveltejs/kit';
 import {
 	EntryHiddenError,
-	hideFromPlayers,
+	takeBack,
 	newText,
 	plotMarks,
 	revealedDrift,
 	revealOffer,
 	type PlayersThing
 } from '@canonry/db';
-import { commitReveal, previewReveal, undoReveal } from '#lib/server/reveal.ts';
+import { commitReveal, commitSecret, previewReveal, undoReveal } from '#lib/server/reveal.ts';
 import { choiceFrom, revealContext, UUID } from './context.js';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -104,11 +104,38 @@ export const actions: Actions = {
 		}
 	},
 
+	/** LOR-2289: gives one secret sentence, on its own hold. */
+	secret: async ({ request, params, locals }) => {
+		const context = await revealContext(params, locals);
+		const data = await request.formData();
+		const sessionId = String(data.get('sessionId') ?? '');
+		const asked = String(data.get('asked') ?? '');
+		if (sessionId !== '' && !UUID.test(sessionId)) return fail(400, { outcome: 'changed' });
+		try {
+			const made = await commitSecret(
+				context.conn,
+				{
+					universeId: context.universe.id,
+					entityId: context.entry.id,
+					sessionEntityId: sessionId || null,
+					asked,
+					confirmedBy: context.userId
+				},
+				locals.locale
+			);
+			if (made.outcome !== 'revealed') return fail(409, { outcome: made.outcome });
+			return made;
+		} catch (cause) {
+			if (cause instanceof EntryHiddenError) return fail(409, { outcome: 'changed' });
+			throw cause;
+		}
+	},
+
 	/** Takes a reveal back, whole, while it can. */
 	undo: async ({ request, params, locals }) => {
 		const { conn, universe, userId } = await revealContext(params, locals);
 		const token = String((await request.formData()).get('token') ?? '');
-		if (!(await undoReveal(conn, { userId, universeId: universe.id, token }))) {
+		if (!(await undoReveal(conn, { userId, universeId: universe.id, token }, locals.locale))) {
 			return fail(409, { undone: false });
 		}
 		return { undone: true };
@@ -116,10 +143,10 @@ export const actions: Actions = {
 
 	/** Takes one thing back from players. */
 	hide: async ({ request, params, locals }) => {
-		const { conn, universe, entry } = await revealContext(params, locals);
+		const { conn, universe, entry, userId } = await revealContext(params, locals);
 		const thing = thingFrom(await request.formData());
 		if (!thing) return fail(400, { hidden: false });
-		await hideFromPlayers(conn, { universeId: universe.id, entityId: entry.id, thing });
+		await takeBack(conn, { universeId: universe.id, entityId: entry.id, thing, userId });
 		return { hidden: true };
 	}
 };

@@ -961,6 +961,9 @@ export const it: Messages = {
 			count === 1
 				? '“Spunta tutto” lascia fuori la frase che può svelare la trama.'
 				: `“Spunta tutto” lascia fuori le ${count} frasi che possono svelare la trama.`,
+		wasSecret: 'Era un segreto',
+		undoneSecret: 'Tornato nascosto. Qualcuno potrebbe averlo già letto.',
+		doneSecret: 'Segreto rivelato',
 		secretHow: 'È un segreto. Toglilo dal nascosto per rivelarlo.',
 		openSentence: 'Apri la voce qui',
 		markedToo: (count) =>

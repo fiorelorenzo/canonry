@@ -9,7 +9,9 @@ import { playerAddress } from '@canonry/lang';
 import { createHash, randomUUID } from 'node:crypto';
 import {
 	eq,
-	restorePlayers,
+	restoreReveal,
+	revealSecret,
+	type RevealSnapshot,
 	revealChosen,
 	revealOffer,
 	undoable,
@@ -21,6 +23,7 @@ import {
 } from '@canonry/db';
 import { revealedEntry } from '@canonry/db/schema';
 import type { Locale } from '@canonry/lang';
+import { scheduleEntityIndexJob } from '#lib/server/jobs/index.ts';
 import { loadPublicEntryPage, type PublicEntryPage } from '#lib/server/players.ts';
 
 export interface RevealPlace {
@@ -55,6 +58,32 @@ interface Made {
 	preview: RevealPreview;
 	/** What the reveal replaced, kept only for one that may stay. */
 	snapshot?: PlayersSnapshot;
+}
+
+/** LOR-2289: gives one secret sentence, on its own press. `undo` takes it back with the text. */
+export async function commitSecret(
+	conn: Db,
+	input: Parameters<typeof revealSecret>[1],
+	locale: Locale
+): Promise<{ outcome: 'changed' | 'closed' } | { outcome: 'revealed'; undo: string }> {
+	const made = await revealSecret(conn, input);
+	if (made.outcome !== 'revealed') return { outcome: made.outcome };
+	await reindex(conn, made.snapshot, input.confirmedBy, locale);
+	return { outcome: 'revealed', undo: keepUndo(input.confirmedBy, made.snapshot) };
+}
+
+/** The entry's text moved without a word of it changing, so it is indexed again and not read. */
+async function reindex(conn: Db, snapshot: RevealSnapshot, userId: string, locale: Locale) {
+	if (!snapshot.text) return;
+	const { universeId } = snapshot;
+	const { entityId } = snapshot.text;
+	const row = await conn.query.entity.findFirst({
+		where: (entity, { eq }) => eq(entity.id, entityId),
+		columns: { name: true }
+	});
+	if (row) {
+		scheduleEntityIndexJob({ universeId, entityId, entityName: row.name, userId, locale });
+	}
 }
 
 async function reveal(
@@ -136,9 +165,9 @@ export async function commitReveal(
 const UNDO_FOR_MS = 10 * 60_000;
 const UNDO_HELD = 200;
 /** In this process only: a restart forgets them, and hiding is still there. */
-const held = new Map<string, { userId: string; snapshot: PlayersSnapshot; until: number }>();
+const held = new Map<string, { userId: string; snapshot: RevealSnapshot; until: number }>();
 
-export function keepUndo(userId: string, snapshot: PlayersSnapshot): string {
+export function keepUndo(userId: string, snapshot: RevealSnapshot): string {
 	const now = Date.now();
 	for (const [token, { until }] of held) {
 		if (until < now || held.size >= UNDO_HELD) held.delete(token);
@@ -152,7 +181,8 @@ export function keepUndo(userId: string, snapshot: PlayersSnapshot): string {
  * or what players have was changed since. */
 export async function undoReveal(
 	conn: Db,
-	input: { userId: string; universeId: string; token: string }
+	input: { userId: string; universeId: string; token: string },
+	locale: Locale
 ): Promise<boolean> {
 	const kept = held.get(input.token);
 	if (
@@ -164,5 +194,7 @@ export async function undoReveal(
 		return false;
 	}
 	held.delete(input.token);
-	return restorePlayers(conn, kept.snapshot);
+	const taken = await restoreReveal(conn, kept.snapshot);
+	if (taken) await reindex(conn, kept.snapshot, input.userId, locale);
+	return taken;
 }
