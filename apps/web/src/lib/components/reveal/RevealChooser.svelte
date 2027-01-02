@@ -523,7 +523,9 @@
 								<LockIcon aria-hidden="true" class="mt-1 size-4 shrink-0 text-muted" />
 								<span class="min-w-0 flex-1 text-body text-ink-2">
 									{said(part.text)}
-									<span class="mt-0.5 block text-meta text-muted">{t.secret}</span>
+									<span class="mt-0.5 block text-meta text-muted">
+										{t.secret}
+									</span>
 								</span>
 							</div>
 						{:else if part.known}

@@ -40,10 +40,12 @@ export const load: PageServerLoad = async (event) => {
 		event.cookies.get(DESK_COVER_COOKIE) === '1' || event.url.searchParams.has('shell');
 	// What the page draws with before the device has read the whole world.
 	const firstWorld = async (ids: (string | null | undefined)[], atSession: number | null) => {
+		const drawn = [...new Set(ids.filter((id) => id != null))];
+		// With nowhere and nobody the page offers the world's places and people, so it reads all.
 		const world = await deskWorld(conn, universeId, {
 			atSession,
 			locale,
-			only: [...new Set(ids.filter((id) => id != null))]
+			...(drawn.length ? { only: drawn } : {})
 		});
 		return covered ? coveredWorld(world) : world;
 	};

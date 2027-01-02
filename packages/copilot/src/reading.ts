@@ -42,6 +42,8 @@ import {
 import {
 	detectLanguage,
 	entriesNamed,
+	bareNameKey,
+	kindLedName,
 	nameKey,
 	sentenceSpans,
 	stripMentionSyntax,
@@ -441,12 +443,17 @@ async function readSentences(
 	const claims: ReadingResult['claims'] = [];
 	const drafts = new Map<string, ReadingDraft>();
 	const unresolved: ReadingResult['unresolved'] = [];
-	const draft = (name: string, kind: string, sentenceStart: number): ReadingDraft => ({
-		name,
-		kind,
-		sentenceStart,
-		rationale: READING_DRAFT_RATIONALE[input.locale](name, target.entityName)
-	});
+	// LOR-2288: a name that opens with the word of a kind says its own, whatever the model says.
+	const draft = (written: string, kind: string, sentenceStart: number): ReadingDraft => {
+		const led = kindLedName(written);
+		const name = led?.name ?? written;
+		return {
+			name,
+			kind: led?.kind ?? kind,
+			sentenceStart,
+			rationale: READING_DRAFT_RATIONALE[input.locale](name, target.entityName)
+		};
+	};
 
 	for (const { batch, answer } of answers) {
 		for (const named of answer.names) {
@@ -456,8 +463,8 @@ async function readSentences(
 			const name = withoutTitle(said, span.text, target.language);
 			if (!isProperName(name) || entriesNamed(names, name).length > 0) continue;
 			if (noNewName(name, span.text)) continue;
-			if (!drafts.has(nameKey(name))) {
-				drafts.set(nameKey(name), draft(name, named.kind, span.start));
+			if (!drafts.has(bareNameKey(name))) {
+				drafts.set(bareNameKey(name), draft(name, named.kind, span.start));
 			}
 		}
 
@@ -560,11 +567,12 @@ async function readSentences(
 				waiting = true;
 				unresolved.push({ sentenceStart: span.start, name: end.name });
 				if (end.type === 'ambiguous') continue;
-				const key = nameKey(end.name);
+				const key = bareNameKey(end.name);
 				const known = drafts.get(key);
 				// The predicate says what the new entry can be, when the model's kind cannot.
 				if (!known) drafts.set(key, draft(end.name, admitted[0]!, span.start));
-				else if (!entityKindAdmitted(admitted, known.kind, kindIndex)) known.kind = admitted[0]!;
+				else if (!kindLedName(known.name) && !entityKindAdmitted(admitted, known.kind, kindIndex))
+					known.kind = admitted[0]!;
 			}
 			if (waiting || subject.type !== 'entry' || (object && object.type !== 'entry')) continue;
 

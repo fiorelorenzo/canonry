@@ -178,3 +178,17 @@ describe('the names that answer a press while writing', () => {
 		expect(linkableAt('[[Borin]] again', 'Borin', 'x')).toBeNull();
 	});
 });
+
+describe('a name that opens with the word of a kind', () => {
+	const names = buildNameIndex([entry('Taverna della Foca Zoppa'), entry('Porto')]);
+
+	it('links where the sentence writes that word small, by its other capitals', () => {
+		expect(typedWith(names, 'Dorme qui: la taverna della Foca Zoppa. ')).toEqual([
+			'taverna della Foca Zoppa'
+		]);
+	});
+
+	it('still asks a name of that word alone to be written as a name', () => {
+		expect(typedWith(names, 'Lo aspetta al porto. ')).toEqual([]);
+	});
+});

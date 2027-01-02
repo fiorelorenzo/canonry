@@ -34,7 +34,7 @@ import {
 	bareNameKey,
 	normalizeRelationLabel,
 	tieKey,
-	splitSecretBlocks,
+	splitFences,
 	sentenceKey,
 	sentenceSpans,
 	stripSecretsForPlayers,
@@ -1928,7 +1928,7 @@ export async function foldEntitySightingIntoPendingProposal(
 		// The entry's own file replaces a mention's text, and keeps what other files hid of it.
 		const kept = replacing
 			? [
-					...splitSecretBlocks(patch.body)
+					...splitFences(patch.body)
 						.filter((segment) => segment.kind !== 'body')
 						.map((segment) => `:::${segment.kind}\n${segment.text}\n:::`),
 					// What other pages were found to add stays too.

@@ -35,7 +35,8 @@
 		onreveal,
 		onturn,
 		onendturns,
-		onplace
+		onplace,
+		asking
 	}: {
 		slug: string;
 		index: WorldIndex;
@@ -51,10 +52,13 @@
 		onturn: () => void;
 		onendturns: () => void;
 		onplace: () => void;
+		/** The room itself is asking where the party is. */
+		asking: boolean;
 	} = $props();
 
 	const t = $derived(messages(locale).desk.side);
 	const place = $derived(evening.placeId ? index.byId.get(evening.placeId) : undefined);
+	const cover = $derived(!!place?.coverId && !place.onlyYou && (!safe || place.players !== 'none'));
 	const here = $derived([...(place ? [place.id] : []), ...evening.present]);
 	const hidden = $derived(
 		safe
@@ -134,16 +138,17 @@
 		</section>
 	{/if}
 
-	{#if place}
+	<!-- With no line and no picture the header has already said all there is of it. -->
+	{#if place && (cover || lineOf(place, safe))}
 		<section class="rounded-surface bg-panel p-3.5" aria-label={place.name}>
-			{#if place.coverId && !place.onlyYou && (!safe || place.players !== 'none')}
+			{#if cover}
 				<Avatar {slug} entry={place} {safe} class="mb-3 hidden h-36 w-full rounded-lg lg:block" />
 			{/if}
 			<button type="button" class="block w-full px-1.5 text-left" onclick={() => onopen(place.id)}>
 				<span class="line-clamp-4 text-prose text-ink">{lineOf(place, safe) || place.name}</span>
 			</button>
 		</section>
-	{:else}
+	{:else if !place && !asking}
 		<section class="rounded-surface bg-panel p-5">
 			<h2 class="font-display text-head text-ink">{t.noPlace}</h2>
 			<Button type="button" class="mt-3 min-h-12" onclick={onplace}>{t.choosePlace}</Button>

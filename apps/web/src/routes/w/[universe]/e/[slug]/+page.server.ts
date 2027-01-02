@@ -81,7 +81,7 @@ import { db } from '#lib/server/db.ts';
 import { scheduleEntityIndexJob } from '#lib/server/jobs/index.ts';
 import { identityGateway, modelFactory } from '#lib/server/copilot.ts';
 import { writeEntryText } from '#lib/server/entry-save.ts';
-import { plainWords } from '@canonry/lang';
+import { fenceWritten, plainWords } from '@canonry/lang';
 import {
 	changedSentencesForEntity,
 	pendingUpdateProposalsForEntity,
@@ -531,6 +531,30 @@ export const actions: Actions = {
 			}
 			throw err;
 		}
+	},
+
+	/** LOR-2288: puts each sentence written as a secret in a secret block where it stands. Only
+	 * this press rewrites the GM's text; the answer holds what it replaced, for Undo. */
+	hideWritten: async ({ params, locals }) => {
+		const { conn, world, current, userId } = await loadEntry(locals, params.universe, params.slug);
+		const body = fenceWritten(current.body);
+		if (body === current.body) return fail(409, { hidden: false });
+		const history = await historyFor(conn, current.id);
+		try {
+			await writeEntryText(conn, {
+				universeId: world.id,
+				entry: current,
+				parentRevisionId: history[0]?.id,
+				body,
+				base: current.body,
+				userId,
+				locale: locals.locale
+			});
+		} catch (err) {
+			if (err instanceof EntityBodyChangedError) return fail(409, { hidden: false });
+			throw err;
+		}
+		return { before: current.body };
 	},
 
 	/** LOR-1234 (B20): the session's place on the table's timeline. A number another session has

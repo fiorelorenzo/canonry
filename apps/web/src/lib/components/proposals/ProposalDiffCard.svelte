@@ -128,7 +128,7 @@
 		/** What one offer costs. */
 		ideaCredits?: number;
 		/** Guardrail 6: sentences that accepting keeps from players, and those the GM opened. */
-		marks?: { hidden: string[]; shown: string[] };
+		marks?: { hidden: string[]; shown: string[]; fixed?: true };
 		evidenceViews: EvidenceView[];
 		evidenceCaveat: EvidenceCaveat | null;
 		relationVocab: DiffCandidateRelationVocabView | null;

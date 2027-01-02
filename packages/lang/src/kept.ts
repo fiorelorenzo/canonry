@@ -8,10 +8,15 @@ import { withoutArticle } from './aliases.js';
 import { functionWords } from './function-words.js';
 import { LOCALES } from './locale.js';
 import { stripMentionSyntax } from './mentions.js';
-import { splitSecretBlocks } from './secret-blocks.js';
-import { sentenceSpans, splitIntoSentences, type SentenceSpan } from './sentences.js';
-
-const HEADING = /^#{1,6}\s/;
+import {
+	HEADING,
+	secretSpans,
+	saysSomething,
+	splitFences,
+	splitSecretBlocks,
+	unitSpans
+} from './secret-blocks.js';
+import { sentenceSpans, splitIntoSentences } from './sentences.js';
 
 function sentencesOf(body: string, gmOnly: boolean, hidden: boolean): string[] {
 	return splitSecretBlocks(body)
@@ -313,75 +318,27 @@ const tidy = (body: string): string =>
 
 const OPENER = /^[ \t]*:::(?:secret|gmnote)[ \t]*$/gm;
 
-/** `word` in either case: a pattern that also reads capital letters takes no `i` flag. */
-const anyCase = (word: string) =>
-	word.replace(/[a-z]/g, (letter) => `[${letter}${letter.toUpperCase()}]`);
-
-/** A line the writer opened as a secret: "Segreto:", "SEGRETO,", "Solo GM:", "Secret:", "GM
- * only:", "GM only.", after any mark of a list, a quote or emphasis. The word is set off by a mark: "Secret
- * passages connect the towers" is a sentence like any other. */
-const SECRET_OPENING = `[ \\t]*(?:>[ \\t]*)?(?:(?:[-*+]|\\d+[.)])[ \\t]+)?[*_]{0,2}(?:${anyCase(
-	'segreto'
-)}|${anyCase('solo')}[ \\t]+(?:${anyCase('per')}[ \\t]+(?:${anyCase('il')}[ \\t]+)?)?${anyCase(
-	'gm'
-)}|${anyCase('secret')}|${anyCase('gm')}[ \\t-]${anyCase('only')})(?=[*_]{0,2}(?:[ \\t]*(?:[:,;!]|\\.(?![\\p{L}\\p{N}]))|[ \\t]+[-\u2013\u2014]|[\u2013\u2014]))`;
-const SECRET_LINE = new RegExp(`^${SECRET_OPENING}`, 'u');
-
-/** Where one sentence ends for LOR-2085 that `splitIntoSentences` does not tell apart: before an
- * item of a list, before a line that calls itself a secret, and before a bracketed aside. */
-const UNIT_BREAK = new RegExp(
-	`\\n(?=[ \\t]*(?:[-*+|]|\\d+[.)])[ \\t])|\\n(?=${SECRET_OPENING})|(?<=[.!?])\\s+(?=\\()|(?<=[.!?][)\\]])\\s+(?=\\p{Lu})`,
-	'gu'
-);
-/** A short capitalised word with a full stop ("Fr.", "Dr.") ends no sentence. */
-const ABBREVIATION = /(?<!\p{L})\p{Lu}\p{Ll}{0,2}\.$/u;
-/** The number of a list's item, which the splitter takes for a sentence of its own. */
-const ITEM_NUMBER = /^[ \t]*\d+[.)]$/;
-
-/** The sentences of `body` as they are kept or left open one by one (LOR-2085). */
-function unitSpans(body: string): SentenceSpan[] {
-	const units: SentenceSpan[] = [];
-	const add = (start: number, end: number, block: SentenceSpan['block']) => {
-		const last = units.at(-1);
-		if (
-			last?.block === block &&
-			(ABBREVIATION.test(last.text) || ITEM_NUMBER.test(last.text)) &&
-			/^[ \t]*$/.test(body.slice(last.end, start))
-		) {
-			start = units.pop()!.start;
-		}
-		units.push({ start, end, text: body.slice(start, end), block });
-	};
-	for (const span of sentenceSpans(body)) {
-		let from = 0;
-		for (const found of span.text.matchAll(UNIT_BREAK)) {
-			const end = span.start + from + span.text.slice(from, found.index).trimEnd().length;
-			add(span.start + from, end, span.block);
-			from = found.index + found[0].length;
-			from += span.text.slice(from).length - span.text.slice(from).trimStart().length;
-		}
-		add(span.start + from, span.end, span.block);
-	}
-	return units;
-}
-
-/** The open sentences on a line that calls itself a secret: marked whatever any model says. */
+/** The sentences written as a secret that no fence holds, headings and the word alone left out:
+ * marked whatever any model says, and quoted to the GM. */
 export const secretLines = (body: string): string[] =>
-	unitSpans(body)
-		.filter(
-			(span) =>
-				span.block === 'body' &&
-				!HEADING.test(span.text) &&
-				SECRET_LINE.test(body.slice(body.lastIndexOf('\n', span.start) + 1, span.end))
-		)
-		.map((span) => span.text);
+	secretSpans(body)
+		.map((span) => span.text)
+		.filter(saysSomething);
 
 /** The open sentences of `body` that may be kept from the players one by one. A heading stays
  * where it is. */
-export const plotUnits = (body: string): string[] =>
-	unitSpans(body)
-		.filter((span) => span.block === 'body' && !HEADING.test(span.text))
+export const plotUnits = (body: string): string[] => {
+	const written = secretSpans(body);
+	let next = 0;
+	return unitSpans(body)
+		.filter((span) => {
+			// Both are in the order of the text.
+			while (next < written.length && written[next]!.end <= span.start) next++;
+			const secret = next < written.length && written[next]!.start < span.end;
+			return span.block === 'body' && !secret && !HEADING.test(span.text);
+		})
 		.map((span) => span.text);
+};
 
 /** Those of `sentences` that `body` still says in the open, word for word (LOR-2085). */
 export function stillOpen(body: string, sentences: readonly string[]): string[] {
@@ -464,7 +421,7 @@ export function openKept(after: string, kept: readonly KeptSentence[]): string {
 	let body = after;
 	for (const { text, replaces } of kept) {
 		// The last of the copies: what was kept is written after what the entry had.
-		const fenced = sentenceSpans(body).findLast(
+		const fenced = sentenceSpans(body, true, splitFences).findLast(
 			(span) => span.block !== 'body' && plain(span.text) === plain(text)
 		);
 		if (!fenced) continue;
@@ -472,7 +429,7 @@ export function openKept(after: string, kept: readonly KeptSentence[]): string {
 		const old =
 			replaces === null
 				? undefined
-				: sentenceSpans(body).find(
+				: sentenceSpans(body, true, splitFences).find(
 						(span) => span.block === 'body' && plain(span.text) === plain(replaces)
 					);
 		if (old) {

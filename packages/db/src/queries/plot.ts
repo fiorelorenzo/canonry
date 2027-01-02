@@ -11,7 +11,7 @@ import {
 	pointsAt,
 	secretLines,
 	sentenceKey,
-	splitSecretBlocks,
+	splitFences,
 	stillOpen,
 	stripSecretsForPlayers
 } from '@canonry/lang';
@@ -80,7 +80,7 @@ export class PlotNotKeptError extends Error {
 export function replaceBlock(body: string, part: string, next: string): string | null {
 	if (!part) return null;
 	const wrapped = `\n\n${body}\n\n`;
-	const fences = splitSecretBlocks(body).filter((segment) => segment.kind !== 'body');
+	const fences = splitFences(body).filter((segment) => segment.kind !== 'body');
 	for (let at = wrapped.indexOf(`\n\n${part}\n\n`); at >= 0;) {
 		// `at` is where the part starts in `body`, the two leading line ends standing before it.
 		if (!fences.some((fence) => fence.start < at && at < fence.end)) {
@@ -123,11 +123,16 @@ export function cardPlot(patch: unknown): string[] {
 	if (card.visibility === 'gm_only') return [];
 	const draft = draftOf(card);
 	const dismissed = new Set(card.plotDismissed);
-	const open = stillOpen(draft, [...(card.plot ?? []), ...secretLines(draft)]).filter(
-		(one) => !dismissed.has(one)
+	// A sentence written as a secret is one whatever was dismissed (LOR-2288).
+	const open = union(
+		stillOpen(draft, card.plot ?? []).filter((one) => !dismissed.has(one)),
+		secretLines(draft)
 	);
 	if (card.after === undefined || open.length === 0) return open;
-	const already = new Set(stillOpen(card.before ?? '', open));
+	const already = new Set([
+		...stillOpen(card.before ?? '', open),
+		...secretLines(card.before ?? '')
+	]);
 	return open.filter((one) => !already.has(one));
 }
 
@@ -139,12 +144,18 @@ function fencedPlot(patch: DraftPatch): string[] {
 }
 
 /** What a card says of its marked sentences: those players will not read once it is accepted, and
- * those the GM has opened to them. */
-export function cardMarks(patch: unknown): { hidden: string[]; shown: string[] } {
+ * those the GM has opened to them. `fixed` where every hidden one is written as a secret, which
+ * the card cannot open. */
+export function cardMarks(patch: unknown): { hidden: string[]; shown: string[]; fixed?: true } {
 	const card = (patch ?? {}) as DraftPatch;
+	const hidden = union(cardPlot(card), fencedPlot(card));
+	const written = secretLines(draftOf(card));
 	return {
-		hidden: union(cardPlot(card), fencedPlot(card)),
-		shown: stillOpen(draftOf(card), card.plotDismissed ?? [])
+		hidden,
+		shown: stillOpen(draftOf(card), card.plotDismissed ?? []),
+		...(hidden.length > 0 && hidden.every((one) => written.includes(one))
+			? { fixed: true as const }
+			: {})
 	};
 }
 

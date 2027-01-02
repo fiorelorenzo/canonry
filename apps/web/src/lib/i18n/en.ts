@@ -946,6 +946,8 @@ export const en: Messages = {
 			count === 1
 				? '“Tick all” leaves out the sentence that may give the plot away.'
 				: `“Tick all” leaves out the ${count} sentences that may give the plot away.`,
+		secretHow: 'It is a secret. Take it out of hiding to reveal it.',
+		openSentence: 'Open the entry here',
 		markedToo: (count) => `, ${count === 1 ? 'one' : count} marked secret`,
 		immediate: 'Visible at once to anyone with the wiki’s address.',
 		names: {
@@ -1163,6 +1165,13 @@ export const en: Messages = {
 			right: 'Right',
 			wrong: 'Wrong',
 			rightFor: (link) => `Right: ${link}`,
+			written: (count) =>
+				count === 1
+					? 'A sentence is written as a secret.'
+					: `${count} sentences are written as a secret.`,
+			hideWritten: 'Hide',
+			hidWritten: (count) =>
+				count === 1 ? 'Sentence put in a secret' : `${count} sentences put in a secret`,
 			wrongFor: (link) => `Wrong: ${link}`,
 			citedIn: 'Mentioned in',
 			namedBy: 'mentioned by',
@@ -2874,6 +2883,17 @@ export const en: Messages = {
 			offline: 'Offline: nothing can be revealed.',
 			done: (name) => `Revealed ${name}`
 		},
+		first: {
+			where: 'Where are you?',
+			who: 'Who is there?',
+			elsewhere: 'Somewhere else',
+			someone: 'Someone else',
+			empty: 'Type who walks in, for example: enter Mara.'
+		},
+		dice: {
+			natural: (face) => `Natural ${face}`,
+			dropped: (kept, dropped) => `${kept}, dropped ${dropped}`
+		},
 		log: {
 			start: 'Session started',
 			place: (name) => `Now at ${name}`,
@@ -2891,7 +2911,8 @@ export const en: Messages = {
 			turns: 'Turns set',
 			turnOf: (name) => `Turn of ${name}`,
 			turnsEnd: 'Turns over',
-			roll: (label, total, rolls) => `${label}: ${total} (${rolls})`,
+			roll: (label, total, rolls) =>
+				rolls ? `${label}: ${total} (${rolls})` : `${label}: ${total}`,
 			time: (words) => `In the world: ${words}`,
 			sound: (place) => `Sound of ${place}`,
 			hush: 'Sound stopped',

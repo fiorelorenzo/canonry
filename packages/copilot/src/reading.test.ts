@@ -405,6 +405,32 @@ describe('readEntry (LOR-1299)', () => {
 		expect((await w.claims()).map((c) => c.says)).toEqual(['Iselde Wrenn appointed Sennah']);
 	});
 
+	it.each([
+		[
+			'it',
+			'Mara dorme qui: la taverna della Foca Zoppa le fa credito.',
+			'la taverna della Foca Zoppa',
+			'Taverna della Foca Zoppa'
+		],
+		[
+			'en',
+			'Mara sleeps at the Inn of the Lame Seal.',
+			'the Inn of the Lame Seal',
+			'Inn of the Lame Seal'
+		]
+	])(
+		'files a place under a name without its article when the name says so (%s)',
+		async (_language, sentence, written, named) => {
+			const w = await world([{ name: 'Mara', type: 'character' }]);
+			await w.save('Mara', sentence);
+			await w.read('Mara', scripted({ names: [{ name: written, kind: 'character' }] }));
+
+			expect(await w.proposals()).toMatchObject([
+				{ kind: 'draft_entity', patch: { type: 'place', name: named } }
+			]);
+		}
+	);
+
 	it('files one draft for a name no entry goes by, creates no entry, and reads the sentence once the GM confirms it', async () => {
 		const w = await world(CAST);
 		const said = {

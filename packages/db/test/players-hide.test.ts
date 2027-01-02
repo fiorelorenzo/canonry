@@ -1,6 +1,6 @@
 /** LOR-2272: nothing reaches players that the GM did not tick, and each thing that did can be
  * taken back. */
-import { asSecretBlock } from '@canonry/lang';
+import { asSecretBlock, stripSecretsForPlayers } from '@canonry/lang';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -239,6 +239,55 @@ describe('what players get and can lose again (LOR-2272)', () => {
 			night.revelations.map((found) => [night.name, found.kind])
 		);
 		expect(listed).toEqual([['Session 1', 'entity']]);
+	});
+
+	it('holds the page back when a text is written with a secret no block holds', async () => {
+		const w = await world();
+		await revealEntityLive(db, { universeId: w.u.id, entityId: w.sennah.id });
+		const pending = async (body: string) => {
+			await db.update(revealedEntry).set({ secretsPending: false });
+			await db.update(entity).set({ body }).where(eq(entity.id, w.sennah.id));
+			const [row] = await db
+				.select({ pending: revealedEntry.secretsPending })
+				.from(revealedEntry)
+				.where(eq(revealedEntry.entityId, w.sennah.id));
+			return row!.pending;
+		};
+		// A write that withdraws nothing itself, as a release before this one makes.
+		for (const written of [
+			'Segreto: poisons.',
+			'SOLO DM - poisons.',
+			'## Secret\npoisons.',
+			'**GM only**\npoisons.'
+		]) {
+			expect(await pending(`${BODY}\n\n${written}`), written).toBe(true);
+		}
+		// Every shape the parser takes, the trigger takes too.
+		const words = [
+			'Segreto',
+			'Segreti',
+			'Secrets',
+			'Solo\tGM',
+			'Solo per il DM',
+			'GM only',
+			'DM notes',
+			'Note del GM',
+			'Note per il GM'
+		];
+		for (const word of words) {
+			for (const written of [
+				`- **${word}:** poisons.`,
+				`> ${word.toUpperCase()}\t- poisons.`,
+				`## **${word}**\npoisons.`,
+				`1. __${word}__\npoisons.`,
+				`- ${word.toUpperCase()}\npoisons.`,
+				`He waits. ${word}\t: poisons.`
+			]) {
+				expect(stripSecretsForPlayers(written), written).not.toContain('poisons');
+				expect(await pending(`${BODY}\n\n${written}`), written).toBe(true);
+			}
+		}
+		expect(await pending(`${BODY} A secret passage, and secret stairs.`)).toBe(false);
 	});
 
 	it('says hidden text is still read only when what they read holds it', async () => {

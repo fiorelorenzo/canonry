@@ -290,8 +290,24 @@ export function logLine(action: Action | Deed, words: Words, made?: string): str
 			return made ? t.turnOf(made) : t.turns;
 		case 'turnsEnd':
 			return t.turnsEnd;
-		case 'roll':
-			return t.roll(action.label, action.total, action.rolls.join(' + '));
+		case 'roll': {
+			const { kept, dropped, natural } = readRoll(action);
+			const dice = kept.join(' + ');
+			const label = action.advantage
+				? `${action.label} ${words.t.field[action.advantage]}`
+				: action.label;
+			// One die with nothing added says nothing the total has not.
+			const said = t.roll(
+				label,
+				action.total,
+				dropped.length
+					? words.t.dice.dropped(dice, dropped.join(' + '))
+					: kept.length > 1 || action.total !== kept[0]
+						? dice
+						: ''
+			);
+			return natural ? `${said} · ${words.t.dice.natural(natural)}` : said;
+		}
 		case 'time':
 			return t.time(action.words);
 		case 'sound':
@@ -310,6 +326,24 @@ export function logLine(action: Action | Deed, words: Words, made?: string): str
 	}
 }
 
+/** A roll as it is told: the dice that made the total, the hand advantage left out, what was
+ * added to them, and a d20 that fell on its best or worst face by itself. */
+export function readRoll({ rolls, total, sides, advantage }: Extract<Deed, { kind: 'roll' }>) {
+	const sum = (hand: number[]) => hand.reduce((all, one) => all + one, 0);
+	let kept = rolls;
+	let dropped: number[] = [];
+	if (advantage) {
+		const first = rolls.slice(0, rolls.length / 2);
+		const second = rolls.slice(rolls.length / 2);
+		const better =
+			advantage === 'advantage' ? sum(first) >= sum(second) : sum(first) <= sum(second);
+		[kept, dropped] = better ? [first, second] : [second, first];
+	}
+	const natural =
+		sides === 20 && kept.length === 1 && (kept[0] === 20 || kept[0] === 1) ? kept[0] : null;
+	return { kept, dropped, plus: total - sum(kept), natural };
+}
+
 /** The roll of a row: dice thrown, or a table's row drawn. */
 export function thrown(
 	intent: Extract<Intent, { kind: 'roll' | 'table' }>
@@ -320,7 +354,8 @@ export function thrown(
 			kind: 'roll',
 			label: `${intent.table.title}: ${drawn.text}`.slice(0, 200),
 			total: drawn.face,
-			rolls: [drawn.face]
+			rolls: [drawn.face],
+			table: true
 		};
 	}
 	const rolled = roll(intent.dice, intent.advantage);
@@ -328,6 +363,8 @@ export function thrown(
 		kind: 'roll',
 		label: intent.label || diceText(intent.dice),
 		total: rolled.total,
-		rolls: rolled.rolls
+		rolls: rolled.rolls,
+		sides: intent.dice.sides,
+		...(intent.advantage === 'none' ? {} : { advantage: intent.advantage })
 	};
 }

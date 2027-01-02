@@ -7,6 +7,7 @@ import {
 	alias,
 	and,
 	claimHoldsAtSql,
+	desc,
 	entityKindRootKey,
 	entityRevealedExists,
 	entriesRevealedInPart,
@@ -67,7 +68,9 @@ export async function deskWorld(
 			})
 			.from(entity)
 			.innerJoin(entityKind, eq(entityKind.id, entity.kindId))
-			.where(and(eq(entity.universeId, universeId), only ? inArray(entity.id, only) : undefined)),
+			.where(and(eq(entity.universeId, universeId), only ? inArray(entity.id, only) : undefined))
+			// The latest written first, which is the order the first desk offers them in.
+			.orderBy(desc(entity.updatedAt)),
 		conn
 			.select({ id: revealedEntry.entityId, name: revealedEntry.name, body: revealedEntry.body })
 			.from(revealedEntry)

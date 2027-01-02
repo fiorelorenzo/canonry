@@ -23,12 +23,15 @@
 	import type { TableDraft } from '#lib/components/table/types.ts';
 	import type { DeskScene, Intent } from '#lib/command/desk.ts';
 	import { UNDOABLE, type Action } from '#lib/desk/evening.ts';
+	import { firstAsked, isFirstDesk } from '#lib/desk/first-scene.ts';
 	import { peopleAt, type IndexedEntry, type WorldIndex } from '#lib/desk/world.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import Avatar from './Avatar.svelte';
 	import DeskField from './DeskField.svelte';
 	import DeskHeader from './DeskHeader.svelte';
+	import FirstScene from './FirstScene.svelte';
 	import PersonCard from './PersonCard.svelte';
+	import RollMoment from './RollMoment.svelte';
 	import Side from './Side.svelte';
 	import type { DeskState, Question } from './desk.svelte.ts';
 	import type { DeskSound } from './sound.svelte.ts';
@@ -48,6 +51,7 @@
 		soundPrice,
 		theme,
 		lastLines,
+		recent,
 		scene,
 		drafts,
 		prepared,
@@ -72,6 +76,8 @@
 		soundPrice: number;
 		theme: 'light' | 'dark';
 		lastLines: string[];
+		/** Places and people of the last session, the latest first. */
+		recent: string[];
 		scene: { id: string; title: string; excerpt: string; workSlug: string } | null;
 		drafts: TableDraft[];
 		prepared: boolean;
@@ -98,6 +104,22 @@
 	$effect(() => {
 		const timer = setInterval(() => (now = Date.now()), 1000);
 		return () => clearInterval(timer);
+	});
+
+	const rolls = $derived(desk.shown.done.filter((one) => one.kind === 'roll'));
+	// Those already thrown when the screen opened have had their moment.
+	// A set to look ids up in, never state anything draws from.
+	// eslint-disable-next-line svelte/prefer-svelte-reactivity
+	const seen = new Set(untrack(() => rolls.map((one) => one.id)));
+	let moment = $state.raw<(typeof rolls)[number] | null>(null);
+	$effect.pre(() => {
+		const newest = rolls.at(-1);
+		untrack(() => {
+			if (newest && !seen.has(newest.id)) moment = newest;
+			// Taken back while it was up.
+			else if (moment && !rolls.some((one) => one.id === moment!.id)) moment = null;
+			for (const one of rolls) seen.add(one.id);
+		});
 	});
 
 	const recordingState = $derived(
@@ -169,6 +191,15 @@
 		})
 	);
 	const made = $derived(evening.made.filter((one) => one.here));
+	const asking = $derived(
+		isFirstDesk(evening.done, {
+			placeId: evening.placeId,
+			people: present.length + made.length
+		})
+	);
+	const anyoneElse = $derived(
+		firstAsked(index, { safe: desk.safe, present: evening.present, recent }).people.length > 0
+	);
 	const roomy = $derived(present.length + made.length <= 4);
 	const paused = $derived(recordingState === 'paused');
 
@@ -517,7 +548,12 @@
 
 <svelte:window {onkeydown} />
 
-<div class="flex h-full min-h-0 flex-col gap-3">
+<div class="relative flex h-full min-h-0 flex-col gap-3">
+	{#if moment}
+		{#key moment.id}
+			<RollMoment roll={moment} {locale} onend={() => (moment = null)} />
+		{/key}
+	{/if}
 	<DeskHeader
 		slug={desk.slug}
 		{index}
@@ -549,13 +585,13 @@
 
 	<div
 		class={[
-			'grid min-h-0 flex-1 content-start gap-3 overflow-y-auto md:grid-cols-[minmax(0,1.9fr)_minmax(17.5rem,1fr)] md:overflow-hidden',
+			'grid min-h-0 flex-1 content-start gap-3 overflow-y-auto md:grid-cols-[minmax(0,1.9fr)_minmax(17.5rem,1fr)] md:content-stretch md:overflow-hidden',
 			paused && 'opacity-80'
 		]}
 	>
 		<section
 			id="desk-room"
-			class="min-w-0 md:min-h-0 md:overflow-y-auto"
+			class="flex min-w-0 flex-col md:min-h-0 md:overflow-y-auto"
 			aria-labelledby="desk-room-heading"
 		>
 			<h2 id="desk-room-heading" class="sr-only">{t.room.heading}</h2>
@@ -622,18 +658,44 @@
 					</article>
 				{/each}
 			</div>
-			{#if !present.length && !made.length}
+			{#if asking}
+				<FirstScene
+					slug={desk.slug}
+					{index}
+					safe={desk.safe}
+					{locale}
+					where={!evening.placeId}
+					present={evening.present}
+					{recent}
+					{partial}
+					onplace={go}
+					onperson={(id) => presence(id, true)}
+					ontype={(words) =>
+						field?.type(
+							words === 'go'
+								? locale === 'it'
+									? 'andiamo a '
+									: 'go to '
+								: locale === 'it'
+									? 'arriva '
+									: 'enter '
+						)}
+				/>
+			{:else if !present.length && !made.length}
 				<p class="pb-3 text-prose text-muted">{t.room.empty}</p>
 			{/if}
-			<div class="mt-3 grid grid-cols-2 gap-3">
-				<Button
-					type="button"
-					variant="ghost"
-					class="min-h-14 gap-2 ring-2 ring-control ring-inset"
-					onclick={() => field?.type(locale === 'it' ? 'arriva ' : 'enter ')}
-				>
-					<PlusIcon aria-hidden="true" class="size-5" />{t.room.add}
-				</Button>
+			<div class={['mt-3 grid gap-3', asking && anyoneElse ? '' : 'grid-cols-2']}>
+				<!-- While the room asks who is there, its own chips add somebody. -->
+				{#if !(asking && anyoneElse)}
+					<Button
+						type="button"
+						variant="ghost"
+						class="min-h-14 gap-2 ring-2 ring-control ring-inset"
+						onclick={() => field?.type(locale === 'it' ? 'arriva ' : 'enter ')}
+					>
+						<PlusIcon aria-hidden="true" class="size-5" />{t.room.add}
+					</Button>
+				{/if}
 				<Button
 					type="button"
 					variant="ghost"
@@ -660,6 +722,7 @@
 				onturn={() => act({ kind: 'next' })}
 				onendturns={() => act({ kind: 'turnsEnd' })}
 				onplace={() => field?.type(locale === 'it' ? 'andiamo a ' : 'go to ')}
+				{asking}
 			/>
 		</div>
 	</div>

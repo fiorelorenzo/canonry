@@ -89,9 +89,10 @@ export function splitHidden(
 	let done = 0;
 	for (const segment of splitSecretBlocks(text)) {
 		if (segment.kind === 'body') continue;
-		// The fence lines go with the block: the line before its content, and the closing one.
-		const from = text.lastIndexOf('\n', segment.start - 2) + 1;
-		const closing = text.indexOf('\n', segment.end + 1);
+		// The fence lines go with the block: the line before its content, and the closing one. A
+		// sentence written as a secret has none, and goes alone.
+		const from = segment.written ? segment.start : text.lastIndexOf('\n', segment.start - 2) + 1;
+		const closing = segment.written ? segment.end : text.indexOf('\n', segment.end + 1);
 		const to = closing === -1 ? text.length : closing;
 		open += text.slice(done, from) + blank(text.slice(from, to));
 		done = to;

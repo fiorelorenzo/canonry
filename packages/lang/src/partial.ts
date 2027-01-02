@@ -122,7 +122,12 @@ export function revealParts(body: string): (RevealHeading | RevealSentence)[] {
 			return [{ kind: 'heading', level: block.level, key: keyOf(text), text }];
 		}
 		const fence = block.kind === 'fence' ? block.fence : null;
-		return sentencesOf(block).map((text) => ({ kind: 'sentence', key: keyOf(text), text, fence }));
+		return sentencesOf(block).map((text) => ({
+			kind: 'sentence',
+			key: keyOf(text),
+			text,
+			fence
+		}));
 	});
 }
 

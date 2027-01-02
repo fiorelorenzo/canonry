@@ -21,7 +21,7 @@
 	import { keepForReload } from '#lib/desk/offline-page.ts';
 	import { lastLines } from '#lib/desk/prepare.ts';
 	import type { DeskWorld } from '#lib/desk/world.ts';
-	import type { Action } from '#lib/desk/evening.ts';
+	import { reduce, type Action } from '#lib/desk/evening.ts';
 	import type { LastEvening } from '#lib/desk/prepare.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import { tableThemeCookie, type TableTheme } from '#lib/theme.ts';
@@ -146,6 +146,12 @@
 		if (known) before = known;
 	});
 	const beforeLines = $derived(index ? lastLines(index, before, m.desk.prepare, desk.safe) : []);
+	/** Where the last session went and who was there, the latest first. */
+	const recent = $derived.by(() => {
+		if (!before) return [];
+		const { visited, appeared } = reduce(before.actions);
+		return [...visited.toReversed(), ...appeared.toReversed()];
+	});
 
 	function start(input: {
 		sessionId: string | null;
@@ -279,6 +285,7 @@
 				soundPrice={data.soundPrice}
 				{theme}
 				lastLines={beforeLines}
+				{recent}
 				partial={desk.partial}
 				{strip}
 				scene={evening?.scene ?? null}

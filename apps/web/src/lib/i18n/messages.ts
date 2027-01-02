@@ -1013,6 +1013,9 @@ export interface Messages {
 		tickAll: string;
 		/** What "Tick all" does not tick: sentences that may give the plot away. */
 		tickAllLeaves: (count: number) => string;
+		/** LOR-2288: how a secret sentence comes to be one players can be given. */
+		secretHow: string;
+		openSentence: string;
 		/** Added to the button's count when a sentence that may give the plot away is ticked. */
 		markedToo: (count: number) => string;
 		immediate: string;
@@ -1204,6 +1207,10 @@ export interface Messages {
 			right: string;
 			wrong: string;
 			rightFor: (link: string) => string;
+			/** LOR-2288: sentences written as a secret that no secret block holds. */
+			written: (count: number) => string;
+			hideWritten: string;
+			hidWritten: (count: number) => string;
 			wrongFor: (link: string) => string;
 			/** LOR-2263: the entries whose text names this one. */
 			citedIn: string;
@@ -2847,6 +2854,21 @@ export interface Messages {
 			cancel: string;
 			offline: string;
 			done: (name: string) => string;
+		};
+		/** LOR-2288: the first desk, with nowhere and nobody yet. */
+		first: {
+			where: string;
+			who: string;
+			elsewhere: string;
+			someone: string;
+			/** A world with no place and nobody in it. */
+			empty: string;
+		};
+		/** LOR-2288: what a roll of dice says besides its numbers. */
+		dice: {
+			natural: (face: number) => string;
+			/** The dice kept and the hand advantage left out. */
+			dropped: (kept: string, dropped: string) => string;
 		};
 		log: {
 			start: string;

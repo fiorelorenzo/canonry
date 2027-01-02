@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { lineOf } from '#lib/components/desk/words.ts';
 import { lastLines, toBring } from './prepare.ts';
-import { hiddenSentences, indexWorld, type DeskEntry } from './world.ts';
+import { hiddenSentences, indexWorld, openText, type DeskEntry } from './world.ts';
 
 const entry = (id: string, body: string, more: Partial<DeskEntry> = {}): DeskEntry => ({
 	id,
@@ -48,6 +48,22 @@ describe('what the desk shows of an entry', () => {
 		expect(lineOf(aldric, false)).toBe('A captain. He tore the page.');
 		expect(lineOf(aldric, true)).toBe('A captain.');
 		expect(lineOf(index.byId.get('Mole')!, false)).toBe('');
+	});
+
+	it('counts a sentence written as a secret as hidden, even once they know the entry', () => {
+		const body = 'SEGRETO: poisons the soldiers.\n\nKneads the bread.';
+		const cook = (more: Partial<DeskEntry>) =>
+			indexWorld({ entries: [entry('Cook', body, more)], ties: [], rules: [], sounds: [] })
+				.entries[0]!;
+		expect(hiddenSentences(cook({}))).toEqual([
+			'SEGRETO: poisons the soldiers.',
+			'Kneads the bread.'
+		]);
+		expect(hiddenSentences(cook({ players: 'whole', playersText: 'Kneads the bread.' }))).toEqual([
+			'SEGRETO: poisons the soldiers.'
+		]);
+		expect(lineOf(cook({}), false)).toBe('Kneads the bread.');
+		expect(openText(body).trim()).toBe('Kneads the bread.');
 	});
 
 	it('brings who was there and who the next session names', () => {

@@ -19,7 +19,7 @@
 	import EyeIcon from '@lucide/svelte/icons/eye';
 	import EyeOffIcon from '@lucide/svelte/icons/eye-off';
 	import MaximizeIcon from '@lucide/svelte/icons/maximize-2';
-	import { mentionNames } from '@canonry/lang';
+	import { mentionNames, plainWords, secretLines } from '@canonry/lang';
 	import { enhance } from '$app/forms';
 	import { beforeNavigate, goto, onNavigate, refreshAll } from '$app/navigation';
 	import WritingRoom from '#lib/components/entry/WritingRoom.svelte';
@@ -394,6 +394,26 @@
 			.filter((fact) => !fact.kept && !fact.sourceEntry)
 			.map((fact) => ({ claimIds: [fact.id], words: fact.statement, quote: fact.sourceExcerpt }))
 	);
+
+	/** LOR-2288: sentences written as a secret that no secret block holds. */
+	let written = $derived(secretLines(data.entity.body));
+
+	async function hideWritten(): Promise<void> {
+		const count = written.length;
+		const posted = await postAction<{ before: string }>('hideWritten', []);
+		if (!posted.ok) return say(t.entry.links.failed);
+		const { before } = posted.data;
+		const after = data.entity.body;
+		say(t.entry.page.hidWritten(count), [
+			undo(async () => {
+				const back = await postAction('save', [
+					['body', before],
+					['base', after]
+				]);
+				say(back.ok ? t.entry.identity.undone : t.entry.links.failed);
+			})
+		]);
+	}
 
 	async function keepRead(claimIds: string[], words: string): Promise<void> {
 		const posted = await postAction<{ kept: string[] }>(
@@ -857,6 +877,29 @@
 						onFlag={showFlag}
 						linkNames
 					/>
+					{#if written.length > 0}
+						<div class="mt-3 max-w-entry rounded-lg bg-panel-2 px-4 py-3" data-written-row>
+							<p class="text-meta text-ink-2">{t.entry.page.written(written.length)}</p>
+							<ul class="mt-1.5 flex flex-col gap-1">
+								{#each written as sentence, index (index)}
+									<li
+										class="border-l-[3px] border-warn pl-3 font-serif text-body break-words text-ink"
+									>
+										{plainWords(sentence).replace(/^[-*]\s+/, '')}
+									</li>
+								{/each}
+							</ul>
+							<Button
+								type="button"
+								variant="secondary"
+								size="sm"
+								class="mt-2.5"
+								onclick={hideWritten}
+							>
+								{t.entry.page.hideWritten}
+							</Button>
+						</div>
+					{/if}
 					{#if data.origin}
 						<div class="mt-2" data-origin>
 							<EvidenceQuote quote={data.origin.quote}>

@@ -16,74 +16,9 @@ import {
 	type SecretBlockKind,
 	type SourceSegment
 } from './secret-blocks.js';
+import { spansIn, splitIntoSentences, tableLines } from './split.js';
 
-const HEADING_RE = /^#{1,6}\s+/;
-// Splits a paragraph after sentence-ending punctuation, but only where the next sentence
-// plausibly starts (capital letter of any alphabet, digit, or a `[[wikilink]]`) - keeps
-// "Mr. Smith" and similar abbreviations from being split mid-name in the fixture-sized bodies
-// this reads.
-export const SENTENCE_SPLIT_RE = /(?<=[.!?])\s+(?=[\p{Lu}\p{Lt}\p{Nd}[])/u;
-
-/** The rule under a table's header: structure, which says nothing. */
-export const isDelimiterRow = (line: string): boolean =>
-	/^[ \t\r:|-]*$/.test(line) && line.includes('|') && line.includes('-');
-
-/** Which of `lines` belong to a table: a line with a pipe that opens with one, follows a row or
- * stands over the rule under a header. */
-export function tableLines(lines: readonly string[]): boolean[] {
-	let table = false;
-	return lines.map((line, i) => {
-		table =
-			line.includes('|') &&
-			(table || line.trimStart().startsWith('|') || isDelimiterRow(lines[i + 1] ?? ''));
-		return table;
-	});
-}
-
-function splitParagraphIntoSentences(paragraph: string): string[] {
-	return paragraph
-		.split(SENTENCE_SPLIT_RE)
-		.map((part) => part.trim())
-		.filter((part) => part.length > 0);
-}
-
-/** Splits a markdown body into fact-sized units: one per heading line, one per table row, one
- * per sentence inside every other paragraph. Blank lines separate paragraphs; a heading or a
- * table is never merged with the paragraph around it. */
-export function splitIntoSentences(body: string, rowsApart = true): string[] {
-	const units: string[] = [];
-	let paragraph: string[] = [];
-
-	const flush = (): void => {
-		if (paragraph.length === 0) return;
-		const text = paragraph.join(' ').trim();
-		if (text) units.push(...splitParagraphIntoSentences(text));
-		paragraph = [];
-	};
-
-	const lines = body.split(/\r?\n/);
-	const rows = rowsApart ? tableLines(lines) : [];
-	for (const [index, rawLine] of lines.entries()) {
-		const line = rawLine.trim();
-		if (rows[index]) {
-			flush();
-			if (!isDelimiterRow(line)) units.push(line);
-			continue;
-		}
-		if (line === '') {
-			flush();
-			continue;
-		}
-		if (HEADING_RE.test(line)) {
-			flush();
-			units.push(line);
-			continue;
-		}
-		paragraph.push(line);
-	}
-	flush();
-	return units;
-}
+export { isDelimiterRow, SENTENCE_SPLIT_RE, splitIntoSentences, tableLines } from './split.js';
 
 /** `splitIntoSentences`, but no sentence ever spans a `:::secret`/`:::gmnote` boundary.
  *
@@ -122,38 +57,23 @@ export interface SentenceSpan {
 	block: SourceSegment['kind'];
 }
 
-const SPACE_RE = /\s/;
-
 /** `fenceSafeSentences` with offsets into `body`, in reading order. The reading pass
  * (LOR-1299) anchors a claim to one of these, and a sentence is the unit it compares between
- * two versions of an entry. A heading is a unit of its own.
- *
- * The units of a segment are its words in order with only space between one and the next, a
- * line break included, so each one is walked to from where the last ended. Searching the body
- * for a unit's text instead finds a later copy of a hard-wrapped one first and loses every
- * sentence between the two. */
-export function sentenceSpans(body: string, rowsApart = true): SentenceSpan[] {
-	const spans: SentenceSpan[] = [];
-	for (const segment of splitSecretBlocks(body)) {
-		// The rule under a table's header is no unit, so the walk from word to word steps over
-		// it as over space.
-		const lines = segment.text.split('\n');
-		const rows = rowsApart ? tableLines(lines) : [];
-		const walked = lines
-			.map((line, i) => (rows[i] && isDelimiterRow(line) ? ' '.repeat(line.length) : line))
-			.join('\n');
-		let at = segment.start;
-		for (const sentence of splitIntoSentences(segment.text, rowsApart)) {
-			let start = -1;
-			for (const word of sentence.split(/\s+/)) {
-				while (SPACE_RE.test(walked[at - segment.start]!)) at++;
-				if (start < 0) start = at;
-				at += word.length;
-			}
-			spans.push({ start, end: at, text: body.slice(start, at), block: segment.kind });
-		}
-	}
-	return spans;
+ * two versions of an entry. A heading is a unit of its own. */
+export function sentenceSpans(
+	body: string,
+	rowsApart = true,
+	/** What cuts the body: by default its fences and what is written as a secret. */
+	split: (body: string) => SourceSegment[] = splitSecretBlocks
+): SentenceSpan[] {
+	return split(body).flatMap((segment) =>
+		spansIn(segment.text, segment.start, rowsApart).map(({ start, end }) => ({
+			start,
+			end,
+			text: body.slice(start, end),
+			block: segment.kind
+		}))
+	);
 }
 
 /** The sentences that held table rows before a row was a sentence of its own, as readings kept

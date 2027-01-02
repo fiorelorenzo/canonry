@@ -336,8 +336,11 @@ describe('secretLines', () => {
 			'',
 			'SEGRETO, solo per il GM: fu lui. Nessuno lo sa.',
 			'- Solo GM: the key is under the sill.',
+			'',
 			'**Secret:** she is his sister.',
+			'',
 			'GM only: the well is dry.',
+			'',
 			'GM only. The duke is dead.',
 			'Segreto. La chiave è sua.',
 			'',
@@ -355,11 +358,7 @@ describe('secretLines', () => {
 			'Nessuno lo sa.',
 			'- Solo GM: the key is under the sill.',
 			'**Secret:** she is his sister.',
-			'GM only: the well is dry.',
-			'GM only.',
-			'The duke is dead.',
-			'Segreto.',
-			'La chiave è sua.'
+			'GM only: the well is dry.'
 		]);
 	});
 });
