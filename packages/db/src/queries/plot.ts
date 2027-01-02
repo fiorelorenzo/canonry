@@ -20,7 +20,7 @@ import type { Db } from '../client.js';
 import { entity } from '../schema/entity.js';
 import { proposal } from '../schema/proposal.js';
 import { revision } from '../schema/revision.js';
-import { revealedEntry } from '../schema/players.js';
+import { givenSecret, revealedEntry } from '../schema/players.js';
 import { ProposalChangedError, shownVersion } from './proposals.js';
 
 export interface PlotPatch {
@@ -382,6 +382,12 @@ export async function plotMarks(
 				sql`${proposal.patch} ->> 'plot' is not null`
 			)
 		);
+	// LOR-2289: a secret that was given and could not be put back under a block is marked too.
+	const taken = await db
+		.select({ id: givenSecret.entityId, text: givenSecret.text })
+		.from(givenSecret)
+		.where(and(inArray(givenSecret.entityId, [...entityIds]), eq(givenSecret.taken, true)));
+	for (const { id, text } of taken) found.set(id, [...(found.get(id) ?? []), text]);
 	if (rows.length === 0) return found;
 	const dismissed = await dismissedPlot(db, universeId);
 	for (const row of rows) {

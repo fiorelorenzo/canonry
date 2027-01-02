@@ -77,6 +77,7 @@ export {
 	isPlayerVisibleSpan,
 	splitFences,
 	fenceWritten,
+	withoutOpening,
 	saysSomething,
 	secretSpans,
 	withoutSecretLines,
@@ -90,6 +91,7 @@ export {
 	CLOSE_FENCE,
 	type MaskedBody
 } from './secret-blocks.js';
+export { hideGiven, openSecret, secretSentences, type SecretSentence } from './secret-out.js';
 // #545: the mention-syntax counterpart to the fence definition above, needed by
 // `packages/copilot`'s Ask (its AI-off answer quotes canon directly, no component in
 // between) as well as by `apps/web` components. See the module's own doc for why it

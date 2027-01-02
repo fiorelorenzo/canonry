@@ -39,8 +39,8 @@ const index = indexWorld({
 const aldric = index.byId.get('Aldric')!;
 
 describe('what the desk shows of an entry', () => {
-	it('lists the untold sentences outside every fence', () => {
-		expect(hiddenSentences(aldric)).toEqual(['He tore the page.']);
+	it('lists the untold sentences, the secret ones after the open ones', () => {
+		expect(hiddenSentences(aldric)).toEqual(['He tore the page.', 'He poisoned the duke.']);
 		expect(hiddenSentences(index.byId.get('Mole')!)).toEqual([]);
 	});
 
@@ -55,12 +55,10 @@ describe('what the desk shows of an entry', () => {
 		const cook = (more: Partial<DeskEntry>) =>
 			indexWorld({ entries: [entry('Cook', body, more)], ties: [], rules: [], sounds: [] })
 				.entries[0]!;
-		expect(hiddenSentences(cook({}))).toEqual([
-			'SEGRETO: poisons the soldiers.',
-			'Kneads the bread.'
-		]);
+		// The secret one is said as they would read it.
+		expect(hiddenSentences(cook({}))).toEqual(['Kneads the bread.', 'Poisons the soldiers.']);
 		expect(hiddenSentences(cook({ players: 'whole', playersText: 'Kneads the bread.' }))).toEqual([
-			'SEGRETO: poisons the soldiers.'
+			'Poisons the soldiers.'
 		]);
 		expect(lineOf(cook({}), false)).toBe('Kneads the bread.');
 		expect(openText(body).trim()).toBe('Kneads the bread.');

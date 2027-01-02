@@ -25,7 +25,15 @@ export type Deed =
 	| { kind: 'note'; text: string; aboutId: string | null }
 	| { kind: 'mark'; label: string }
 	/** Written by the server when it reveals, never sent by the page. */
-	| { kind: 'reveal'; entityId: string; name: string; sentence: string | null; token: string }
+	| {
+			kind: 'reveal';
+			entityId: string;
+			name: string;
+			sentence: string | null;
+			token: string;
+			/** LOR-2289: a secret sentence, which taking back hides again. */
+			secret?: boolean;
+	  }
 	| { kind: 'hide'; entityId: string }
 	| { kind: 'made'; name: string; role: string }
 	| { kind: 'gone'; name: string }

@@ -161,6 +161,7 @@
 		const newest = desk.actions.at(-1);
 		if (newest?.kind === 'undo') {
 			const undone = desk.actions.find((one) => one.id === newest.of);
+			if (undone?.kind === 'reveal' && undone.secret) return m.reveal.undoneSecret;
 			return undone ? t.log.undone(logLine(undone, words)) : '';
 		}
 		const done = evening.done.findLast((one) => logLine(one, words) !== '');
@@ -474,7 +475,7 @@
 	async function reveal(
 		entry: IndexedEntry,
 		sentence: string | null,
-		ticked: { pictures: boolean; marked: boolean; asked: string }
+		ticked: { pictures: boolean; marked: boolean; asked: string; secret?: string }
 	): Promise<string | null> {
 		await desk.sync();
 		const result = await tableWrite(`/w/${desk.slug}/table/actions`, {

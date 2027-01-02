@@ -947,6 +947,9 @@ export const en: Messages = {
 			count === 1
 				? '“Tick all” leaves out the sentence that may give the plot away.'
 				: `“Tick all” leaves out the ${count} sentences that may give the plot away.`,
+		wasSecret: 'It was a secret',
+		undoneSecret: 'Hidden again. Somebody may have read it.',
+		doneSecret: 'Secret revealed',
 		secretHow: 'It is a secret. Take it out of hiding to reveal it.',
 		openSentence: 'Open the entry here',
 		markedToo: (count) => `, ${count === 1 ? 'one' : count} marked secret`,

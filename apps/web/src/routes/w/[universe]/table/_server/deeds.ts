@@ -11,7 +11,7 @@ import {
 	createEntity,
 	endSessionContext,
 	eq,
-	hideFromPlayers,
+	takeBack,
 	isNull,
 	ne,
 	sessionsForUniverse,
@@ -241,10 +241,11 @@ async function effect(conn: Db, filing: Filing, action: Action): Promise<Action>
 		}
 		case 'hide':
 			await owned(conn, universeId, [action.entityId]);
-			await hideFromPlayers(conn, {
+			await takeBack(conn, {
 				universeId,
 				entityId: action.entityId,
-				thing: { kind: 'page' }
+				thing: { kind: 'page' },
+				userId: filing.userId
 			});
 			break;
 		case 'time':
@@ -275,11 +276,11 @@ async function effect(conn: Db, filing: Filing, action: Action): Promise<Action>
 			if (!undone) error(409, messages(locale).table.server.eveningGone);
 			if (undone.kind === 'note') await dropNote(conn, universeId, undone.id);
 			if (undone.kind === 'reveal') {
-				const taken = await undoReveal(conn, {
-					userId: filing.userId,
-					universeId,
-					token: undone.token
-				});
+				const taken = await undoReveal(
+					conn,
+					{ userId: filing.userId, universeId, token: undone.token },
+					locale
+				);
 				if (!taken) error(409, messages(locale).reveal.undoFailed);
 			}
 			if (undone.kind === 'place' || undone.kind === 'time') {

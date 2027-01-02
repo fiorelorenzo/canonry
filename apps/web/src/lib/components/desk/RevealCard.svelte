@@ -35,6 +35,7 @@
 			pictures: boolean;
 			marked: boolean;
 			asked: string;
+			secret?: string;
 		}) => Promise<string | null>;
 		oncancel: () => void;
 	} = $props();
@@ -57,6 +58,8 @@
 		names: number;
 		/** The one sentence asked about is a secret. */
 		secret?: boolean;
+		/** LOR-2289: that secret, as they will read it, and what names the press that gives it. */
+		give?: { text: string; asked: string } | null;
 		/** Their page as it would be, and the name of what could go. */
 		page: PublicEntryPage | null;
 		asked: string;
@@ -100,7 +103,7 @@
 		offer ? words.things({ pictures: pictures ? 0 : offer.pictures, names: offer.names }) : ''
 	);
 	const ready = $derived(
-		!!offer && !reading && !offline && !busy && !(sentence && !offer.sentences)
+		!!offer && !reading && !offline && !busy && !(sentence && !offer.sentences && !offer.give)
 	);
 	/** Which of the entry's marked sentences this one is. */
 	const at = $derived(
@@ -112,7 +115,12 @@
 		if (!ready) return;
 		busy = true;
 		failed = null;
-		const refused = await onconfirm({ pictures, marked, asked: offer!.asked });
+		const refused = await onconfirm({
+			pictures,
+			marked,
+			asked: offer!.asked,
+			...(offer!.give && { secret: offer!.give.asked })
+		});
 		busy = false;
 		// The words may have changed: the card shows them as they are now.
 		if (refused) {
@@ -135,7 +143,25 @@
 <svelte:window {onkeydown} />
 
 <div class="flex flex-col gap-3 p-4 md:p-5" data-reveal-card>
-	{#if offer?.secret}
+	{#if offer?.give}
+		<p class="text-body font-semibold text-ink">{words.wasSecret}</p>
+		<p class="font-serif text-prose whitespace-pre-line text-ink" data-give>
+			{offer.give.text.startsWith('|') ? offer.give.text : plainWords(offer.give.text)}
+		</p>
+		{#if offline}
+			<Notice tone="warn" role="status">{t.offline}</Notice>
+		{:else if failed}
+			<Notice tone="danger" role="alert">{failed}</Notice>
+		{/if}
+		<div class="flex flex-wrap items-center gap-2">
+			<HoldButton disabled={!ready} onheld={confirm} class="min-h-12 grow md:grow-0">
+				{t.hold}
+			</HoldButton>
+			<Button type="button" variant="ghost" class="min-h-12" onclick={oncancel} data-cancel>
+				{t.cancel}
+			</Button>
+		</div>
+	{:else if offer?.secret}
 		<p class="font-serif text-prose text-ink">{sentence}</p>
 		<p class="text-body text-ink-2" data-secret>{words.secretHow}</p>
 		<div class="flex flex-wrap items-center gap-2">

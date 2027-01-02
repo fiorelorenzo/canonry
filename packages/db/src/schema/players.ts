@@ -15,6 +15,7 @@ import {
 	integer,
 	jsonb,
 	pgTable,
+	primaryKey,
 	text,
 	timestamp,
 	uniqueIndex,
@@ -165,4 +166,25 @@ export const revealedClaim = pgTable(
 		index('revealed_claim_object_idx').on(t.objectEntityId),
 		index('revealed_claim_source_idx').on(t.sourceEntityId)
 	]
+);
+
+/**
+ * LOR-2289: a sentence that was a secret until the GM gave it from where it stood. It is ordinary
+ * text of the entry now; taken back from the players, it goes under a secret block again.
+ */
+export const givenSecret = pgTable(
+	'given_secret',
+	{
+		entityId: uuid('entity_id')
+			.notNull()
+			.references(() => entity.id, { onDelete: 'cascade' }),
+		/** Its `revealParts` key, which a press on "Hide" names. */
+		key: text('key').notNull(),
+		/** The sentence as it was given, and which of those that read the same it was. */
+		text: text('text').notNull(),
+		nth: integer('nth').notNull(),
+		/** Taken back and not put under a block, since it could not be alone: marked for the GM. */
+		taken: boolean('taken').notNull().default(false)
+	},
+	(table) => [primaryKey({ columns: [table.entityId, table.key] })]
 );

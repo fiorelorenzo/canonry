@@ -176,6 +176,28 @@ const SECRET_HEADING = new RegExp(
 	`^[ \\t]{0,3}#{1,6}[ \\t]+(?:[*_]{0,2}${WORD}[*_]{0,2}[ \\t]*(?:#+[ \\t]*)?\\r?$|${SECRET_OPENING})`,
 	'u'
 );
+/** What follows the opening words and is still theirs: their emphasis and punctuation. */
+const AFTER_OPENING = /^[*_]{0,2}[ \t]*[:,;!.\u2013\u2014-]?[*_]{0,2}\s*/;
+const LINE_MARKS = new RegExp(`^${MARKS}`);
+
+/** `sentence` without the words that call it a secret, its first letter then a capital. Given
+ * back untouched when it opens with none. */
+export function withoutOpening(sentence: string): string {
+	const marks = LINE_MARKS.exec(sentence)![0];
+	let rest = sentence.slice(marks.length);
+	// "SEGRETO, solo per il GM:" is two openings.
+	for (let found = SECRET_LINE.exec(rest); found; found = SECRET_LINE.exec(rest)) {
+		rest = rest.slice(found[0].length).replace(AFTER_OPENING, '');
+	}
+	if (rest === sentence.slice(marks.length)) return sentence;
+	// The opening stood on a line of its own: the next line's marks are not said twice.
+	const again = LINE_MARKS.exec(rest)![0];
+	rest = rest.slice(again.length);
+	// An emphasis the opening words started and the sentence closes goes with them.
+	if ((rest.split('**').length - 1) % 2) rest = rest.replace(/\*\*(?=[^*]*$)/, '');
+	return (marks.trim() ? marks : again) + rest.charAt(0).toLocaleUpperCase() + rest.slice(1);
+}
+
 /** No text without one of these has any of the above, and most have none. */
 const SECRET_HINT = /segret[oi]|secret|[gd]m/i;
 
@@ -233,7 +255,7 @@ export function unitSpans(body: string): Unit[] {
 
 const HEADING_LINE = /^[ \t]{0,3}(#{1,6})(?=[ \t])/;
 const BLANK_LINE = /^[ \t]*(?:>[ \t]*)*\r?$/;
-const ITEM_LINE = /^[ \t]*(?:>[ \t]*)*(?:[-*+]|\d+[.)])[ \t]/;
+const ITEM_LINE = /^[ \t]*(?:>[ \t]*)*(?:[-*+]|\d+[.)])(?:[ \t]|\r?$)/;
 const QUOTE_LINE = /^[ \t]*>/;
 const OPENS_BELOW = /:[*_]{0,2}[ \t]*\r?$/;
 
@@ -394,7 +416,7 @@ export function secretSpans(body: string): Unit[] {
 export const saysSomething = (text: string): boolean =>
 	!HEADING.test(text) && !SECRET_LABEL.test(text);
 
-const writtenRanges = (body: string): [number, number][] =>
+export const writtenRanges = (body: string): [number, number][] =>
 	SECRET_HINT.test(body) ? secretRanges(body, unitSpans(body)) : [];
 
 /** `body` without what is written as a secret, a line that held nothing else gone with it. The

@@ -3,6 +3,7 @@
  * is drawn. The world here marks every word players were not given with "ZQ", and every view the
  * desk can make of every phrase is searched for it.
  */
+import { secretSentences } from '@canonry/lang';
 import { describe, expect, it } from 'vitest';
 import { parseDesk, suggest, type DeskScene } from '#lib/command/desk.ts';
 import { lineOf, logLine, rowView, type Words } from '#lib/components/desk/words.ts';
@@ -44,11 +45,17 @@ const world: DeskWorld = {
 			'Oriel poisoned the ZQduke.\n\n:::secret\nHe hides in the ZQcellar.\n:::',
 			{ aliases: ['The ZQmask'] }
 		),
-		entry('aldric', 'Aldric', 'character', 'A captain. He tore the ZQpage.', {
-			players: 'part',
-			playersName: 'Aldric',
-			playersText: 'A captain.'
-		}),
+		entry(
+			'aldric',
+			'Aldric',
+			'character',
+			'A captain. He tore the ZQpage.\n\nSEGRETO: the ZQwell is dry.',
+			{
+				players: 'part',
+				playersName: 'Aldric',
+				playersText: 'A captain.'
+			}
+		),
 		entry('mole', 'ZQmole', 'character', 'The ZQcellar waits.', { onlyYou: true }),
 		entry('rat', 'Rat', 'place', 'An inn. The ZQcellar leads out.', {
 			players: 'part',
@@ -207,6 +214,26 @@ describe('a covered screen', () => {
 			)
 		]);
 		expect(coveredEvening(turns, full).turns!.order.map((one) => one.name)).toEqual(['', 'Aldric']);
+	});
+
+	it('can neither read nor give a secret sentence (LOR-2289)', () => {
+		// Uncovered there are secrets to give, a block's and a written one, and words that reach them.
+		const held = (from: typeof full) =>
+			from.entries.flatMap((one) => secretSentences(one.body).map((secret) => secret.text));
+		expect(held(full)).toEqual(['He hides in the ZQcellar.', 'The ZQwell is dry.']);
+		const asked = (from: typeof full, safe: boolean) =>
+			['rivela zqwell dry', 'reveal zqcellar hides', 'rivela che zqwell dry'].flatMap((text) =>
+				parseDesk(from, text, { ...scene, safe }).filter(
+					(row) => row.kind === 'reveal' && row.sentence !== null
+				)
+			);
+		expect(asked(full, false).length).toBeGreaterThan(0);
+
+		// Covered, the screen holds none of them and no press can name one.
+		expect(held(covered)).toEqual([]);
+		expect(covered.entries.flatMap((one) => hiddenSentences(one))).toEqual([]);
+		expect(asked(covered, true)).toEqual([]);
+		expect(asked(full, true)).toEqual([]);
 	});
 
 	it('holds every untold name back while only the first, covered, world is here', () => {

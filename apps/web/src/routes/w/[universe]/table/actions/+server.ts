@@ -10,6 +10,7 @@ import {
 	revealChosen,
 	revealedDrift,
 	revealOffer,
+	secretOpens,
 	runningSessionContext,
 	tapChoice,
 	tapOffer,
@@ -25,7 +26,7 @@ import { messages } from '#lib/i18n/index.ts';
 import { playersParagraphs } from '@canonry/lang';
 import { identityGateway, modelFactory } from '#lib/server/copilot.js';
 import { db } from '#lib/server/db.ts';
-import { keepUndo, previewReveal, undoReveal } from '#lib/server/reveal.ts';
+import { commitSecret, keepUndo, previewReveal, undoReveal } from '#lib/server/reveal.ts';
 import { publishTableEvent } from '#lib/server/table-stream.ts';
 import { appendAction } from '../_server/deeds.js';
 import { requireTableAccess } from '../_server/guard.js';
@@ -55,6 +56,8 @@ interface ActionBody {
 	evening?: string;
 	/** Names what the screen's question was about, so the press is held to it. */
 	asked?: string;
+	/** LOR-2289: names the one secret sentence `reveal` gives, as the screen was shown it. */
+	secret?: string;
 	/** The GM ticked the entry's pictures. Without it none go. */
 	pictures?: boolean;
 	/** The GM ticked the sentences that may give the plot away. Without it none go. */
@@ -90,7 +93,13 @@ export const GET: RequestHandler = async (event) => {
 	if (tap!.offer.kept) error(400, t.gmOnly(tap!.offer.entity.name));
 	const sentence = event.url.searchParams.get('sentence');
 	const part = sentence ? sentenceNamed(tap!.offer, sentence) : undefined;
-	// A secret one is shown with how to take it out, and cannot go (LOR-2288).
+	// LOR-2289: a secret one is given on its own press, from what it would leave behind.
+	const give =
+		sentence && (!part || part.fence)
+			? tap!.offer.secrets.find((one) => fold(plainWords(one.text)) === fold(plainWords(sentence)))
+			: undefined;
+	// Asked of the one pressed alone: one that would take more with it keeps its secret.
+	const opens = give && (await secretOpens(conn, entityId, give.asked));
 	const key = part?.fence ? undefined : part?.key;
 	const ticked = {
 		pictures: event.url.searchParams.get('pictures') === '1',
@@ -125,7 +134,8 @@ export const GET: RequestHandler = async (event) => {
 						marked: 0,
 						pictures: 0,
 						names: 0,
-						secret: !!part?.fence
+						secret: !!part?.fence || !!give,
+						give: opens ? give : null
 					}
 				: {
 						sentences: tap!.sentences.length,
@@ -149,11 +159,15 @@ export const POST: RequestHandler = async (event) => {
 	const conn = db();
 	// Taken back from wherever the table is now: it names what it undoes.
 	if (body.kind === 'undo') {
-		const undone = await undoReveal(conn, {
-			userId: access.userId,
-			universeId: access.universe.id,
-			token: String(body.token ?? '')
-		});
+		const undone = await undoReveal(
+			conn,
+			{
+				userId: access.userId,
+				universeId: access.universe.id,
+				token: String(body.token ?? '')
+			},
+			event.locals.locale
+		);
 		if (!undone) error(409, messages(event.locals.locale).reveal.undoFailed);
 		return Response.json({ ok: true });
 	}
@@ -275,7 +289,58 @@ export const POST: RequestHandler = async (event) => {
 			marked: body.marked === true,
 			asked: String(body.asked ?? '')
 		};
+		const secret = typeof body.secret === 'string' ? body.secret : null;
+		/** What the GM held of a secret, for the line under the room. */
+		let said = body.sentence ?? null;
+		/** Says the reveal to every screen, and keeps it on the session's log. */
+		const revealed = async (token: string, older: boolean) => {
+			publishTableEvent(access.universe.id, 'reveal', {
+				entityId: target.id,
+				name: target.name,
+				confirmedAt: new Date().toISOString(),
+				older
+			});
+			const action: Action | null =
+				UUID.test(body.actionId ?? '') && body.evening === context.id
+					? {
+							id: body.actionId!,
+							evening: context.id,
+							at: new Date().toISOString(),
+							kind: 'reveal',
+							entityId: target.id,
+							name: target.name,
+							sentence: said,
+							...(secret !== null && { secret: true }),
+							token
+						}
+					: null;
+			if (action) {
+				await appendAction(conn, access.universe.id, action);
+				publishTableEvent(access.universe.id, 'deed', { action });
+			}
+			return Response.json({ ok: true, undo: token, action });
+		};
 		try {
+			if (secret) {
+				const offer = await revealOffer(conn, access.universe.id, target.id);
+				said = offer?.secrets.find((one) => one.asked === secret)?.text ?? null;
+				const made = await commitSecret(
+					conn,
+					{
+						universeId: access.universe.id,
+						entityId: target.id,
+						sessionEntityId: context.sessionEntityId,
+						asked: secret,
+						confirmedBy: access.userId
+					},
+					event.locals.locale
+				);
+				if (made.outcome !== 'revealed') {
+					const words = messages(event.locals.locale).reveal;
+					error(409, made.outcome === 'closed' ? words.secretHow : words.changed);
+				}
+				return revealed(made.undo, false);
+			}
 			const { result, snapshot } = await undoable(
 				conn,
 				{
@@ -321,29 +386,7 @@ export const POST: RequestHandler = async (event) => {
 				const home = messages(event.locals.locale).table.home;
 				error(409, older ? home.revealedOlder(target.name) : t.nothingToGive(target.name));
 			}
-			publishTableEvent(access.universe.id, 'reveal', {
-				entityId: target.id,
-				name: target.name,
-				confirmedAt: new Date().toISOString(),
-				older
-			});
-			const token = keepUndo(access.userId, snapshot);
-			let action: Action | null = null;
-			if (UUID.test(body.actionId ?? '') && body.evening === context.id) {
-				action = {
-					id: body.actionId!,
-					evening: context.id,
-					at: new Date().toISOString(),
-					kind: 'reveal',
-					entityId: target.id,
-					name: target.name,
-					sentence: body.sentence ?? null,
-					token
-				};
-				await appendAction(conn, access.universe.id, action);
-				publishTableEvent(access.universe.id, 'deed', { action });
-			}
-			return Response.json({ ok: true, undo: token, action });
+			return revealed(keepUndo(access.userId, snapshot), older);
 		} catch (err) {
 			if (err instanceof NoSessionDeclaredError) error(400, err.message);
 			if (err instanceof EntryHiddenError) {
