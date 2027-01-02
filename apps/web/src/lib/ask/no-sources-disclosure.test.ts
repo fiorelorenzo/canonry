@@ -109,10 +109,14 @@ describe('the disclosure beside an answer that cited nothing', () => {
 		['it', itMessages]
 	] as const) {
 		const standing: Record<string, string> = {
-			'shell.quickAsk.disclosure': catalogue.shell.quickAsk.disclosure,
+			'universe.settings.loremasterConversations.text':
+				catalogue.universe.settings.loremasterConversations.text(
+					'OpenAI',
+					'DeepInfra',
+					'Voyage AI'
+				),
 			'universe.ask.disclosure': catalogue.universe.ask.disclosure,
-			'universe.ask.kept.note': catalogue.universe.ask.kept.note,
-			'universe.ask.keep.noteLinkBefore': catalogue.universe.ask.keep.noteLinkBefore
+			'universe.ask.kept.note': catalogue.universe.ask.kept.note
 		};
 
 		for (const [key, line] of Object.entries(standing)) {

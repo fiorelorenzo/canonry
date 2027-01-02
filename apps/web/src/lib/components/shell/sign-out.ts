@@ -4,6 +4,7 @@
  */
 import { goto } from '$app/navigation';
 import { resolve } from '$app/paths';
+import { sendWaitingDeletes } from '../copilot/pending-deletes.ts';
 import { forgetDrafts, whyNotSaved } from '../entry/writing-draft.ts';
 
 const CHANNEL = 'canonry-session';
@@ -26,6 +27,8 @@ function tellOtherTabs(): void {
 /** Ends the session, takes the account's unsaved texts off this browser and loads the front page
  * as a new document. False when the server refused. */
 export async function endSession(userId?: string): Promise<boolean> {
+	// A delete still offering Undo goes while there is a session to carry it.
+	await sendWaitingDeletes();
 	// Asked plainly: the auth client is not on every page, and a file fetched now could be gone
 	// after a deploy.
 	const ended = await fetch('/api/auth/sign-out', {

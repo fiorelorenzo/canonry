@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { RERANKER, SEARCH_HOST } from '#lib/ask/recipients.ts';
 	/** #109, guardrail 5: which provider sees campaign content, what retention, no
 	 * training on customer data, stated plainly. F3 = C put the short version of this
 	 * next to every action that spends (import, generate, Ask); this route is the page
@@ -205,8 +206,8 @@
 			Naming that one precisely, because it is the piece of this page most likely to be read by
 			somebody deciding whether to trust us with a campaign: the embedding model is
 			<strong>Qwen3-Embedding-4B</strong>, open weights published by Alibaba under the Apache-2.0
-			licence, and Vercel's gateway currently routes it to <strong>DeepInfra</strong>, who run the
-			model and therefore see the text being indexed. Alibaba publishes the weights; they do not
+			licence, and Vercel's gateway currently routes it to <strong>{SEARCH_HOST}</strong>, who run
+			the model and therefore see the text being indexed. Alibaba publishes the weights; they do not
 			serve them for us and see nothing. We picked an open model over the proprietary one we started
 			with for a reason that also matters to you: because the weights are public, the same model can
 			be run by a different company, or by us on our own hardware, without re-reading your canon to
@@ -216,7 +217,7 @@
 			A second company sees part of that. When you ask the Loremaster, or a connected assistant
 			searches, what was found is put in order before it is read: the question (on a follow-up, with
 			the one you asked before it) and up to 48 passages the search found go, through Vercel's
-			gateway, to <strong>Voyage AI</strong>'s
+			gateway, to <strong>{RERANKER}</strong>'s
 			<strong>rerank-2.5</strong> model, which scores them against the question and is not given the rest
 			of your canon. The table's search does the same when no name matches what you type: the words you
 			typed and up to 15 of the nearest passages go there, and only the entries and pages that answer

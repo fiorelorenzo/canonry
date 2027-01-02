@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { RERANKER, SEARCH_HOST } from '#lib/ask/recipients.ts';
 	import { resolve } from '$app/paths';
 	/** LOR-1695: whether this deployment uses saved text keys. */
 	let { ownTextKeys }: { ownTextKeys: boolean } = $props();
@@ -189,7 +190,7 @@
 	Lo nominiamo con precisione, perché è la parte di questa pagina che più probabilmente leggerà
 	qualcuno che sta decidendo se affidarci una campagna: il modello di embedding è
 	<strong>Qwen3-Embedding-4B</strong>, pesi aperti pubblicati da Alibaba con licenza Apache-2.0, e
-	il gateway di Vercel al momento lo instrada verso <strong>DeepInfra</strong>, che esegue il
+	il gateway di Vercel al momento lo instrada verso <strong>{SEARCH_HOST}</strong>, che esegue il
 	modello e quindi vede il testo che viene indicizzato. Alibaba pubblica i pesi; non li serve per
 	noi e non vede niente. Abbiamo scelto un modello aperto al posto di quello proprietario con cui
 	eravamo partiti per una ragione che riguarda anche te: siccome i pesi sono pubblici, lo stesso
@@ -203,7 +204,7 @@
 	trovati dalla ricerca vanno, attraverso il gateway di Vercel, al modello <strong>
 		rerank-2.5
 	</strong>
-	di <strong>Voyage AI</strong>, che li confronta con la domanda e non riceve il resto del tuo
+	di <strong>{RERANKER}</strong>, che li confronta con la domanda e non riceve il resto del tuo
 	canone. La ricerca del tavolo fa lo stesso quando nessun nome corrisponde a ciò che scrivi: le
 	parole che hai scritto e fino a 15 dei passaggi più vicini vanno lì, e vengono mostrate solo le
 	voci e le pagine che rispondono. Le condizioni di Voyage permettono di addestrarsi su ciò che

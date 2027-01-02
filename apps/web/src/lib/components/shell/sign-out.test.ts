@@ -61,6 +61,18 @@ const DRAFTS = {
 };
 
 describe('signing out', () => {
+	it('sends a conversation still offering Undo while there is a session to carry it', async () => {
+		vi.stubGlobal(
+			'localStorage',
+			storage({ 'canonry:deleting-conversations': '{"a":"valdoria"}' })
+		);
+		await endSession('gm');
+		expect(server.mock.calls.map(([url]) => url)).toEqual([
+			'/w/valdoria/ask/conversations/a',
+			'/api/auth/sign-out'
+		]);
+	});
+
 	it('erases this account unsaved texts, and nobody else, once the session has ended', async () => {
 		const kept = storage(DRAFTS);
 		vi.stubGlobal('localStorage', kept);

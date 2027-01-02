@@ -9,10 +9,11 @@ import {
 	keptAnswerById,
 	KeptAnswerSourceInvalidError,
 	listKeptAnswers,
-	listKeptConversations,
+	listConversationHeads,
+	renameConversation,
 	type Db
 } from '../src/index.js';
-import { keptAnswer, keptAnswerSource } from '../src/schema/ask.js';
+import { conversationTitle, keptAnswer, keptAnswerSource } from '../src/schema/ask.js';
 import { entity } from '../src/schema/entity.js';
 import { proposal } from '../src/schema/proposal.js';
 import { revision } from '../src/schema/revision.js';
@@ -365,7 +366,7 @@ describe('kept answers', () => {
 	// is what makes the history read as a conversation rather than a pile of loose answers.
 	// Two turns asked with the same id group; a third with none of its own (the column's
 	// own `defaultRandom()`) stays apart, in a conversation of one.
-	it('groups turns sharing a conversation id, and keeps an ungrouped turn apart', async () => {
+	it('lists one line a conversation: its latest day, first question and the entries it drew on', async () => {
 		const { u, cited, keeper } = await fixture();
 		const conversationId = crypto.randomUUID();
 		await keepAnswer(db, {
@@ -373,7 +374,7 @@ describe('kept answers', () => {
 			conversationId,
 			question: 'Who holds the Ashen Ledger to account?'
 		});
-		await keepAnswer(db, {
+		const last = await keepAnswer(db, {
 			...input(u, keeper, cited.id),
 			conversationId,
 			question: 'And who does he answer to now?'
@@ -383,79 +384,68 @@ describe('kept answers', () => {
 			question: 'A completely unrelated question?'
 		});
 
-		const conversations = await listKeptConversations(db, { universeId: u.id, keptBy: keeper });
-		expect(conversations).toHaveLength(2);
-
-		const grouped = conversations.find((c) => c.conversationId === conversationId);
-		expect(grouped).toBeDefined();
-		// Oldest first: the order the conversation actually happened in.
-		expect(grouped!.turns.map((t) => t.question)).toEqual([
-			'Who holds the Ashen Ledger to account?',
-			'And who does he answer to now?'
+		const heads = await listConversationHeads(db, { universeId: u.id, keptBy: keeper });
+		expect(heads.map((head) => head.firstQuestion)).toEqual([
+			'A completely unrelated question?',
+			'Who holds the Ashen Ledger to account?'
 		]);
-
-		const solo = conversations.find((c) => c.conversationId !== conversationId);
-		expect(solo).toBeDefined();
-		expect(solo!.turns).toHaveLength(1);
-		expect(solo!.turns[0]!.question).toBe('A completely unrelated question?');
+		const grouped = heads[1]!;
+		expect(grouped).toMatchObject({
+			conversationId,
+			keptAt: last.keptAt,
+			title: null,
+			cited: [cited.name]
+		});
 	});
 
-	// Issue #531, W3 = B: the record page's search - a case-insensitive substring match
-	// against the question or the answer, scoped to rows only (a follow-up that does not
-	// match drops out of its conversation the same way an unmatched standalone turn drops
-	// out of the list entirely).
-	it('filters conversations by a case-insensitive substring match on question or answer', async () => {
+	it('finds a conversation by a question, an answer or its given name', async () => {
 		const { u, cited, keeper } = await fixture();
 		const conversationId = crypto.randomUUID();
 		await keepAnswer(db, {
 			...input(u, keeper, cited.id),
 			conversationId,
-			question: 'Who holds the Ashen Ledger to account?',
-			answer: 'Aldric Vane does, by keeping it afraid.'
-		});
-		await keepAnswer(db, {
-			...input(u, keeper, cited.id),
-			conversationId,
-			question: 'What does the dragon want with the harbour?',
-			answer: 'Nobody has asked it yet.'
-		});
-		await keepAnswer(db, {
-			...input(u, keeper, cited.id),
 			question: 'Where is the Sunken Library?',
 			answer: 'Beneath the tide pools east of Vasa.'
 		});
-
-		const byQuestion = await listKeptConversations(db, {
+		await keepAnswer(db, { ...input(u, keeper, cited.id), question: 'Another one?' });
+		await renameConversation(db, {
 			universeId: u.id,
 			keptBy: keeper,
-			query: 'dragon'
+			conversationId,
+			title: 'The drowned books'
 		});
-		expect(byQuestion).toHaveLength(1);
-		expect(byQuestion[0]!.turns.map((t) => t.question)).toEqual([
-			'What does the dragon want with the harbour?'
-		]);
+		const found = async (query: string) =>
+			(await listConversationHeads(db, { universeId: u.id, keptBy: keeper, query })).map(
+				(head) => head.conversationId
+			);
 
-		// Matches the answer text too, case-insensitively, and unrelated casing.
-		const byAnswer = await listKeptConversations(db, {
-			universeId: u.id,
-			keptBy: keeper,
-			query: 'TIDE POOLS'
-		});
-		expect(byAnswer).toHaveLength(1);
-		expect(byAnswer[0]!.turns[0]!.question).toBe('Where is the Sunken Library?');
+		expect(await found('sunken')).toEqual([conversationId]);
+		expect(await found('TIDE POOLS')).toEqual([conversationId]);
+		expect(await found('drowned')).toEqual([conversationId]);
+		expect(await found('kraken')).toEqual([]);
+		expect(await found('100%')).toEqual([]);
+		expect(await found('   ')).toHaveLength(2);
+	});
 
-		// No hits at all: an empty result, not an error.
-		expect(
-			await listKeptConversations(db, { universeId: u.id, keptBy: keeper, query: 'kraken' })
-		).toEqual([]);
+	it('renames only this account’s own conversation, and deleting it takes the name too', async () => {
+		const { u, cited, keeper } = await fixture();
+		const { conversationId } = await keepAnswer(db, input(u, keeper, cited.id));
+		const own = { universeId: u.id, keptBy: keeper, conversationId };
 
-		// Whitespace-only is the same as no query.
-		const unfiltered = await listKeptConversations(db, {
-			universeId: u.id,
-			keptBy: keeper,
-			query: '   '
-		});
-		expect(unfiltered).toHaveLength(2);
+		expect(await renameConversation(db, { ...own, keptBy: 'somebody-else', title: 'Theirs' })).toBe(
+			false
+		);
+		expect(await renameConversation(db, { ...own, title: '  The harbour  ' })).toBe(true);
+		expect((await getKeptConversation(db, own))?.title).toBe('The harbour');
+		expect(await renameConversation(db, { ...own, title: null })).toBe(true);
+		expect((await getKeptConversation(db, own))?.title).toBeNull();
+
+		await renameConversation(db, { ...own, title: 'Gone soon' });
+		await deleteKeptConversation(db, own);
+		expect(await listConversationHeads(db, { universeId: u.id, keptBy: keeper })).toEqual([]);
+		expect(await db.select().from(conversationTitle)).not.toContainEqual(
+			expect.objectContaining({ conversationId })
+		);
 	});
 
 	// Issue #455, decision U11: the read `/w/[universe]/ask/[conversationId]` needs -

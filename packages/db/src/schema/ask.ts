@@ -29,6 +29,7 @@ import {
 	index,
 	integer,
 	pgTable,
+	primaryKey,
 	text,
 	timestamp,
 	uniqueIndex,
@@ -190,5 +191,25 @@ export const keptAnswerSource = pgTable(
 			'kept_answer_source_indexed_shape',
 			sql`${t.kind} <> 'indexed' or (${t.entityId} is null and ${t.pageTitle} is not null and ${t.url} is not null)`
 		)
+	]
+);
+
+/** LOR-2286: the name a GM gave one of their conversations. A conversation has no row of its
+ * own, so this one exists only once renamed; until then its name is read from its turns. */
+export const conversationTitle = pgTable(
+	'conversation_title',
+	{
+		conversationId: uuid('conversation_id').notNull(),
+		universeId: uuid('universe_id')
+			.notNull()
+			.references(() => universe.id, { onDelete: 'cascade' }),
+		keptBy: text('kept_by')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		title: text('title').notNull()
+	},
+	(t) => [
+		primaryKey({ columns: [t.universeId, t.keptBy, t.conversationId] }),
+		check('conversation_title_present', sql`length(btrim(${t.title})) > 0`)
 	]
 );

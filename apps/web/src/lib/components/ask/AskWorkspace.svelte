@@ -1,14 +1,15 @@
 <script lang="ts">
 	/**
-	 * The Ask page's body (LOR-1604, LOR-2256): the past conversations, and beside them the
-	 * conversation of the Loremaster's bar with more room: the same components in the same
-	 * order, and his field at the foot.
+	 * The Ask page's body (LOR-1604, LOR-2286): the conversation of the field at the foot with
+	 * more room, under the same head and over the same field. It has an address of its own for
+	 * each conversation, which follows the one on screen.
 	 */
-	import { tick } from 'svelte';
+	import { tick, untrack } from 'svelte';
+	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import ConversationList from './ConversationList.svelte';
 	import AskField from '#lib/components/copilot/AskField.svelte';
 	import ConversationBody from '#lib/components/copilot/ConversationBody.svelte';
+	import ConversationHead from '#lib/components/copilot/ConversationHead.svelte';
 	import CommandList from '#lib/components/command/CommandList.svelte';
 	import { Field, type Line } from '#lib/command/field.svelte.ts';
 	import { runsAfterWait } from '#lib/command/keys.ts';
@@ -24,14 +25,15 @@
 		retry,
 		type Asker
 	} from '#lib/components/copilot/conversation.ts';
-	import { quickAskState } from '#lib/components/copilot/quick-ask-state.svelte.ts';
+	import {
+		quickAskState,
+		startConversation
+	} from '#lib/components/copilot/quick-ask-state.svelte.ts';
 	import { quickAskSuggestions } from '#lib/components/copilot/quick-ask-suggestions.ts';
 	import { askSignals, presenceOf } from '#lib/components/loremaster/face.ts';
 	import { pageSignals } from '#lib/components/loremaster/page-signals.ts';
 	import { loremasterSignals } from '#lib/components/loremaster/signals.svelte.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
 	import type { AskDetailLevel } from '#lib/ask/stream.ts';
-	import type { AskConversationView } from '#lib/ask/history.ts';
 	import type { Turn } from '#lib/ask/turns.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 
@@ -41,37 +43,43 @@
 		locale,
 		aiEnabled,
 		askCredits,
-		record,
 		opened,
-		highlightTurnId = null,
-		errorMessage
+		highlightTurnId = null
 	}: {
 		universeSlug: string;
 		universeName: string;
 		locale: Locale;
 		aiEnabled: boolean;
 		askCredits: number;
-		record: {
-			query: string;
-			matchedCount: number;
-			conversations: AskConversationView[];
-			confirmingId: string | null;
-			confirmingTurnCount: number | null;
-		};
 		/** A kept conversation opened by its address, or `null` for the one in progress. */
-		opened: { conversationId: string; turns: Turn[] } | null;
+		opened: { conversationId: string; name: string | null; turns: Turn[] } | null;
 		highlightTurnId?: string | null;
-		errorMessage?: string | undefined;
 	} = $props();
 
 	const t = $derived(messages(locale).universe.ask);
 
-	/** The kept turns until the conversation is taken up, then the ones in progress. */
-	const turns = $derived(
-		opened && quickAskState.conversationId !== opened.conversationId
-			? opened.turns
-			: quickAskState.turns
-	);
+	// The conversation the address names is the one on screen.
+	$effect.pre(() => {
+		const kept = opened;
+		if (!kept) return;
+		untrack(() => {
+			continueConversation(kept.conversationId, [...kept.turns]);
+			quickAskState.name = kept.name;
+		});
+	});
+	const turns = $derived(quickAskState.turns);
+
+	// A new one, another or none: an address that names the old one is left for the new.
+	$effect(() => {
+		const now = quickAskState.conversationId;
+		const answered = turns.length > 0 && turns.every((turn) => !turn.asking);
+		untrack(() => {
+			if (!opened || opened.conversationId === now) return;
+			void goto(resolve(answered ? `w/${universeSlug}/ask/${now}` : `w/${universeSlug}/ask`), {
+				replace: true
+			});
+		});
+	});
 
 	const asker = $derived<Asker>({
 		universeSlug,
@@ -80,7 +88,6 @@
 		keepFailedMessage: t.keep.failed
 	});
 
-	let showList = $state(false);
 	let field = $state<HTMLTextAreaElement | null>(null);
 	const listId = $props.id();
 	const shortcuts = SHORTCUTS.filter((shortcut) => ['palette', 'ask'].includes(shortcut.id));
@@ -144,15 +151,6 @@
 			: quickAskState.draft.trim() !== '' && !found.ready
 	);
 
-	/** With nothing kept, searched or said, the record has nothing to act on. */
-	const hasRecord = $derived(
-		turns.length > 0 || record.conversations.length > 0 || !!record.query || !!record.confirmingId
-	);
-
-	function takeUp() {
-		if (opened) continueConversation(opened.conversationId, [...opened.turns]);
-	}
-
 	function send(question: string, level?: AskDetailLevel) {
 		// One at a time, and before the conversation on screen is taken up: what was typed
 		// stays in the box, and the answer on its way stays where it is.
@@ -160,8 +158,13 @@
 			quickAskState.draft = question;
 			return;
 		}
-		takeUp();
 		void ask(question, asker, level);
+	}
+
+	function startNew() {
+		startConversation();
+		quickAskState.draft = '';
+		field?.focus();
 	}
 
 	function ran(line: Line) {
@@ -223,37 +226,17 @@
 	onoffline={() => (online = false)}
 />
 
-{#if errorMessage}
-	<p class="mb-4 text-body text-danger" role="alert">{errorMessage}</p>
-{/if}
-
-{#if hasRecord}
-	<div class="lg:hidden">
-		<Button
-			type="button"
-			variant="secondary"
-			aria-expanded={showList || !!record.query || !!record.confirmingId}
-			onclick={() => (showList = !showList)}
-		>
-			{t.conversations}
-		</Button>
-	</div>
-{/if}
-
-<div class="mt-4 flex flex-1 flex-col gap-6 lg:mt-0 lg:flex-row">
-	{#if hasRecord}
-		<div
-			class={[
-				'lg:block lg:w-64 lg:shrink-0',
-				showList || record.query || record.confirmingId ? 'block' : 'hidden'
-			]}
-		>
-			<ConversationList {universeSlug} {locale} {...record} />
-		</div>
-	{/if}
-
+<div class="flex flex-1 flex-col">
 	<div class="mx-auto flex w-full max-w-180 min-w-0 flex-1 flex-col self-stretch">
-		<div class="min-h-[55dvh] flex-1 rounded-t-surface bg-panel px-5 pt-6 pb-2 sm:px-7">
+		<div class="rounded-t-surface bg-panel px-3 pt-2.5">
+			<ConversationHead
+				world={universeSlug}
+				{locale}
+				onNew={startNew}
+				onOpened={(id) => void goto(resolve(`w/${universeSlug}/ask/${id}`), { replace: true })}
+			/>
+		</div>
+		<div class="min-h-[55dvh] flex-1 bg-panel px-5 pt-3 pb-2 sm:px-7">
 			<ConversationBody
 				{turns}
 				{universeSlug}
@@ -263,10 +246,7 @@
 				heading={t.onWorld}
 				{suggestions}
 				onAsk={send}
-				onRetry={(id) => {
-					takeUp();
-					retry(id, asker);
-				}}
+				onRetry={(id) => retry(id, asker)}
 			/>
 		</div>
 		<!-- One field in one place, at the foot, past `main`'s own bottom padding. -->

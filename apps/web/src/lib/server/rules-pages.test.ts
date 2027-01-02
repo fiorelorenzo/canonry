@@ -10,7 +10,8 @@ import {
 	createRulesPage,
 	deleteRulesPage,
 	eq,
-	listKeptConversations,
+	getKeptConversation,
+	listConversationHeads,
 	updateRulesPage,
 	type Db
 } from '@canonry/db';
@@ -182,9 +183,11 @@ describe('a cited rules page', () => {
 			{ answer: 'Spada | 15 mo', sources: [source], generated: false, loss: null }
 		);
 		const kept = async () => {
-			const [conversation] = await listKeptConversations(db, {
-				universeId: here.id,
-				keptBy: userId
+			const own = { universeId: here.id, keptBy: userId };
+			const [head] = await listConversationHeads(db, own);
+			const conversation = await getKeptConversation(db, {
+				...own,
+				conversationId: head!.conversationId
 			});
 			return keptSource(toAskRowView(conversation!.turns[0]!).sources[0]!, 0);
 		};

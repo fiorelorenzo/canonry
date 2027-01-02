@@ -13,7 +13,6 @@
 	import { afterNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import InfoIcon from '@lucide/svelte/icons/info';
 	import CloseIcon from '@lucide/svelte/icons/x';
 	import CommandList from './CommandList.svelte';
 	import FieldPill from './FieldPill.svelte';
@@ -29,8 +28,6 @@
 		measureDockElement,
 		shellLayoutState
 	} from '#lib/components/shell/shell-layout-state.svelte.ts';
-	import { InlineLink } from '#lib/components/ui/link/index.ts';
-	import * as Popover from '#lib/components/ui/popover/index.ts';
 	import { loadEvents, type AskContext, type AskDetailLevel } from '#lib/ask/stream.ts';
 	import { getKindCatalogue } from '#lib/kinds-context.ts';
 	import { matchesShortcut, SHORTCUTS } from '#lib/keys.ts';
@@ -38,6 +35,7 @@
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import AskField from '#lib/components/copilot/AskField.svelte';
 	import ConversationBody from '#lib/components/copilot/ConversationBody.svelte';
+	import ConversationHead from '#lib/components/copilot/ConversationHead.svelte';
 	import { ask, isAsking, retry } from '#lib/components/copilot/conversation.ts';
 	import { focusAfterFold, isReadingRoute, keepsOpen } from '#lib/components/copilot/fold.ts';
 	import {
@@ -258,12 +256,6 @@
 		field?.focus();
 	}
 
-	/** The same conversation with more room, and the past ones. */
-	async function openAll() {
-		quickAskState.open = false;
-		await goto(resolve(`w/${universeSlug}/ask`));
-	}
-
 	/** A link in the bar was the last thing pressed, so what it opens is where the GM goes. */
 	let followed = false;
 
@@ -367,9 +359,6 @@
 		}
 		void fold(false);
 	}
-
-	const headButton =
-		'inline-flex min-h-9 items-center justify-center rounded-[0.875rem] px-3 text-meta font-semibold hover:bg-panel-2 hover:text-ink pointer-coarse:min-h-11';
 </script>
 
 <svelte:window
@@ -405,44 +394,30 @@
 		{#if !open}
 			<FieldPill {locale} {lore} variant="foot" bind:element={send} onclick={openAndType} />
 		{:else}
-			<div class="flex items-center gap-0.5 px-3 pt-2.5 text-ink-2">
-				{#if lore && aiEnabled}
-					{#if quickAskState.turns.length > 0}
-						<span class="min-w-0 truncate pl-3 text-meta sm:pl-4">
-							{t.context(pageEntity?.name ?? universeName)}
-						</span>
-					{/if}
-					<Popover.Root>
-						<Popover.Trigger class={[headButton, 'px-2']} aria-label={t.disclosureLabel}>
-							<InfoIcon class="size-4" aria-hidden="true" />
-						</Popover.Trigger>
-						<Popover.Content align="start">
-							<Popover.Header>
-								<Popover.Title>{t.disclosureLabel}</Popover.Title>
-								<Popover.Description>
-									{t.disclosure}{askT.keep.noteLinkBefore}<InlineLink href={resolve('privacy')}>
-										{askT.keep.noteLink}
-									</InlineLink>.
-								</Popover.Description>
-							</Popover.Header>
-						</Popover.Content>
-					</Popover.Root>
+			<div class="px-3 pt-2.5">
+				{#if lore}
+					<ConversationHead
+						world={universeSlug!}
+						{locale}
+						onNew={startNew}
+						onOpened={() => {
+							pinned = true;
+							field?.focus();
+						}}
+						onClose={() => fold(true)}
+					/>
+				{:else}
+					<div class="flex justify-end">
+						<button
+							type="button"
+							class="grid size-11 place-items-center rounded-[0.875rem] text-ink-2 hover:bg-panel-2 hover:text-ink"
+							aria-label={t.closeLabel}
+							onclick={() => fold(true)}
+						>
+							<CloseIcon class="size-5" aria-hidden="true" />
+						</button>
+					</div>
 				{/if}
-				<span class="flex-1"></span>
-				{#if lore && aiEnabled}
-					{#if quickAskState.turns.length > 0}
-						<button type="button" class={headButton} onclick={startNew}>{askT.newShort}</button>
-					{/if}
-					<button type="button" class={headButton} onclick={openAll}>{askT.all}</button>
-				{/if}
-				<button
-					type="button"
-					class={[headButton, 'min-w-9 px-2 pointer-coarse:min-w-11']}
-					aria-label={t.closeLabel}
-					onclick={() => fold(true)}
-				>
-					<CloseIcon class="size-5" aria-hidden="true" />
-				</button>
 			</div>
 			<!-- What is seen of the window is shared: the conversation gives way to the lines. -->
 			<div
