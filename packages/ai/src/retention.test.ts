@@ -197,6 +197,7 @@ describe('the ways out', () => {
 		// say it on the privacy page first. The gateway's own host is inside its SDK.
 		const known = new Map([
 			['api.elevenlabs.io', 'the words describing a sound'],
+			['huggingface.co', 'nothing of ours: the sound worker downloads its pinned weights'],
 			['api.resend.com', 'addresses and account mail'],
 			['api.stripe.com', 'billing, no campaign content'],
 			// Not calls: pages this product links to, and addresses that stand for none.
