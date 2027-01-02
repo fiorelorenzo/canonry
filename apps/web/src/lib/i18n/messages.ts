@@ -376,6 +376,8 @@ export interface Messages {
 			remaining: (count: number) => string;
 			costs: {
 				heading: string;
+				/** The one rule of what costs, said where prices are. */
+				rule: string;
 				answer: string;
 				completedEntry: string;
 				save: string;
@@ -1293,9 +1295,6 @@ export interface Messages {
 			stillReading: string;
 			cannotDraft: string;
 			outOfCredits: string;
-			/** A save whose check the balance could not pay for. */
-			unchecked: string;
-			partlyChecked: string;
 			cannotDrop: string;
 			/** What the × and the "No" did, beside their Undo. */
 			droppedFromList: (name: string) => string;
@@ -3738,6 +3737,9 @@ export interface Messages {
 			ask: string;
 			asking: string;
 			askFailed: string;
+			/** The quiet limit on questions, said only when it is reached. */
+			busyMinutes: (minutes: number) => string;
+			busyHours: (hours: number) => string;
 			questionRequired: string;
 			methodNotAllowed: string;
 			noLiveModel: string;

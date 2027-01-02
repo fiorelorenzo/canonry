@@ -119,7 +119,7 @@ describe('writePlanRationale', () => {
 		expect(calls).toEqual([]);
 	});
 
-	it('writes a rationale per picked entry and charges propagate.plan through withQuota', async () => {
+	it('writes a rationale per picked entry and records propagate.plan through withQuota, free', async () => {
 		const { result, calls } = await plan(
 			planner({
 				summary: 'This touches 2 entries.',
@@ -136,7 +136,7 @@ describe('writePlanRationale', () => {
 			{ entityId: 'iselde-wrenn', rationale: 'She appointed him.' },
 			{ entityId: 'the-ashen-ledger', rationale: 'They employ him.' }
 		]);
-		expect(result.credits).toBeGreaterThan(0);
+		expect(result.credits).toBe(0);
 		expect(calls).toHaveLength(1);
 		expect(calls[0]).toMatchObject({
 			operation: 'propagate.plan',

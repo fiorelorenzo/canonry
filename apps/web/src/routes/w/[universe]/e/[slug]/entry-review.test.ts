@@ -5,8 +5,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { InsufficientCreditsError } from '@canonry/ai';
-import { AUDIT_PAIR_CAP } from '@canonry/copilot';
-import { closeDb, createDb, eq, priceOf, type Db } from '@canonry/db';
+import { closeDb, createDb, eq, type Db } from '@canonry/db';
 import {
 	canonSaveJob,
 	entity,
@@ -285,19 +284,8 @@ describe('the pane about change beside an entry (LOR-1594)', () => {
 		expect(prompts[0]).toContain('added: Aldric was discharged.');
 	});
 
-	it('shows on Save the most a save can spend, and nothing with generation off', async () => {
-		const price = async (operation: 'reading.extract' | 'propagate.plan' | 'audit.flag') =>
-			(await priceOf(db, operation)).credits;
-		const ceiling =
-			(await price('reading.extract')) +
-			(await price('propagate.plan')) +
-			AUDIT_PAIR_CAP * (await price('audit.flag'));
-		expect(ceiling).toBeGreaterThan(0);
-		expect((await loaded(event(gm))).savePrice).toBe(ceiling);
-
-		await db.update(universe).set({ aiEnabled: false }).where(eq(universe.id, universeId));
+	it('puts no price on Save, which only reads (LOR-2285)', async () => {
 		expect((await loaded(event(gm))).savePrice).toBe(0);
-		await db.update(universe).set({ aiEnabled: true }).where(eq(universe.id, universeId));
 	});
 
 	it('never answers that a save was read without what the read found', async () => {

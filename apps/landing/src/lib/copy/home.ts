@@ -83,8 +83,8 @@ const en = {
 	},
 
 	price: {
-		heading: 'Reading is free',
-		lead: 'Saving with the AI on, drafts, answers, images, sounds and imports use credits.',
+		heading: 'Asking is free',
+		lead: 'Reading, asking and saving cost nothing. Drafts, images, sounds and imports use credits.',
 		perMonth: 'a month',
 		credits: (count: string) => `${count} credits a month`,
 		vat: 'Prices include VAT.',
@@ -175,8 +175,8 @@ const it: typeof en = {
 	},
 
 	price: {
-		heading: 'Leggere è gratis',
-		lead: 'Salvataggi con l’AI accesa, bozze, risposte, immagini, suoni e importazioni usano crediti.',
+		heading: 'Chiedere è gratis',
+		lead: 'Leggere, chiedere e salvare non costa nulla. Bozze, immagini, suoni e importazioni usano crediti.',
 		perMonth: 'al mese',
 		credits: (count: string) => `${count} crediti al mese`,
 		vat: 'I prezzi includono l’IVA.',

@@ -1,7 +1,7 @@
 /**
- * LOR-1972 and LOR-1985, through the exported `POST` with a mock model: an answer is charged and
- * kept once whenever its reader leaves, parallel questions are admitted against what is left,
- * and what a flat price buys is bounded.
+ * LOR-1972, LOR-1985 and LOR-2285, through the exported `POST` with a mock model: an answer is
+ * free and kept once whenever its reader leaves, at any balance, and questions are quietly
+ * bounded.
  */
 import { randomUUID } from 'node:crypto';
 import {
@@ -75,10 +75,7 @@ vi.mock('#lib/server/copilot.ts', async (importOriginal) => {
 	};
 });
 
-/** `ask.answer`'s seeded price. */
-const PRICE = 2;
-
-describe('what an Ask costs (LOR-1972)', () => {
+describe('what an Ask costs: nothing (LOR-1972, LOR-2285)', () => {
 	let db: Db;
 	const userIds: string[] = [];
 
@@ -168,7 +165,7 @@ describe('what an Ask costs (LOR-1972)', () => {
 		['before any of the answer', ''],
 		['as its last words arrive', 'them.'],
 		['once it is done', 'event: done']
-	])('charges and keeps one answer when the reader leaves %s', async (_when, until) => {
+	])('keeps one free answer when the reader leaves %s', async (_when, until) => {
 		const gm = await world(10);
 		const conversationId = randomUUID();
 		await leave(
@@ -179,8 +176,8 @@ describe('what an Ask costs (LOR-1972)', () => {
 		const kept = await eventually(gm.kept);
 		expect(kept).toHaveLength(1);
 		expect(kept[0]).toMatchObject({ conversationId, askedFromPath: '/w/charged', answer: ANSWER });
-		expect(await gm.balance()).toBe(10 - PRICE);
-		expect(await gm.spends()).toHaveLength(1);
+		expect(await gm.balance()).toBe(10);
+		expect(await gm.spends()).toEqual([]);
 		expect(await db.select().from(creditHold).where(eq(creditHold.userId, gm.userId))).toEqual([]);
 	});
 
@@ -196,7 +193,7 @@ describe('what an Ask costs (LOR-1972)', () => {
 			[first.exchangeId, first.conversationId],
 			[second.exchangeId, first.conversationId]
 		]);
-		expect(await gm.balance()).toBe(10 - 2 * PRICE);
+		expect(await gm.balance()).toBe(10);
 	});
 
 	it('leaves deleted a conversation that goes while a follow-up is answered', async () => {
@@ -216,7 +213,7 @@ describe('what an Ask costs (LOR-1972)', () => {
 
 		expect(done(rest).exchangeId).toBeNull();
 		expect(await gm.kept()).toEqual([]);
-		expect(await gm.balance()).toBe(10 - 2 * PRICE);
+		expect(await gm.balance()).toBe(10);
 	});
 
 	it('keeps that an answer was cut off', async () => {
@@ -289,18 +286,35 @@ describe('what an Ask costs (LOR-1972)', () => {
 		expect(await gm.balance()).toBe(10);
 	});
 
-	it('answers exactly one of parallel questions on credit for one', async () => {
-		const gm = await world(PRICE);
+	it('answers every one of parallel questions on a balance of zero', async () => {
+		const gm = await world(0);
 		const streams = await Promise.all(
-			Array.from({ length: 4 }, async () =>
-				(await gm.ask({ question: 'Who keeps the harbour ledgers?' })).text()
-			)
+			Array.from({ length: 4 }, async () => (await gm.ask({ question: QUESTION })).text())
 		);
 
-		expect(streams.filter((text) => text.includes('event: done'))).toHaveLength(1);
-		expect(streams.filter((text) => text.includes('"reason":"credits"'))).toHaveLength(3);
-		expect(await gm.balance()).toBe(0);
-		expect(await gm.spends()).toHaveLength(1);
+		expect(streams.filter((text) => text.includes('event: done'))).toHaveLength(4);
+		expect(await gm.spends()).toEqual([]);
+	});
+
+	it('refuses the question past the hour’s sixty, saying when the next one opens', async () => {
+		const gm = await world(0);
+		await db.insert(modelCall).values(
+			Array.from({ length: 60 }, () => ({
+				userId: gm.userId,
+				agent: 'loremaster' as const,
+				operation: 'ask.answer',
+				provider: 'test',
+				modelId: 'test',
+				costEur: 0,
+				latencyMs: 0,
+				createdAt: new Date(Date.now() - 45 * 60_000)
+			}))
+		);
+
+		const stream = await (await gm.ask({ question: QUESTION })).text();
+
+		expect(stream).toContain('answers again in 15 minutes');
+		expect(stream).not.toContain('event: done');
 	});
 
 	it('refuses a question longer than a flat price buys, before any model runs', async () => {

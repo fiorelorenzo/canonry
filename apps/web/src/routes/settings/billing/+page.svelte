@@ -81,7 +81,7 @@
 						[t.costs.picture, data.costs.picture],
 						[t.costs.sound, data.costs.sound]
 					] as const
-				).filter((row): row is [string, number] => row[1] !== undefined)
+				).filter((row): row is [string, number] => row[1] !== undefined && row[1] > 0)
 			: []
 	);
 	const movedAt = $derived(dateFormat(data.locale, { dateStyle: 'medium', timeStyle: 'short' }));
@@ -414,6 +414,7 @@
 	<div class="mt-3 grid gap-3 lg:grid-cols-2">
 		<section class="rounded-surface bg-panel p-5 md:p-7" aria-labelledby="costs-heading">
 			<h3 id="costs-heading" class="font-display text-head text-ink">{t.costs.heading}</h3>
+			<p class="mt-1 max-w-measure text-body text-ink-2">{t.costs.rule}</p>
 			<dl class="mt-3 grid gap-1.5">
 				{#each costRows as [what, cost] (what)}
 					<div class="flex justify-between gap-4 text-body">

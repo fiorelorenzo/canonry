@@ -82,6 +82,10 @@ export const modelCall = pgTable(
 	},
 	(t) => [
 		index('model_call_universe_created_idx').on(t.universeId, t.createdAt),
+		// LOR-2285: the quiet limit on questions reads an account's latest ones.
+		index('model_call_ask_idx')
+			.on(t.userId, t.createdAt)
+			.where(sql`${t.operation} = 'ask.answer'`),
 		index('model_call_user_created_idx').on(t.userId, t.createdAt)
 	]
 );

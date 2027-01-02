@@ -21,6 +21,9 @@
 </svelte:head>
 
 <DocPage title={t.hub.title} plain>
+	<p class="max-w-measure text-body text-ink-2">
+		{messages(data.locale).settings.billing.costs.rule}
+	</p>
 	<DocLinks
 		links={[
 			{

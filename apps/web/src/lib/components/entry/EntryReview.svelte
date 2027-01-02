@@ -38,7 +38,6 @@
 		entitySlug,
 		aiEnabled,
 		saved,
-		checkPrice,
 		locale,
 		onThisEntryChanged,
 		phase = $bindable('idle')
@@ -49,8 +48,6 @@
 		aiEnabled: boolean;
 		/** The GM's last save on this page, or null before one. */
 		saved: SavedMark | null;
-		/** The most a save's check can cost, 0 when it costs nothing. */
-		checkPrice: number;
 		locale: Locale;
 		/** A decision changed this entry's own text. */
 		onThisEntryChanged: () => void;
@@ -143,9 +140,7 @@
 		}
 	}
 
-	// A check the account could not pay for says so, whether or not the rest of the save ran.
-	let unpaid = $derived(saved !== null && job?.outOfCredits === true);
-	let failed = $derived(saved !== null && job?.state === 'failed' && !unpaid);
+	let failed = $derived(saved !== null && job?.state === 'failed');
 	/** The last draft was refused for the balance. */
 	let shortDraft = $state(false);
 
@@ -164,7 +159,7 @@
 	});
 </script>
 
-{#if waiting || review.undrafted.length > 0 || dropped.length > 0 || decisionsShown || review.awaitingElsewhere.count > 0 || unchanged > 0 || failed || unpaid}
+{#if waiting || review.undrafted.length > 0 || dropped.length > 0 || decisionsShown || review.awaitingElsewhere.count > 0 || unchanged > 0 || failed}
 	<!-- A held Enter presses nothing twice (guardrail 1). -->
 	<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 	<section
@@ -364,13 +359,6 @@
 			</p>
 		{/if}
 
-		{#if unpaid}
-			<OutOfCredits
-				title={job?.partlyChecked ? t.entry.review.partlyChecked : t.entry.review.unchecked}
-				cost={checkPrice || undefined}
-				upTo
-			/>
-		{/if}
 		{#if failed}
 			<Notice tone="warn">{t.entry.review.failed}</Notice>
 		{/if}

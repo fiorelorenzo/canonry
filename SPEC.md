@@ -1315,15 +1315,17 @@ invisible spend is how a quota loses its meaning. **Imports** carry both a curre
 ceiling and a fair-use quota in jobs and documents (§6.7), and when the import runs
 on the user's own agent through Spole they draw on neither.
 
-**What costs credits, and what does not.** Reading is free. Embeddings, semantic
-search and the retrieval behind an Ask never draw on the user's quota, and that is a
-product decision rather than an accounting oversight: retrieval is what makes this a
-wiki rather than a folder, it is cheap per call, and charging for it would make the
-honest thing (searching your own canon) feel expensive. What costs credits is
-**generation**: a drafted entry, a propagation diff, an Ask's answer, an image, an
-ambient layer, an import's extraction. Free to the user is not free to us, so a
-zero-credit call is still recorded in full with its tokens and its euro cost (§11.5),
-because the margin question is answered from those rows and nowhere else.
+**What costs credits, and what does not.** What only reads is free; writing, changing and
+generating cost credits (2 January 2027, LOR-2285). Embeddings, semantic search, an Ask's
+answer and the checks after a save (what the change touches, and whether it contradicts
+something) never draw on the user's quota: they work at a balance of zero, and a price of
+zero shows nothing. What costs credits is a drafted entry or change, including one asked
+for in a conversation, ideas under a draft, completing, a picture, a sound, a person drafted
+at the table and an import's extraction. Asking is bounded instead by a quiet limit per
+account, 60 questions in an hour and 300 in a day, the same for everyone and said only when
+it is reached (both decided by Lorenzo, 2 January 2027). Free to the user is not free to us, so a zero-credit call is still recorded in
+full with its tokens and its euro cost (§11.5), because the margin question is answered from
+those rows and nowhere else.
 
 **The price of every chargeable operation lives in the database, not in the code.** A
 single table maps an operation to its credit price, an admin surface edits it, and a

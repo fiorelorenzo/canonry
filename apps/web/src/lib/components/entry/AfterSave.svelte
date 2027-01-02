@@ -38,7 +38,6 @@
 		entries,
 		aiEnabled,
 		saved,
-		checkPrice,
 		locale,
 		onThisEntryChanged,
 		phase = $bindable('idle')
@@ -53,8 +52,6 @@
 		entries: { name: string; slug: string }[];
 		aiEnabled: boolean;
 		saved: SavedMark | null;
-		/** The most a save's check can cost, 0 when it costs nothing. */
-		checkPrice: number;
 		locale: Locale;
 		onThisEntryChanged: () => void;
 		phase?: 'idle' | 'reading' | 'answered';
@@ -220,7 +217,6 @@
 						entitySlug={entry.slug}
 						{aiEnabled}
 						{saved}
-						{checkPrice}
 						{locale}
 						{onThisEntryChanged}
 					/>
