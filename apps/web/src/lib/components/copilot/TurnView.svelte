@@ -15,6 +15,7 @@
 	import { stepLevel, type AskDetailLevel } from '#lib/ask/levels.ts';
 	import { liveSource, type Turn, type TurnCards } from '#lib/ask/turns.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
+	import { answerAsText } from '#lib/ask/answer-blocks.ts';
 	import AnswerText from './AnswerText.svelte';
 	import TurnProposals from './TurnProposals.svelte';
 	import TurnSources from './TurnSources.svelte';
@@ -30,6 +31,7 @@
 		askCredits,
 		latest,
 		busy,
+		rewrite,
 		onAsk,
 		onRetry
 	}: {
@@ -45,6 +47,8 @@
 		latest: boolean;
 		/** A turn is in flight, so nothing else can be asked. */
 		busy: boolean;
+		/** The question above asked again at another length: labelled so, and not repeated. */
+		rewrite: 'deeper' | 'shorter' | null;
 		onAsk: (question: string, level?: AskDetailLevel) => void;
 		onRetry: (turnId: string) => void;
 	} = $props();
@@ -67,15 +71,20 @@
 
 	let copied = $state(false);
 	async function copy() {
-		await navigator.clipboard.writeText(turn.answer);
+		await navigator.clipboard.writeText(answerAsText(turn.answer));
 		copied = true;
 		setTimeout(() => (copied = false), 2000);
 	}
 
 	// Not where it proposed something: asking again would draft, and charge, a second time. A
-	// kept turn does not say whether it did.
+	// kept turn does not say whether it did. Nor under a list read from the app, which has one
+	// length.
 	const again = $derived(
-		aiEnabled && turn.record === null && turn.generated !== false && turn.proposals.length === 0
+		aiEnabled &&
+			turn.record === null &&
+			turn.generated !== false &&
+			turn.proposals.length === 0 &&
+			!turn.answer.includes('](/w/')
 			? ([
 					[t.shorter, stepLevel(turn.detailLevel, -1)],
 					[t.deeper, stepLevel(turn.detailLevel, 1)]
@@ -95,11 +104,15 @@
 {/snippet}
 
 <article id="turn-{turn.id}" class="grid scroll-mt-(--page-band-h) grid-cols-[minmax(0,1fr)] gap-3">
-	<h2
-		class="ml-auto w-fit max-w-[82%] rounded-[1.25rem] rounded-br-md bg-panel-2 px-4 py-2 text-title font-semibold break-words whitespace-pre-wrap text-ink"
-	>
-		{turn.question}
-	</h2>
+	{#if rewrite}
+		<h2 class="text-meta font-semibold text-ink-2" data-rewrite={rewrite}>{t[rewrite]}</h2>
+	{:else}
+		<h2
+			class="ml-auto w-fit max-w-[82%] rounded-[1.25rem] rounded-br-md bg-panel-2 px-4 py-2 text-title font-semibold break-words whitespace-pre-wrap text-ink"
+		>
+			{turn.question}
+		</h2>
+	{/if}
 
 	{#if waiting}
 		<p class="flex items-center gap-2.5 text-body text-ink-2" data-thinking>
@@ -121,7 +134,7 @@
 	{/if}
 
 	{#if turn.answer.length > 0}
-		<AnswerText answer={turn.answer} asking={turn.asking} {names} {universeSlug} />
+		<AnswerText answer={turn.answer} asking={turn.asking} {names} {universeSlug} {locale} />
 	{/if}
 
 	{#if turn.failure?.reason === 'credits'}

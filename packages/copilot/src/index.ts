@@ -171,3 +171,4 @@ export {
 	type VocabularyReason,
 	TYPED_NAME_RATIONALE
 } from './speech.js';
+export { writeIdea, IdeaRefusedError } from './ideas.js';

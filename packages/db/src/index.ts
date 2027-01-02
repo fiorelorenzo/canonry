@@ -335,6 +335,7 @@ export type { PlotSubject } from './queries/plot.js';
 export {
 	keepPatch,
 	openKeptPassages,
+	secretsSaid,
 	openLinks,
 	type KeptPatchInput,
 	type OpenLink
@@ -960,5 +961,14 @@ export {
 export { keepReadings } from './queries/kept-readings.js';
 export { quoted } from './queries/stale-quotes.js';
 export { findInText } from './queries/text-search.js';
+export {
+	addDraftIdea,
+	draftIdeas,
+	ideaOffers,
+	takeDraftIdea,
+	IDEA_ASPECTS,
+	type DraftIdea,
+	type IdeaAspect
+} from './queries/ideas.js';
 export { withoutShadowed } from './queries/relation-types.js';
 export { unkeepReadings } from './queries/kept-readings.js';

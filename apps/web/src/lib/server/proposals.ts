@@ -21,6 +21,7 @@ import {
 	untaggedAliases
 } from '@canonry/lang';
 import {
+	type DraftIdea,
 	and,
 	desc,
 	eq,
@@ -787,6 +788,10 @@ export interface DiffCandidate {
 	diff: ProseDiff;
 	/** Sentences the draft keeps under the entry's secrets can be written in the open (LOR-1979). */
 	openable: boolean;
+	/** LOR-2278: the offers under a draft written from the world, set by the card alone. */
+	ideas?: DraftIdea[];
+	offers?: readonly DraftIdea['aspect'][];
+	ideaCredits?: number;
 	/** Guardrail 6: sentences of the draft that accepting keeps from players, and those the GM
 	 * has opened to them. */
 	marks: { hidden: string[]; shown: string[] };

@@ -79,7 +79,7 @@ describe('consumeAskStream', () => {
 		expect(sources).toEqual([ownCanon]);
 		// issue #678: a `done` frame with no `loss` field is a turn that finished, and it
 		// parses as one rather than being dropped.
-		expect(done).toEqual({ generated: true, loss: null });
+		expect(done).toEqual({ answer: 'ab', generated: true, loss: null });
 	});
 
 	it('issue #678: carries the truncation report off the done event, and drops a malformed one rather than claiming a loss', async () => {
@@ -95,7 +95,11 @@ describe('consumeAskStream', () => {
 			]),
 			{ onDone: (payload) => (done = payload) }
 		);
-		expect(done).toEqual({ generated: true, loss: { truncated: true, lostProposals: 1 } });
+		expect(done).toEqual({
+			answer: 'The Harbourmaster keeps',
+			generated: true,
+			loss: { truncated: true, lostProposals: 1 }
+		});
 
 		// A `loss` this schema cannot read must not reach a surface as a partial claim: the
 		// panel would then say a proposal was lost on the strength of a field it could not

@@ -77,10 +77,11 @@ const sourcesEventSchema = z.object({
 const tokenEventSchema = z.object({ delta: z.string() });
 /** Issue #570: `provider` and `modelId` used to ride along for the keep card's guardrail 5
  * sentence; T10 (#464) deleted the card and no surface has read either field since, so the
- * route stopped resolving them. `answer` and `credits` still arrive on the wire and are
- * still parsed away here: the answer came token by token already, and zod strips what this
- * schema does not name. Issue #678 adds the second field a surface does read, `loss`. */
+ * route stopped resolving them. `credits` still arrives on the wire and is parsed away here:
+ * zod strips what this schema does not name. Issue #678 adds the second field a surface does read, `loss`. */
 const doneEventSchema = z.object({
+	/** The answer as it is kept, which what streamed may have gone beyond. */
+	answer: z.string().optional(),
 	generated: z.boolean(),
 	/** issue #678: what the turn could not finish. Optional rather than required so a
 	 * `done` frame from a server that predates this field still parses as a settled turn

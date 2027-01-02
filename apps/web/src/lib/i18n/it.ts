@@ -1,7 +1,8 @@
 import { RELATION_TYPE_CATALOGUE } from '@canonry/lang';
 import { numberFormat, pluralRules } from './intl.js';
 import type { Messages, RevealCount } from './messages.js';
-import { capitalized, withArticle } from './italian.js';
+import { withArticle } from '@canonry/lang';
+import { capitalized } from './italian.js';
 
 // Written thinking in Italian, not translated word-for-word from en.ts (issue #121's own
 // rule, honoured here even though the sweep itself is that issue's job): plain, specific
@@ -75,7 +76,7 @@ export const it: Messages = {
 		waiting: (count) => (count === 1 ? 'Una proposta in attesa.' : 'Proposte in attesa.'),
 		done: 'Proposta accettata.',
 		sorry: 'La richiesta non è riuscita.',
-		asleep: 'In questo mondo la generazione è spenta.',
+		asleep: 'In questo mondo il Loremaster è spento.',
 		table: 'Scrivo per il tavolo.'
 	},
 	shell: {
@@ -1344,7 +1345,7 @@ export const it: Messages = {
 			emptyCharged: 'Niente da completare. La bozza è stata addebitata:',
 			emptyNowCharged: 'Dopo 5 bozze vuote in un giorno, si paga anche una bozza vuota:',
 			genericFailure: 'Voce non completata',
-			aiOff: 'La scrittura è spenta in questo mondo.',
+			aiOff: 'Il Loremaster è spento in questo mondo.',
 			notReadYet: 'Legami e fatti di questo testo non sono ancora aggiornati.'
 		},
 
@@ -1507,7 +1508,7 @@ export const it: Messages = {
 		},
 
 		media: {
-			aiOffBanner: 'La generazione è spenta in questo mondo.',
+			aiOffBanner: 'Il Loremaster è spento in questo mondo.',
 			generatedBadge: 'Generata',
 			noStyle: {
 				notice: 'Questo mondo non ha uno stile immagine.'
@@ -1805,7 +1806,7 @@ export const it: Messages = {
 			completeCannotRun: 'Il completamento non è disponibile. Riprova più tardi.',
 			modifierMustBeString: 'modifier deve essere una stringa',
 			featureInvalid: 'feature deve essere "portrait" o "scene"',
-			generationOff: 'La generazione è spenta in questo mondo.',
+			generationOff: 'Il Loremaster è spento in questo mondo.',
 			notEnoughCredits: 'Crediti insufficienti.',
 			imagesNotSetUp: 'La generazione di immagini non è disponibile. Riprova più tardi.',
 			imageServiceFailed: 'Il servizio di immagini non ha risposto. Riprova o cambia istruzione.',
@@ -2253,8 +2254,8 @@ export const it: Messages = {
 			rulesOnly: 'Nessuna pagina andava letta.',
 			notRead: (count) =>
 				count === 1
-					? 'La generazione è disattivata: 1 pagina non è stata letta.'
-					: `La generazione è disattivata: ${count} pagine non sono state lette.`,
+					? 'Il Loremaster è spento: 1 pagina non è stata letta.'
+					: `Il Loremaster è spento: ${count} pagine non sono state lette.`,
 			interrupted:
 				'L’importazione si è fermata. Decidi le proposte prima di riavviarla, così non si ripetono.',
 			noCredits: 'Crediti insufficienti per finire. Continua quando hai più crediti.',
@@ -2316,7 +2317,7 @@ export const it: Messages = {
 					? `le frasi di ${path} non sono state confrontate con le proposte: leggi la pagina`
 					: `le frasi di ${count} pagine non sono state confrontate con le proposte, tra cui ${path}: leggile`,
 			generationOff: (documents, proposals) =>
-				`La generazione è stata disattivata: ${documents} ${documents === 1 ? 'pagina letta' : 'pagine lette'}, ${proposals} ${proposals === 1 ? 'proposta' : 'proposte'}`,
+				`Il Loremaster è stato spento: ${documents} ${documents === 1 ? 'pagina letta' : 'pagine lette'}, ${proposals} ${proposals === 1 ? 'proposta' : 'proposte'}`,
 			offenderReason: {
 				step_ceiling: 'la pagina è troppo lunga per una sola lettura',
 				cancelled_before_step: 'annullato prima che questo passo iniziasse',
@@ -2376,9 +2377,9 @@ export const it: Messages = {
 			heading: 'Importa i tuoi appunti',
 			noLiveModelNotice:
 				'Qui non è configurato un modello live: partono solo gli export Obsidian, Kanka e di testo.',
-			turnOn: 'Riattiva la generazione',
+			turnOn: 'Riaccendi il Loremaster',
 			rulesOnly:
-				'La generazione è spenta: nessun modello legge i file. Ogni nota o scheda diventa una proposta con il testo com’è, [[collegamenti]] compresi. I legami sono proposti solo dove un file Kanka li elenca. Proprietà delle note, file incorporati e link web non vengono letti. I commenti di Obsidian diventano note che vedi solo tu.',
+				'Il Loremaster è spento: nessun modello legge i file. Ogni nota o scheda diventa una proposta con il testo com’è, [[collegamenti]] compresi. I legami sono proposti solo dove un file Kanka li elenca. Proprietà delle note, file incorporati e link web non vengono letti. I commenti di Obsidian diventano note che vedi solo tu.',
 			rules: {
 				heading: 'Pagine che potrebbero essere regole o cataloghi',
 				intro:
@@ -2410,8 +2411,8 @@ export const it: Messages = {
 				left: (count) => (count === 1 ? '1 pagina resta fuori.' : `${count} pagine restano fuori.`),
 				unread: (count) =>
 					count === 1
-						? 'La generazione è disattivata: tiene le pagine di regole e non legge l’altra pagina.'
-						: `La generazione è disattivata: tiene le pagine di regole e non legge le altre ${count} pagine.`
+						? 'Il Loremaster è spento: tiene le pagine di regole e non legge l’altra pagina.'
+						: `Il Loremaster è spento: tiene le pagine di regole e non legge le altre ${count} pagine.`
 			},
 			uploadButton: 'Carica',
 			uploading: 'Caricamento…',
@@ -2501,7 +2502,7 @@ export const it: Messages = {
 				needsLiveModel: (playbookLabel) =>
 					`L’importazione ${playbookLabel} richiede un modello live, qui non configurato. Obsidian, Kanka e testo non ne hanno bisogno.`,
 				generationOff: (label) =>
-					`La generazione è spenta in questo mondo, e per leggere ${label} serve un modello.`,
+					`Il Loremaster è spento in questo mondo, e per leggere ${label} serve un modello.`,
 				noDocumentsFound: 'Nel file non c’è niente da leggere.',
 				unreadableFormat: (format, path) => {
 					const cosa = {
@@ -2561,7 +2562,7 @@ export const it: Messages = {
 				finished: 'Importazione finita',
 				stoppedAtCeiling: 'Importazione in pausa al limite di crediti',
 				waiting: 'Importazione in pausa: ci sono pagine in attesa',
-				switchedOff: 'Importazione in pausa: la generazione è spenta',
+				switchedOff: 'Importazione in pausa: il Loremaster è spento',
 				cancelled: 'Importazione annullata',
 				failed: 'Importazione non riuscita'
 			},
@@ -2570,7 +2571,7 @@ export const it: Messages = {
 				running: 'in corso',
 				finished: 'completata',
 				stopped_at_ceiling: 'ferma al limite',
-				switched_off: 'in pausa, generazione spenta',
+				switched_off: 'in pausa, Loremaster spento',
 				cancelled: 'annullata',
 				failed: 'non riuscita'
 			},
@@ -2652,8 +2653,8 @@ export const it: Messages = {
 				left: (count) => (count === 1 ? '1 lasciata fuori' : `${count} lasciate fuori`),
 				unread: (count) =>
 					count === 1
-						? '1 pagina non è stata letta: la generazione è disattivata.'
-						: `${count} pagine non sono state lette: la generazione è disattivata.`
+						? '1 pagina non è stata letta: il Loremaster è spento.'
+						: `${count} pagine non sono state lette: il Loremaster è spento.`
 			},
 			uncarried: {
 				heading: 'Frasi non importate',
@@ -2669,7 +2670,7 @@ export const it: Messages = {
 			},
 			errors: {
 				generationOff:
-					'La generazione è spenta. Riattivala nelle impostazioni del mondo per continuare.',
+					'Il Loremaster è spento. Riaccendilo nelle impostazioni del mondo per continuare.',
 				notResumable: 'Questa importazione non si può riprendere.',
 				fileGone: 'Il file non si legge più. Ricomincia l’importazione con quello.',
 				nameTaken: (name) => `C’è già una voce con il nome ${name}.`,
@@ -2967,7 +2968,7 @@ export const it: Messages = {
 			entryNotFound: 'quella voce non esiste in questo mondo',
 			gmOnly: (name) => `${name} è solo GM: i giocatori non possono vederla`,
 			generationOff: 'in questo mondo il Loremaster è spento',
-			soundAiOff: 'La generazione è spenta in questo mondo.',
+			soundAiOff: 'Il Loremaster è spento in questo mondo.',
 			soundRunning: 'Questo suono è già in creazione. Compare qui quando è pronto.',
 			soundNoCredits: 'Crediti insufficienti per creare il suono.',
 			soundNoCreditsToStart: 'Crediti insufficienti per iniziare.',
@@ -3436,6 +3437,25 @@ export const it: Messages = {
 			conversations: 'Conversazioni',
 			proposalLoading: 'Preparo quello che propone…',
 			proposalFailed: 'La proposta non si può mostrare qui.',
+			idea: {
+				offers: {
+					flaw: 'Un difetto',
+					want: 'Cosa vuole',
+					looks: 'L’aspetto',
+					senses: 'Cosa si sente',
+					passers: 'Chi ci passa',
+					secret: 'Un segreto',
+					enemy: 'Un nemico',
+					symbol: 'Il simbolo',
+					price: 'Il prezzo',
+					witness: 'Chi c’era',
+					trace: 'Cosa resta'
+				},
+				label: 'Idea nuova',
+				add: 'Aggiungi alla bozza',
+				writing: 'Sto scrivendo…',
+				failed: 'Idea non scritta. Riprova.'
+			},
 			crumb: (universeName) => `Chiedi · ${universeName}`,
 			placeholder: 'Chiedi di questo mondo…',
 			placeholderFollowUp: 'Fai una domanda di approfondimento…',
@@ -3444,10 +3464,10 @@ export const it: Messages = {
 			askFailed: 'Richiesta non riuscita.',
 			questionRequired: 'Serve una domanda.',
 			methodNotAllowed: 'Invia una domanda con POST.',
-			noLiveModel: 'La generazione è spenta: queste sono frasi del tuo canone, senza costi.',
+			noLiveModel: 'Il Loremaster è spento: queste sono frasi del tuo canone, senza costi.',
 			indexedBadge: 'indicizzata',
 			rulesPageLabel: 'la tua pagina di regole',
-			sourcesEmpty: 'Il tuo canone non risponde: qui sopra c’è conoscenza generale.',
+			sourcesEmpty: 'Nessuna voce del tuo mondo in questa risposta.',
 			deletedEntry: 'Questa voce è stata eliminata.',
 			disclosure:
 				'Ogni domanda e risposta resta conservata finché non elimini la conversazione. I giocatori non le vedono. ',
@@ -3581,8 +3601,8 @@ export const it: Messages = {
 			assistants: {
 				description: 'Usa Claude, ChatGPT o un altro assistente sul tuo mondo.',
 				writingStopped:
-					'La scrittura è spenta: gli assistenti leggono il mondo ma non possono proporre.',
-				resumeWriting: 'Riattivala in Loremaster',
+					'Il Loremaster è spento: gli assistenti leggono il mondo ma non possono proporre.',
+				resumeWriting: 'Riaccendilo in Loremaster',
 				switchLabel: (universeName) => `Assistenti ${withArticle('su', universeName)}`,
 				on: 'Accesi. Solo chi possiede questo mondo può collegarne uno.',
 				off: 'Spenti. Ogni chiamata su questo mondo è rifiutata, anche dagli assistenti già collegati.',
@@ -3687,15 +3707,15 @@ export const it: Messages = {
 			},
 			unsetMark: 'Da fare',
 			aiToggle: {
-				heading: 'Scrittura del Loremaster',
+				heading: 'Loremaster',
 				description:
-					'Serve per proposte (anche degli assistenti), risposte, immagini e preparazione. Spenta, la ricerca resta gratis.',
-				stopWriting: 'Ferma la scrittura',
-				resumeWriting: 'Riprendi la scrittura',
+					'Serve per proposte (anche degli assistenti), risposte, immagini e preparazione. Da spento, la ricerca resta gratis.',
+				stopWriting: 'Spegni il Loremaster',
+				resumeWriting: 'Accendi il Loremaster',
 				offNotice: (universeName) =>
-					`La scrittura è spenta ${withArticle('in', universeName)}. Ricerca e suggerimenti di menzione restano gratis.`,
+					`Il Loremaster è spento ${withArticle('in', universeName)}. Ricerca e suggerimenti di menzione restano gratis.`,
 				waiting: (entries) =>
-					`${entries === 1 ? '1 voce non è ancora stata letta' : `${entries} voci non sono ancora state lette`}. Riprendendo ${entries === 1 ? 'viene letta' : 'vengono lette'}; ogni 40 frasi di una voce costano`
+					`${entries === 1 ? '1 voce non è ancora stata letta' : `${entries} voci non sono ancora state lette`}. Quando lo accendi ${entries === 1 ? 'viene letta' : 'vengono lette'}; ogni 40 frasi di una voce costano`
 			},
 			propagationCap: {
 				heading: 'Voci per salvataggio',

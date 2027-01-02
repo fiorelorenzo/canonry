@@ -5,7 +5,10 @@
  */
 import { importRationaleOf } from '@canonry/copilot';
 import {
+	draftIdeas,
+	ideaOffers,
 	and,
+	entityKindIndexForUniverse,
 	eq,
 	inArray,
 	mediaAssetsByIds,
@@ -17,6 +20,7 @@ import {
 	type Db,
 	type ProposalRow
 } from '@canonry/db';
+import { priceShown, providerFor } from '#lib/server/own-key.ts';
 import { entity, proposal } from '@canonry/db/schema';
 import type { FlagView } from '#lib/components/audit/flag-view.js';
 import type { Locale } from '#lib/i18n/index.ts';
@@ -183,6 +187,19 @@ async function sourceSlugs(
 	return Object.fromEntries(rows.map((row) => [row.id, row.slug]));
 }
 
+/** Puts on a card what one of its offers costs whoever reads it. */
+export async function priceOffers(
+	db: Db,
+	userId: string,
+	card: DecisionCardData | null
+): Promise<DecisionCardData | null> {
+	if (card?.type === 'change' && card.candidate.offers) {
+		const provider = await providerFor(db, 'premium');
+		card.candidate.ideaCredits = await priceShown(db, userId, 'propagate.diff', provider);
+	}
+	return card;
+}
+
 export async function decisionCard(
 	db: Db,
 	universeId: string,
@@ -273,7 +290,26 @@ export async function decisionCard(
 		);
 	return {
 		type: 'change',
-		candidate: { ...candidate!, sameAs },
+		candidate: {
+			...candidate!,
+			sameAs,
+			// A draft the Loremaster wrote from what the world says; one it made up offers no more.
+			...(row.kind === 'draft_entity' &&
+			row.origin === 'loremaster' &&
+			row.trigger === 'ask' &&
+			row.outcome === 'pending' &&
+			!(row.patch as { invented?: boolean } | null)?.invented
+				? {
+						ideas: draftIdeas(row.patch),
+						// A kind of the world's own is played as the shipped kind it is listed under.
+						offers: ideaOffers(
+							(await entityKindIndexForUniverse(db, universeId)).rootKey(
+								candidate!.targetType ?? ''
+							) ?? ''
+						)
+					}
+				: {})
+		},
 		sentence,
 		sources: await sourceSlugs(db, universeId, [
 			...quoted,

@@ -44,6 +44,7 @@ import {
 	CARRIED_FORWARD_LIMIT,
 	mergeCarriedForwardOwnCanon
 } from './ask.js';
+import { writeIdea } from './ideas.js';
 import type {
 	AskContext,
 	AskDetailLevel,
@@ -1017,10 +1018,6 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 			name: 'Elyan Voss',
 			body: 'Elyan Voss was dismissed from the watch long before Aldric Vane arrived.'
 		});
-		await db
-			.update(universeTable)
-			.set({ aiEnabled: false })
-			.where(eq(universeTable.id, universe.id));
 
 		const result = await runAsk({
 			db,
@@ -1064,10 +1061,6 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 			name: 'Dessa Marlow',
 			body: 'Dessa Marlow now oversees who commands the city watch.'
 		});
-		await db
-			.update(universeTable)
-			.set({ aiEnabled: false })
-			.where(eq(universeTable.id, universe.id));
 
 		const result = await runAsk({
 			db,
@@ -1802,10 +1795,6 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 					body: `The ${noun} flooded during the storm and its keeper counted the cost.`
 				});
 			}
-			await db
-				.update(universeTable)
-				.set({ aiEnabled: false })
-				.where(eq(universeTable.id, universe.id));
 
 			const result = await runAsk({
 				db,
@@ -2666,7 +2655,7 @@ describe('proposals filed from Ask (LOR-1314)', () => {
 		);
 
 		expect(result.proposals[0]!.summary).toBe(
-			"A card for Tobin drafted from the GM's message. Drafted from your own instruction, not from existing canon."
+			"Invented: your world did not say this. A card for Tobin drafted from the GM's message. Drafted from your own instruction, not from existing canon."
 		);
 	});
 
@@ -3335,5 +3324,285 @@ describe('mergeCarriedForwardOwnCanon (issue #439, T12)', () => {
 		const fresh = [source('a', 'Aldric Vane')];
 
 		expect(mergeCarriedForwardOwnCanon(fresh, [])).toBe(fresh);
+	});
+});
+
+describe('a question about contradictions with none open (LOR-2278, guardrail 7)', () => {
+	let db: Db;
+
+	beforeAll(async () => {
+		db = openTestDb();
+		for (const purpose of ['premium', 'cheap', 'embedding'] as const) {
+			try {
+				await insertModelConfig(db, purpose);
+			} catch {
+				/* another file in this run already provided one */
+			}
+		}
+	});
+
+	afterAll(async () => {
+		await closeDb(db);
+	});
+
+	/** Every way of saying there is nothing wrong, which an empty list never shows. */
+	const VERDICT =
+		/nessun[ao]?\s+(contraddizion|incoerenz|domanda)|non\s+(ci\s+sono|emergono|risultano|ho\s+trovato)|coerent|consistent|no\s+(contradiction|inconsistenc|question)|there\s+(are|is)\s+(no|none)|hangs?\s+together|holds?\s+together|tutto\s+torna|all\s+good/i;
+
+	it.each([
+		['it', 'Ci sono contraddizioni nel mio mondo?', /Da controllare in attesa: 0\. Ho guardato/],
+		['en', 'Are there contradictions in my world?', /Waiting to be checked: 0\. I looked at/],
+		// Naming the players is no reason to keep the GM from their own lists.
+		['it', 'Ci sono contraddizioni su ciò che sanno i giocatori?', /Da controllare in attesa: 0/]
+	] as const)(
+		'says only what waits and what was checked, whatever the model writes (%s)',
+		async (locale, question, said) => {
+			const owner = await insertUser(db);
+			const universe = await insertHomebrewUniverse(db, { ownerUserId: owner.id });
+			const model = toolStepsModel(
+				[[{ toolName: 'open_flags', input: {} }]],
+				'Non ci sono contraddizioni. The world is consistent.'
+			);
+
+			const result = await runAsk({
+				db,
+				userId: owner.id,
+				universeId: universe.id,
+				question,
+				detailLevel: 'normal',
+				locale,
+				embedder: hashingEmbedder,
+				modelFactory: modelFactoryFor(model),
+				gateway: IDENTITY_GATEWAY
+			});
+
+			expect(result.answer).toMatch(said);
+			expect(result.answer).not.toMatch(VERDICT);
+			expect(result.sources).toEqual([]);
+			expect(result.loss).toBeNull();
+		}
+	);
+});
+
+describe('what a model that writes is offered (LOR-2278, guardrail 6)', () => {
+	let db: Db;
+
+	beforeAll(async () => {
+		db = openTestDb();
+		for (const purpose of ['premium', 'cheap', 'embedding'] as const) {
+			try {
+				await insertModelConfig(db, purpose);
+			} catch {
+				/* another file in this run already provided one */
+			}
+		}
+	});
+
+	afterAll(async () => {
+		await closeDb(db);
+	});
+
+	it.each([
+		['Write an entry for the lighthouse keeper.', false],
+		['Are there contradictions in my world?', true]
+	])(
+		'offers the lists, which can quote a secret, only to a question: %s',
+		async (question, lists) => {
+			const owner = await insertUser(db);
+			const universe = await insertHomebrewUniverse(db, { ownerUserId: owner.id });
+			let offered = '';
+			const model = new MockLanguageModelV4({
+				provider: 'test',
+				modelId: 'test-premium',
+				doStream: async (options) => {
+					offered = JSON.stringify(options.tools);
+					return (streamingModel('Done.') as MockLanguageModelV4).doStream(options);
+				}
+			}) as unknown as LanguageModel;
+
+			await runAsk({
+				db,
+				userId: owner.id,
+				universeId: universe.id,
+				question,
+				detailLevel: 'normal',
+				locale: 'en',
+				embedder: hashingEmbedder,
+				modelFactory: modelFactoryFor(model),
+				gateway: IDENTITY_GATEWAY
+			});
+
+			expect(offered.includes('open_flags')).toBe(lists);
+			expect(offered).toContain('propose_entry');
+		}
+	);
+});
+
+describe('a secret and what may be read out (LOR-2278, guardrail 6)', () => {
+	let db: Db;
+
+	beforeAll(async () => {
+		db = openTestDb();
+		for (const purpose of ['premium', 'cheap', 'embedding'] as const) {
+			try {
+				await insertModelConfig(db, purpose);
+			} catch {
+				/* another file in this run already provided one */
+			}
+		}
+	});
+
+	afterAll(async () => {
+		await closeDb(db);
+	});
+
+	const SECRET = 'The captain sells the harbour watch rosters to smugglers.';
+
+	async function world() {
+		const owner = await insertUser(db);
+		const universe = await insertHomebrewUniverse(db, { ownerUserId: owner.id });
+		await insertEntity(db, universe.id, {
+			type: 'character',
+			name: 'Captain Orla',
+			body: `Captain Orla commands the harbour watch.\n\n:::secret\n${SECRET}\n:::`
+		});
+		return { owner, universe };
+	}
+
+	it.each(['I need a speech for Captain Orla.', 'Create an entry for Mate Pell of Captain Orla.'])(
+		'never gives the writer of a piece or a draft a secret: %s',
+		async (question) => {
+			const { owner, universe } = await world();
+			await insertEntity(db, universe.id, {
+				type: 'faction',
+				name: 'Salt Hand',
+				visibility: 'gm_only',
+				body: 'The Salt Hand runs the smugglers of Captain Orla.'
+			});
+			let sent = '';
+			await runAsk({
+				db,
+				userId: owner.id,
+				universeId: universe.id,
+				question,
+				history: [{ role: 'loremaster', text: SECRET }],
+				context: null,
+				detailLevel: 'normal',
+				locale: 'en',
+				embedder: hashingEmbedder,
+				modelFactory: modelFactoryFor(
+					toolStepsModel(
+						[
+							[
+								{ toolName: 'get_entry', input: { entry: 'Captain Orla' } },
+								{ toolName: 'get_entry', input: { entry: 'Salt Hand' } },
+								{ toolName: 'list_entries', input: {} }
+							]
+						],
+						'Done.',
+						(_step, options) => {
+							sent += JSON.stringify(options.prompt);
+						}
+					)
+				),
+				gateway: IDENTITY_GATEWAY
+			});
+
+			expect(sent).toContain('commands the harbour watch');
+			expect(sent).not.toContain('smugglers');
+		}
+	);
+
+	it.each(['Descrivi Captain Orla.', 'Tell me about Captain Orla.', 'Captain Orla, the watch.'])(
+		'tells the GM the secret, marked as theirs alone: %s',
+		async (question) => {
+			const { owner, universe } = await world();
+			const result = await runAsk({
+				db,
+				userId: owner.id,
+				universeId: universe.id,
+				question,
+				detailLevel: 'normal',
+				locale: 'en',
+				embedder: hashingEmbedder,
+				modelFactory: modelFactoryFor(streamingModel(`She commands the harbour watch. ${SECRET}`)),
+				gateway: IDENTITY_GATEWAY
+			});
+
+			expect(result.answer).toBe(`She commands the harbour watch. Only you know: ${SECRET}`);
+		}
+	);
+
+	it('offers an idea written from the open text alone, and charges one offer once', async () => {
+		const { owner, universe } = await world();
+		const filed = await runAsk({
+			db,
+			userId: owner.id,
+			universeId: universe.id,
+			question: 'Create an entry for Mate Pell.',
+			detailLevel: 'normal',
+			locale: 'en',
+			embedder: hashingEmbedder,
+			modelFactory: modelFactoryFor(
+				toolStepsModel(
+					[[{ toolName: 'propose_entry', input: createCall('Mate Pell') }]],
+					'Proposed.'
+				)
+			),
+			gateway: IDENTITY_GATEWAY
+		});
+		const proposalId = filed.proposals[0]!.proposalId;
+		await db
+			.update(proposal)
+			.set({
+				patch: {
+					type: 'character',
+					name: 'Mate Pell',
+					aliases: [],
+					slug: 'mate-pell',
+					body: `Mate Pell serves the watch.\n\n:::secret\n${SECRET}\n:::`
+				}
+			})
+			.where(eq(proposal.id, proposalId));
+		let sent = '';
+		const ideas = new MockLanguageModelV4({
+			provider: 'test',
+			modelId: 'test-premium',
+			doGenerate: async (options) => {
+				sent += JSON.stringify(options.prompt);
+				return {
+					content: [{ type: 'text', text: JSON.stringify({ text: 'Pell cannot swim.' }) }],
+					finishReason: { unified: 'stop', raw: undefined },
+					usage: usage(40, 10),
+					warnings: []
+				};
+			}
+		}) as unknown as LanguageModel;
+		const before = await db
+			.select()
+			.from(creditTransaction)
+			.where(eq(creditTransaction.userId, owner.id));
+
+		const press = () =>
+			writeIdea({
+				db,
+				userId: owner.id,
+				universeId: universe.id,
+				proposalId,
+				aspect: 'flaw',
+				locale: 'en',
+				modelFactory: modelFactoryFor(ideas),
+				gateway: IDENTITY_GATEWAY
+			});
+		await press();
+		await press();
+
+		const after = await db
+			.select()
+			.from(creditTransaction)
+			.where(eq(creditTransaction.userId, owner.id));
+		expect(sent).toContain('Mate Pell serves the watch.');
+		expect(sent).not.toContain('smugglers');
+		expect(after.length - before.length).toBe(1);
 	});
 });

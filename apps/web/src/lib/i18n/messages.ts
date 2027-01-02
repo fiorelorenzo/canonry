@@ -3407,6 +3407,27 @@ export interface Messages {
 			conversations: string;
 			proposalLoading: string;
 			proposalFailed: string;
+			/** What is offered under a draft, and what a press writes (LOR-2278). */
+			idea: {
+				offers: Record<
+					| 'flaw'
+					| 'want'
+					| 'looks'
+					| 'senses'
+					| 'passers'
+					| 'secret'
+					| 'enemy'
+					| 'symbol'
+					| 'price'
+					| 'witness'
+					| 'trace',
+					string
+				>;
+				label: string;
+				add: string;
+				writing: string;
+				failed: string;
+			};
 			crumb: (universeName: string) => string;
 			placeholder: string;
 			/** Issue #455, decision U11: once the conversation already had a turn, the old

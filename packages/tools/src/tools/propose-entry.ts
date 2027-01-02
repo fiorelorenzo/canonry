@@ -34,6 +34,11 @@ async function freeSlug(ctx: ToolContext, slug: string): Promise<string> {
 	return free;
 }
 
+const INVENTED = {
+	en: 'Invented: your world did not say this.',
+	it: 'Inventato: il tuo mondo non lo diceva.'
+} as const;
+
 export const proposeEntry = defineTool({
 	name: 'propose_entry',
 	title: 'Propose a new entry',
@@ -70,6 +75,13 @@ export const proposeEntry = defineTool({
 			.max(MAX_BODY)
 			.describe('Markdown in the language of the world, other entries linked as [[Name]].'),
 		summary: z.string().trim().min(1).max(500).describe('To the GM: what you propose and why.'),
+		invented: z
+			.boolean()
+			.default(false)
+			.describe(
+				'True when the text is made up: the world says nothing of the thing, or the person ' +
+					'asked to invent it.'
+			),
 		evidence: evidenceInput
 	}),
 	outputSchema: ProposalFiledSchema.extend({
@@ -110,7 +122,13 @@ export const proposeEntry = defineTool({
 			universeId: ctx.universe.id,
 			origin: ctx.origin,
 			entryId: null,
-			patch: { type: input.kind, name: input.name, aliases: input.aliases, body: input.body },
+			patch: {
+				type: input.kind,
+				name: input.name,
+				aliases: input.aliases,
+				body: input.body,
+				...(input.invented ? { invented: true } : {})
+			},
 			...(ctx.request ? { asked: ctx.request.text, given: ctx.request.given?.() } : {}),
 			strictness: audienceOf(ctx.caller) === 'gm' ? 'touched' : 'stated'
 		})) as { type: string; name: string; aliases: string[]; body: string; visibility?: 'gm_only' };
@@ -140,7 +158,8 @@ export const proposeEntry = defineTool({
 		const filed = await fileProposal(ctx, {
 			kind: 'draft_entity',
 			targetEntityId: null,
-			rationale: input.summary,
+			// Said on the card before anything else (guardrail 2).
+			rationale: input.invented ? `${INVENTED[ctx.locale]} ${input.summary}` : input.summary,
 			evidence,
 			draft: `${input.name}\n${input.body}`,
 			patch: { ...drafted, slug }

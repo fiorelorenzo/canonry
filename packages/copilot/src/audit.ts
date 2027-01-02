@@ -444,7 +444,14 @@ const SYSTEM_PROMPT =
 	'RPG wiki for a disagreement worth a human look. You are not a fact-checker and you are ' +
 	'not certifying anything: contradiction detection this way is correct barely half the ' +
 	'time, so judge only whether the two statements below could not both be true as ' +
-	'written. If they disagree, name the topic in a few words, exactly like "who led the ' +
+	'written. To disagree, both must speak of the same thing and say of it what cannot hold ' +
+	'at once. Two holders of a post that only one can hold do clash (two captains, two ' +
+	'owners, two who are each said to be the keeper). Different details do not: two people ' +
+	'can work at one place in different roles, one person can have two tasks, and a rule for ' +
+	'when something happens does not deny who does it. A place can ' +
+	'be south of one thing and up the coast from another, and distances, directions and ' +
+	'journey times measured from different or unnamed places never clash. ' +
+	'If they disagree, name the topic in a few words, exactly like "who led the ' +
 	'watch through the second freeze" - never a verdict, never a percentage, never the word ' +
 	'"consistent" or "inconsistent", never "contradiction detected" or "error". If they do ' +
 	'not disagree (they are compatible, or about different things), say so.';

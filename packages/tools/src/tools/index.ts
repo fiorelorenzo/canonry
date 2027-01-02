@@ -9,3 +9,10 @@ export { proposeEdit } from './propose-edit.js';
 export { proposeEntry } from './propose-entry.js';
 export { searchCanon } from './search-canon.js';
 export { worldAtSession } from './world-at-session.js';
+export {
+	playersKnow,
+	recentChanges,
+	thinEntries,
+	unwrittenNames,
+	waitingDecisions
+} from './world-state.js';

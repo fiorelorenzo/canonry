@@ -18,7 +18,9 @@
 import MarkdownIt from 'markdown-it';
 import type { Env, Token } from 'markdown-it';
 import {
+	mentionKey,
 	resolveMentionName,
+	withoutArticle,
 	plainWords,
 	stripMentionSyntax,
 	type MentionTarget
@@ -499,7 +501,12 @@ export function normalizeMentions(
 ): string {
 	return body.replace(/\[\[([^\]\n]+)\]\]/g, (whole, rawName: string) => {
 		const target = resolveMentionName(rawName, targets, language);
-		return target ? `[[${target.name}]]` : whole;
+		if (!target) return whole;
+		// Written without its article, as Italian writes it after a preposition: left as it is.
+		const bare = withoutArticle(target.name);
+		return bare !== target.name && mentionKey(bare) === mentionKey(rawName)
+			? whole
+			: `[[${target.name}]]`;
 	});
 }
 

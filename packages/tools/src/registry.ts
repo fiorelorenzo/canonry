@@ -9,6 +9,13 @@ import { proposeEdit } from './tools/propose-edit.js';
 import { proposeEntry } from './tools/propose-entry.js';
 import { searchCanon } from './tools/search-canon.js';
 import { worldAtSession } from './tools/world-at-session.js';
+import {
+	playersKnow,
+	recentChanges,
+	thinEntries,
+	unwrittenNames,
+	waitingDecisions
+} from './tools/world-state.js';
 import { createImportToolDefinitions } from './tools/import.js';
 import type { McpToolDefinition, ToolScope } from './tool.js';
 
@@ -22,7 +29,12 @@ export const READ_TOOLS: readonly McpToolDefinition[] = [
 	neighbours,
 	worldAtSession,
 	openFlags,
-	pendingProposals
+	pendingProposals,
+	waitingDecisions,
+	unwrittenNames,
+	recentChanges,
+	playersKnow,
+	thinEntries
 ];
 
 /** The propose tools, all under `canon:propose` (LOR-1313). Each files a proposal and writes
