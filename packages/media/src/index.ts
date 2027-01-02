@@ -52,13 +52,6 @@ export {
 } from './provider.js';
 
 export {
-	ReplicateImageProvider,
-	predictionImageUrls,
-	type ReplicateImageProviderDeps,
-	type ReplicateGenerateInput
-} from './replicate-provider.js';
-
-export {
 	FakeEmbeddingProvider,
 	GatewayEmbeddingProvider,
 	trigramEmbedding,

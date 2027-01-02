@@ -12,12 +12,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import {
-	createRerankingModel,
-	NO_TRAINING,
-	readGatewayCredentials,
-	resolveModel
-} from '@canonry/ai';
+import { createRerankingModel, readGatewayCredentials, resolveModel } from '@canonry/ai';
 import { createRulesPage, eq, searchEntitiesByNameOrAlias, type Db } from '@canonry/db';
 import { entity } from '@canonry/db/schema';
 import {
@@ -303,8 +298,7 @@ async function read(db: Db, id: WorldId): Promise<CachedWorld> {
 			const { ranking } = await rerank({
 				model: createRerankingModel(reranking.provider, reranking.modelId, credentials),
 				query: q.query,
-				documents: judged.map((row) => row.passage),
-				providerOptions: NO_TRAINING
+				documents: judged.map((row) => row.passage)
 			});
 			for (const entry of ranking) judged[entry.originalIndex]!.rerank = entry.score;
 		}

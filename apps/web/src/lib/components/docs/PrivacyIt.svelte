@@ -74,12 +74,9 @@
 		Vercel AI Gateway
 	</strong>. La descrizione di un’immagine nuova va anche, attraverso il gateway, al fornitore che
 	calcola i vettori di ricerca, per cercare un’immagine già creata. Il ritocco manda allo stesso
-	modo l’immagine che hai scelto e le parole che hai scritto. Se il gateway dice che il modello di
-	Meta non è disponibile, le stesse cose vanno invece a Seedream 5.5 di ByteDance; una richiesta che
-	il modello di Meta rifiuta non viene mai mandata a un altro. Per i modelli di immagini chiediamo
-	al gateway di usare solo fornitori che non addestrano su quello che ricevono. Vercel dichiara che
-	il suo gateway non conserva richieste né risposte e non ci addestra sopra. Per quanto tempo Meta o
-	ByteDance conservano quello che ricevono lo stabiliscono le loro condizioni.
+	modo l’immagine che hai scelto e le parole che hai scritto. Per i modelli di immagini chiediamo al
+	gateway di usare solo fornitori che non addestrano su quello che ricevono. Vercel dichiara che il
+	suo gateway non conserva richieste né risposte e non ci addestra sopra.
 </p>
 <p>
 	Un’immagine nasce privata per te: non finisce mai automaticamente nella wiki dei giocatori, resta
@@ -230,50 +227,36 @@
 	Non eseguiamo importazioni o generazioni di produzione su un abbonamento consumer condiviso; una
 	comodità del genere resta in sviluppo, mai per un lavoro vero. I nostri log non registrano mai che
 	cosa c’era nei tuoi file, solo che una chiamata è avvenuta: quale lavoro, quale agente, quanti
-	token. Mai il contenuto, mai una credenziale. Quello che ancora non facciamo è garantire che il
-	fornitore del modello dietro a ogni chiamata che scrive testo non si addestri sui tuoi prompt: fra
-	queste, lo chiedono solo quelle che estraggono da un documento importato - vedi qui sotto “La
-	conservazione, detta onestamente” per che cosa sia esattamente quel vuoto e come si chiude.
+	token. Mai il contenuto, mai una credenziale.
 </p>
 
 <h2>La conservazione, detta onestamente</h2>
 <p>
-	Questo è l’unico punto in cui “non lo sappiamo ancora” ha cambiato forma invece di sparire. Quale
-	fornitore e quale piano trasportano testo ed embedding ormai è deciso: Vercel AI Gateway, che
-	instrada verso il fornitore di modelli nominato da un lavoro (vedi “Testo” sopra). Quindi la
-	domanda aperta non è più chi, è quali protezioni attiviamo su quella connessione. Oggi chiedono di
-	non addestrarsi la chiamata a Voyage che riordina e quelle che estraggono da un documento
-	importato; per le altre chiamate che scrivono testo, per l’indice di ricerca e per gli embedding
-	che confrontano ciò che un’importazione propone con le voci che hai già, non è attiva nessuna
-	delle due protezioni.{#if ownTextKeys}
-		&#32;Con una chiave tua, decide il tuo accordo con quel fornitore.{/if}
+	Ogni richiesta a un modello passa da Vercel e chiede un fornitore che non usi il contenuto per
+	addestrare modelli e non lo conservi. Un fornitore può tenere per un massimo di un giorno una
+	copia temporanea del testo ripetuto, per non rileggerlo.
 </p>
 <p>
-	Per quelle chiamate, Vercel AI Gateway offre due controlli che non abbiamo acceso: <strong>
-		Zero Data Retention
-	</strong>, che cancella un prompt e la sua risposta quando la richiesta si conclude e, come
-	effetto collaterale, impedisce anche al fornitore di addestrarsi su di essi; e un’impostazione più
-	stretta e gratuita di <strong>no-training</strong>, che ferma l’addestramento senza cancellare il
-	log della richiesta. Attivare Zero Data Retention restringerebbe anche i fornitori di modelli che
-	un lavoro può effettivamente raggiungere, perché un fornitore che non ha firmato le condizioni di
-	Vercel a conservazione zero viene escluso in silenzio dall’instradamento, invece di comparire come
-	scelta - quindi è un vero compromesso, non un miglioramento gratuito, e non sta a noi attivarlo in
-	silenzio. Finché uno di quegli interruttori non è acceso, il presupposto onesto è quello che
-	Vercel stessa dichiara per una richiesta non configurata: se la posizione di un fornitore
-	sull’addestramento non è già coperta da uno di questi accordi, presumi che si addestri.
+	Ad alcuni non si può chiedere di non conservarlo: DeepInfra, che indicizza il testo per la
+	ricerca, e Voyage AI, che mette in ordine i risultati. Anche a loro chiediamo di non addestrarsi.
+</p>
+<p>Con una tua chiave decide il tuo accordo con quel fornitore.</p>
+<p>
+	ElevenLabs, che crea i suoni, riceve direttamente da noi la descrizione del suono e la conserva
+	secondo le sue condizioni. A Replicate non inviamo più niente.
 </p>
 <p>
-	Ciò che non è in discussione, a prescindere da quell’interruttore: le tue voci vivono nel nostro
-	database sotto il tuo account, e ogni immagine o suono che generi o importi è un file sul nostro
-	server, non un collegamento. Nel database c’è anche ogni domanda che fai al Loremaster e la
-	risposta che dà, ora conservate automaticamente, raggruppate per conversazione, finché non le
-	elimini - le conversazioni con il Loremaster di un mondo sono l’archivio, con la sua ricerca,
-	nella pagina Conversazioni di quel mondo, all’indirizzo <code>/w/&lt;mondo&gt;/ask</code>, con un
-	comando per eliminare ogni conversazione lì. È un appunto nel nostro database esattamente come una
-	voce, mai inviato altrove se non attraverso la stessa chiamata al gateway che ha risposto alla
-	domanda. ElevenLabs, chiamato direttamente per i suoni, sta del tutto fuori da questo controllo
-	del gateway - per ora non abbiamo da lui una garanzia dichiarata di non addestramento, e questa
-	pagina lo dirà chiaramente il giorno in cui ci sarà, invece di presumerla.
+	Ciò che non è in discussione: le tue voci vivono nel nostro database sotto il tuo account, e ogni
+	immagine o suono che generi o importi è un file sul nostro server, non un collegamento. Nel
+	database c’è anche ogni domanda che fai al Loremaster e la risposta che dà, ora conservate
+	automaticamente, raggruppate per conversazione, finché non le elimini. È un appunto nel nostro
+	database esattamente come una voce, mai inviato altrove se non attraverso la stessa chiamata al
+	gateway che ha risposto alla domanda.
+</p>
+<p>
+	Le conversazioni con il Loremaster di un mondo si aprono dal loro nome, sopra il campo o alla
+	pagina del mondo che le raccoglie: lì le cerchi, le rinomini e le elimini. Il nome che dai a una
+	conversazione è conservato con lei e cancellato con lei.
 </p>
 
 <h2>Usare la tua chiave</h2>

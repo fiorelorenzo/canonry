@@ -27,7 +27,6 @@ import { checkOwnKey } from './own-key-check.js';
 import { OwnKeyError, priceForUser, servedBy } from './own-key.js';
 import badOwnKey from './fixtures/gateway-bad-own-key.json' with { type: 'json' };
 import { withQuota } from './quota.js';
-import { generateImage } from './replicate.js';
 import { openTestDb } from './test-db.js';
 
 process.env.BYO_TEXT_KEYS = 'on';
@@ -546,41 +545,5 @@ describe('a call on the user’s own key', () => {
 		mode = 'byok';
 		expect(await check()).toBe('verified');
 		expect((await keyRow(userId)).failedAt).toBeNull();
-	});
-
-	const image = (userId: string) =>
-		generateImage({
-			db,
-			model: {
-				purpose: 'image',
-				provider: 'replicate',
-				modelId: 'test/model',
-				params: { pricePerImage: 0.03, currency: 'EUR', creditsPerEur: 100 }
-			},
-			replicateApiToken: 'r8_platform',
-			input: { prompt: 'x' },
-			userId,
-			universeId: null,
-			agent: 'media',
-			operation: OPERATION,
-			baseUrl: `${baseUrl}/replicate`
-		});
-
-	it('draws an image on the user’s Replicate token', async () => {
-		const userId = await account(false);
-		await storeByoKey(db, userId, 'replicate', KEY);
-		const before = await getBalance(db, userId);
-		await image(userId);
-		expect(sent).toEqual([KEY]);
-		expect((await getBalance(db, userId)).totalCredits).toBe(before.totalCredits);
-	});
-
-	it('fails an image whose token Replicate refuses, without drawing it on ours', async () => {
-		const userId = await account(false);
-		await storeByoKey(db, userId, 'replicate', KEY);
-		mode = 401;
-		await expect(image(userId)).rejects.toMatchObject({ name: 'OwnKeyError', status: 401 });
-		expect(sent).toEqual([KEY]);
-		expect((await keyRow(userId)).failedStatus).toBe(401);
 	});
 });

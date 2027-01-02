@@ -68,9 +68,9 @@ const metadata = z.looseObject({
 	})
 });
 
-/** MAI-Transcribe through the gateway. Every call refuses training on the audio and asks for zero
- * data retention: a model or route that cannot keep both is refused by the gateway, and the call
- * fails. There is no fallback model: the study found none that keeps both and times its words. */
+/** MAI-Transcribe through the gateway. Like every call, it refuses training on the audio and asks
+ * for zero data retention (`createGateway`): a model or route that cannot keep both is refused by
+ * the gateway, and the call fails. There is no fallback model: the study found none that keeps both and times its words. */
 export function gatewayTranscriber(
 	model: Pick<ResolvedModel, 'provider' | 'modelId'>,
 	credentials?: GatewayCredentials
@@ -93,8 +93,7 @@ export function gatewayTranscriber(
 							...(request.vocabulary.length > 0
 								? { phraseList: { phrases: request.vocabulary.slice(0, MAX_PHRASES) } }
 								: {})
-						},
-						gateway: { disallowPromptTraining: true, zeroDataRetention: true }
+						}
 					}
 				});
 			} catch (error) {

@@ -15,6 +15,7 @@ import {
 	PictureRefusedError,
 	PictureTimeoutError,
 	tinyPngBytes,
+	PictureFailedError,
 	type GeneratedPicture
 } from './provider.js';
 import { openTestDb } from './test-db.js';
@@ -26,7 +27,6 @@ const model = (modelId: string): ResolvedModel => ({
 	params: { pricePerImage: 0.01, currency: 'USD' }
 });
 const MUSE = model('meta/muse-image-2.0');
-const SEEDREAM = model('bytedance/seedream-5.5');
 
 type Answer = 'picture' | 'refusal' | 'gone' | 'silence';
 
@@ -107,7 +107,6 @@ describe('GatewayImageProvider (LOR-2265)', () => {
 			{
 				prompt: 'an old innkeeper',
 				model: MUSE,
-				fallback: SEEDREAM,
 				userId,
 				universeId,
 				operation: 'image.picture',
@@ -116,8 +115,8 @@ describe('GatewayImageProvider (LOR-2265)', () => {
 			keep
 		);
 
-	it('says a refusal is a refusal, asks no other model and charges nothing', async () => {
-		answers = { [MUSE.modelId]: 'refusal', [SEEDREAM.modelId]: 'picture' };
+	it('says a refusal is a refusal and charges nothing', async () => {
+		answers = { [MUSE.modelId]: 'refusal' };
 		const before = (await spends()).length;
 
 		await expect(ask()).rejects.toBeInstanceOf(PictureRefusedError);
@@ -126,15 +125,14 @@ describe('GatewayImageProvider (LOR-2265)', () => {
 		expect(await spends()).toHaveLength(before);
 	});
 
-	it('asks the fallback only when the gateway has no such model, and charges once', async () => {
-		answers = { [MUSE.modelId]: 'gone', [SEEDREAM.modelId]: 'picture' };
+	it('gives no picture and charges nothing when the gateway has no such model', async () => {
+		answers = { [MUSE.modelId]: 'gone' };
 		const before = (await spends()).length;
 
-		const picture = await ask();
+		await expect(ask()).rejects.toBeInstanceOf(PictureFailedError);
 
-		expect(picture.model.modelId).toBe(SEEDREAM.modelId);
-		expect(asked).toEqual([MUSE.modelId, SEEDREAM.modelId]);
-		expect(await spends()).toHaveLength(before + 1);
+		expect(asked).toEqual([MUSE.modelId]);
+		expect(await spends()).toHaveLength(before);
 	});
 
 	it('charges nothing for a picture that could not be kept', async () => {

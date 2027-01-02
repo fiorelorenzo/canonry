@@ -35,7 +35,6 @@
 		"relation-label-sweep": "tsx src/relation-label-sweep.ts",
 		"audit-pairs": "tsx src/audit-pairs.ts",
 		"derived-claims": "tsx src/derived-claims.ts",
-		"scene-images": "tsx src/media/scene.ts",
 		"image-bench": "tsx src/media/image-bench/run.ts",
 		"audio-throttle": "tsx src/media/elevenlabs-throttle.ts",
 		"speech-bench": "tsx src/media/speech-bench/run.ts",

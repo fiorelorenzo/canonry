@@ -4067,7 +4067,14 @@ export interface Messages {
 			 * lives. */
 			loremasterConversations: {
 				/** Guardrail 5: who reads a question, how long it is kept, and training. */
-				text: (provider: string | null, search: string, reranker: string) => string;
+				text: (
+					provider: string | null,
+					search: string,
+					reranker: string,
+					/** Which of the two cannot be asked to keep nothing. */
+					mayKeep: string[],
+					ownTextKeys: boolean
+				) => string;
 				link: string;
 			};
 			/** RD7: import leaves the rail; this is one of its two doors. */

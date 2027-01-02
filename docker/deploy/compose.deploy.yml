@@ -67,7 +67,6 @@ services:
       # LOR-2255: the public site this stack links to.
       PUBLIC_SITE_ORIGIN: ${PUBLIC_SITE_ORIGIN:-https://canonry.io}
       AI_GATEWAY_API_KEY: ${AI_GATEWAY_API_KEY}
-      REPLICATE_API_TOKEN: ${REPLICATE_API_TOKEN}
       ELEVENLABS_API_KEY: ${ELEVENLABS_API_KEY}
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET}
       # Own provider keys (LOR-1695): the key that encrypts them, and whether text keys are
